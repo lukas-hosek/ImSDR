@@ -360,10 +360,13 @@ void Demo::RenderSettings()
 	_speed.Render(_wave.speedIndex, static_cast<int>(kSpeeds.size()), std::format("{}x", kSpeeds[_wave.speedIndex]));
 	Popover::Rule();
 
-	// A note on the left, Reset at the right edge
+	// A note on the left, Reset at the right edge. The note is set apart in the bundled Italic, at the popover's size
+	// (0: keep the current size); without the bundled fonts, italic is null and the note stays upright.
 	ImGui::AlignTextToFramePadding();
 	ImGui::PushStyleColor(ImGuiCol_Text, bevel::GetStyle().colors.mutedText);
+	ImGui::PushFont(bevel::GetStyle().fonts.italic, 0.0f);
 	ImGui::TextUnformatted("Changes apply live");
+	ImGui::PopFont();
 	ImGui::PopStyleColor();
 	ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - _reset.Size().x);
 	if (_reset.Render())

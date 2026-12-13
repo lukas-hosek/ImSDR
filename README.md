@@ -142,15 +142,22 @@ bevel::GetStyle().cornerRadius = 6.0f;
 
 ## Fonts
 
-- **Bundled font:** `bevel::LoadDefaultFonts()` adds JetBrains Mono Regular and SemiBold to the font atlas and sets them in `bevel::GetStyle().fonts`. Call it before adding your own fonts, and Regular becomes ImGui's default font.
+- **Bundled font:** `bevel::LoadDefaultFonts()` adds JetBrains Mono Regular, SemiBold and Italic to the font atlas and sets them in `bevel::GetStyle().fonts`. Call it before adding your own fonts, and Regular becomes ImGui's default font.
   - An app that never calls it doesn't link the font data; it costs only compile time.
   - Configure with `-DIMGUI_BEVEL_FONTS=OFF` to skip even that.
-- **Your own fonts:** set `bevel::GetStyle().fonts.regular` and `.semiBold`. If no font is set, the controls use the current font at their own sizes.
+- **Your own fonts:** set `bevel::GetStyle().fonts.regular`, `.semiBold` and `.italic`. If no font is set, the controls use the current font at their own sizes.
 - **Which control uses which font:**
   - Toolbar keys (`KeyGroup`, `SegmentedControl`) and check box captions use the font you have pushed, so they match your toolbar.
   - Values in fields push `regular` at `smallSize` (12).
   - Popover section headings push `semiBold` at `captionSize` (11).
   - A popover's content is set in `regular` at `bodySize` (13).
+  - No control uses `italic`. It is there for your own emphasized text, such as a placeholder or a hint, as the demo sets its popover's note: push it at the size of the text around it.
+
+    ```cpp
+    ImGui::PushFont(bevel::GetStyle().fonts.italic, 0.0f);  // 0: keep the current size
+    ImGui::TextUnformatted("(none)");
+    ImGui::PopFont();
+    ```
 - **Sizes** are px at 1x scale. ImGui multiplies them by `style.FontScaleDpi`.
 - **`imgui_bevel_embed_fonts()`** compiles your own font files into your binary the same way:
 

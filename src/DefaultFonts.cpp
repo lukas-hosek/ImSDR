@@ -13,6 +13,7 @@ void LoadDefaultFonts()
 	// Regular is added first, which makes it ImGui's default font when the atlas was empty.
 	fonts.regular = AddEmbeddedFont(detail::JetBrainsMonoRegularTtf());
 	fonts.semiBold = AddEmbeddedFont(detail::JetBrainsMonoSemiBoldTtf());
+	fonts.italic = AddEmbeddedFont(detail::JetBrainsMonoItalicTtf());
 }
 
 } // namespace bevel

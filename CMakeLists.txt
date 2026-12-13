@@ -62,6 +62,7 @@ if(IMGUI_BEVEL_FONTS)
 		FONTS
 			JetBrainsMonoRegularTtf=${PROJECT_SOURCE_DIR}/fonts/JetBrainsMono/JetBrainsMono-Regular.ttf
 			JetBrainsMonoSemiBoldTtf=${PROJECT_SOURCE_DIR}/fonts/JetBrainsMono/JetBrainsMono-SemiBold.ttf
+			JetBrainsMonoItalicTtf=${PROJECT_SOURCE_DIR}/fonts/JetBrainsMono/JetBrainsMono-Italic.ttf
 	)
 	# Declares LoadDefaultFonts(), so calling it without the fonts fails to compile rather than to link
 	target_compile_definitions(imgui_bevel PUBLIC IMGUI_BEVEL_DEFAULT_FONTS)

@@ -17,6 +17,9 @@ struct Fonts
 	ImFont* regular = nullptr;
 	// Popover section headings; nullptr: regular
 	ImFont* semiBold = nullptr;
+	// No control uses it. It completes the family for the app's own emphasized text, such as a placeholder or a hint,
+	// pushed at the size of the text around it.
+	ImFont* italic = nullptr;
 	// Popover rows
 	float bodySize = 13.0f;
 	// Values in fields: sliders, combo boxes, push buttons
