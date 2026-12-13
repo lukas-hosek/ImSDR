@@ -1,0 +1,495 @@
+// SPDX-License-Identifier: MIT
+// imgui-bevel - copyright (c) 2026 Lukas Hosek
+//
+// The demo: every control in one window. A toolbar switches the theme and drives a waveform, a settings popover edits
+// it, and a list of plain ImGui rows logs each change, to show ApplyImGuiColors() too.
+//
+//     imgui_bevel_demo [--theme navy|crimson]
+#include <GLFW/glfw3.h>
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <deque>
+#include <format>
+#include <imgui.h>
+#include <imgui_bevel/Checkbox.hpp>
+#include <imgui_bevel/ComboBox.hpp>
+#include <imgui_bevel/DefaultFonts.hpp>
+#include <imgui_bevel/EtchedPanel.hpp>
+#include <imgui_bevel/KeyGroup.hpp>
+#include <imgui_bevel/Popover.hpp>
+#include <imgui_bevel/PushButton.hpp>
+#include <imgui_bevel/SegmentedControl.hpp>
+#include <imgui_bevel/StopSlider.hpp>
+#include <imgui_bevel/Style.hpp>
+#include <imgui_bevel/Themes.hpp>
+#include <imgui_impl_glfw.h>
+#include <imgui_impl_opengl3.h>
+#include <numbers>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace demo
+{
+
+namespace
+{
+
+constexpr float kPi = std::numbers::pi_v<float>;
+
+// The window at 1x scale
+constexpr int kWindowWidth = 960;
+constexpr int kWindowHeight = 600;
+// Toolbar keys get a larger font than the body: they are read the most
+constexpr float kToolbarFontSize = 15.0f;
+constexpr float kPopoverWidth = 340.0f;
+constexpr size_t kMaxLogEntries = 100;
+
+constexpr std::array<const char*, 2> kThemeLabels{"Navy", "Crimson"};
+constexpr std::array<const bevel::Palette*, 2> kThemes{&bevel::themes::Navy, &bevel::themes::Crimson};
+constexpr std::array<const char*, 3> kWaveLabels{"Sine", "Square", "Saw"};
+const std::array<std::string, 3> kLineOptions{"Thin", "Medium", "Thick"};
+constexpr std::array<int, 5> kAmplitudePercent{20, 40, 60, 80, 100};
+constexpr std::array<float, 4> kSpeeds{0.25f, 0.5f, 1.0f, 2.0f};
+constexpr int kMaxCycles = 8;
+
+void DrawPlayIcon(ImDrawList* draw, ImVec2 centre, ImU32 color)
+{
+	float scale = bevel::DpiScale();
+	// Optically centred: a triangle's mass sits left of its bounding box centre
+	draw->AddTriangleFilled(centre + ImVec2(-3.5f, -4.5f) * scale, centre + ImVec2(4.5f, 0.0f) * scale,
+		centre + ImVec2(-3.5f, 4.5f) * scale, color);
+}
+
+void DrawCogIcon(ImDrawList* draw, ImVec2 centre, ImU32 color)
+{
+	float scale = bevel::DpiScale();
+	constexpr int kTeeth = 8;
+	// A ring with eight square teeth around it
+	draw->AddCircle(centre, 4.4f * scale, color, 0, 2.0f * scale);
+	for (int tooth = 0; tooth < kTeeth; ++tooth)
+	{
+		float angle = 2.0f * kPi * static_cast<float>(tooth) / kTeeth;
+		ImVec2 direction(std::cos(angle), std::sin(angle));
+		draw->AddLine(centre + direction * 5.0f * scale, centre + direction * 7.2f * scale, color, 2.4f * scale);
+	}
+}
+
+std::string Lowercase(std::string_view text)
+{
+	std::string lower(text);
+	std::ranges::transform(lower, lower.begin(),
+		[](unsigned char c)
+		{
+			return static_cast<char>(std::tolower(c));
+		});
+	return lower;
+}
+
+// The theme the command line asks for (Navy without arguments), or nothing when it asks for anything else
+std::optional<int> ThemeFromArguments(std::span<char* const> arguments)
+{
+	if (arguments.empty())
+		return 0;
+	if (arguments.size() != 2 || std::string_view(arguments[0]) != "--theme")
+		return std::nullopt;
+	std::string wanted = Lowercase(arguments[1]);
+	for (size_t index = 0; index < kThemeLabels.size(); ++index)
+	{
+		if (Lowercase(kThemeLabels[index]) == wanted)
+			return static_cast<int>(index);
+	}
+	return std::nullopt;
+}
+
+} // namespace
+
+// What the settings popover edits. The defaults are what Reset restores.
+struct WaveSettings
+{
+	int amplitudeIndex = 3;
+	int cycles = 3;
+	int lineIndex = 1;
+	bool filled = false;
+	bool grid = true;
+	int speedIndex = 2;
+
+	bool operator==(const WaveSettings&) const = default;
+
+	[[nodiscard]] std::string Describe() const
+	{
+		return std::format("{} % · {} cycles · {} line · fill {} · grid {} · {}x", kAmplitudePercent[amplitudeIndex],
+			cycles, kLineOptions[lineIndex], filled ? "on" : "off", grid ? "on" : "off", kSpeeds[speedIndex]);
+	}
+};
+
+class Demo
+{
+public:
+	explicit Demo(int themeIndex) : _themeIndex(themeIndex) {}
+
+	// Opens the window and runs until it is closed; returns the process exit code
+	int Run();
+
+private:
+	enum WaveKey
+	{
+		PlayKey,
+		SettingsKey,
+	};
+
+	void ApplyTheme();
+	void RenderFrame(float deltaSeconds);
+	void RenderToolbar();
+	void RenderSettings();
+	void RenderWave(float deltaSeconds);
+	void RenderLog();
+	void Log(std::string entry);
+	// The wave's height, -1..1, at time t in cycles
+	[[nodiscard]] float WaveValue(float t) const;
+
+	bevel::SegmentedControl _themeToggle{"theme", kThemeLabels};
+	bevel::KeyGroup _waveKeys{"wavekeys", {{"play", DrawPlayIcon}, {"settings", DrawCogIcon}}};
+	bevel::SegmentedControl _waveToggle{"wave", kWaveLabels};
+	bevel::Popover _settings{"settings", kPopoverWidth};
+	bevel::StopSlider _amplitude{"amplitude", true};
+	bevel::StopSlider _cycles{"cycles"};
+	bevel::ComboBox _line{"line"};
+	bevel::Checkbox _filled{"filled"};
+	bevel::Checkbox _grid{"grid"};
+	bevel::StopSlider _speed{"speed", true};
+	bevel::PushButton _reset{"Reset"};
+
+	int _themeIndex;
+	int _waveIndex = 0;
+	bool _running = true;
+	// Where the wave starts, in cycles
+	float _phase = 0.0f;
+	WaveSettings _wave;
+	// Newest first
+	std::deque<std::string> _log;
+	int _selectedLogEntry = -1;
+	bool _quit = false;
+};
+
+int Demo::Run()
+{
+	if (!glfwInit())
+	{
+		std::fprintf(stderr, "imgui-bevel demo: failed to initialise GLFW\n");
+		return 1;
+	}
+	glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+	glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
+
+	// The desktop content scale, so the window and the controls scale up on HiDPI displays
+	float dpiScale = ImGui_ImplGlfw_GetContentScaleForMonitor(glfwGetPrimaryMonitor());
+	if (dpiScale <= 0.0f)
+		dpiScale = 1.0f;
+	GLFWwindow* window = glfwCreateWindow(static_cast<int>(kWindowWidth * dpiScale),
+		static_cast<int>(kWindowHeight * dpiScale), "imgui-bevel demo", nullptr, nullptr);
+	if (window == nullptr)
+	{
+		std::fprintf(stderr, "imgui-bevel demo: failed to create a window (no display?)\n");
+		glfwTerminate();
+		return 1;
+	}
+	glfwMakeContextCurrent(window);
+	glfwSwapInterval(1);
+
+	IMGUI_CHECKVERSION();
+	ImGui::CreateContext();
+	ImGui::GetIO().IniFilename = nullptr;
+#ifdef IMGUI_BEVEL_DEFAULT_FONTS
+	bevel::LoadDefaultFonts();
+#endif // Without it, the controls fall back to ImGui's own font
+	ImGui::StyleColorsDark();
+	ImGuiStyle& style = ImGui::GetStyle();
+	style.ScaleAllSizes(dpiScale);
+	style.FontSizeBase = bevel::GetStyle().fonts.bodySize;
+	style.FontScaleDpi = dpiScale;
+	ApplyTheme();
+	Log(std::format("Theme: {}", kThemeLabels[_themeIndex]));
+
+	ImGui_ImplGlfw_InitForOpenGL(window, true);
+	ImGui_ImplOpenGL3_Init("#version 130");
+
+	double lastTime = glfwGetTime();
+	while (!glfwWindowShouldClose(window) && !_quit)
+	{
+		// A running wave moves every frame; a paused one waits for input
+		if (_running)
+			glfwPollEvents();
+		else
+			glfwWaitEventsTimeout(0.25);
+		double now = glfwGetTime();
+		float deltaSeconds = static_cast<float>(now - lastTime);
+		lastTime = now;
+
+		ImGui_ImplOpenGL3_NewFrame();
+		ImGui_ImplGlfw_NewFrame();
+		ImGui::NewFrame();
+		RenderFrame(deltaSeconds);
+		ImGui::Render();
+
+		int framebufferWidth = 0;
+		int framebufferHeight = 0;
+		glfwGetFramebufferSize(window, &framebufferWidth, &framebufferHeight);
+		glViewport(0, 0, framebufferWidth, framebufferHeight);
+		ImVec4 clear = ImGui::ColorConvertU32ToFloat4(bevel::GetStyle().colors.background);
+		glClearColor(clear.x, clear.y, clear.z, clear.w);
+		glClear(GL_COLOR_BUFFER_BIT);
+		ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+		glfwSwapBuffers(window);
+	}
+
+	ImGui_ImplOpenGL3_Shutdown();
+	ImGui_ImplGlfw_Shutdown();
+	ImGui::DestroyContext();
+	glfwDestroyWindow(window);
+	glfwTerminate();
+	return 0;
+}
+
+void Demo::ApplyTheme()
+{
+	const bevel::Palette& palette = *kThemes[_themeIndex];
+	bevel::GetStyle().colors = palette;
+	bevel::ApplyImGuiColors(palette);
+}
+
+void Demo::RenderFrame(float deltaSeconds)
+{
+	// While a popup is open, Escape closes it rather than the demo
+	bool popupOpen = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+	if (!popupOpen && (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_Q, false)))
+		_quit = true;
+
+	const ImGuiViewport* viewport = ImGui::GetMainViewport();
+	ImGui::SetNextWindowPos(viewport->WorkPos);
+	ImGui::SetNextWindowSize(viewport->WorkSize);
+	constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+		ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoBringToFrontOnFocus |
+		ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+
+	if (ImGui::Begin("##demo", nullptr, kFlags))
+	{
+		// ImGui puts ItemSpacing.y after the first pane, so it is budgeted before splitting the height
+		float available = ImGui::GetContentRegionAvail().y - ImGui::GetStyle().ItemSpacing.y;
+		float waveHeight = std::floor(available * 0.62f);
+		{
+			bevel::EtchedPanel pane("wave", ImVec2(0.0f, waveHeight));
+			RenderToolbar();
+			RenderWave(deltaSeconds);
+		}
+		{
+			bevel::EtchedPanel pane("log", ImVec2(0.0f, 0.0f));
+			RenderLog();
+		}
+	}
+	ImGui::End();
+}
+
+void Demo::RenderToolbar()
+{
+	// The current font (LoadDefaultFonts made it the bundled Regular) at the toolbar size
+	ImGui::PushFont(nullptr, kToolbarFontSize);
+	if (_themeToggle.Render(_themeIndex))
+	{
+		ApplyTheme();
+		Log(std::format("Theme: {}", kThemeLabels[_themeIndex]));
+	}
+
+	// The wave's keys and its shape toggle sit at the right end
+	float spacing = ImGui::GetStyle().ItemSpacing.x;
+	ImGui::SameLine();
+	float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
+	ImGui::SetCursorPosX(right - (_waveKeys.Width() + spacing + _waveToggle.Width()));
+	uint32_t onMask = (_running ? 1u << PlayKey : 0u) | (_settings.IsOpen() ? 1u << SettingsKey : 0u);
+	int clicked = _waveKeys.Render(onMask);
+	if (clicked == PlayKey)
+	{
+		_running = !_running;
+		Log(_running ? "Running" : "Paused");
+	}
+	else if (clicked == SettingsKey)
+		_settings.Open();
+	if (_waveKeys.HoveredKey() == PlayKey)
+		ImGui::SetTooltip(_running ? "Pause the wave" : "Run the wave");
+
+	ImGui::SameLine();
+	if (_waveToggle.Render(_waveIndex))
+		Log(std::format("Wave: {}", kWaveLabels[_waveIndex]));
+	ImGui::PopFont();
+
+	if (_settings.Begin(_waveKeys.KeyRect(SettingsKey)))
+	{
+		RenderSettings();
+		_settings.End();
+	}
+}
+
+void Demo::RenderSettings()
+{
+	using bevel::Popover;
+	WaveSettings before = _wave;
+
+	Popover::Section("SIGNAL");
+	Popover::Row("Amplitude");
+	_amplitude.Render(_wave.amplitudeIndex, static_cast<int>(kAmplitudePercent.size()),
+		std::format("{} %", kAmplitudePercent[_wave.amplitudeIndex]));
+	Popover::Row("Cycles");
+	int cyclesIndex = _wave.cycles - 1;
+	if (_cycles.Render(cyclesIndex, kMaxCycles, std::format("{} across", cyclesIndex + 1)))
+		_wave.cycles = cyclesIndex + 1;
+	Popover::Row("Line");
+	_line.Render(_wave.lineIndex, kLineOptions);
+	Popover::Row("Fill");
+	_filled.Render(_wave.filled, _wave.filled ? "on" : "off");
+	Popover::Rule();
+
+	Popover::Section("DISPLAY");
+	Popover::Row("Grid");
+	_grid.Render(_wave.grid, _wave.grid ? "on" : "off");
+	Popover::Row("Speed");
+	_speed.Render(_wave.speedIndex, static_cast<int>(kSpeeds.size()), std::format("{}x", kSpeeds[_wave.speedIndex]));
+	Popover::Rule();
+
+	// A note on the left, Reset at the right edge
+	ImGui::AlignTextToFramePadding();
+	ImGui::PushStyleColor(ImGuiCol_Text, bevel::GetStyle().colors.mutedText);
+	ImGui::TextUnformatted("Changes apply live");
+	ImGui::PopStyleColor();
+	ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - _reset.Size().x);
+	if (_reset.Render())
+	{
+		_wave = WaveSettings{};
+		Log("Settings reset");
+		return;
+	}
+
+	if (_wave != before)
+		Log(_wave.Describe());
+}
+
+void Demo::RenderWave(float deltaSeconds)
+{
+	if (_running)
+		_phase = std::fmod(_phase + deltaSeconds * kSpeeds[_wave.speedIndex], 1.0f);
+
+	ImVec2 min = ImGui::GetCursorScreenPos();
+	ImVec2 size = ImGui::GetContentRegionAvail();
+	if (size.x <= 0.0f || size.y <= 0.0f)
+		return;
+	ImGui::Dummy(size);
+	ImVec2 max = min + size;
+
+	ImDrawList* draw = ImGui::GetWindowDrawList();
+	const bevel::Palette& colors = bevel::GetStyle().colors;
+	float scale = bevel::DpiScale();
+	float middle = std::round((min.y + max.y) * 0.5f);
+
+	if (_wave.grid)
+	{
+		constexpr int kColumns = 8;
+		constexpr int kRows = 4;
+		for (int column = 1; column < kColumns; ++column)
+		{
+			float x = std::round(min.x + size.x * static_cast<float>(column) / kColumns);
+			draw->AddLine(ImVec2(x, min.y), ImVec2(x, max.y), colors.etchHighlight, scale);
+		}
+		for (int row = 1; row < kRows; ++row)
+		{
+			float y = std::round(min.y + size.y * static_cast<float>(row) / kRows);
+			draw->AddLine(ImVec2(min.x, y), ImVec2(max.x, y), colors.etchHighlight, scale);
+		}
+	}
+
+	float amplitude = (size.y * 0.5f - 12.0f * scale) * kAmplitudePercent[_wave.amplitudeIndex] / 100.0f;
+	// About one point every two pixels
+	int segments = std::max(2, static_cast<int>(size.x / (2.0f * scale)));
+	std::vector<ImVec2> points;
+	points.reserve(static_cast<size_t>(segments) + 1);
+	for (int segment = 0; segment <= segments; ++segment)
+	{
+		float fraction = static_cast<float>(segment) / static_cast<float>(segments);
+		float t = static_cast<float>(_wave.cycles) * fraction + _phase;
+		points.emplace_back(min.x + size.x * fraction, middle - amplitude * WaveValue(t));
+	}
+
+	if (_wave.filled)
+	{
+		ImU32 fill = bevel::WithAlpha(colors.accent, 0.18f);
+		// Without anti-aliasing: each quad's soft edge would show as a faint line where it meets the next
+		ImDrawListFlags drawFlags = draw->Flags;
+		draw->Flags &= ~ImDrawListFlags_AntiAliasedFill;
+		for (size_t index = 0; index + 1 < points.size(); ++index)
+		{
+			draw->AddQuadFilled(points[index], points[index + 1], ImVec2(points[index + 1].x, middle),
+				ImVec2(points[index].x, middle), fill);
+		}
+		draw->Flags = drawFlags;
+	}
+	float lineWidth = static_cast<float>(_wave.lineIndex + 1) * 1.5f * scale;
+	draw->AddPolyline(points.data(), static_cast<int>(points.size()), colors.accent, ImDrawFlags_None, lineWidth);
+}
+
+float Demo::WaveValue(float t) const
+{
+	float withinCycle = t - std::floor(t);
+	switch (_waveIndex)
+	{
+	case 1:
+		return withinCycle < 0.5f ? 1.0f : -1.0f;
+	case 2:
+		return 2.0f * withinCycle - 1.0f;
+	default:
+		return std::sin(2.0f * kPi * t);
+	}
+}
+
+void Demo::RenderLog()
+{
+	// A popover's section heading works anywhere
+	bevel::Popover::Section("CHANGES");
+	if (ImGui::BeginChild("entries"))
+	{
+		for (size_t index = 0; index < _log.size(); ++index)
+		{
+			ImGui::PushID(static_cast<int>(index));
+			bool selected = static_cast<int>(index) == _selectedLogEntry;
+			if (ImGui::Selectable(_log[index].c_str(), selected))
+				_selectedLogEntry = static_cast<int>(index);
+			ImGui::PopID();
+		}
+	}
+	ImGui::EndChild();
+}
+
+void Demo::Log(std::string entry)
+{
+	_log.push_front(std::move(entry));
+	if (_log.size() > kMaxLogEntries)
+		_log.pop_back();
+	// The selection stays on the same entry as the list shifts down
+	if (_selectedLogEntry >= 0)
+		++_selectedLogEntry;
+}
+
+} // namespace demo
+
+int main(int argc, char** argv)
+{
+	std::optional<int> themeIndex = demo::ThemeFromArguments(std::span(argv + 1, argv + argc));
+	if (!themeIndex)
+	{
+		std::fprintf(stderr, "usage: %s [--theme navy|crimson]\n", argv[0]);
+		return 2;
+	}
+	return demo::Demo(*themeIndex).Run();
+}

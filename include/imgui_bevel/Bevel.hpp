@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: MIT
+// imgui-bevel - copyright (c) 2026 Lukas Hosek
+#pragma once
+#include <imgui.h>
+#include <imgui_internal.h>
+
+namespace bevel
+{
+
+// How a key looks this frame
+enum class KeyLook
+{
+	Idle,
+	Hovered,
+	// Mouse down on a key that isn't latched on
+	Held,
+	// Latched on: a selected segment, a running toggle, an open popover
+	On,
+	OnHovered,
+	Disabled,
+};
+
+// What a well holds: keys (a trough), or a value (slider, combo box, checkbox)
+enum class WellKind
+{
+	Trough,
+	Field,
+};
+
+// Paints the bevelled controls, lit from the top left: raised keys with a light top/left edge and a dark bottom/right
+// one, wells sunk into the surface with the edges swapped, a raised popover and etched frames. Draw-list only: the
+// controls do the interaction and call it to paint. The colours come from GetStyle().colors.
+class Bevel
+{
+public:
+	// Radii and the edge width in screen px at the current DPI scale. The radii follow GetStyle().cornerRadius.
+	[[nodiscard]] static float KeyRadius();
+	[[nodiscard]] static float FrameRadius();
+	[[nodiscard]] static float GrabRadius();
+	// One px at 1x; whole pixels at any scale, so the edges stay crisp
+	[[nodiscard]] static float EdgeWidth();
+
+	// Height of the wells and push buttons in a form, such as a settings popover
+	[[nodiscard]] static float FieldHeight();
+
+	[[nodiscard]] static KeyLook LookOf(bool on, bool hovered, bool held, bool disabled);
+
+	// A standalone key (not in a trough) also gets a dark ring around it
+	static void DrawKey(ImDrawList* draw, const ImRect& rect, KeyLook look, bool standalone);
+	[[nodiscard]] static ImU32 KeyTextColor(KeyLook look);
+	// A sunk key's label moves down and right by one edge
+	[[nodiscard]] static ImVec2 ContentOffset(KeyLook look);
+
+	static void DrawWell(ImDrawList* draw, const ImRect& rect, WellKind kind);
+	static void DrawGrab(ImDrawList* draw, const ImRect& rect);
+	// The popover's frame, with a soft drop shadow under it
+	static void DrawRaised(ImDrawList* draw, const ImRect& rect);
+	// A child window's groove: a dark line with a light one inside it at the top/left and outside it at the
+	// bottom/right
+	static void DrawEtchedFrame(ImDrawList* draw, const ImRect& rect);
+	// A horizontal rule two edges tall, dark over light, with its top at y
+	static void DrawEtchedRule(ImDrawList* draw, float left, float right, float y);
+	// Height DrawEtchedRule takes
+	[[nodiscard]] static float RuleHeight();
+
+private:
+	// The halves of a rectangle's outline: top and left, or bottom and right. Each half takes half of the top-right and
+	// bottom-left corners.
+	enum class Half
+	{
+		TopLeft,
+		BottomRight,
+	};
+
+	// A rounded fill, then the light top/left and the dark bottom/right edges inside it
+	static void DrawBevelRect(
+		ImDrawList* draw, const ImRect& rect, ImU32 fill, ImU32 light, ImU32 dark, float rounding);
+	// Strokes one half of the outline one edge wide, just inside rect
+	static void StrokeHalf(ImDrawList* draw, const ImRect& rect, Half half, ImU32 color, float rounding);
+	// Strokes the whole outline one edge wide, just inside rect
+	static void StrokeOutline(ImDrawList* draw, const ImRect& rect, ImU32 color, float rounding);
+	static void DrawDropShadow(ImDrawList* draw, const ImRect& rect, float rounding);
+	// Whole pixels, so the one-pixel edges land on pixel centres
+	[[nodiscard]] static ImRect Snapped(const ImRect& rect);
+	[[nodiscard]] static ImRect Expanded(const ImRect& rect, float amount);
+};
+
+} // namespace bevel

@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: MIT
+// imgui-bevel - copyright (c) 2026 Lukas Hosek
+#pragma once
+#include <imgui.h>
+
+namespace bevel::detail
+{
+
+// The text the controls set in their own font; each role has a face and a size in GetStyle().fonts
+enum class TextRole
+{
+	PopoverBody,
+	FieldValue,
+	SectionHeading,
+};
+
+// Pushes the role's face and size. A face the app didn't set falls back: semiBold to regular, regular to the current
+// font. Pop it with ImGui::PopFont().
+void PushTextFont(TextRole role);
+
+// Pushes the role's font for the lifetime of the object
+class ScopedFont
+{
+public:
+	explicit ScopedFont(TextRole role) { PushTextFont(role); }
+	~ScopedFont() { ImGui::PopFont(); }
+	ScopedFont(const ScopedFont&) = delete;
+	ScopedFont& operator=(const ScopedFont&) = delete;
+};
+
+} // namespace bevel::detail

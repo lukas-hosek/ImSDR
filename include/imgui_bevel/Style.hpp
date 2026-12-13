@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: MIT
+// imgui-bevel - copyright (c) 2026 Lukas Hosek
+#pragma once
+#include "Palette.hpp"
+#include <imgui.h>
+#include <span>
+
+namespace bevel
+{
+
+// The faces and sizes of the text the controls draw themselves. Toolbar keys (KeyGroup, SegmentedControl) and check
+// box captions use the caller's current font instead. Sizes are px at 1x scale; ImGui multiplies them by
+// style.FontScaleDpi, which the app sets.
+struct Fonts
+{
+	// nullptr: the font current at the time, at the control's size
+	ImFont* regular = nullptr;
+	// Popover section headings; nullptr: regular
+	ImFont* semiBold = nullptr;
+	// Popover rows
+	float bodySize = 13.0f;
+	// Values in fields: sliders, combo boxes, push buttons
+	float smallSize = 12.0f;
+	// Popover section headings
+	float captionSize = 11.0f;
+};
+
+struct Style
+{
+	Palette colors;
+	Fonts fonts;
+	// The corner radius of a key, in px at 1x scale. Every other radius follows from it (troughs and frames one px
+	// rounder, the slider grab one px tighter), so this sets how round all the controls look.
+	float cornerRadius = 4.0f;
+};
+
+// Adds a font compiled into the binary, such as one from imgui_bevel_embed_fonts(), to ImGui's font atlas at
+// fonts.bodySize. The atlas reads the bytes in place, so they must outlive it, as static data does.
+ImFont* AddEmbeddedFont(std::span<const unsigned char> ttf);
+
+// The style every control reads each frame, so a change shows on the next frame. Global, like ImGui::GetStyle().
+[[nodiscard]] Style& GetStyle();
+
+// The desktop content scale (ImGui's style.FontScaleDpi, never 0). The controls multiply their 1x px sizes by it.
+[[nodiscard]] float DpiScale();
+
+// Optional: sets ImGui's own colours from palette, so plain ImGui windows, scrollbars, lists and widgets match the
+// controls. Call it after switching themes too.
+void ApplyImGuiColors(const Palette& palette);
+
+} // namespace bevel

@@ -1,0 +1,11 @@
+# Build output
+build/
+/compile_commands.json
+
+# IDE
+.claude/
+.copilot/
+
+# OS
+.DS_Store
+Thumbs.db

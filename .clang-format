@@ -1,0 +1,16 @@
+---
+BasedOnStyle: LLVM
+BreakBeforeBraces: Allman
+UseTab: Always
+TabWidth: 4
+IndentWidth: 4
+NamespaceIndentation: None
+AlignConsecutiveDeclarations: None
+AlignConsecutiveAssignments: None
+AccessModifierOffset: -4
+PointerAlignment: Left
+AlignAfterOpenBracket: DontAlign
+ContinuationIndentWidth: 4
+AlignOperands: DontAlign
+AllowShortLambdasOnASingleLine: None
+ColumnLimit: 120
