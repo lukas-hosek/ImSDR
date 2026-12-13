@@ -3,8 +3,11 @@ build/
 /compile_commands.json
 
 # IDE
-.claude/
+.claude/settings.local.json
 .copilot/
+
+# Python
+__pycache__/
 
 # OS
 .DS_Store

@@ -1,0 +1,74 @@
+# imgui-bevel
+
+Bevelled controls for Dear ImGui, in C++20. They are lit from the top left: keys stand raised and sink when held or latched on, wells (troughs, slider and combo fields, checkboxes) are sunk into the surface, a popover is raised above it, and frames and rules are etched into it. Colour themes switch at runtime: Navy is the default, and Crimson (charcoal with a red accent) ships as an alternative. JetBrains Mono is bundled, so one call gives the designed look. The code is MIT; the bundled fonts are SIL OFL 1.1.
+
+It was extracted from wifiscan (github.com/lukas-hosek/wifiscan), which is still its main user.
+
+## Where it is developed
+- Active development happens in wifiscan, in its `third_party/imgui-bevel` git subtree. There wifiscan's own CLAUDE.md applies as well, with the subtree's push and pull commands. Its commits arrive in this repository on the `wifiscan` branch and are merged into `main`. Other projects use `main`
+- A standalone checkout of this repository is for merging `wifiscan` into `main`, tagging releases, and work on the demo. A commit made there reaches wifiscan through `git subtree pull` in wifiscan
+- To tell which one you are in: in the subtree, `git rev-parse --show-toplevel` is wifiscan's root, two levels up
+- Paths in this file are relative to the library's root. In the subtree that is `third_party/imgui-bevel`, so its build dir is `third_party/imgui-bevel/build`
+- wifiscan uses Navy. After a change to Navy, the controls' metrics or the fonts, wifiscan must look exactly as before
+
+## Build
+- Build system: CMake. Build dir is `build/`
+- Build: `cmake --build build -j$(nproc)`
+- `CMakeLists.txt` lists sources explicitly. Add new .cpp files by hand
+- Built on its own (top level), CMake fetches ImGui v1.92.8 with FetchContent and builds it as a core-only static `imgui` target. It also builds the demo (`build/demo/imgui_bevel_demo`), which alone adds the GLFW/OpenGL3 backends and needs GLFW. `IMGUI_BEVEL_BUILD_DEMO` exists only then. Inside another project it does neither, and links that project's ImGui target (`IMGUI_BEVEL_IMGUI_TARGET`, default `imgui`)
+- The library is always `STATIC`: ImGui's global context must be the app's, and the unused fonts drop out only of a static archive
+- Needs ImGui 1.92 or newer, for `PushFont(font, size)` and `style.FontScaleDpi`
+- `IMGUI_BEVEL_FONTS` (on by default) embeds JetBrains Mono for `LoadDefaultFonts()`. `cmake/ImGuiBevelEmbedFonts.cmake` defines `imgui_bevel_embed_fonts()`, which apps also use for their own fonts, adding them to the atlas with `AddEmbeddedFont()` (`Style.hpp`). `AddEmbeddedFont` lives in `Style.cpp`, not `DefaultFonts.cpp`, so using it never links the bundled fonts
+- There are no tests
+
+## Run
+- `./build/demo/imgui_bevel_demo [--theme crimson]`
+- The agent shell has no real terminal. It can open the demo on the X display (`:0`) for a visual check with the gui-test skill, `.claude/skills/gui-test`: `python3 .claude/skills/gui-test/gui.py start|shot|click|move|key|stop`. The demo's own arguments go after `--`: `start -- --theme crimson`. Follow the skill's rules: screenshots go in the session scratchpad, and only the demo window is captured
+
+## Layout
+- `include/imgui_bevel/`: the public headers. `src/`: their implementations, and the internal `ScopedFont.hpp`
+- `Style.hpp`: `bevel::GetStyle()` (palette, fonts, `cornerRadius`), `DpiScale()` and `ApplyImGuiColors()`. It is global, like `ImGui::GetStyle()`. The controls read it every frame, so a change shows on the next frame
+- `Palette.hpp`: `bevel::Palette`, 25 colours in groups: text, accent, surface, keys, wells, popover. Every field defaults to Navy, so `Palette{}` is Navy and a custom theme names only the fields it changes. Keep each group together: designated initializers follow declaration order
+- `Themes.hpp`: the shipped presets `bevel::themes::Navy` and `Crimson`. A new theme is one more `constexpr Palette` there
+- `DefaultFonts.hpp`: `LoadDefaultFonts()` adds JetBrains Mono Regular, SemiBold and Italic (from `fonts/JetBrainsMono/`) to the font atlas and to `GetStyle().fonts`. They sit in their own object files, so an app that never calls it doesn't link them
+- `Bevel`: paints everything: keys, wells, the slider grab, the raised popover, etched frames and rules. It is draw-list only; the controls handle interaction and call it to paint. `GetStyle().cornerRadius` sets every radius
+- The controls: `KeyGroup` (keys in a trough), `SegmentedControl`, `PushButton`, `Checkbox`, `StopSlider`, `ComboBox`, `Popover` (with form rows and rules) and `EtchedPanel`. Each is a member object, configured once and rendered every frame with the caller's state, which the caller owns
+- Fonts:
+  - `KeyGroup`, `SegmentedControl` and the `Checkbox` caption use the caller's current font.
+  - Field values push `fonts.regular` at `smallSize`, popover section headings push `fonts.semiBold` at `captionSize`, and `Popover::Begin` pushes `fonts.regular` at `bodySize`.
+  - No control uses `fonts.italic`. It completes the family for the app's own emphasized text, set at the size of the text around it.
+- Sizes in code are px at 1x scale. They are multiplied by `DpiScale()` and rounded to whole pixels, so one-pixel edges stay crisp
+- `demo/main.cpp`: a GLFW + OpenGL3 window with every control and a Navy | Crimson switch
+- `docs/`: the README screenshots, `navy.png` and `crimson.png`
+
+## Design system
+- The controls are designed in the claude.ai Design System "imgui-bevel": https://claude.ai/artifact/N2LaX7UvqztMoBiP9RSoWe (slug `aa3fb890-278e-4d7f-968a-ef03dbdc9d97`). It is private to the maintainer
+- It has every control in every state, Navy and Crimson side by side, the bevel's anatomy, both palettes with what each colour paints, and the typography rules
+- Its `tokens.json` mirrors `Palette.hpp`, `Themes.hpp`, the font sizes in `Style.hpp` and the controls' metrics (px at 1x). The previews, `components/*/preview.html`, are static renditions hand-written from the controls' code and styled by `components/bundle.css`, the bevel recipe in CSS. There is no JS bundle
+- The user may ask to bring it up to date with the code, after a new control, a new theme or a changed metric, or to use it as the reference when designing a new control or theme
+
+## Coding guidelines
+- Write human-readable, self-explaining code.
+- Use self-explaining names for variables and classes.
+- Use namespaces to separate logical parts: the public API is in `namespace bevel`, the presets in `bevel::themes`, and internals in `bevel::detail` or an anonymous namespace in the .cpp.
+- Use virtual interfaces where a class has, or is expected to have, more than one implementation, or where callers should depend only on the contract.
+- Prefer methods to free helper functions if the routine logically belongs to a class.
+- Add short comments to non-trivial code sections. Explain **why, not how**
+- Do not duplicate code.
+- Formatting: `.clang-format` (Allman braces, tabs, 120 columns).
+- Keep it generic. It depends only on ImGui and the standard library. Names, comments and examples never refer to an app: say "a settings popover", not "the HackRF settings".
+
+Every file starts with this header:
+```cpp
+// SPDX-License-Identifier: MIT
+// imgui-bevel - copyright (c) 2026 Lukas Hosek
+```
+
+### Naming conventions:
+- Namespaces `namespace bevel`
+- Interface classes: IPascalCase `class IIconPainter`
+- Implementation classes: PascalCase `class StopSlider`
+- Function variables: camelCase `int stopCount;`
+- Member variables: prefixed by underscore `std::string _id;`
+- Fields of plain data structs (`Palette`, `Fonts`, `KeySpec`): camelCase with no underscore, so designated initializers read well `Palette{.accent = ...}`
+- Free functions, member functions and member types: PascalCase `float DpiScale();`
