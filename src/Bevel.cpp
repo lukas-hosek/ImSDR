@@ -17,15 +17,16 @@ constexpr float kPi = std::numbers::pi_v<float>;
 // Height of the wells and push buttons in a form, in px at 1x scale
 constexpr float kFieldHeight = 22.0f;
 
-// A key latched on has a second, softer shadow line inside its dark top/left edge, so it reads as deeper than held
-constexpr float kOnInnerShadowAlpha = 0.35f;
-
-// The popover's drop shadow (CSS: 0 14px 36px, black at 60 %), faked with stacked translucent layers since ImGui
-// draws no blurred shadows
+// The popover's drop shadow (CSS: 0 14px 36px in Palette::popoverShadow), faked with stacked translucent layers since
+// ImGui draws no blurred shadows
 constexpr float kShadowOffsetY = 14.0f;
 constexpr float kShadowBlur = 36.0f;
-constexpr float kShadowAlpha = 0.6f;
 constexpr int kShadowLayers = 8;
+
+// Between the bottom of the key that opens a popover and the popover's top, room for the notch
+constexpr float kPopoverAnchorGap = 9.0f;
+// The notch's height and half-width
+constexpr float kNotchSize = 6.0f;
 
 } // namespace
 
@@ -40,6 +41,8 @@ float Bevel::EdgeWidth() { return std::max(1.0f, std::round(DpiScale())); }
 float Bevel::FieldHeight() { return std::round(kFieldHeight * DpiScale()); }
 
 float Bevel::RuleHeight() { return 2.0f * EdgeWidth(); }
+
+float Bevel::PopoverAnchorGap() { return std::round(kPopoverAnchorGap * DpiScale()); }
 
 KeyLook Bevel::LookOf(bool on, bool hovered, bool held, bool disabled)
 {
@@ -103,8 +106,8 @@ void Bevel::DrawKey(ImDrawList* draw, const ImRect& rect, KeyLook look, bool sta
 	{
 		ImU32 face = look == KeyLook::On ? colors.keyFaceOn : colors.keyFaceOnHover;
 		DrawBevelRect(draw, key, face, colors.wellShadow, colors.keyOnHighlight, rounding);
-		StrokeHalf(draw, Expanded(key, -edge), Half::TopLeft, WithAlpha(IM_COL32_BLACK, kOnInnerShadowAlpha),
-			std::max(0.0f, rounding - edge));
+		// A second, softer line inside the dark edge, so a key latched on reads deeper than one held
+		StrokeHalf(draw, Expanded(key, -edge), Half::TopLeft, colors.onInnerShadow, std::max(0.0f, rounding - edge));
 		break;
 	}
 	}
@@ -123,7 +126,7 @@ void Bevel::DrawWell(ImDrawList* draw, const ImRect& rect, WellKind kind)
 void Bevel::DrawGrab(ImDrawList* draw, const ImRect& rect)
 {
 	const Palette& colors = GetStyle().colors;
-	DrawBevelRect(draw, Snapped(rect), colors.accent, colors.accentTextHover, colors.grabShadow, GrabRadius());
+	DrawBevelRect(draw, Snapped(rect), colors.accent, colors.grabHighlight, colors.grabShadow, GrabRadius());
 }
 
 void Bevel::DrawRaised(ImDrawList* draw, const ImRect& rect)
@@ -141,7 +144,26 @@ void Bevel::DrawRaised(ImDrawList* draw, const ImRect& rect)
 	StrokeOutline(draw, frame, colors.outline, rounding);
 	ImRect inner = Expanded(frame, -edge);
 	StrokeHalf(draw, inner, Half::TopLeft, colors.popoverHighlight, innerRounding);
-	StrokeHalf(draw, inner, Half::BottomRight, colors.background, innerRounding);
+	StrokeHalf(draw, inner, Half::BottomRight, colors.popoverInnerShadow, innerRounding);
+	draw->PopClipRect();
+}
+
+void Bevel::DrawNotch(ImDrawList* draw, float centreX, float edgeY, NotchDirection direction)
+{
+	const Palette& colors = GetStyle().colors;
+	float notch = std::round(kNotchSize * DpiScale());
+	float edge = EdgeWidth();
+	float x = std::round(centreX);
+	// +1 when the notch points down, off the panel's bottom edge
+	float outward = direction == NotchDirection::Up ? -1.0f : 1.0f;
+	float tip = edgeY + outward * notch;
+	// The fill covers the frame's edges under the notch's base, so the notch reads as part of the panel
+	float base = edgeY - outward * 2.0f * edge;
+	draw->PushClipRectFullScreen();
+	draw->AddTriangleFilled(
+		ImVec2(x - notch - 2.0f * edge, base), ImVec2(x, tip), ImVec2(x + notch + 2.0f * edge, base), colors.popoverBg);
+	draw->AddLine(ImVec2(x - notch, edgeY), ImVec2(x, tip), colors.outline, edge);
+	draw->AddLine(ImVec2(x, tip), ImVec2(x + notch, edgeY), colors.outline, edge);
 	draw->PopClipRect();
 }
 
@@ -222,7 +244,7 @@ void Bevel::DrawDropShadow(ImDrawList* draw, const ImRect& rect, float rounding)
 	float scale = DpiScale();
 	float blur = kShadowBlur * scale;
 	ImVec2 offset(0.0f, kShadowOffsetY * scale);
-	ImU32 layerColor = WithAlpha(IM_COL32_BLACK, kShadowAlpha / kShadowLayers);
+	ImU32 layerColor = WithAlpha(GetStyle().colors.popoverShadow, 1.0f / kShadowLayers);
 	// Layers from half the blur inside the shadow's box to half the blur outside it: they pile up to the full alpha
 	// in the middle and fade out over the blur, like a Gaussian edge
 	for (int layer = 0; layer < kShadowLayers; ++layer)

@@ -42,6 +42,8 @@ add_library(imgui_bevel STATIC
 	src/ComboBox.cpp
 	src/Popover.cpp
 	src/EtchedPanel.cpp
+	src/ThemeRegistry.cpp
+	src/ThemePicker.cpp
 )
 add_library(imgui_bevel::imgui_bevel ALIAS imgui_bevel)
 

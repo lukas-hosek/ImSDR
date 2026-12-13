@@ -20,21 +20,23 @@ struct Palette
 	ImU32 valueText = IM_COL32(200, 208, 222, 255);
 	ImU32 mutedText = IM_COL32(155, 168, 185, 255);
 
-	// Accent: the slider grab's face; labels of keys latched on and check marks; the same hovered, which is also the
-	// grab's lit edge; the grab's dark edge
+	// Accent: the slider grab's face; labels of keys latched on and check marks; the same hovered; the grab's lit edge
+	// (always lighter than the accent, while the hovered label goes darker in a light theme); the grab's dark edge
 	ImU32 accent = IM_COL32(59, 130, 246, 255);
 	ImU32 accentText = IM_COL32(96, 165, 250, 255);
 	ImU32 accentTextHover = IM_COL32(147, 197, 253, 255);
+	ImU32 grabHighlight = IM_COL32(147, 197, 253, 255);
 	ImU32 grabShadow = IM_COL32(30, 79, 168, 255);
 
-	// Surface: what the controls sit on, which is also the popover's inner dark edge; the darkest line, around
-	// standalone keys, the popover and etched frames; the light line of an etched frame
+	// Surface: what the controls sit on; the darkest line, around standalone keys, the popover and etched frames; the
+	// light line of an etched frame
 	ImU32 background = IM_COL32(11, 13, 18, 255);
 	ImU32 outline = IM_COL32(5, 6, 10, 255);
 	ImU32 etchHighlight = IM_COL32(38, 44, 58, 255);
 
 	// Keys, raised: the face idle, hovered, held, latched on, and latched on and hovered; the lit top/left edge, idle
-	// and hovered; the dark bottom/right edge; the lit bottom/right edge of a key sunk by being latched on
+	// and hovered; the dark bottom/right edge; the lit bottom/right edge of a key sunk by being latched on; the
+	// translucent second line inside a latched key's dark top/left edge, so it reads deeper than held
 	ImU32 keyFace = IM_COL32(39, 44, 60, 255);
 	ImU32 keyFaceHover = IM_COL32(47, 53, 73, 255);
 	ImU32 keyFaceHeld = IM_COL32(26, 30, 41, 255);
@@ -44,6 +46,7 @@ struct Palette
 	ImU32 keyHighlightHover = IM_COL32(83, 93, 123, 255);
 	ImU32 keyShadow = IM_COL32(18, 21, 29, 255);
 	ImU32 keyOnHighlight = IM_COL32(44, 51, 70, 255);
+	ImU32 onInnerShadow = IM_COL32(0, 0, 0, 89);
 
 	// Wells, sunk (troughs, slider and combo fields, check boxes): the fill; the dark top/left edge; the lit
 	// bottom/right edge, which is also the light half of a rule; the stop marks along a slider
@@ -52,9 +55,14 @@ struct Palette
 	ImU32 wellHighlight = IM_COL32(42, 48, 66, 255);
 	ImU32 sliderTick = IM_COL32(75, 82, 102, 255);
 
-	// Popover, raised: the panel's fill and its inner lit edge
+	// Popover, raised (also the combo box's and theme picker's lists): the panel's fill; its inner lit edge; its
+	// inner dark edge; the translucent drop shadow under it; the tint behind a list row under the mouse, white on a
+	// dark theme and black on a light one, used at kListHoveredAlpha
 	ImU32 popoverBg = IM_COL32(23, 27, 38, 255);
 	ImU32 popoverHighlight = IM_COL32(58, 66, 88, 255);
+	ImU32 popoverInnerShadow = IM_COL32(11, 13, 18, 255);
+	ImU32 popoverShadow = IM_COL32(0, 0, 0, 153);
+	ImU32 listHoverTint = IM_COL32(255, 255, 255, 255);
 };
 
 // The color with its alpha multiplied by alphaScale (0..1)

@@ -14,9 +14,6 @@ namespace
 {
 
 // Layout in px at 1x scale, from the design
-// Between the anchor key's bottom and the popover's top, room for the notch
-constexpr float kAnchorGap = 9.0f;
-constexpr float kNotchSize = 6.0f;
 constexpr ImVec2 kPadding{14.0f, 12.0f};
 constexpr float kFramePaddingX = 8.0f;
 constexpr ImVec2 kItemSpacing{8.0f, 6.0f};
@@ -43,7 +40,7 @@ bool Popover::Begin(const ImRect& anchor)
 	float scale = DpiScale();
 	float rightEdge = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
 	ImGui::SetNextWindowPos(
-		ImVec2(rightEdge, anchor.Max.y + std::round(kAnchorGap * scale)), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
+		ImVec2(rightEdge, anchor.Max.y + Bevel::PopoverAnchorGap()), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
 	ImGui::SetNextWindowSize(ImVec2(std::round(_width * scale), 0.0f));
 
 	// The popover draws its own raised frame, so ImGui's background and border stay out of the way. Only while the
@@ -59,7 +56,7 @@ bool Popover::Begin(const ImRect& anchor)
 
 	ImGuiWindow* window = ImGui::GetCurrentWindow();
 	Bevel::DrawRaised(window->DrawList, window->Rect());
-	DrawNotch(window->DrawList, anchor.GetCenter().x, window->Pos.y);
+	Bevel::DrawNotch(window->DrawList, anchor.GetCenter().x, window->Pos.y, NotchDirection::Up);
 
 	if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
 		ImGui::CloseCurrentPopup();
@@ -90,22 +87,6 @@ void Popover::PopContentStyle()
 {
 	ImGui::PopStyleColor(kContentStyleColorCount);
 	ImGui::PopStyleVar(kContentStyleVarCount);
-}
-
-void Popover::DrawNotch(ImDrawList* draw, float centreX, float top)
-{
-	float notch = std::round(kNotchSize * DpiScale());
-	float edge = Bevel::EdgeWidth();
-	float x = std::round(centreX);
-	// The fill covers the frame's top edges under the notch's base, so the notch reads as part of the panel
-	float base = top + 2.0f * edge;
-	draw->PushClipRectFullScreen();
-	draw->AddTriangleFilled(ImVec2(x - notch - 2.0f * edge, base), ImVec2(x, top - notch),
-		ImVec2(x + notch + 2.0f * edge, base), GetStyle().colors.popoverBg);
-	ImU32 outline = GetStyle().colors.outline;
-	draw->AddLine(ImVec2(x - notch, top), ImVec2(x, top - notch), outline, edge);
-	draw->AddLine(ImVec2(x, top - notch), ImVec2(x + notch, top), outline, edge);
-	draw->PopClipRect();
 }
 
 void Popover::Section(const char* title)

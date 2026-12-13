@@ -2,15 +2,23 @@
 
 Bevelled controls for [Dear ImGui](https://github.com/ocornut/imgui), lit from the top left. Keys stand raised and sink when you hold them or latch them on. Sliders, combo boxes and check boxes sit in wells sunk into the surface. A popover is raised above the surface, and panels are framed by an etched groove.
 
-Colour themes switch at runtime. **Navy** is the default and **Crimson** is included; a theme of your own takes a few lines. JetBrains Mono is bundled, so one call gives the designed look.
+Colour themes switch at runtime. **Navy** is the default; **Crimson** (dark), **Frost**, **Bone** and **Daylight** (light) are included, a `ThemePicker` lets the user choose, and a theme of your own takes a few lines. JetBrains Mono is bundled, so one call gives the designed look.
 
-<img src="docs/navy.png" alt="The demo in the Navy theme, with the settings popover open" width="49%"> <img src="docs/crimson.png" alt="The demo in the Crimson theme, with the settings popover open" width="49%">
+<img src="docs/navy.png" alt="The demo in the Navy theme, with the settings popover open" width="49%"> <img src="docs/frost.png" alt="The demo in the Frost theme, with the settings popover open" width="49%">
+
+<details>
+<summary>Crimson, Bone and Daylight</summary>
+
+<img src="docs/crimson.png" alt="The demo in the Crimson theme, with the settings popover open" width="49%"> <img src="docs/bone.png" alt="The demo in the Bone theme, with the settings popover open" width="49%">
+<img src="docs/daylight.png" alt="The demo in the Daylight theme, with the settings popover open" width="49%">
+
+</details>
 
 ## The controls
 
 | Control | What it is |
 |---|---|
-| `KeyGroup` | A row of keys in a trough, with text or icons. You decide which keys are latched on and what a click does. |
+| `KeyGroup` | A row of keys in a trough, with text or icons. You decide which keys are latched on and what a click does. `SetHeight` fits it into a smaller row, such as a status line. |
 | `SegmentedControl` | A `KeyGroup` with exactly one key on, such as a choice of view. |
 | `PushButton` | A raised key standing on its own. |
 | `Checkbox` | A sunken box with a check mark, then a caption. |
@@ -18,6 +26,7 @@ Colour themes switch at runtime. **Navy** is the default and **Crimson** is incl
 | `ComboBox` | A drop-down list in a sunken well. |
 | `Popover` | A raised panel hanging from the key that opened it, holding a form: `Section` headings, `Row` labels, etched `Rule`s. |
 | `EtchedPanel` | A child window framed by an etched groove. |
+| `ThemePicker` | A key with a contrast icon that opens a list of the registered themes, each beside a sample key in its colours. |
 | `Bevel` | The painter behind all of them, for drawing your own controls in the same style. |
 
 Each control is a member object: configure it once, then render it every frame with your state. Your code keeps the state; the control only shows it and reports changes.
@@ -105,40 +114,53 @@ bevel::ApplyImGuiColors(bevel::GetStyle().colors);  // optional: plain ImGui wid
 
 ## Themes
 
-`bevel::GetStyle()` holds the palette, the fonts and the corner radius. Every control reads it each frame, so a change shows on the next frame.
+`bevel::GetStyle()` holds the palette, whether it is a light theme's (`isLight`), the fonts and the corner radius. Every control reads it each frame, so a change shows on the next frame.
+
+A theme is a name, a `Palette` and `isLight`. The library registers its own five in a theme registry (`ThemeRegistry.hpp`); you add yours with the same call, and a `ThemePicker` lists them all. `isLight` also tells your own drawing, such as a chart, which background it is on.
 
 ```cpp
-#include <imgui_bevel/Themes.hpp>
+#include <imgui_bevel/ThemePicker.hpp>
+#include <imgui_bevel/ThemeRegistry.hpp>
 
 // Do nothing: Navy
 
-// Switch, at any time
-bevel::GetStyle().colors = bevel::themes::Crimson;
-bevel::ApplyImGuiColors(bevel::themes::Crimson);    // if your plain ImGui windows should follow
-
-// Your own: name only the colours you change; the rest stay Navy
+// Your own, registered at startup: name only the colours you change; the rest stay Navy
 constexpr bevel::Palette Teal{
 	.accent = IM_COL32(20, 184, 166, 255),
 	.accentText = IM_COL32(45, 212, 191, 255),
 	.accentTextHover = IM_COL32(153, 246, 228, 255),
+	.grabHighlight = IM_COL32(153, 246, 228, 255),
 	.grabShadow = IM_COL32(15, 118, 110, 255),
 };
-bevel::GetStyle().colors = Teal;
+bevel::RegisterTheme({"Teal", Teal, false});        // returns its index in bevel::Themes()
+
+// Switch, at any time: the controls, isLight and ImGui's own colours
+bevel::ApplyTheme(*bevel::FindTheme("crimson"));    // names match ignoring case
+
+// Or let the user pick: the picker paints, you apply (and may save the choice)
+bevel::ThemePicker _themePicker{"theme"};           // a member
+int picked = _themePicker.Render(_themeIndex);      // the picked index, or -1
+if (picked >= 0)
+	bevel::ApplyTheme(bevel::Themes()[_themeIndex = picked]);
 
 // Rounder or squarer corners on every control (px at 1x scale)
 bevel::GetStyle().cornerRadius = 6.0f;
 ```
 
-`bevel::Palette` holds 25 colours in groups. Designated initializers must follow the order of these groups. Start with the accent group: on its own, it gives a new theme. Change the surface, key and well groups together, keeping the lightness steps between them, so the bevels keep their depth.
+The palettes themselves are in `Themes.hpp` (`bevel::themes::Navy` and the rest), for use without the registry: set `GetStyle().colors` and call `ApplyImGuiColors(palette, isLight)`.
+
+A light theme spells every field. Keep its surface off white so the lit edge has room, make the accent texts darker than the accent, and lower `popoverShadow` and `onInnerShadow` (the shipped ones use black at 0.18 and 0.15).
+
+`bevel::Palette` holds 30 colours in groups. Designated initializers must follow the order of these groups. Start with the accent group: on its own, it gives a new theme. Change the surface, key and well groups together, keeping the lightness steps between them, so the bevels keep their depth.
 
 | Group | Fields | What they paint |
 |---|---|---|
 | Text | `text`, `valueText`, `mutedText` | Values and hovered labels; form row labels; idle key labels and section headings |
-| Accent | `accent`, `accentText`, `accentTextHover`, `grabShadow` | The slider grab; labels of keys latched on and check marks; their hover and the grab's lit edge; the grab's dark edge |
+| Accent | `accent`, `accentText`, `accentTextHover`, `grabHighlight`, `grabShadow` | The slider grab; labels of keys latched on and check marks; their hover; the grab's lit and dark edges |
 | Surface | `background`, `outline`, `etchHighlight` | What the controls sit on; the darkest line around frames and standalone keys; the light line of an etched frame |
-| Keys | `keyFace…`, `keyHighlight…`, `keyShadow`, `keyOnHighlight` | Raised keys in each state: the face, the lit top/left edge, the dark bottom/right edge |
+| Keys | `keyFace…`, `keyHighlight…`, `keyShadow`, `keyOnHighlight`, `onInnerShadow` | Raised keys in each state: the face, the lit top/left edge, the dark bottom/right edge; a latched key's inner shadow |
 | Wells | `wellFill`, `wellShadow`, `wellHighlight`, `sliderTick` | Sunk wells: the fill, the dark top/left edge, the lit bottom/right edge, slider stop marks |
-| Popover | `popoverBg`, `popoverHighlight` | The raised panel's fill and its inner lit edge |
+| Popover | `popoverBg`, `popoverHighlight`, `popoverInnerShadow`, `popoverShadow`, `listHoverTint` | The raised panel's fill, its inner lit and dark edges, its drop shadow; the tint behind a list row under the mouse |
 
 ## Fonts
 
@@ -175,7 +197,7 @@ Built on its own, the project fetches ImGui 1.92.8 and builds the demo, which ne
 ```bash
 cmake -S . -B build
 cmake --build build -j$(nproc)
-./build/demo/imgui_bevel_demo              # or --theme crimson
+./build/demo/imgui_bevel_demo              # or --theme crimson, frost, bone, daylight, teal
 ```
 
 `-DIMGUI_BEVEL_BUILD_DEMO=OFF` builds only the library, without GLFW.

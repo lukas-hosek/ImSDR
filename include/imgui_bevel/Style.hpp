@@ -28,9 +28,17 @@ struct Fonts
 	float captionSize = 11.0f;
 };
 
+// How strongly list rows are tinted: the selected row and a row being clicked with Palette::accent, a row under the
+// mouse with Palette::listHoverTint
+inline constexpr float kListSelectedAlpha = 0.14f;
+inline constexpr float kListActiveAlpha = 0.22f;
+inline constexpr float kListHoveredAlpha = 10.0f / 255.0f;
+
 struct Style
 {
 	Palette colors;
+	// Whether colors is a light theme's, for colours that a palette doesn't hold but that must suit its background
+	bool isLight = false;
 	Fonts fonts;
 	// The corner radius of a key, in px at 1x scale. Every other radius follows from it (troughs and frames one px
 	// rounder, the slider grab one px tighter), so this sets how round all the controls look.
@@ -48,7 +56,8 @@ ImFont* AddEmbeddedFont(std::span<const unsigned char> ttf);
 [[nodiscard]] float DpiScale();
 
 // Optional: sets ImGui's own colours from palette, so plain ImGui windows, scrollbars, lists and widgets match the
-// controls. Call it after switching themes too.
-void ApplyImGuiColors(const Palette& palette);
+// controls. Call it after switching themes too (ApplyTheme does). isLight picks darker borders and scrollbar grabs,
+// as a light theme's highlights are near white.
+void ApplyImGuiColors(const Palette& palette, bool isLight = false);
 
 } // namespace bevel

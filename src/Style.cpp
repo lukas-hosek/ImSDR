@@ -42,7 +42,7 @@ ImU32 WithAlpha(ImU32 color, float alphaScale)
 	return (color & ~IM_COL32_A_MASK) | (scaled << IM_COL32_A_SHIFT);
 }
 
-void ApplyImGuiColors(const Palette& palette)
+void ApplyImGuiColors(const Palette& palette, bool isLight)
 {
 	ImVec4* colors = ImGui::GetStyle().Colors;
 	auto set = [colors](ImGuiCol slot, ImU32 color)
@@ -55,8 +55,10 @@ void ApplyImGuiColors(const Palette& palette)
 	set(ImGuiCol_WindowBg, palette.background);
 	set(ImGuiCol_ChildBg, palette.background);
 	set(ImGuiCol_PopupBg, palette.popoverBg);
-	set(ImGuiCol_Border, palette.etchHighlight);
-	set(ImGuiCol_Separator, palette.etchHighlight);
+	// A light theme's etch highlight is near white, so its lines take the key shadow instead
+	ImU32 line = isLight ? palette.keyShadow : palette.etchHighlight;
+	set(ImGuiCol_Border, line);
+	set(ImGuiCol_Separator, line);
 
 	// Plain ImGui widgets: frames as wells, buttons as keys
 	set(ImGuiCol_FrameBg, palette.wellFill);
@@ -70,15 +72,18 @@ void ApplyImGuiColors(const Palette& palette)
 	set(ImGuiCol_SliderGrabActive, palette.accentTextHover);
 
 	// Selectables, tree nodes and table rows: a tint of the accent, as in the combo box's list
-	set(ImGuiCol_Header, WithAlpha(palette.accent, 0.14f));
-	set(ImGuiCol_HeaderHovered, IM_COL32(255, 255, 255, 10));
-	set(ImGuiCol_HeaderActive, WithAlpha(palette.accent, 0.22f));
+	set(ImGuiCol_Header, WithAlpha(palette.accent, kListSelectedAlpha));
+	set(ImGuiCol_HeaderHovered, WithAlpha(palette.listHoverTint, kListHoveredAlpha));
+	set(ImGuiCol_HeaderActive, WithAlpha(palette.accent, kListActiveAlpha));
 	set(ImGuiCol_TextSelectedBg, WithAlpha(palette.accent, 0.35f));
 
 	set(ImGuiCol_ScrollbarBg, IM_COL32(0, 0, 0, 0));
-	set(ImGuiCol_ScrollbarGrab, palette.popoverHighlight);
-	set(ImGuiCol_ScrollbarGrabHovered, palette.keyHighlight);
-	set(ImGuiCol_ScrollbarGrabActive, palette.keyHighlight);
+	// Likewise the highlights the grabs use on a dark theme are white on a light one
+	ImU32 grab = isLight ? palette.keyShadow : palette.popoverHighlight;
+	ImU32 grabHovered = isLight ? palette.wellShadow : palette.keyHighlight;
+	set(ImGuiCol_ScrollbarGrab, grab);
+	set(ImGuiCol_ScrollbarGrabHovered, grabHovered);
+	set(ImGuiCol_ScrollbarGrabActive, grabHovered);
 }
 
 namespace detail
@@ -94,6 +99,9 @@ void PushTextFont(TextRole role)
 		return;
 	case TextRole::FieldValue:
 		ImGui::PushFont(fonts.regular, fonts.smallSize);
+		return;
+	case TextRole::KeySample:
+		ImGui::PushFont(fonts.regular, fonts.captionSize);
 		return;
 	case TextRole::SectionHeading:
 		ImGui::PushFont(fonts.semiBold != nullptr ? fonts.semiBold : fonts.regular, fonts.captionSize);

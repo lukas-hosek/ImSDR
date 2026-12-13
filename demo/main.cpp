@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 // imgui-bevel - copyright (c) 2026 Lukas Hosek
 //
-// The demo: every control in one window. A toolbar switches the theme and drives a waveform, a settings popover edits
-// it, and a list of plain ImGui rows logs each change, to show ApplyImGuiColors() too.
+// The demo: every control in one window. A toolbar drives a waveform and ends in a theme picker, a settings popover
+// edits the wave, and a list of plain ImGui rows logs each change, to show ApplyImGuiColors() too. Besides the
+// library's themes, it registers one of its own, Teal.
 //
-//     imgui_bevel_demo [--theme navy|crimson]
+//     imgui_bevel_demo [--theme NAME]
 #include <GLFW/glfw3.h>
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <deque>
@@ -24,7 +24,8 @@
 #include <imgui_bevel/SegmentedControl.hpp>
 #include <imgui_bevel/StopSlider.hpp>
 #include <imgui_bevel/Style.hpp>
-#include <imgui_bevel/Themes.hpp>
+#include <imgui_bevel/ThemePicker.hpp>
+#include <imgui_bevel/ThemeRegistry.hpp>
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_opengl3.h>
 #include <numbers>
@@ -50,25 +51,25 @@ constexpr float kToolbarFontSize = 15.0f;
 constexpr float kPopoverWidth = 340.0f;
 constexpr size_t kMaxLogEntries = 100;
 
-constexpr std::array<const char*, 2> kThemeLabels{"Navy", "Crimson"};
-constexpr std::array<const bevel::Palette*, 2> kThemes{&bevel::themes::Navy, &bevel::themes::Crimson};
 constexpr std::array<const char*, 3> kWaveLabels{"Sine", "Square", "Saw"};
 const std::array<std::string, 3> kLineOptions{"Thin", "Medium", "Thick"};
 constexpr std::array<int, 5> kAmplitudePercent{20, 40, 60, 80, 100};
 constexpr std::array<float, 4> kSpeeds{0.25f, 0.5f, 1.0f, 2.0f};
 constexpr int kMaxCycles = 8;
 
-void DrawPlayIcon(ImDrawList* draw, ImVec2 centre, ImU32 color)
+void DrawPlayIcon(ImDrawList* draw, const ImRect& key, ImU32 color)
 {
 	float scale = bevel::DpiScale();
+	ImVec2 centre = key.GetCenter();
 	// Optically centred: a triangle's mass sits left of its bounding box centre
 	draw->AddTriangleFilled(centre + ImVec2(-3.5f, -4.5f) * scale, centre + ImVec2(4.5f, 0.0f) * scale,
 		centre + ImVec2(-3.5f, 4.5f) * scale, color);
 }
 
-void DrawCogIcon(ImDrawList* draw, ImVec2 centre, ImU32 color)
+void DrawCogIcon(ImDrawList* draw, const ImRect& key, ImU32 color)
 {
 	float scale = bevel::DpiScale();
+	ImVec2 centre = key.GetCenter();
 	constexpr int kTeeth = 8;
 	// A ring with eight square teeth around it
 	draw->AddCircle(centre, 4.4f * scale, color, 0, 2.0f * scale);
@@ -80,31 +81,27 @@ void DrawCogIcon(ImDrawList* draw, ImVec2 centre, ImU32 color)
 	}
 }
 
-std::string Lowercase(std::string_view text)
-{
-	std::string lower(text);
-	std::ranges::transform(lower, lower.begin(),
-		[](unsigned char c)
-		{
-			return static_cast<char>(std::tolower(c));
-		});
-	return lower;
-}
+// A dark theme of the demo's own, registered beside the library's: a Palette names only what it changes from Navy
+constexpr bevel::Palette kTeal{
+	.accent = IM_COL32(20, 184, 166, 255),
+	.accentText = IM_COL32(45, 212, 191, 255),
+	.accentTextHover = IM_COL32(153, 246, 228, 255),
+	.grabHighlight = IM_COL32(153, 246, 228, 255),
+	.grabShadow = IM_COL32(15, 118, 110, 255),
+};
 
-// The theme the command line asks for (Navy without arguments), or nothing when it asks for anything else
-std::optional<int> ThemeFromArguments(std::span<char* const> arguments)
+// The registered theme the command line asks for (the first without arguments), or nothing when it asks for anything
+// else
+std::optional<size_t> ThemeFromArguments(std::span<char* const> arguments)
 {
 	if (arguments.empty())
 		return 0;
 	if (arguments.size() != 2 || std::string_view(arguments[0]) != "--theme")
 		return std::nullopt;
-	std::string wanted = Lowercase(arguments[1]);
-	for (size_t index = 0; index < kThemeLabels.size(); ++index)
-	{
-		if (Lowercase(kThemeLabels[index]) == wanted)
-			return static_cast<int>(index);
-	}
-	return std::nullopt;
+	const bevel::Theme* wanted = bevel::FindTheme(arguments[1]);
+	if (wanted == nullptr)
+		return std::nullopt;
+	return static_cast<size_t>(wanted - bevel::Themes().data());
 }
 
 } // namespace
@@ -131,7 +128,7 @@ struct WaveSettings
 class Demo
 {
 public:
-	explicit Demo(int themeIndex) : _themeIndex(themeIndex) {}
+	explicit Demo(size_t themeIndex) : _themeIndex(themeIndex) {}
 
 	// Opens the window and runs until it is closed; returns the process exit code
 	int Run();
@@ -153,7 +150,6 @@ private:
 	// The wave's height, -1..1, at time t in cycles
 	[[nodiscard]] float WaveValue(float t) const;
 
-	bevel::SegmentedControl _themeToggle{"theme", kThemeLabels};
 	bevel::KeyGroup _waveKeys{"wavekeys", {{"play", DrawPlayIcon}, {"settings", DrawCogIcon}}};
 	bevel::SegmentedControl _waveToggle{"wave", kWaveLabels};
 	bevel::Popover _settings{"settings", kPopoverWidth};
@@ -164,8 +160,9 @@ private:
 	bevel::Checkbox _grid{"grid"};
 	bevel::StopSlider _speed{"speed", true};
 	bevel::PushButton _reset{"Reset"};
+	bevel::ThemePicker _themePicker{"theme"};
 
-	int _themeIndex;
+	size_t _themeIndex;
 	int _waveIndex = 0;
 	bool _running = true;
 	// Where the wave starts, in cycles
@@ -214,7 +211,7 @@ int Demo::Run()
 	style.FontSizeBase = bevel::GetStyle().fonts.bodySize;
 	style.FontScaleDpi = dpiScale;
 	ApplyTheme();
-	Log(std::format("Theme: {}", kThemeLabels[_themeIndex]));
+	Log(std::format("Theme: {}", bevel::Themes()[_themeIndex].name));
 
 	ImGui_ImplGlfw_InitForOpenGL(window, true);
 	ImGui_ImplOpenGL3_Init("#version 130");
@@ -256,12 +253,7 @@ int Demo::Run()
 	return 0;
 }
 
-void Demo::ApplyTheme()
-{
-	const bevel::Palette& palette = *kThemes[_themeIndex];
-	bevel::GetStyle().colors = palette;
-	bevel::ApplyImGuiColors(palette);
-}
+void Demo::ApplyTheme() { bevel::ApplyTheme(bevel::Themes()[_themeIndex]); }
 
 void Demo::RenderFrame(float deltaSeconds)
 {
@@ -299,17 +291,11 @@ void Demo::RenderToolbar()
 {
 	// The current font (LoadDefaultFonts made it the bundled Regular) at the toolbar size
 	ImGui::PushFont(nullptr, kToolbarFontSize);
-	if (_themeToggle.Render(_themeIndex))
-	{
-		ApplyTheme();
-		Log(std::format("Theme: {}", kThemeLabels[_themeIndex]));
-	}
-
-	// The wave's keys and its shape toggle sit at the right end
+	// The wave's keys, its shape toggle and the theme picker sit at the right end, the picker last in a trough of its
+	// own. The settings popover hangs from the right edge, so the cog stays near it.
 	float spacing = ImGui::GetStyle().ItemSpacing.x;
-	ImGui::SameLine();
 	float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
-	ImGui::SetCursorPosX(right - (_waveKeys.Width() + spacing + _waveToggle.Width()));
+	ImGui::SetCursorPosX(right - (_waveKeys.Width() + spacing + _waveToggle.Width() + spacing + _themePicker.Width()));
 	uint32_t onMask = (_running ? 1u << PlayKey : 0u) | (_settings.IsOpen() ? 1u << SettingsKey : 0u);
 	int clicked = _waveKeys.Render(onMask);
 	if (clicked == PlayKey)
@@ -325,6 +311,17 @@ void Demo::RenderToolbar()
 	ImGui::SameLine();
 	if (_waveToggle.Render(_waveIndex))
 		Log(std::format("Wave: {}", kWaveLabels[_waveIndex]));
+
+	ImGui::SameLine();
+	int picked = _themePicker.Render(_themeIndex);
+	if (picked >= 0 && static_cast<size_t>(picked) != _themeIndex)
+	{
+		_themeIndex = static_cast<size_t>(picked);
+		ApplyTheme();
+		Log(std::format("Theme: {}", bevel::Themes()[_themeIndex].name));
+	}
+	if (_themePicker.IsHovered())
+		ImGui::SetTooltip("Colour theme");
 	ImGui::PopFont();
 
 	if (_settings.Begin(_waveKeys.KeyRect(SettingsKey)))
@@ -401,15 +398,17 @@ void Demo::RenderWave(float deltaSeconds)
 	{
 		constexpr int kColumns = 8;
 		constexpr int kRows = 4;
+		// A light theme's etch highlight is near white, so its grid takes the key shadow, as ImGui's borders do
+		ImU32 gridColor = bevel::GetStyle().isLight ? colors.keyShadow : colors.etchHighlight;
 		for (int column = 1; column < kColumns; ++column)
 		{
 			float x = std::round(min.x + size.x * static_cast<float>(column) / kColumns);
-			draw->AddLine(ImVec2(x, min.y), ImVec2(x, max.y), colors.etchHighlight, scale);
+			draw->AddLine(ImVec2(x, min.y), ImVec2(x, max.y), gridColor, scale);
 		}
 		for (int row = 1; row < kRows; ++row)
 		{
 			float y = std::round(min.y + size.y * static_cast<float>(row) / kRows);
-			draw->AddLine(ImVec2(min.x, y), ImVec2(max.x, y), colors.etchHighlight, scale);
+			draw->AddLine(ImVec2(min.x, y), ImVec2(max.x, y), gridColor, scale);
 		}
 	}
 
@@ -488,10 +487,14 @@ void Demo::Log(std::string entry)
 
 int main(int argc, char** argv)
 {
-	std::optional<int> themeIndex = demo::ThemeFromArguments(std::span(argv + 1, argv + argc));
+	bevel::RegisterTheme({"Teal", demo::kTeal, false});
+	std::optional<size_t> themeIndex = demo::ThemeFromArguments(std::span(argv + 1, argv + argc));
 	if (!themeIndex)
 	{
-		std::fprintf(stderr, "usage: %s [--theme navy|crimson]\n", argv[0]);
+		std::string names;
+		for (const bevel::Theme& theme : bevel::Themes())
+			names += (names.empty() ? "" : "|") + theme.name;
+		std::fprintf(stderr, "usage: %s [--theme %s]\n", argv[0], names.c_str());
 		return 2;
 	}
 	return demo::Demo(*themeIndex).Run();

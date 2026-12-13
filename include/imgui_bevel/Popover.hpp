@@ -39,7 +39,6 @@ public:
 private:
 	static void PushContentStyle(float scale);
 	static void PopContentStyle();
-	static void DrawNotch(ImDrawList* draw, float centreX, float top);
 
 	std::string _id;
 	float _width;

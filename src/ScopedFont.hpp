@@ -12,6 +12,8 @@ enum class TextRole
 	PopoverBody,
 	FieldValue,
 	SectionHeading,
+	// The label of a small sample key, such as a theme picker's "Aa"
+	KeySample,
 };
 
 // Pushes the role's face and size. A face the app didn't set falls back: semiBold to regular, regular to the current

@@ -27,6 +27,13 @@ enum class WellKind
 	Field,
 };
 
+// Which way a raised panel's notch points: up at a key above the panel, or down at a key below it
+enum class NotchDirection
+{
+	Up,
+	Down,
+};
+
 // Paints the bevelled controls, lit from the top left: raised keys with a light top/left edge and a dark bottom/right
 // one, wells sunk into the surface with the edges swapped, a raised popover and etched frames. Draw-list only: the
 // controls do the interaction and call it to paint. The colours come from GetStyle().colors.
@@ -55,6 +62,11 @@ public:
 	static void DrawGrab(ImDrawList* draw, const ImRect& rect);
 	// The popover's frame, with a soft drop shadow under it
 	static void DrawRaised(ImDrawList* draw, const ImRect& rect);
+	// The notch on a raised panel's edge at edgeY (its top edge for Up, its bottom edge for Down), pointing at the key
+	// that opened it, centred on centreX
+	static void DrawNotch(ImDrawList* draw, float centreX, float edgeY, NotchDirection direction);
+	// Between the key that opens a popover and the popover, room for the notch
+	[[nodiscard]] static float PopoverAnchorGap();
 	// A child window's groove: a dark line with a light one inside it at the top/left and outside it at the
 	// bottom/right
 	static void DrawEtchedFrame(ImDrawList* draw, const ImRect& rect);

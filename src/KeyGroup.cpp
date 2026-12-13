@@ -33,11 +33,13 @@ KeyGroup::KeyGroup(std::string id, std::vector<KeySpec> keys)
 
 float KeyGroup::Height() { return std::round(ImGui::GetFontSize() + 2.0f * kTroughVerticalPadding * DpiScale()); }
 
+float KeyGroup::TroughHeight() const { return _height > 0.0f ? std::round(_height) : Height(); }
+
 float KeyGroup::KeyWidth(const KeySpec& key) const
 {
 	// Icon keys are square
 	if (key.icon != nullptr)
-		return Height() - 2.0f * Scaled(kTroughPadding);
+		return TroughHeight() - 2.0f * Scaled(kTroughPadding);
 	return std::round(ImGui::CalcTextSize(key.label.c_str()).x + 2.0f * kLabelPadding * DpiScale());
 }
 
@@ -62,7 +64,7 @@ int KeyGroup::Render(uint32_t onMask, uint32_t disabledMask)
 
 	float padding = Scaled(kTroughPadding);
 	ImVec2 origin = ImGui::GetCursorScreenPos();
-	ImRect trough(origin, origin + ImVec2(Width(), Height()));
+	ImRect trough(origin, origin + ImVec2(Width(), TroughHeight()));
 	// One layout item for the whole trough; the keys are interactive items inside it
 	ImGui::ItemSize(trough);
 	ImDrawList* draw = window->DrawList;
@@ -105,7 +107,7 @@ void KeyGroup::DrawKeyContent(
 {
 	if (key.icon != nullptr)
 	{
-		key.icon(draw, rect.GetCenter() + offset, color);
+		key.icon(draw, ImRect(rect.Min + offset, rect.Max + offset), color);
 		return;
 	}
 	ImVec2 textSize = ImGui::CalcTextSize(key.label.c_str());
