@@ -37,8 +37,8 @@ public:
 	static void Rule();
 
 private:
-	void PushFormStyle() const;
-	static void PopFormStyle();
+	static void PushContentStyle(float scale);
+	static void PopContentStyle();
 	static void DrawNotch(ImDrawList* draw, float centreX, float top);
 
 	std::string _id;

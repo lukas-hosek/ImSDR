@@ -23,8 +23,12 @@ constexpr ImVec2 kItemSpacing{8.0f, 6.0f};
 // The controls start here, right of the labels
 constexpr float kControlColumn = 138.0f;
 
-constexpr int kFormStyleVarCount = 3;
-constexpr int kFormStyleColorCount = 1;
+// Pushed only while the popup window begins: its background, border and padding
+constexpr int kWindowStyleVarCount = 2;
+constexpr int kWindowStyleColorCount = 1;
+// Pushed inside the popup for its content: frame padding, item spacing and the text colour
+constexpr int kContentStyleVarCount = 2;
+constexpr int kContentStyleColorCount = 1;
 
 // Scaled to whole pixels. ImGui sizes windows in whole pixels, so fractional padding and spacing (at a 1.6 scale, say)
 // leave the content of an auto-fitted window half a pixel taller than the window, which then shows a scrollbar.
@@ -43,18 +47,15 @@ bool Popover::Begin(const ImRect& anchor)
 	ImGui::SetNextWindowSize(ImVec2(std::round(_width * scale), 0.0f));
 
 	// The popover draws its own raised frame, so ImGui's background and border stay out of the way. Only while the
-	// window begins: tooltips and lists opened inside it keep theirs.
+	// window begins: tooltips and popups opened inside it keep theirs. The window takes its padding at Begin too.
 	ImGui::PushStyleColor(ImGuiCol_PopupBg, IM_COL32(0, 0, 0, 0));
 	ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 0.0f);
-	PushFormStyle();
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ScaledPixels(kPadding, scale));
 	_open = ImGui::BeginPopup(_id.c_str());
-	ImGui::PopStyleVar();
-	ImGui::PopStyleColor();
+	ImGui::PopStyleVar(kWindowStyleVarCount);
+	ImGui::PopStyleColor(kWindowStyleColorCount);
 	if (!_open)
-	{
-		PopFormStyle();
 		return false;
-	}
 
 	ImGuiWindow* window = ImGui::GetCurrentWindow();
 	Bevel::DrawRaised(window->DrawList, window->Rect());
@@ -63,7 +64,8 @@ bool Popover::Begin(const ImRect& anchor)
 	if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
 		ImGui::CloseCurrentPopup();
 	// The form's frame padding is measured for the body font, so the popover sets it rather than inherit the caller's.
-	// Inside the popup: ImGui checks that a window pops the fonts it pushed.
+	// Inside the popup, as is the content style: ImGui checks that a window pops the fonts and styles it pushed.
+	PushContentStyle(scale);
 	detail::PushTextFont(detail::TextRole::PopoverBody);
 	return true;
 }
@@ -71,25 +73,23 @@ bool Popover::Begin(const ImRect& anchor)
 void Popover::End()
 {
 	ImGui::PopFont();
+	PopContentStyle();
 	ImGui::EndPopup();
-	PopFormStyle();
 }
 
-void Popover::PushFormStyle() const
+void Popover::PushContentStyle(float scale)
 {
-	float scale = DpiScale();
 	// A frame as tall as the form's fields, so text aligned to frame padding lines up with them
 	float framePaddingY = (Bevel::FieldHeight() - GetStyle().fonts.bodySize * scale) * 0.5f;
-	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ScaledPixels(kPadding, scale));
 	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(std::round(kFramePaddingX * scale), framePaddingY));
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ScaledPixels(kItemSpacing, scale));
 	ImGui::PushStyleColor(ImGuiCol_Text, GetStyle().colors.text);
 }
 
-void Popover::PopFormStyle()
+void Popover::PopContentStyle()
 {
-	ImGui::PopStyleColor(kFormStyleColorCount);
-	ImGui::PopStyleVar(kFormStyleVarCount);
+	ImGui::PopStyleColor(kContentStyleColorCount);
+	ImGui::PopStyleVar(kContentStyleVarCount);
 }
 
 void Popover::DrawNotch(ImDrawList* draw, float centreX, float top)
