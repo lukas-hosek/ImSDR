@@ -10,12 +10,14 @@
 namespace gpu
 {
 
-// The GPU and its one queue, which does graphics, compute and presentation
+// The GPU and its one queue, which does graphics, compute and presentation. Only one thread may submit to it.
 class Device final
 {
 public:
 	// Takes the best GPU that can draw to surface: a discrete one, then an integrated one, then anything else
 	Device(const Instance& instance, const Surface& surface);
+	// For calculations only, without a window
+	explicit Device(const Instance& instance);
 	~Device();
 	Device(const Device&) = delete;
 	Device& operator=(const Device&) = delete;
@@ -29,7 +31,9 @@ public:
 	[[nodiscard]] const std::string& Name() const noexcept { return _name; }
 
 private:
-	void SelectPhysicalDevice(const Instance& instance, const Surface& surface);
+	Device(const Instance& instance, const Surface* surface);
+
+	void SelectPhysicalDevice(const Instance& instance, const Surface* surface);
 
 	VkPhysicalDevice _physicalDevice = VK_NULL_HANDLE;
 	uint32_t _queueFamily = 0;

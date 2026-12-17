@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+
+// Adds up the power that many transforms found at each frequency
+#version 460
+#extension GL_EXT_buffer_reference : require
+
+layout(local_size_x = 64) in;
+
+layout(buffer_reference, std430) readonly buffer Spectra { vec2 values[]; };
+layout(buffer_reference, std430) buffer PowerSum { float values[]; };
+
+layout(push_constant) uniform Constants
+{
+	Spectra spectra;
+	PowerSum powerSum;
+	uint size;
+	uint transformCount;
+	uint isFirst; // the sum starts with these transforms
+};
+
+void main()
+{
+	const uint bin = gl_GlobalInvocationID.x;
+	float sum = isFirst != 0 ? 0.0 : powerSum.values[bin];
+	for (uint transform = 0; transform < transformCount; ++transform)
+	{
+		const vec2 value = spectra.values[transform * size + bin];
+		sum += dot(value, value);
+	}
+	powerSum.values[bin] = sum;
+}

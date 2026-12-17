@@ -29,19 +29,35 @@ imsdr_add_test(io SOURCES io/SigMfReaderTest.cpp LIBRARIES imsdr_io)
 imsdr_add_test(modules
 	SOURCES modules/FrontEndProcessorTest.cpp modules/PlayerSourceTest.cpp modules/ProcessingThreadTest.cpp
 	LIBRARIES imsdr_modules imsdr_player)
+# ThreadSanitizer can't see into the GPU drivers, and reports false races between their threads
+if(NOT IMSDR_SANITIZER STREQUAL "thread")
+	imsdr_add_test(gpu SOURCES gpu/SpectrumAnalyzerTest.cpp LIBRARIES imsdr_gpu)
+	set(gpu_test_environment "LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/support/gpu-driver-leaks.txt:print_suppressions=0")
+	set_tests_properties(gpu PROPERTIES
+		ENVIRONMENT "${gpu_test_environment}"
+		# The messages of Vulkan's validation layer
+		FAIL_REGULAR_EXPRESSION "vulkan (error|warning)")
+	set(gpu_tool $<TARGET_FILE:imsdr_gpu_tool>)
+endif()
 imsdr_add_test(platform SOURCES platform/ThreadsTest.cpp LIBRARIES imsdr_platform)
 
 # Runs one DSP routine over a file, so that pytest can compare it with the numpy reference
 add_executable(imsdr_dsp_tool tools/DspTool.cpp)
-target_link_libraries(imsdr_dsp_tool PRIVATE imsdr_io)
+target_link_libraries(imsdr_dsp_tool PRIVATE imsdr_test_support imsdr_io)
 imsdr_set_compile_options(imsdr_dsp_tool)
+
+# The same for what runs on the GPU
+add_executable(imsdr_gpu_tool tools/GpuTool.cpp)
+target_link_libraries(imsdr_gpu_tool PRIVATE imsdr_test_support imsdr_gpu)
+imsdr_set_compile_options(imsdr_gpu_tool)
 
 set(test_python ${CMAKE_SOURCE_DIR}/.venv/bin/python)
 if(EXISTS ${test_python})
 	add_test(NAME python COMMAND ${test_python} -m pytest -q ${CMAKE_CURRENT_SOURCE_DIR})
 	list(JOIN test_launcher " " test_launcher_text)
-	set_tests_properties(python PROPERTIES
-		ENVIRONMENT "IMSDR_DSP_TOOL=${test_launcher_text} $<TARGET_FILE:imsdr_dsp_tool>")
+	# Without a command, the tests for that tool are skipped
+	set_tests_properties(python PROPERTIES ENVIRONMENT
+		"IMSDR_DSP_TOOL=${test_launcher_text} $<TARGET_FILE:imsdr_dsp_tool>;IMSDR_GPU_TOOL=${gpu_tool};${gpu_test_environment}")
 else()
 	message(WARNING "No .venv, so the Python tests are left out. README.md says how to set it up")
 endif()

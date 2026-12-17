@@ -1,6 +1,6 @@
 # Architecture
 
-The engineering side of the ImSDR design, condensed from the notes on the [design canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG) as of 17 December 2026. UI layout and behaviour stay on the canvas. Nothing here is implemented yet.
+The engineering side of the ImSDR design, condensed from the notes on the [design canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG) as of 17 December 2026. UI layout and behaviour stay on the canvas. It is being implemented step by step; `plan.md` says how far that is.
 
 ## Modules
 
@@ -118,15 +118,18 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 - **CPU**: our own SIMD library in `dsp/`, with no external DSP dependency. The minimum CPU has AVX2 and FMA; there is no run-time choice of instruction set.
 - `base/` has a small wrapper around the SIMD types. Algorithms use only that, never raw intrinsics.
 - There are no scalar C++ versions. The reference implementations are written in Python with numpy, and tests compare the C++ output with them.
-- **GPU**: our own FFT as a Vulkan compute shader. It does forward transforms of power-of-two sizes with the Stockham algorithm. Twiddle factors are precomputed, because Vulkan doesn't guarantee accurate `sin` and `cos`. Tests compare it with numpy.
+- **GPU**: our own FFT as a Vulkan compute shader. It does forward transforms of power-of-two sizes with the Stockham algorithm. Twiddle factors are precomputed, because Vulkan doesn't guarantee accurate `sin` and `cos`. Tests compare it with numpy, on the real GPU and on `llvmpipe`, a Vulkan driver that runs on the CPU.
+- Shaders are GLSL in `gpu/shaders/`. The build compiles them with `glslc` and embeds them in the program. They reach all buffers through addresses in their push constants, so compute shaders need no descriptors.
 
 ## Spectrum timing
 
 - The FFT runs on its own clock, the line rate. Each line updates the trace and feeds the waterfall.
 - Every sample is used. A line is the average of all the FFTs since the previous line. Averages are taken over power, not dB.
-- FFTs overlap by 75%, a constant in the code. The window fades out both ends of an FFT, so with less overlap some samples would hardly count.
+- FFTs overlap by 75%, a constant in the code. The window fades out both ends of an FFT, so with less overlap some samples would hardly count. When lines follow each other faster than that, as with a large FFT at a low sample rate, they overlap more, so that every line has an FFT of its own.
+- No FFT contains samples from both sides of a gap, a jump or a retune. A line with a retune in it shows only what came after. The line rate stays the same.
 - The Averaging setting (Off, 2, 4, 8) averages the trace over the last N lines. The waterfall always gets the single lines, so it doesn't smear.
 - If the spectrum falls behind, it skips blocks and builds the line from what it got.
+- The FFT's results go back to the CPU, where the trace and the waterfall pick them up. `gpu::SpectrumAnalyzer` does all of this and never waits for the GPU.
 - Waterfall speed (1×, ½, ¼, ⅛) merges lines per row and keeps the strongest value.
 - The frame cap limits drawing only. Its steps are whole divisors of the display's refresh rate; the default is vsync.
 

@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+#pragma once
+
+#include "dsp/Window.hpp"
+#include "gpu/Buffer.hpp"
+#include "gpu/ComputePipeline.hpp"
+
+#include <array>
+#include <complex>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <span>
+#include <vector>
+
+namespace gpu
+{
+
+struct SpectrumSettings
+{
+	int size = 16384; // samples per transform, and values per line: a power of two
+	dsp::WindowFunction window = dsp::WindowFunction::BlackmanHarris;
+	int lineRate = 25; // lines per second of signal
+
+	bool operator==(const SpectrumSettings&) const = default;
+};
+
+// The frequencies that a line covers
+struct SpectrumRange
+{
+	double centerFrequency = 0; // Hz
+	double sampleRate = 0;      // Hz
+
+	bool operator==(const SpectrumRange&) const = default;
+};
+
+struct SpectrumLine
+{
+	SpectrumRange range;
+	// From the lowest frequency to the highest, with the centre at size / 2. A tone of amplitude 1 has the power 1.
+	std::vector<float> power;
+};
+
+// Turns a stream of samples into lines of its spectrum, on the GPU. Every line is the average of all the transforms
+// since the line before. Never waits for the GPU, and knows nothing about frames or drawing.
+class SpectrumAnalyzer final
+{
+public:
+	SpectrumAnalyzer(const Device& device, const SpectrumSettings& settings);
+	~SpectrumAnalyzer();
+	SpectrumAnalyzer(const SpectrumAnalyzer&) = delete;
+	SpectrumAnalyzer& operator=(const SpectrumAnalyzer&) = delete;
+
+	[[nodiscard]] const SpectrumSettings& Settings() const noexcept { return _settings; }
+
+	// Returns how many samples it took. If not all, the GPU is behind, or lines wait to be read: offer the rest later.
+	[[nodiscard]] size_t Process(std::span<const std::complex<float>> samples, const SpectrumRange& range);
+	// The next samples don't follow on from the last ones. No transform will contain both.
+	void MarkGap();
+	// False if no line is ready. Lines come in order.
+	[[nodiscard]] bool ReadLine(SpectrumLine& line);
+
+	static constexpr int kMinSize = 1 << 10;
+	static constexpr int kMaxSize = 1 << 18;
+
+private:
+	struct FftPass
+	{
+		std::unique_ptr<ComputePipeline> pipeline;
+		uint32_t radix;
+		uint32_t transformedLength;
+	};
+
+	// What the GPU does in one go. Ends at most one line.
+	struct Submission
+	{
+		VkCommandPool pool = VK_NULL_HANDLE;
+		VkCommandBuffer commands = VK_NULL_HANDLE;
+		uint64_t firstSample = 0; // the oldest sample that it reads
+		std::optional<SpectrumRange> line;
+	};
+
+	void CreatePipelines();
+	void CreateTables();
+	void CreateSubmissions();
+	void SetRange(const SpectrumRange& range);
+	[[nodiscard]] size_t TakeableSamples(size_t offered);
+	[[nodiscard]] uint64_t FinishedSubmissions() const;
+	void Submit();
+	void RecordTransforms(VkCommandBuffer commands, uint32_t count);
+	void RecordLine(VkCommandBuffer commands, uint64_t submission);
+
+	const Device& _device;
+	const SpectrumSettings _settings;
+	const uint32_t _size;
+
+	std::vector<FftPass> _passes;
+	std::optional<ComputePipeline> _addPower;
+	std::optional<ComputePipeline> _finishLine;
+
+	Buffer _samples; // a ring
+	Buffer _window;
+	Buffer _twiddles;
+	std::array<Buffer, 2> _work; // the passes read one and write the other, in turns
+	Buffer _powerSum;
+	Buffer _lines; // one for each submission
+	double _windowSum = 0;
+
+	// Enough for the blocks and the lines of 100 ms, should the caller be late
+	static constexpr uint64_t kSubmissions = 16;
+	std::array<Submission, kSubmissions> _submissions;
+	VkSemaphore _finished = VK_NULL_HANDLE; // counts the submissions that the GPU has finished
+	uint64_t _submitted = 0;
+	uint64_t _released = 0; // submissions whose line was read, so that they can be used again
+
+	// Positions in the stream count all samples since the beginning
+	SpectrumRange _range;
+	uint64_t _end = 0; // of the samples taken so far
+	uint64_t _nextTransform = 0;
+	uint64_t _lineEnd = 0;
+	uint64_t _lineInterval = 0;
+	uint32_t _hop = 0;
+	uint64_t _summedTransforms = 0;
+	SpectrumRange _summedRange;
+};
+
+} // namespace gpu

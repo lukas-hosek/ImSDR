@@ -1,0 +1,2 @@
+# NVIDIA's driver talks to a D-Bus service, and never frees the messages
+leak:libdbus-1

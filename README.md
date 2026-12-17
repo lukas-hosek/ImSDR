@@ -37,7 +37,7 @@ SDL3, Dear ImGui and [Glaze](https://github.com/stephenberry/glaze) (JSON) are g
 For development, these are useful too:
 
 ```sh
-sudo apt install gdb vulkan-validationlayers python3-venv
+sudo apt install gdb vulkan-validationlayers mesa-vulkan-drivers python3-venv
 ```
 
 ## Build
@@ -63,7 +63,7 @@ If you cloned without the submodules, fetch them with `git submodule update --in
 
 - `.vscode/` has the build, run and debug tasks for VS Code
 - [docs/architecture.md](docs/architecture.md) describes the planned design
-- The tests need Python with a few packages. Set them up before configuring the build:
+- The tests need Python with a few packages, `vulkan-validationlayers`, and `mesa-vulkan-drivers` for a Vulkan driver that runs on the CPU. Set Python up before configuring the build:
 
   ```sh
   python3 -m venv .venv

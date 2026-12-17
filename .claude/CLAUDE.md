@@ -55,6 +55,7 @@ The first version is being built on the branch `impl`, following `docs/plan.md`:
 - The `gui-test` skill (`.claude/skills/gui-test`) launches the app, drives it with the mouse and keys, and takes screenshots. Check UI changes with it, and keep its SKILL.md up to date with the app
 - `tests/CMakeLists.txt` has one C++ test program per library in `src/`, written with `TEST` and `CHECK` from `tests/support/Test.hpp`. `test_<library> <text>` runs only the tests whose names contain the text
 - DSP routines have no scalar C++ version. Their reference is a Python/numpy implementation in `tests/`, which the tests compare with the C++ output. `imsdr_dsp_tool` runs one routine over a file for them (`tests/tools/DspTool.cpp`, fixture `run_dsp`). The references are in `tests/reference/`
+- `imsdr_gpu_tool` and `run_gpu` do the same for the GPU's compute shaders. Every such test runs on the real GPU and on `llvmpipe`, with Vulkan's validation on. The preset `thread` leaves them out
 - `build/tests/imsdr_benchmark` measures how much of a CPU core each DSP routine needs. Add new routines to it
 - `tests/signals/` generates SigMF files with known signals. `tests/signals/band.py` holds a band with one signal of every kind, and says what each contains
 - ThreadSanitizer crashes at startup on this kernel unless address randomisation is off. CTest takes care of it; by hand, start the program with `setarch -R`

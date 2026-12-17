@@ -30,12 +30,17 @@ int RankDeviceType(VkPhysicalDeviceType type)
 bool HasRequiredFeatures(VkPhysicalDevice device)
 {
 	VkPhysicalDeviceVulkan13Features features13{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
-	VkPhysicalDeviceFeatures2 features{
-		.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
+	VkPhysicalDeviceVulkan12Features features12{
+		.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
 		.pNext = &features13,
 	};
+	VkPhysicalDeviceFeatures2 features{
+		.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
+		.pNext = &features12,
+	};
 	vkGetPhysicalDeviceFeatures2(device, &features);
-	return features13.dynamicRendering && features13.synchronization2;
+	return features13.dynamicRendering && features13.synchronization2 && features12.bufferDeviceAddress &&
+		features12.timelineSemaphore;
 }
 
 bool HasSwapchain(VkPhysicalDevice device)
@@ -49,7 +54,7 @@ bool HasSwapchain(VkPhysicalDevice device)
 }
 
 // A queue family that does everything the app needs. Every desktop GPU has one.
-std::optional<uint32_t> FindQueueFamily(VkPhysicalDevice device, VkSurfaceKHR surface)
+std::optional<uint32_t> FindQueueFamily(VkPhysicalDevice device, const Surface* surface)
 {
 	uint32_t count = 0;
 	vkGetPhysicalDeviceQueueFamilyProperties(device, &count, nullptr);
@@ -59,15 +64,21 @@ std::optional<uint32_t> FindQueueFamily(VkPhysicalDevice device, VkSurfaceKHR su
 	constexpr VkQueueFlags kRequired = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT;
 	for (uint32_t index = 0; index < count; ++index)
 	{
-		VkBool32 canPresent = VK_FALSE;
-		Check(vkGetPhysicalDeviceSurfaceSupportKHR(device, index, surface, &canPresent), "Querying the surface");
+		VkBool32 canPresent = VK_TRUE;
+		if (surface != nullptr)
+			Check(vkGetPhysicalDeviceSurfaceSupportKHR(device, index, surface->Handle(), &canPresent),
+				"Querying the surface");
 		if ((families[index].queueFlags & kRequired) == kRequired && canPresent)
 			return index;
 	}
 	return std::nullopt;
 }
 
-Device::Device(const Instance& instance, const Surface& surface)
+Device::Device(const Instance& instance, const Surface& surface) : Device(instance, &surface) {}
+
+Device::Device(const Instance& instance) : Device(instance, nullptr) {}
+
+Device::Device(const Instance& instance, const Surface* surface)
 {
 	SelectPhysicalDevice(instance, surface);
 
@@ -78,18 +89,24 @@ Device::Device(const Instance& instance, const Surface& surface)
 		.queueCount = 1,
 		.pQueuePriorities = &priority,
 	};
-	const VkPhysicalDeviceVulkan13Features features{
+	VkPhysicalDeviceVulkan13Features features13{
 		.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
 		.synchronization2 = VK_TRUE,
 		.dynamicRendering = VK_TRUE,
 	};
+	const VkPhysicalDeviceVulkan12Features features12{
+		.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
+		.pNext = &features13,
+		.timelineSemaphore = VK_TRUE,
+		.bufferDeviceAddress = VK_TRUE,
+	};
 	const char* const extension = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
 	const VkDeviceCreateInfo info{
 		.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
-		.pNext = &features,
+		.pNext = &features12,
 		.queueCreateInfoCount = 1,
 		.pQueueCreateInfos = &queue,
-		.enabledExtensionCount = 1,
+		.enabledExtensionCount = surface != nullptr ? 1u : 0u,
 		.ppEnabledExtensionNames = &extension,
 	};
 	Check(vkCreateDevice(_physicalDevice, &info, nullptr, &_device), "Creating the Vulkan device");
@@ -100,7 +117,7 @@ Device::~Device() { vkDestroyDevice(_device, nullptr); }
 
 void Device::WaitIdle() const { Check(vkDeviceWaitIdle(_device), "Waiting for the GPU"); }
 
-void Device::SelectPhysicalDevice(const Instance& instance, const Surface& surface)
+void Device::SelectPhysicalDevice(const Instance& instance, const Surface* surface)
 {
 	int bestRank = -1;
 	for (const VkPhysicalDevice candidate : Enumerate<VkPhysicalDevice>(vkEnumeratePhysicalDevices, instance.Handle()))
@@ -109,10 +126,10 @@ void Device::SelectPhysicalDevice(const Instance& instance, const Surface& surfa
 		vkGetPhysicalDeviceProperties(candidate, &properties);
 		const int rank = RankDeviceType(properties.deviceType);
 		// The version goes first: the features below can only be queried on a 1.3 device
-		if (rank <= bestRank || properties.apiVersion < kApiVersion || !HasSwapchain(candidate) ||
-			!HasRequiredFeatures(candidate))
+		if (rank <= bestRank || properties.apiVersion < kApiVersion || !HasRequiredFeatures(candidate) ||
+			(surface != nullptr && !HasSwapchain(candidate)))
 			continue;
-		const std::optional<uint32_t> family = FindQueueFamily(candidate, surface.Handle());
+		const std::optional<uint32_t> family = FindQueueFamily(candidate, surface);
 		if (!family)
 			continue;
 		bestRank = rank;
@@ -121,7 +138,7 @@ void Device::SelectPhysicalDevice(const Instance& instance, const Surface& surfa
 		_name = properties.deviceName;
 	}
 	if (_physicalDevice == VK_NULL_HANDLE)
-		throw std::runtime_error("No GPU with Vulkan 1.3 can draw to the window");
+		throw std::runtime_error("No GPU with Vulkan 1.3 is available");
 }
 
 } // namespace gpu

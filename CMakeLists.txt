@@ -32,7 +32,7 @@ elseif(IMSDR_SANITIZER)
 	message(FATAL_ERROR "IMSDR_SANITIZER is \"${IMSDR_SANITIZER}\", but only thread and address exist")
 endif()
 
-find_package(Vulkan 1.3 REQUIRED)
+find_package(Vulkan 1.3 REQUIRED COMPONENTS glslc)
 
 add_subdirectory(src/third-party)
 add_subdirectory(src)

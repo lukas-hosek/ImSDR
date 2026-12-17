@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+
+// One pass of a forward Fourier transform (Stockham's algorithm), over many transforms at once.
+// A transform of N samples takes several passes, and the product of their radices is N. No pass works in place: each
+// one writes its results in an order that leaves the last pass with the frequencies sorted.
+#version 460
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_control_flow_attributes : require
+
+layout(local_size_x = 64) in;
+
+layout(constant_id = 0) const uint kRadix = 16;
+// The first pass takes its values from the ring of samples, and applies the window where the others apply twiddles
+layout(constant_id = 1) const bool kIsFirstPass = false;
+
+layout(buffer_reference, std430) readonly buffer ComplexInput { vec2 values[]; };
+layout(buffer_reference, std430) writeonly buffer ComplexOutput { vec2 values[]; };
+layout(buffer_reference, std430) readonly buffer Window { float values[]; };
+
+layout(push_constant) uniform Constants
+{
+	ComplexInput source; // the ring of samples or the results of the pass before
+	ComplexOutput target;
+	ComplexInput twiddles; // exp(-2 pi i n / size) for n below size
+	Window window;
+	uint size;
+	uint transformedLength; // the product of the radices of all passes before this one
+	uint firstSample;       // where in the ring the first transform begins
+	uint hop;               // from the beginning of one transform to the next
+	uint ringMask;
+};
+
+// exp(-2 pi i n / 16)
+const vec2 kRoots[8] = {
+	vec2(1.0, 0.0),
+	vec2(0.92387953251128675613, -0.38268343236508977173),
+	vec2(0.70710678118654752440, -0.70710678118654752440),
+	vec2(0.38268343236508977173, -0.92387953251128675613),
+	vec2(0.0, -1.0),
+	vec2(-0.38268343236508977173, -0.92387953251128675613),
+	vec2(-0.70710678118654752440, -0.70710678118654752440),
+	vec2(-0.92387953251128675613, -0.38268343236508977173)
+};
+
+vec2 Multiply(vec2 a, vec2 b)
+{
+	return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x);
+}
+
+void main()
+{
+	const uint stride = size / kRadix;
+	const uint transform = gl_GlobalInvocationID.x / stride;
+	const uint position = gl_GlobalInvocationID.x % stride;
+	const uint phase = position % transformedLength;
+
+	vec2 values[kRadix];
+	[[unroll]] for (uint i = 0; i < kRadix; ++i)
+	{
+		const uint index = position + i * stride;
+		if (kIsFirstPass)
+		{
+			const vec2 value = source.values[(firstSample + transform * hop + index) & ringMask];
+			values[i] = value * window.values[index];
+		}
+		else
+		{
+			const vec2 value = source.values[transform * size + index];
+			values[i] = Multiply(value, twiddles.values[i * phase * (stride / transformedLength)]);
+		}
+	}
+
+	// A small transform of these values. It leaves them in bit-reversed order.
+	[[unroll]] for (uint span = kRadix / 2; span > 0; span /= 2)
+	{
+		[[unroll]] for (uint i = 0; i < kRadix; ++i)
+		{
+			if ((i & span) != 0)
+				continue;
+			const vec2 sum = values[i] + values[i + span];
+			const vec2 difference = values[i] - values[i + span];
+			values[i] = sum;
+			values[i + span] = Multiply(difference, kRoots[(i & (span - 1)) * (8 / span)]);
+		}
+	}
+
+	const uint begin = transform * size + (position / transformedLength) * transformedLength * kRadix + phase;
+	const uint unusedBits = 32 - findMSB(kRadix);
+	[[unroll]] for (uint i = 0; i < kRadix; ++i)
+		target.values[begin + i * transformedLength] = values[bitfieldReverse(i) >> unusedBits];
+}
