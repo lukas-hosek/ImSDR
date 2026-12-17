@@ -16,7 +16,8 @@ On Ubuntu 24.04 or Linux Mint 22, this installs everything needed to build:
 ```sh
 sudo apt install \
     build-essential cmake git pkg-config \
-    libvulkan-dev \
+    libvulkan-dev glslc \
+    libdbus-1-dev \
     libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libxtst-dev \
     libwayland-dev libxkbcommon-dev libegl-dev libdecor-0-dev \
     libpipewire-0.3-dev libpulse-dev libasound2-dev
@@ -25,7 +26,8 @@ sudo apt install \
 | Packages | Used for |
 |---|---|
 | `build-essential`, `cmake`, `git`, `pkg-config` | Compiler and build tools |
-| `libvulkan-dev` | Drawing, and later signal processing on the GPU |
+| `libvulkan-dev`, `glslc` | Drawing and signal processing on the GPU |
+| `libdbus-1-dev` | File dialogs, and raised priorities for the threads that process samples |
 | `libx11-dev` to `libxtst-dev` | SDL3 on X11 |
 | `libwayland-dev`, `libxkbcommon-dev`, `libegl-dev`, `libdecor-0-dev` | SDL3 on Wayland |
 | `libpipewire-0.3-dev`, `libpulse-dev`, `libasound2-dev` | SDL3 audio output |
@@ -61,14 +63,16 @@ If you cloned without the submodules, fetch them with `git submodule update --in
 
 - `.vscode/` has the build, run and debug tasks for VS Code
 - [docs/architecture.md](docs/architecture.md) describes the planned design
-- The GUI tests are Python scripts that need an X11 session. To set them up:
+- The tests need Python with a few packages. Set them up before configuring the build:
 
   ```sh
   python3 -m venv .venv
   .venv/bin/pip install -r requirements.txt
   ```
 
-  [.claude/skills/gui-test/SKILL.md](.claude/skills/gui-test/SKILL.md) explains how to use them
+  `cmake --workflow --preset default` then builds everything and runs all tests. The presets `thread` and `address` do the same with ThreadSanitizer, and with AddressSanitizer and UndefinedBehaviorSanitizer
+- `.venv/bin/python -m tests.signals.band <path>` writes a SigMF recording of a band with one signal of every kind, to try things out without an antenna
+- The GUI tests drive the app in an X11 session: [.claude/skills/gui-test/SKILL.md](.claude/skills/gui-test/SKILL.md) explains how to use them
 
 ## Licence
 

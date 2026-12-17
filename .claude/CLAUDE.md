@@ -32,6 +32,7 @@ The first version is being built on the branch `impl`, following `docs/plan.md`:
 - Build: `cmake -S . -B build && cmake --build build -j$(nproc)`. The binary is `build/imsdr`; `.vscode/` relies on both paths
 - Default build type is RelWithDebInfo: DSP is too slow at -O0
 - `src/CMakeLists.txt` defines `imsdr_add_library()`. Each folder's `CMakeLists.txt` lists its sources explicitly and the libraries it may use
+- `cmake --workflow --preset default` configures, builds and runs all tests. The presets `thread` and `address` do it with sanitizers, in `build/thread-sanitizer` and `build/address-sanitizer`
 - `./build/imsdr --vulkan-validation` reports Vulkan mistakes on stderr. Run it after every change to Vulkan code; it must stay silent
 - `README.md` lists the system packages with one `apt install` command. Update it whenever a dependency is added or dropped
 
@@ -52,7 +53,10 @@ The first version is being built on the branch `impl`, following `docs/plan.md`:
 ## Python and testing
 - Use Python freely for scripts and test harnesses, in the project venv: `.venv/bin/python`. Install packages as needed without asking, and pin them in `requirements.txt`. Set up after a clone: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`
 - The `gui-test` skill (`.claude/skills/gui-test`) launches the app, drives it with the mouse and keys, and takes screenshots. Check UI changes with it, and keep its SKILL.md up to date with the app
-- DSP routines have no scalar C++ version. Their reference is a Python/numpy implementation in `tests/`, which the tests compare with the C++ output
+- `tests/CMakeLists.txt` has one C++ test program per library in `src/`, written with `TEST` and `CHECK` from `tests/support/Test.hpp`. `test_<library> <text>` runs only the tests whose names contain the text
+- DSP routines have no scalar C++ version. Their reference is a Python/numpy implementation in `tests/`, which the tests compare with the C++ output. `imsdr_dsp_tool` runs one routine over a file for them (`tests/tools/DspTool.cpp`, fixture `run_dsp`)
+- `tests/signals/` generates SigMF files with known signals. `tests/signals/band.py` holds a band with one signal of every kind, and says what each contains
+- ThreadSanitizer crashes at startup on this kernel unless address randomisation is off. CTest takes care of it; by hand, start the program with `setarch -R`
 - For `gui-test` the window title must be exactly `ImSDR`, and the app must honour `XDG_CONFIG_HOME`
 
 ## Source structure

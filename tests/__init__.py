@@ -1,0 +1,2 @@
+# SPDX-License-Identifier: MIT
+# ImSDR - copyright (c) 2026 Lukas Hosek

@@ -1,0 +1,59 @@
+{
+	"version": 6,
+	"cmakeMinimumRequired": { "major": 3, "minor": 28, "patch": 0 },
+	"configurePresets": [
+		{
+			"name": "default",
+			"displayName": "Optimised, with debug info",
+			"binaryDir": "${sourceDir}/build"
+		},
+		{
+			"name": "thread",
+			"displayName": "ThreadSanitizer",
+			"binaryDir": "${sourceDir}/build/thread-sanitizer",
+			"cacheVariables": { "IMSDR_SANITIZER": "thread" }
+		},
+		{
+			"name": "address",
+			"displayName": "AddressSanitizer and UndefinedBehaviorSanitizer",
+			"binaryDir": "${sourceDir}/build/address-sanitizer",
+			"cacheVariables": { "IMSDR_SANITIZER": "address" }
+		}
+	],
+	"buildPresets": [
+		{ "name": "default", "configurePreset": "default", "jobs": 0 },
+		{ "name": "thread", "configurePreset": "thread", "jobs": 0 },
+		{ "name": "address", "configurePreset": "address", "jobs": 0 }
+	],
+	"testPresets": [
+		{ "name": "default", "configurePreset": "default", "output": { "outputOnFailure": true } },
+		{ "name": "thread", "configurePreset": "thread", "output": { "outputOnFailure": true } },
+		{ "name": "address", "configurePreset": "address", "output": { "outputOnFailure": true } }
+	],
+	"workflowPresets": [
+		{
+			"name": "default",
+			"steps": [
+				{ "type": "configure", "name": "default" },
+				{ "type": "build", "name": "default" },
+				{ "type": "test", "name": "default" }
+			]
+		},
+		{
+			"name": "thread",
+			"steps": [
+				{ "type": "configure", "name": "thread" },
+				{ "type": "build", "name": "thread" },
+				{ "type": "test", "name": "thread" }
+			]
+		},
+		{
+			"name": "address",
+			"steps": [
+				{ "type": "configure", "name": "address" },
+				{ "type": "build", "name": "address" },
+				{ "type": "test", "name": "address" }
+			]
+		}
+	]
+}

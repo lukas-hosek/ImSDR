@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** not started. Next step: 1.1.
+**Progress:** 1 of 33 steps done. Next step: 1.2.
 
 ## Rules for the work
 
@@ -29,8 +29,6 @@ How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md
 | HackRF with an antenna | Part 3, and real signals in part 4 | Connected: HackRF One, firmware 2023.01.1, USB API 1.07. Receives; the clearest FM station in a short test was at 96.6 MHz |
 | Vulkan validation layer, PulseAudio headers, libhackrf 2023.01.1 | | Installed |
 
-Step 1.1 adds the two new packages to `README.md`.
-
 ThreadSanitizer crashes at startup on this kernel unless address randomisation is off, so its tests run through `setarch -R`.
 
 ## How it is tested
@@ -45,7 +43,7 @@ ThreadSanitizer crashes at startup on this kernel unless address randomisation i
 
 No window needed. Everything after this depends on it.
 
-- [ ] **1.1 Test setup.** CTest, pytest (pinned in `requirements.txt`), sanitizer build options, the signal generator.
+- [x] **1.1 Test setup.** CTest, pytest (pinned in `requirements.txt`), sanitizer build options, the signal generator.
   *Check:* one trivial test of each kind passes, also with the sanitizers; the generated file has its signals where numpy expects them.
 - [ ] **1.2 `base/`.** `RefCounted`, `Ref`, `FixedString`, `TripleBuffer`, a lock-free single-producer queue, SIMD wrapper (AVX2 + FMA), aligned buffers, dB and unit helpers.
   *Check:* unit tests; threads hammer `TripleBuffer` and the queue under ThreadSanitizer.
