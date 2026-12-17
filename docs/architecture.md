@@ -5,7 +5,7 @@ The engineering side of the ImSDR design, condensed from the notes on the [desig
 ## Modules
 
 - **IQ sources**: HackRF and the baseband player first; RTL-SDR and Airspy later. Exactly one is active, and its settings fill the SDR window.
-- **Demodulators**: zero or more instances, added and removed at runtime. Radio first (WFM, NFM, AM, USB, LSB, CW); LRPT, HRPT and LRIT/HRIT later. Each provides a window body, a settings popover, a spectrum overlay, a summary line and status items.
+- **Demodulators**: zero or more instances, added and removed at runtime. Radio first (WFM, NFM, AM, USB, LSB, CW); LRPT, HRPT and LRIT/HRIT later. Each provides a window body, a settings popover, its band for the spectrum, a summary line and status items.
 - **Baseband recorder**: records the full span, or a slice that is tuned like a demodulator.
 
 Demodulators, the recorder and the source share one API: serialize and deserialize to JSON everything their UI can set, and propose a bookmark name. The same JSON stores bookmarks and restores the session.
@@ -27,10 +27,11 @@ The Record stream also carries a format tag, an effective-bits hint (about 8 + �
 ### Front-end
 
 ```
-hardware buffer -> cf32 (LUT for 8-bit) -> DC block -> half-band cascade ÷D -> DSP stream
+hardware buffer -> cf32 (LUT for 8-bit), un-mirror -> DC block -> half-band cascade ÷D -> DSP stream
 ```
 
 - Decimation uses half-band FIRs, ÷2 each, with 70 to 80 dB of stopband. A plain sum-and-shift rejects aliases by only about 13 dB.
+- With a converter whose LO is above the RF, the front-end swaps I and Q. This mirrors the spectrum and adds only a constant phase shift. Unlike flipping the sign of Q it is lossless in every integer format: `ci8` has −128 but no +128. Everything that reads the DSP stream gets an upright signal. The raw Record stream stays as received, and its blocks say that it is mirrored.
 - Run the HackRF at 8 MS/s or more and decimate in software: its analog filters are poor at low rates.
 - It runs on the CPU. If heavy DSP moves to the GPU, the whole front-end moves with it, so there is never a second conversion path.
 
@@ -124,18 +125,20 @@ The UI never calls into a running module. It sets the state the module should ha
 |---|---|
 | Down-converter, LO below RF | SDR + LO |
 | Up-converter | SDR − LO |
-| LO above RF | LO − SDR; the spectrum is mirrored, so flip the FFT and swap USB and LSB |
+| LO above RF | LO − SDR; the signal arrives mirrored and the front-end flips it back |
 
 - Demodulators and the slice always stay inside the SDR span. Retuning the SDR clamps them. Tuning one past the edge with its dial retunes the SDR just enough; dragging it in the spectrum stops at the edge.
-- Bookmarks store absolute RF and the module's state, and nothing about the converter.
+- Bookmarks store absolute RF and the module's state, and nothing about the converter. Applying one to a radio changes only what belongs to the signal; label, volume, mute and recording settings stay.
 
 ## Recording
 
-- **Native tag**: bytes are written verbatim. ci16 and cf32 are optional.
+- **Native tag**: bytes are written verbatim, except with a mirroring converter (see below). ci16 and cf32 are optional.
 - **cf32 tag** (decimated or slice): ci16 by default, with ±1.0 at ±16384. cf32 when the effective bits exceed about 14, or when the user picks it.
 - No dither and no noise shaping: the signal's own noise is well above one ci16 step.
-- A sample rate or decimation change closes the file and opens a new one. A retune becomes a new capture segment in the same file.
+- A sample rate or decimation change closes the file and opens a new one. A retune or a converter change becomes a new capture segment in the same file.
 - Format: SigMF. FLAC and WAV/RF64 are optional extras.
+- Only standard SigMF fields, no extension of our own. `core:frequency` is the RF centre, so the player needs no converter. Converter, gain and processing go into `core:description` as readable text.
+- Every recording is upright. With a mirroring converter, the recorder swaps I and Q of raw samples as it writes them.
 - Removing a module, stopping or quitting always flushes, writes the header or trailer, and closes the file.
 
 ## Failures
@@ -151,9 +154,8 @@ The UI never calls into a running module. It sets the state the module should ha
 ## Status bar
 
 - **Buffer**: the fullest queue, not counting the spectrum.
-- **Dropped**: samples lost by the HackRF, the demodulators and the recorder. Blocks skipped by the spectrum don't count.
-- A tooltip breaks both down per consumer. It isn't on the canvas yet.
-- The HackRF's firmware reports how many gaps occurred and the longest one, but not where they were. This needs USB API 1.06 or newer.
+- **Dropped**: how many times the HackRF, a demodulator or the recorder lost samples. It counts gaps, not samples, because the HackRF's firmware reports only how many gaps there were and the longest one. This needs USB API 1.06 or newer. Blocks skipped by the spectrum don't count.
+- A tooltip breaks both down per module (plate P on the canvas).
 - Each thread keeps its own atomic counters and the UI only reads them.
 
 ## Audio

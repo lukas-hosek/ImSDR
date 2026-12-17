@@ -7,10 +7,12 @@ Status: the app opens its window (Vulkan, ImGui, theme picker) with a placeholde
 ## Design
 - The design lives in the claude.ai Design canvas "SDR app — GUI options": https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG (slug `0d7914b1-a60d-4f31-b5f0-388f19991ea9`). It is the source of truth for the UI and its behaviour. **Read the relevant plate and notes before implementing a piece of UI**
 - Read it with the claude-artifacts tools `list_files` and `read_file` (`read_artifact` doesn't show its content). `project/canvas.json` has the pages, plate titles and all the notes; each plate is `project/<Name>.dc.html`
-- Pages: "Chosen design" (`hybrid`: main window plates A to O, popovers, and the decisions and behaviour notes), "Window & tabs" (`window`), "Popover behaviour" (`popovers`), "Proposed imgui-bevel controls" (`controls`)
+- Pages: "Chosen design" (`hybrid`: main window plates A to Q, popovers, and the decisions and behaviour notes), "Window & tabs" (`window`), "Popover behaviour" (`popovers`), "Proposed imgui-bevel controls" (`controls`)
 - Most Hybrid* plates are thin variants that mount `Hybrid.dc.html`; `Spectrum.dc.html` is the shared spectrum + waterfall
 - The controls are designed in the Design System "imgui-bevel": https://claude.ai/artifact/N2LaX7UvqztMoBiP9RSoWe (slug `aa3fb890-278e-4d7f-968a-ef03dbdc9d97`)
 - `docs/architecture.md` has the non-UI side of the design: streams, threads, modules, DSP, recording formats. Read it before working on sources, demodulators or the recorder
+- `docs/interfaces.md` has the module interfaces: sources, demodulators, the recorder, their panels, and how they exchange blocks, settings and status. Read it before adding or changing a module
+- Keep both documents up to date when the design changes during implementation, in the same change as the code. They describe the current state, not the history: replace what is outdated, don't add a changelog
 - Change the canvas only when the user asks. If code has to depart from the design, say so
 
 ## Stack
@@ -63,7 +65,8 @@ src/
     shaders/
   audio/        mixer, IAudioOut and its first implementation, SdlAudioOut (SDL3 audio)
   io/           SigMF reading and writing (later FLAC, WAV)
-  modules/      interfaces and shared classes: IModule, IIqSource, IDemodulator, ISpectrumOverlay, module registry
+  modules/      interfaces and shared classes: IModule, IIqSource, IDemodulator, ITunable, IRecordable, module registry, processing thread
+    panels/     IModulePanel and the panel registry
     sources/    hackrf/, player/ (the player is a source but not an SDR)
     demods/     radio/ (later lrpt/, hrpt/, lrit/)
     recorder/
@@ -126,6 +129,8 @@ Every source file starts with this header:
 - Add short comments to non-trivial code sections. Explain **why, not how**
 - Do not duplicate code. Design UI controls, DSP blocks and the like so that they can be reused: no dependencies on one particular caller, and generic controls go in imgui-bevel. Don't add options or abstractions before something needs them
 - Use `override` on every overriding method, and `final` on every class not meant to be derived from. Use `const` for methods, references, pointers and locals that don't change, but not for by-value parameters or data members
+- Ownership: a plain member or `std::unique_ptr` where there is one owner, which is the normal case. Where ownership is really shared, derive from `base::RefCounted` and hold it with `base::Ref`. Don't use `std::shared_ptr`
+- The last `base::Ref` can go away on any thread. If that may be a processing thread, releasing the object must not lock or free memory: blocks return to their pool instead
 
 ### Formatting
 There is no `.clang-format` for ImSDR's own code; follow these rules by hand. Don't run clang-format on it.
