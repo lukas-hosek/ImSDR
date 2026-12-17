@@ -70,6 +70,9 @@ Main thread: UI, spectrum FFT, drawing
 4. **Priorities are a bonus.** If the system refuses them, everything still runs with less margin. Only the USB thread is realtime, because the system kills a realtime thread that runs too long without sleeping. On Linux the `rtkit` service grants them, so `platform/` asks it over D-Bus, on a thread that nobody waits for when quitting.
 
 - A full-span recording without decimation takes its blocks straight from the USB thread, so it doesn't depend on any DSP. Slice and decimated recordings need the front-end, because its output is what they record.
+- The HackRF begins to sample before the first USB transfer is ready, so at high rates there is always a gap in that transfer. It is thrown away and its gaps aren't counted.
+- The HackRF switches to an external clock by itself when there is one. This can be shown, but not chosen.
+- PPM says how much too fast the HackRF's clock runs. Both the frequency and the sample rate are corrected for it.
 - libhackrf's control calls block, and are forbidden inside its callback. That is why they have a thread of their own.
 - A heavy decoder may use more threads internally. Demodulated symbols are small, so it can buffer many seconds of them.
 - The spectrum FFT runs on the main thread for now. Its code knows nothing about frames, so that it can move to its own thread later.
@@ -158,7 +161,7 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 - **Native tag**: bytes are written verbatim, except with a mirroring converter (see below). ci16 and cf32 are optional.
 - **cf32 tag** (decimated or slice): ci16 by default, with ±1.0 at ±16384. cf32 when the effective bits exceed about 14, or when the user picks it.
 - No dither and no noise shaping: the signal's own noise is well above one ci16 step.
-- **SDR lock:** a module can ask for it while it records, because an interruption would ruin data such as HRPT. The SDR's tuning, sample rate, decimation, baseband filter, clock source and PPM correction are then locked, and so are all converter settings. The baseband recorder uses it in Full and Slice mode, and later decoders will. Radio doesn't: a short pop in the audio does no harm.
+- **SDR lock:** a module can ask for it while it records, because an interruption would ruin data such as HRPT. The SDR's tuning, sample rate, decimation, baseband filter and PPM correction are then locked, and so are all converter settings. The baseband recorder uses it in Full and Slice mode, and later decoders will. Radio doesn't: a short pop in the audio does no harm.
 - So a baseband recording is one file with one sample rate and one centre frequency. Lost samples, and a jump in a file being played, begin a new capture segment. A looping file is one continuous signal: going back to the start is not a jump.
 - The baseband recorder also records from a file being played: Slice cuts a part out of a wide recording. Full converts it to another format or, with the player's decimation on, to a lower sample rate; with neither, it copies the file's own bytes.
 - A recording keeps the time at which the signal was received, also when it is made from a file.

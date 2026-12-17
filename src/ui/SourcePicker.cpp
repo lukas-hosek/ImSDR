@@ -39,10 +39,17 @@ void SourcePicker::ListSources()
 	_options.clear();
 	for (const std::unique_ptr<modules::ISourceProvider>& provider : _registry.Sources())
 	{
-		for (const modules::SourceDevice& device : provider->Devices())
+		const std::string typeId(provider->TypeId());
+		const bool playsFiles = provider->PlaysFiles();
+		const std::vector<modules::SourceDevice> devices = provider->Devices();
+		if (devices.empty())
 		{
-			const bool playsFiles = provider->PlaysFiles();
-			_entries.push_back({{std::string(provider->TypeId()), device.id}, playsFiles});
+			_entries.push_back({{typeId, ""}, playsFiles});
+			_options.push_back({.label = std::string(provider->Name()), .note = "not found", .enabled = false});
+		}
+		for (const modules::SourceDevice& device : devices)
+		{
+			_entries.push_back({{typeId, device.id}, playsFiles});
 			if (playsFiles)
 				_options.push_back({.label = device.label + "…", .note = "opens a file"});
 			else

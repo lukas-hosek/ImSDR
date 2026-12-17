@@ -2,7 +2,7 @@
 
 Software-defined radio receiver for Linux, in C++23 with Dear ImGui. The binary is `imsdr`. The first supported hardware is the HackRF; a baseband file player is the second source.
 
-Status: the app plays SigMF recordings and shows their spectrum and waterfall. There are no demodulators, no HackRF and no saved settings yet. Keep this file up to date as that changes.
+Status: the app plays SigMF recordings or receives with the HackRF, and shows the spectrum and waterfall. There is no tuning, no settings for the HackRF, no demodulators and no saved settings yet. Keep this file up to date as that changes.
 
 The first version is being built on the branch `impl`, following `docs/plan.md`: the order of the steps, their checks, the rules for working through them, and the progress. Read it before continuing the implementation.
 
@@ -56,6 +56,7 @@ The first version is being built on the branch `impl`, following `docs/plan.md`:
 - `tests/CMakeLists.txt` has one C++ test program per library in `src/`, written with `TEST` and `CHECK` from `tests/support/Test.hpp`. `test_<library> <text>` runs only the tests whose names contain the text
 - DSP routines have no scalar C++ version. Their reference is a Python/numpy implementation in `tests/`, which the tests compare with the C++ output. `imsdr_dsp_tool` runs one routine over a file for them (`tests/tools/DspTool.cpp`, fixture `run_dsp`). The references are in `tests/reference/`
 - `imsdr_gpu_tool` and `run_gpu` do the same for the GPU's compute shaders. Every such test runs on the real GPU and on `llvmpipe`, with Vulkan's validation on. The preset `thread` leaves them out
+- `build/tests/imsdr_hackrf_tool <seconds>` receives with the real HackRF and reports every lost sample. `tests/support/FakeHackRf.hpp` stands in for it in the tests
 - `build/tests/imsdr_benchmark` measures how much of a CPU core each DSP routine needs. Add new routines to it
 - `tests/signals/` generates SigMF files with known signals. `tests/signals/band.py` holds a band with one signal of every kind, and says what each contains
 - ThreadSanitizer crashes at startup on this kernel unless address randomisation is off. CTest takes care of it; by hand, start the program with `setarch -R`

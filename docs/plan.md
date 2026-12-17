@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** 10 of 36 steps done. Next step: 3.1.
+**Progress:** 11 of 36 steps done. Next step: 3.2.
 
 ## Rules for the work
 
@@ -71,7 +71,7 @@ At the end, a file plays with a live spectrum and waterfall.
 
 ## Part 3: HackRF
 
-- [ ] **3.1 Source and control thread.** Provider, hotplug polling, start and stop, rate, filter, gains, Preamp, Bias-T, clock, PPM, loss counter. libhackrf sits behind a thin interface, so a fake device can stand in for it.
+- [x] **3.1 Source and control thread.** Provider, hotplug polling, start and stop, rate, filter, gains, Preamp, Bias-T, clock, PPM, loss counter. libhackrf sits behind a thin interface, so a fake device can stand in for it.
   *Check:* with the fake: unplugging, failing calls, retune marks, settings during a run. With the hardware: 20 MS/s for ten minutes without loss.
 - [ ] **3.2 Tuning.** FrequencyDial in imgui-bevel (27 px high in the top bar, wheel with carry, typed input, locked look), RMB drag, tunable range, converter with its popover (plate O).
   *Check:* all four kinds of converter in tests; a mirrored signal comes out upright; plates A, O, R.
@@ -153,6 +153,9 @@ Made while planning, where the canvas leaves something open:
 | `imsdr <recording>` opens a file in the player | Tests and file managers can't use the file dialog |
 | The status bar shows why a source can't start | The plates show it only in the player's window, which the sidebar can hide |
 | Switching the source or file doesn't start the new one | Plugging a device back in doesn't either |
+| The HackRF's clock is shown, not chosen | Plate I has the keys Internal and CLKIN. The firmware switches to an external clock by itself, and libhackrf has no call to change that |
+| The HackRF is open only while it receives | The canvas doesn't say. This way other programs can use it while ImSDR is stopped |
+| ImSDR starts with the first HackRF that is plugged in | The canvas says only what happens without one. From step 7.1 on, the saved session decides |
 | The pointer over the spectrum is the normal arrow, not a crosshair | ImGui has no crosshair |
 
 ## Checks for the user

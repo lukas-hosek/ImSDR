@@ -608,8 +608,13 @@ public:
 - Choosing a source that plays files opens the file dialog first, also when that source is already active. The source only changes once a file is picked. Opening the file that is already open reads it again.
 - A new source or a new file is stopped until the user presses Play.
 - A source's `Health()` is that of the raw queue in front of its front-end. Samples lost there are missing for everyone, but are counted only there. The source's row in the tooltip adds them to the hardware's gaps.
-- **While it is locked**, the HackRF refuses changes to the sample rate, decimation, baseband filter, clock source and PPM correction. Its panel greys them out and names the module that holds the lock. Gains, Preamp, Bias-T and DC block stay usable. The player refuses changes to the decimation and to its file's rate and centre, but can still jump: a file can be played again.
-- All libhackrf calls run on one device control thread, owned by the HackRF's provider. It opens and sets up the device, looks for devices once a second, and polls the loss counter.
+- **While it is locked**, the HackRF refuses changes to the sample rate, decimation, baseband filter, centre frequency and PPM correction. Its panel greys them out and names the module that holds the lock. Gains, Preamp, Bias-T and DC block stay usable. The player refuses changes to the decimation and to its file's rate and centre, but can still jump: a file can be played again.
+- All libhackrf calls run on one device control thread, owned by the HackRF's provider (`HackRfControl`). It opens and sets up the device, looks for devices once a second, and polls the loss counter.
+  - Each source has a `HackRfSession` there. The source sends it the whole state it wants in one message, and the session calls the device only for what differs. The session's report comes back the same way.
+  - The device is open only while it receives, so that other programs can use it in the meantime. To show the firmware's version, it is opened for a moment once it is plugged in.
+  - Any call that fails ends the run, and the status says which one it was.
+  - libhackrf sits behind `IHackRfLibrary` and `IHackRfDevice`, which have nothing that transmits. Tests use a fake one.
+- A device that is unplugged while it receives ends the run, and its source becomes `Unavailable`. Once it is back, the source is `Stopped`.
 - All sources share `SourcePipeline`: block pools, front-end thread and both streams. A new SDR only has to deliver raw buffers and control its hardware:
   1. `BeginRun()` on the main thread allocates everything. Then the source starts its producer.
   2. The producer takes a block with `TryAcquire()`, fills it and calls `Publish()`, and at the end `EndRun()`.

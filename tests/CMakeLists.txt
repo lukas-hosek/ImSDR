@@ -27,9 +27,9 @@ imsdr_add_test(base
 imsdr_add_test(dsp SOURCES dsp/ConverterTest.cpp dsp/BlockPoolTest.cpp dsp/BlockStreamTest.cpp LIBRARIES imsdr_dsp)
 imsdr_add_test(io SOURCES io/SigMfReaderTest.cpp LIBRARIES imsdr_io)
 imsdr_add_test(modules
-	SOURCES modules/FrontEndProcessorTest.cpp modules/PlayerSourceTest.cpp modules/ProcessingThreadStressTest.cpp
-		modules/ProcessingThreadTest.cpp modules/SourcePipelineTest.cpp
-	LIBRARIES imsdr_modules imsdr_player)
+	SOURCES modules/FrontEndProcessorTest.cpp modules/HackRfSourceTest.cpp modules/PlayerSourceTest.cpp
+		modules/ProcessingThreadStressTest.cpp modules/ProcessingThreadTest.cpp modules/SourcePipelineTest.cpp
+	LIBRARIES imsdr_modules imsdr_hackrf imsdr_player)
 imsdr_add_test(engine SOURCES engine/ReceiverTest.cpp LIBRARIES imsdr_engine imsdr_player)
 # ThreadSanitizer can't see into the GPU drivers, and reports false races between their threads
 if(NOT IMSDR_SANITIZER STREQUAL "thread")
@@ -70,3 +70,8 @@ endif()
 add_executable(imsdr_benchmark tools/Benchmark.cpp)
 target_link_libraries(imsdr_benchmark PRIVATE imsdr_dsp)
 imsdr_set_compile_options(imsdr_benchmark)
+
+# Receives with the HackRF that is plugged in. Not a test: it needs the hardware
+add_executable(imsdr_hackrf_tool tools/HackRfTool.cpp)
+target_link_libraries(imsdr_hackrf_tool PRIVATE imsdr_hackrf imsdr_platform)
+imsdr_set_compile_options(imsdr_hackrf_tool)

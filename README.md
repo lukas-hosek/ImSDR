@@ -2,7 +2,7 @@
 
 A software-defined radio receiver for Linux, written in C++23 with [Dear ImGui](https://github.com/ocornut/imgui), Vulkan and [SDL3](https://github.com/libsdl-org/SDL).
 
-ImSDR is at an early stage: it plays baseband recordings in the SigMF format and shows their spectrum and waterfall. It can't receive or demodulate anything yet. The HackRF will be the first supported receiver.
+ImSDR is at an early stage: it plays baseband recordings in the SigMF format and shows their spectrum and waterfall. It receives with the HackRF, so far only at one frequency, and can't demodulate anything yet.
 
 ## Requirements
 
@@ -17,7 +17,7 @@ On Ubuntu 24.04 or Linux Mint 22, this installs everything needed to build:
 sudo apt install \
     build-essential cmake git pkg-config \
     libvulkan-dev glslc \
-    libdbus-1-dev \
+    libdbus-1-dev libhackrf-dev \
     libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libxtst-dev \
     libwayland-dev libxkbcommon-dev libegl-dev libdecor-0-dev \
     libpipewire-0.3-dev libpulse-dev libasound2-dev
@@ -28,6 +28,7 @@ sudo apt install \
 | `build-essential`, `cmake`, `git`, `pkg-config` | Compiler and build tools |
 | `libvulkan-dev`, `glslc` | Drawing and signal processing on the GPU |
 | `libdbus-1-dev` | File dialogs, and raised priorities for the threads that process samples |
+| `libhackrf-dev` | Receiving with the HackRF |
 | `libx11-dev` to `libxtst-dev` | SDL3 on X11 |
 | `libwayland-dev`, `libxkbcommon-dev`, `libegl-dev`, `libdecor-0-dev` | SDL3 on Wayland |
 | `libpipewire-0.3-dev`, `libpulse-dev`, `libasound2-dev` | SDL3 audio output |
