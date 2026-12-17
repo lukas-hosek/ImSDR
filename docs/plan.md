@@ -1,0 +1,161 @@
+# Implementation plan
+
+How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
+
+**Progress:** not started. Next step: 1.1.
+
+## Rules for the work
+
+1. Take the steps in order. Before a step, read the documents' sections and the canvas plates it names.
+2. A step is done when
+   - it builds without warnings,
+   - its own check and all earlier tests pass,
+   - the app runs with `--vulkan-validation` and prints nothing (if Vulkan code or drawing changed),
+   - its UI was compared with the plates in `gui-test` screenshots, in Navy and Daylight,
+   - `architecture.md`, `interfaces.md`, `README.md`, `CLAUDE.md` and the `gui-test` skill match the code.
+3. Then tick the step here, update **Progress**, and make one local commit: a single line in the past tense, no attribution. Never push.
+4. If the design has a gap or turns out wrong, take the simplest option that keeps its intent, update the documents and add a line to the [decision log](#decision-log). The canvas isn't changed.
+5. Stop and ask only if something is expensive to undo, needs new hardware or packages, or contradicts a decision on the canvas.
+6. A check that can't be run is never ticked. It goes to [Checks for the user](#checks-for-the-user), and the step says so.
+7. The HackRF only ever receives. No code path transmits. Bias-T stays off in automatic tests, because it puts voltage on the antenna port.
+8. After parts 1, 2, 4 and 6, an agent that hasn't seen the work reviews the part's code. Real problems are fixed before the next part.
+
+## Before the start
+
+| Needed | Why | State on 17 December 2026 |
+|---|---|---|
+| `glslc` | Compiles the compute and waterfall shaders to SPIR-V during the build | Installed, works |
+| `libdbus-1-dev` | `platform/` asks `rtkit` over D-Bus for raised and realtime threads, because the system refuses them otherwise. SDL needs it for the system's file dialogs | Installed; `rtkit` grants both, up to nice −15 and realtime 20 |
+| HackRF with an antenna | Part 3, and real signals in part 4 | Connected: HackRF One, firmware 2023.01.1, USB API 1.07. Receives; the clearest FM station in a short test was at 96.6 MHz |
+| Vulkan validation layer, PulseAudio headers, libhackrf 2023.01.1 | | Installed |
+
+Step 1.1 adds the two new packages to `README.md`.
+
+ThreadSanitizer crashes at startup on this kernel unless address randomisation is off, so its tests run through `setarch -R`.
+
+## How it is tested
+
+- **C++ tests** for threads, queues, files and module logic: plain executables run by CTest.
+- **DSP tests**: a small command-line tool runs one DSP block over a file. pytest feeds it and compares the output with the numpy reference in `tests/`.
+- **Signal generator** in Python: writes SigMF files with known content. One file holds a whole band: WFM stereo with RDS, NFM with a CTCSS tone, AM, USB, LSB and CW at known frequencies and levels. Most later checks play it, so they need no HackRF.
+- **Sanitizers**: build options for thread, address and undefined behaviour. The stress tests of part 1, and everything that runs threads later, also run under ThreadSanitizer.
+- **GUI**: the `gui-test` skill.
+
+## Part 1: Foundation
+
+No window needed. Everything after this depends on it.
+
+- [ ] **1.1 Test setup.** CTest, pytest (pinned in `requirements.txt`), sanitizer build options, the signal generator.
+  *Check:* one trivial test of each kind passes, also with the sanitizers; the generated file has its signals where numpy expects them.
+- [ ] **1.2 `base/`.** `RefCounted`, `Ref`, `FixedString`, `TripleBuffer`, a lock-free single-producer queue, SIMD wrapper (AVX2 + FMA), aligned buffers, dB and unit helpers.
+  *Check:* unit tests; threads hammer `TripleBuffer` and the queue under ThreadSanitizer.
+- [ ] **1.3 Blocks and streams.** `Converter`, `StreamInfo`, `BlockInfo`, `Block`, the pool, `StreamReader`, `BlockStream`.
+  *Check:* a stress test with a slow, a stuck and a coming-and-going consumer while runs restart. Nobody else loses a block, sample counts add up, every block returns to the pool, every run ends with `Ended`.
+- [ ] **1.4 Processing thread.** `IBlockProcessor`, `ProcessingThread`, gap detection, thread names, and a hook through which `platform/` sets priorities, with its implementation: a direct call to `rtkit`.
+  *Check:* a test processor sees the documented order of calls in all cases: restart, input change, close in the middle of a run.
+
+## Part 2: Player and spectrum
+
+At the end, a file plays with a live spectrum and waterfall.
+
+- [ ] **2.1 SigMF reading.** Glaze as a pinned submodule; `io/` reads the metadata and data of `ci8`, `cu8`, `ci16_le` and `cf32_le`.
+  *Check:* generated files, missing fields, broken JSON, several capture segments, files over 4 GB (sparse).
+- [ ] **2.2 Front-end.** Conversion, I/Q swap, DC block, half-band cascade.
+  *Check:* equal to numpy within float tolerance; stopband of 70 dB or more; the state carries over between blocks; speed at 20 MS/s.
+- [ ] **2.3 Player source.** `IIqSource`, `ITransport`, `SourcePipeline`, real-time pacing, jump, loop, end of file, decimation.
+  *Check:* sample counts, flags and times over loops and jumps; Stop keeps the position.
+- [ ] **2.4 GPU FFT.** Shader build and embedding, compute pipelines, Stockham FFT, windows, power averaging with 75% overlap, read-back.
+  *Check:* equal to numpy for every size on the GPU, and on `llvmpipe` as a second driver; validation stays silent.
+- [ ] **2.5 Spectrum and waterfall view.** Plates L, M. Trace, dB axis, frequency axis, waterfall history with the range of each row, palettes, zoom, level dragging.
+  *Check:* tones appear at the right frequency and level; after a retune the old rows move with the axis; a level change recolours the history.
+- [ ] **2.6 Minimal engine and app.** `Receiver` with a source, `ModuleRegistry`, the Play key, source picker, file dialog. The status bar shows real values.
+  *Check:* the generated file plays from the GUI; start, stop and quit at any moment, also under AddressSanitizer.
+
+## Part 3: HackRF
+
+- [ ] **3.1 Source and control thread.** Provider, hotplug polling, start and stop, rate, filter, gains, Preamp, Bias-T, clock, PPM, loss counter. libhackrf sits behind a thin interface, so a fake device can stand in for it.
+  *Check:* with the fake: unplugging, failing calls, retune marks, settings during a run. With the hardware: 20 MS/s for ten minutes without loss.
+- [ ] **3.2 Tuning.** FrequencyDial in imgui-bevel (27 px high in the top bar, wheel with carry, typed input, locked look), RMB drag, tunable range, converter with its popover (plate O).
+  *Check:* all four kinds of converter in tests; a mirrored signal comes out upright; plates A, O, R.
+- [ ] **3.3 SDR window.** Popover placement by area, edge, anchor and hint; LevelMeter and the `warn` colour; the window's controls and cog popover (plates A, I).
+  *Check:* plates, in all five themes for the new colour. wifiscan's use of the old popover call still compiles.
+
+## Part 4: Radio
+
+- [ ] **4.1 Audio.** `IAudioOut`, `SdlAudioOut`, `Mixer`, resampler that follows the ring's level.
+  *Check:* with a fake output whose clock is off by ±200 ppm for an hour of simulated time: no gaps, steady level.
+- [ ] **4.2 Channel and WFM mono.** Double-precision oscillator, decimating channel filters, FM demodulation, de-emphasis, `RadioModule`, `RadioPanel`.
+  *Check:* tone distortion and noise against the numpy reference; no allocation while processing, checked by a test hook. The first audible station.
+- [ ] **4.3 NFM, AM, USB, LSB, CW.** Filters with movable edges, AGC, squelch, sub-audio cut, sync AM.
+  *Check:* each signal of the generated band gives its known audio; wrong sideband suppressed by 60 dB or more; switching modes doesn't click loudly or allocate.
+- [ ] **4.4 WFM stereo and RDS.** Pilot PLL, stereo decoding, RDS station name and radio text.
+  *Check:* channel separation of 35 dB or more on the generated signal; exact RDS text, also with noise.
+- [ ] **4.5 The smaller options.** Tone squelch, noise blanker, auto notch, noise reduction, CW peak filter (plates J to J5).
+  *Check:* a before-and-after measurement for each.
+- [ ] **4.6 Radio on the spectrum.** Bands, tags, centre lines, passband grips, snapping, the second dial, selection (plates G, L, M).
+  *Check:* plates; mouse tests for dragging, edges and limits.
+
+## Part 5: Main window
+
+- [ ] **5.1 Sidebar.** SidePanel, Section, Rail and Splitter in imgui-bevel; adding and removing radios, settings popovers, collapsed mode, overfull column (plates A, B, H).
+- [ ] **5.2 Engine rules.** Span rules, tunable range, numbering, closing modules in the background.
+  *Check:* engine tests without a window for every case in `interfaces.md`.
+- [ ] **5.3 Transport bar.** ScrubBar, Play, Stop, loop, time readout (plate C).
+- [ ] **5.4 Display popover.** FFT bins, window, averaging, line rate, palette, waterfall speed, frame cap (plate K).
+- [ ] **5.5 Status bar.** Buffer, Dropped, tooltip per module, amber warnings, theme key (plate P).
+- [ ] **5.6 App icon** and `.desktop` entry (plate W3).
+
+*Check for all of part 5:* plates side by side; three window sizes and 1x and 2x scale.
+
+## Part 6: Recording
+
+- [ ] **6.1 `RecordingWriter`.** Disk thread, 4 s buffer, unique file names, name patterns, SigMF and WAV/RF64 writing.
+  *Check:* a slow disk, a full disk (small `tmpfs`), a missing folder, a kill in the middle; files stay readable; RF64 beyond 4 GB.
+- [ ] **6.2 Radio recording.** REC key in all its states, recording only while the squelch is open (plates J, R).
+  *Check:* every row of the event table in `interfaces.md`.
+- [ ] **6.3 Baseband recorder, Full.** Native bytes or ci16, mirrored sources, capture segments.
+  *Check:* a file copied through player and recorder is byte-identical; the metadata validates against the SigMF schema.
+- [ ] **6.4 Baseband recorder, Slice.** Slice extraction, tuning, drawing (plate E).
+  *Check:* a slice of the generated band plays back in ImSDR with the same signals at the same RF.
+- [ ] **6.5 SDR lock** (plates F, R).
+  *Check:* nothing in the UI or the engine can retune or restart while it is held.
+- [ ] **6.6 Quitting** with open recordings (plate Q).
+
+## Part 7: Saved state
+
+- [ ] **7.1 Session.** All module states, frequencies, window size, sidebar, display settings, settings per device.
+  *Check:* a restart looks the same; broken, older and newer files never stop the app.
+- [ ] **7.2 Bookmarks.** Spectrum bookmarks, tags and list, proposed names, greyed out rows; the player's bookmarks (plates C, N).
+  *Check:* the rules of the canvas's bookmarks note, each in a test.
+- [ ] **7.3 Converter presets.**
+
+## Part 8: Finish
+
+- [ ] **8.1 Long run.** Eight hours of reception or looped playback with three radios: no growth in memory, no loss.
+- [ ] **8.2 Cleanup.** `README.md` for users, documents checked against the code line by line, this plan deleted.
+
+## Not in v1
+
+FLAC, WAV for baseband, LRPT, HRPT, LRIT/HRIT, RTL-SDR, Airspy, the custom title bar with tabs, Windows.
+
+## Decision log
+
+Made while planning, where the canvas leaves something open:
+
+| Decision | Reason |
+|---|---|
+| Shaders are GLSL, compiled by `glslc` in the build and embedded in the binary | No generated files in git, nothing to install next to the binary |
+| A radio's format list shows only WAV | The plates show FLAC, which comes after v1 |
+| ScrubBar has no A–B loop | Only the control's proposal has it, with Shift+drag. The app is mouse only, and no plate uses it |
+| The dial is 27 px high | The decisions note says so; the 40 px on the controls page is older |
+| Thread priorities don't use `SDL_SetCurrentThreadPriority()` | SDL asks the desktop portal, which fails here ("pidns required but no pidfd provided"), and SDL then doesn't try `rtkit` itself. Asking `rtkit` directly works |
+| libhackrf gets a thin interface | Unplugging and errors can't be tested repeatably with the real device |
+
+## Checks for the user
+
+Things that can't be verified by a test or a screenshot. The list grows during the work.
+
+- [ ] Listen to each mode on real signals: clicks, AGC pumping, stereo image, squelch tails.
+- [ ] Unplug and replug the HackRF while it receives and while it records.
+- [ ] Feel of tuning, dragging, zooming and the wheel over the digits.
+- [ ] A real converter, if there is one.
