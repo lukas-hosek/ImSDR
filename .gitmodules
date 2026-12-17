@@ -1,0 +1,8 @@
+[submodule "src/third-party/imgui"]
+	path = src/third-party/imgui
+	url = https://github.com/ocornut/imgui.git
+	shallow = true
+[submodule "src/third-party/SDL"]
+	path = src/third-party/SDL
+	url = https://github.com/libsdl-org/SDL.git
+	shallow = true

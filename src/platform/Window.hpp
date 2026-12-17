@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+#pragma once
+
+#include <string>
+#include <vector>
+#include <vulkan/vulkan_core.h>
+
+struct SDL_Window;
+union SDL_Event;
+
+namespace platform
+{
+
+// The application's one window. All window chrome goes through here: v1 uses the system's title bar, and a custom one
+// may replace it later.
+class Window
+{
+public:
+	// width and height are at 1x scale; the window grows with the display's scale but never past its usable area.
+	// It starts hidden, so it doesn't show up before there is something to draw.
+	Window(const std::string& title, int width, int height);
+	~Window();
+	Window(const Window&) = delete;
+	Window& operator=(const Window&) = delete;
+
+	void Show();
+
+	// Fills in the next pending event; false when there is none
+	bool PollEvent(SDL_Event& event);
+	// Sleeps until an event arrives or the timeout passes, leaving the event for PollEvent
+	void WaitForEvent(int timeoutMilliseconds);
+
+	[[nodiscard]] bool IsCloseRequested() const noexcept { return _closeRequested; }
+	[[nodiscard]] bool IsMinimized() const;
+	// The drawable size in physical pixels
+	[[nodiscard]] VkExtent2D PixelSize() const;
+	// How much larger than 1x the UI has to be drawn, in the window's own coordinates
+	[[nodiscard]] float UiScale() const;
+
+	[[nodiscard]] std::vector<const char*> RequiredVulkanExtensions() const;
+	// The caller owns the surface
+	[[nodiscard]] VkSurfaceKHR CreateVulkanSurface(VkInstance instance) const;
+
+	[[nodiscard]] SDL_Window* Handle() const noexcept { return _window; }
+
+private:
+	SDL_Window* _window = nullptr;
+	bool _closeRequested = false;
+};
+
+} // namespace platform

@@ -1,0 +1,44 @@
+---
+name: gui-test
+description: Launch ImSDR on the X display, drive it with the mouse and keys, and take screenshots to check its look and behaviour. Use when asked to check, test, run or screenshot the app, and after a UI change.
+---
+
+# Testing ImSDR's GUI
+
+`gui.py` (next to this file) launches `build/imsdr` and drives it over X11. It needs an X session (`:0` here). `GUI_TEST_BINARY` and `GUI_TEST_TITLE` point it at another app, such as the imgui-bevel demo.
+
+```sh
+G=".venv/bin/python .claude/skills/gui-test/gui.py"   # from the repository root
+$G start                          # launches the app, waits for its window
+$G start -- --some-option         # the app's own arguments go after --
+$G shot <scratchpad>/a.png        # the whole window, 1:1 pixels
+$G shot <scratchpad>/z.png 0 0 800 120   # crop x y w h, to read small text
+$G diff <scratchpad>/a.png <scratchpad>/b.png   # the area that changed, or "identical"
+$G move X Y                       # hover look
+$G press X Y                      # keeps holding, for a held look; then shot, then release
+$G release
+$G click X Y [--double] [--button right]
+$G wheel X Y 3                    # notches: positive is up, negative is down
+$G drag X1 Y1 X2 Y2 [--button right]
+$G key shift+a Return             # X keysym names, for text fields
+$G wait 1
+$G stop                           # closes the window, then waits until the app exits
+```
+
+Coordinates are relative to the window's content, the same pixels as a full `shot`. They depend on the window size and DPI scale, so find them in a fresh shot.
+
+## Rules
+- **An instance the user opened is theirs.** `start` refuses to run beside one, as it may hold the HackRF. Ask the user to close it; never kill it or click in it.
+- **Screenshots go in the session scratchpad.** Give the user their full paths.
+- **Capture only the app's window**, as `shot` does. The rest of the screen is the user's private business.
+- It moves the user's real pointer and takes the focus, so keep runs short. Always `release` what you `press`, and `stop` at the end.
+- **Saved state is separate**: `start` sets `XDG_CONFIG_HOME` to `build/gui-test/config`. Delete that folder for a first-run state. Recordings are not redirected: their default is still `~/ImSDR/Recordings`, so set another folder before testing the recorder.
+
+## What the app has to do for this to work
+- Title its window exactly `ImSDR`
+- Keep its state in `$XDG_CONFIG_HOME/imsdr`, falling back to `~/.config/imsdr`
+- Quit cleanly when the window is closed
+
+## Known quirks
+- The first click after the pointer enters the window can be lost. Click an empty spot first.
+- If `start` fails, read `build/gui-test/app.log`.

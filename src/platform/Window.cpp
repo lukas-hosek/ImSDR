@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+#include "platform/Window.hpp"
+
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_vulkan.h>
+#include <algorithm>
+#include <format>
+#include <stdexcept>
+
+namespace platform
+{
+
+namespace
+{
+
+[[noreturn]] void ThrowSdlError(const char* action)
+{
+	throw std::runtime_error(std::format("{}: {}", action, SDL_GetError()));
+}
+
+} // namespace
+
+Window::Window(const std::string& title, int width, int height)
+{
+	// The identifier becomes the window class, by which desktops match the window to its .desktop entry
+	SDL_SetAppMetadata(title.c_str(), nullptr, "imsdr");
+	if (!SDL_Init(SDL_INIT_VIDEO))
+		ThrowSdlError("Could not initialise SDL");
+
+	SDL_DisplayID display = SDL_GetPrimaryDisplay();
+	float scale = SDL_GetDisplayContentScale(display);
+	if (scale <= 0.0f)
+		scale = 1.0f;
+	width = static_cast<int>(static_cast<float>(width) * scale);
+	height = static_cast<int>(static_cast<float>(height) * scale);
+	SDL_Rect usable;
+	if (SDL_GetDisplayUsableBounds(display, &usable))
+	{
+		width = std::min(width, usable.w);
+		height = std::min(height, usable.h);
+	}
+
+	_window = SDL_CreateWindow(title.c_str(), width, height,
+		SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+	if (_window == nullptr)
+	{
+		std::string error = SDL_GetError();
+		SDL_Quit();
+		throw std::runtime_error("Could not create the window: " + error);
+	}
+}
+
+Window::~Window()
+{
+	SDL_DestroyWindow(_window);
+	SDL_Quit();
+}
+
+void Window::Show() { SDL_ShowWindow(_window); }
+
+bool Window::PollEvent(SDL_Event& event)
+{
+	if (!SDL_PollEvent(&event))
+		return false;
+	if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
+		_closeRequested = true;
+	return true;
+}
+
+void Window::WaitForEvent(int timeoutMilliseconds) { SDL_WaitEventTimeout(nullptr, timeoutMilliseconds); }
+
+bool Window::IsMinimized() const { return (SDL_GetWindowFlags(_window) & SDL_WINDOW_MINIMIZED) != 0; }
+
+VkExtent2D Window::PixelSize() const
+{
+	int width = 0;
+	int height = 0;
+	SDL_GetWindowSizeInPixels(_window, &width, &height);
+	return {static_cast<uint32_t>(width), static_cast<uint32_t>(height)};
+}
+
+float Window::UiScale() const
+{
+	// The display scale covers both the desktop's scaling and the pixel density. ImGui handles the density itself.
+	float density = SDL_GetWindowPixelDensity(_window);
+	float scale = SDL_GetWindowDisplayScale(_window);
+	return density > 0.0f && scale > 0.0f ? scale / density : 1.0f;
+}
+
+std::vector<const char*> Window::RequiredVulkanExtensions() const
+{
+	uint32_t count = 0;
+	const char* const* names = SDL_Vulkan_GetInstanceExtensions(&count);
+	if (names == nullptr)
+		ThrowSdlError("Could not query the Vulkan extensions for the window");
+	return {names, names + count};
+}
+
+VkSurfaceKHR Window::CreateVulkanSurface(VkInstance instance) const
+{
+	VkSurfaceKHR surface = VK_NULL_HANDLE;
+	if (!SDL_Vulkan_CreateSurface(_window, instance, nullptr, &surface))
+		ThrowSdlError("Could not create the Vulkan surface");
+	return surface;
+}
+
+} // namespace platform

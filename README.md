@@ -1,0 +1,75 @@
+# ImSDR
+
+A software-defined radio receiver for Linux, written in C++23 with [Dear ImGui](https://github.com/ocornut/imgui), Vulkan and [SDL3](https://github.com/libsdl-org/SDL).
+
+ImSDR is at an early stage: it opens its window, but doesn't receive anything yet. The HackRF and a baseband file player will be the first signal sources.
+
+## Requirements
+
+- Linux with X11 or Wayland
+- A GPU and driver with Vulkan 1.3
+- GCC 13 or newer
+- CMake 3.28 or newer
+
+On Ubuntu 24.04 or Linux Mint 22, this installs everything needed to build:
+
+```sh
+sudo apt install \
+    build-essential cmake git pkg-config \
+    libvulkan-dev \
+    libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libxtst-dev \
+    libwayland-dev libxkbcommon-dev libegl-dev libdecor-0-dev \
+    libpipewire-0.3-dev libpulse-dev libasound2-dev
+```
+
+| Packages | Used for |
+|---|---|
+| `build-essential`, `cmake`, `git`, `pkg-config` | Compiler and build tools |
+| `libvulkan-dev` | Drawing, and later signal processing on the GPU |
+| `libx11-dev` to `libxtst-dev` | SDL3 on X11 |
+| `libwayland-dev`, `libxkbcommon-dev`, `libegl-dev`, `libdecor-0-dev` | SDL3 on Wayland |
+| `libpipewire-0.3-dev`, `libpulse-dev`, `libasound2-dev` | SDL3 audio output |
+
+SDL3 and Dear ImGui are git submodules, built together with the app. They don't have to be installed.
+
+For development, these are useful too:
+
+```sh
+sudo apt install gdb vulkan-validationlayers python3-venv
+```
+
+## Build
+
+```sh
+git clone --recurse-submodules <repository URL> ImSDR
+cd ImSDR
+cmake -S . -B build
+cmake --build build -j$(nproc)
+```
+
+If you cloned without the submodules, fetch them with `git submodule update --init`.
+
+## Run
+
+```sh
+./build/imsdr
+```
+
+`--vulkan-validation` checks every Vulkan call and reports mistakes in the terminal. It needs `vulkan-validationlayers`.
+
+## Development
+
+- `.vscode/` has the build, run and debug tasks for VS Code
+- [docs/architecture.md](docs/architecture.md) describes the planned design
+- The GUI tests are Python scripts that need an X11 session. To set them up:
+
+  ```sh
+  python3 -m venv .venv
+  .venv/bin/pip install -r requirements.txt
+  ```
+
+  [.claude/skills/gui-test/SKILL.md](.claude/skills/gui-test/SKILL.md) explains how to use them
+
+## Licence
+
+ImSDR is released under the [MIT licence](LICENSE). The libraries in `src/third-party/` have their own licences, included in their folders.

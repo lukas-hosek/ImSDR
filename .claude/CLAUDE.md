@@ -2,7 +2,7 @@
 
 Software-defined radio receiver for Linux, in C++23 with Dear ImGui. The binary is `imsdr`. The first supported hardware is the HackRF; a baseband file player is the second source.
 
-Status: workspace only, no code yet. Update this file as the build, layout and commands come into being.
+Status: the app opens its window (Vulkan, ImGui, theme picker) with a placeholder main view. There is no signal path yet. Keep this file up to date as that changes.
 
 ## Design
 - The design lives in the claude.ai Design canvas "SDR app — GUI options": https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG (slug `0d7914b1-a60d-4f31-b5f0-388f19991ea9`). It is the source of truth for the UI and its behaviour. **Read the relevant plate and notes before implementing a piece of UI**
@@ -18,20 +18,73 @@ Status: workspace only, no code yet. Update this file as the build, layout and c
   - Available: `<expected>`, `<stacktrace>`, `std::move_only_function`, `views::zip/enumerate/chunk`, multidimensional `operator[]`, `if consteval`
   - Missing: `<print>`, `<generator>`, `<mdspan>`, `<flat_map>`, `ranges::to`, deducing `this`. Use `std::format` for text
 - Vulkan for rendering and for compute (FFT, waterfall). SDL3 for the window, input and Vulkan surface. ImGui's SDL3 and Vulkan backends
-- Ubuntu 24.04 (Mint 22.3) has no SDL3 package, so it has to be built from source
-- libhackrf for the HackRF
+- SDL3 is built from the submodule, but takes the X11, Wayland and audio headers from the system. Without any audio `-dev` package it still builds, with no usable audio device
+- libhackrf (system package, which uses the system's libusb) for the HackRF
 - imgui-bevel for every UI control (see below)
 
 ## Build and run
-Nothing to build yet. `.vscode/` assumes this, so keep to it or change both:
-- Build dir `build/`, binary `build/imsdr`
-- Build: `cmake -S . -B build && cmake --build build -j$(nproc)`
+- Build: `cmake -S . -B build && cmake --build build -j$(nproc)`. The binary is `build/imsdr`; `.vscode/` relies on both paths
 - Default build type is RelWithDebInfo: DSP is too slow at -O0
+- `src/CMakeLists.txt` defines `imsdr_add_library()`. Each folder's `CMakeLists.txt` lists its sources explicitly and the libraries it may use
+- `./build/imsdr --vulkan-validation` reports Vulkan mistakes on stderr. Run it after every change to Vulkan code; it must stay silent
+- `README.md` lists the system packages with one `apt install` command. Update it whenever a dependency is added or dropped
 
 ## Layout
-- `src/`: all source code
-- `src/third-party/`: dependencies, as git submodules. The one exception is imgui-bevel, which is a git subtree
+- `src/`: all source code, see "Source structure"
+- `tests/`: tests, outside `src/`
+- `src/third-party/`: dependencies. Prefer a git submodule, pinned to a release tag, over a system package
+  - Submodules: `imgui` (v1.93.1), `SDL` (release-3.4.22). After a clone: `git submodule update --init`
+  - imgui-bevel is the exception, a git subtree (see below)
+  - libhackrf and libusb come from the system. Don't vendor them
 - `docs/`: design documents
+
+## Git
+- The user normally makes the commits. Commit only when asked; leave finished work uncommitted and say what changed
+- Commit messages are a single line in the past tense, such as "Added PulseAudio support". No body, and no co-author or other attribution lines
+- Other git work is non-destructive. Don't rewrite history, force-push, or discard changes unless the user asks for exactly that
+
+## Python and testing
+- Use Python freely for scripts and test harnesses, in the project venv: `.venv/bin/python`. Install packages as needed without asking, and pin them in `requirements.txt`. Set up after a clone: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`
+- The `gui-test` skill (`.claude/skills/gui-test`) launches the app, drives it with the mouse and keys, and takes screenshots. Check UI changes with it, and keep its SKILL.md up to date with the app
+- For that the window title must be exactly `ImSDR`, and the app must honour `XDG_CONFIG_HOME`
+
+## Source structure
+This is the agreed plan. Create a folder when its first file arrives.
+```
+src/
+  main.cpp
+  app/          startup and main loop, session save/restore
+  base/         intrusive refcounting, buffer pool, lock-free queues, math and unit helpers
+  dsp/          IqBlock, NCO, FIR, half-band cascade, DC block, resampler, slice extraction, demodulation, stereo, RDS
+  gpu/          Vulkan device, compute pipelines, spectrum FFT, waterfall history
+    shaders/
+  audio/        mixer, IAudioOut and its first implementation, SdlAudioOut (SDL3 audio)
+  io/           SigMF reading and writing (later FLAC, WAV)
+  modules/      interfaces and shared classes: IModule, IIqSource, IDemodulator, ISpectrumOverlay, module registry
+    sources/    hackrf/, player/ (the player is a source but not an SDR)
+    demods/     radio/ (later lrpt/, hrpt/, lrit/)
+    recorder/
+  engine/       Receiver: active source, demodulators, converter, span rules, bookmarks
+  ui/           main view, top bar, sidebar, spectrum, waterfall, status bar, popovers
+  platform/     SDL window, input, window chrome, OS paths and other OS-specific code
+  third-party/
+```
+- Folders are lowercase and match their namespace: `dsp/` is `namespace dsp`
+- Dependencies point one way: `base` <- `dsp` <- `modules` <- `engine` <- `ui` <- `app`. The helpers `gpu`, `audio`, `io` and `platform` never include anything from `modules` or above
+- `base`, `dsp` and `io` never include ImGui, SDL or Vulkan, so the signal path runs and is tested without a window
+- Each folder is its own CMake library target, so that a wrong include fails the build where possible
+- A module owns its UI, in separate files: `HackRfSource.cpp` talks to the hardware, `HackRfPanel.cpp` draws the settings
+- Algorithms go in `dsp/`, wiring in `modules/`: the FM demodulator is in `dsp/`, the Radio module connects it to the stream, audio and settings
+- `base/` gets only what is needed. Use the standard library where it does the job
+
+## Portability
+Linux comes first, but a Windows port is planned. Don't build Windows support yet; just don't make it harder.
+- OS-specific code lives only in `platform/`, in `audio/` behind `IAudioOut`, and in the hardware sources. Choose the implementation by file in CMake, not with `#ifdef`s spread through the code
+- No POSIX or Linux headers (`unistd.h`, `sys/*`, `pthread.h`) elsewhere. Use the standard library: `std::filesystem`, `std::jthread`, `std::chrono`
+- Standard C++ only, no GNU extensions (`CMAKE_CXX_EXTENSIONS OFF`), so MSVC can compile it. Where a GCC builtin or SIMD intrinsics pay off, wrap them in `base/` with a portable fallback
+- `long` is 32 bits on Windows: use fixed-width types for sample counts, frequencies and file offsets
+- Open files in binary mode, and pass `std::filesystem::path` rather than `std::string` paths
+- Ask `platform/` for the config and recording folders; never build `~/.config` paths elsewhere
 
 ## imgui-bevel
 The user's own library of bevelled ImGui controls (github.com/lukas-hosek/imgui-bevel), a git subtree in `src/third-party/imgui-bevel`. It is actively developed here, on the library's `imsdr` branch.
@@ -52,6 +105,11 @@ The user's own library of bevelled ImGui controls (github.com/lukas-hosek/imgui-
 - Mouse only: no keyboard shortcuts, no context menus
 
 ## Coding guidelines
+Every source file starts with this header:
+```cpp
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+```
 - Write human-readable, self-explaining code.
 - Use self-explaining names for variables and classes.
 - Use namespaces to separate logical parts of the program.

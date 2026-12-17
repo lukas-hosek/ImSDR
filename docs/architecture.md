@@ -78,5 +78,5 @@ All radios are mixed into one output. A radio's volume is its level in the mix. 
 
 ## Files on disk
 
-- App state: `~/.config/imsdr/`
+- App state: `$XDG_CONFIG_HOME/imsdr/`, by default `~/.config/imsdr/`
 - Default recording folder: `~/ImSDR/Recordings`
