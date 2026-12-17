@@ -6,6 +6,7 @@
 #include <array>
 #include <chrono>
 #include <cstring>
+#include <numbers>
 
 using namespace std::chrono_literals;
 
@@ -31,12 +32,21 @@ public:
 	// All samples are the same
 	void Process(const dsp::BlockInfo& info, int sampleCount = kBlockSamples, std::complex<float> value = {0.5f, 0.25f})
 	{
+		ProcessTone(info, sampleCount, value, 0);
+	}
+
+	// frequency in turns per sample
+	void ProcessTone(const dsp::BlockInfo& info, int sampleCount, std::complex<float> firstValue, double frequency)
+	{
 		const base::Ref<dsp::Block> block = _rawPool.TryAcquire();
 		block->Prepare(info, dsp::SampleFormat::Ci8, sampleCount);
-		for (size_t i = 0; i < block->WritableBytes().size(); i += 2)
+		const std::span<std::byte> bytes = block->WritableBytes();
+		for (size_t i = 0; i < bytes.size() / 2; ++i)
 		{
-			block->WritableBytes()[i] = static_cast<std::byte>(static_cast<int8_t>(value.real() * 128));
-			block->WritableBytes()[i + 1] = static_cast<std::byte>(static_cast<int8_t>(value.imag() * 128));
+			const double phase = 2 * std::numbers::pi * frequency * static_cast<double>(i);
+			const std::complex<float> value = firstValue * std::complex<float>(std::polar(1.0, phase));
+			bytes[2 * i] = static_cast<std::byte>(static_cast<int8_t>(value.real() * 128));
+			bytes[2 * i + 1] = static_cast<std::byte>(static_cast<int8_t>(value.imag() * 128));
 		}
 		processor.Process(*block);
 	}
@@ -104,6 +114,29 @@ TEST(FrontEndTurnsMirroredSamplesUpright)
 	const dsp::BlockRef block = fixture.NextBlock();
 	CHECK(block->Samples()[0] == std::complex<float>(0.25f, 0.5f));
 	CHECK(!block->Info().mirrored);
+}
+
+TEST(FrontEndGivesUprightSignalsThroughEveryConverter)
+{
+	using enum dsp::Converter::Mixing;
+	constexpr double kRate = 1000;
+	constexpr double kCenter = 400e6;
+	constexpr double kTone = kCenter + 125;
+	for (const dsp::Converter& converter : {dsp::Converter(), dsp::Converter{SdrPlusLo, 300e6},
+			 dsp::Converter{SdrMinusLo, 125e6}, dsp::Converter{LoMinusSdr, 1000e6}})
+	{
+		// Where a real tuner would find the tone
+		const double received = converter.ToTuner(kTone) - converter.ToTuner(kCenter);
+		FrontEndFixture fixture(1);
+		fixture.ProcessTone({.centerFrequency = kCenter, .mirrored = converter.IsMirroring(), .converter = converter},
+			FrontEndFixture::kBlockSamples, 0.5f, received / kRate);
+		const dsp::BlockRef block = fixture.NextBlock();
+		for (size_t i = 1; i < block->Samples().size(); ++i)
+		{
+			const double step = std::arg(block->Samples()[i] * std::conj(block->Samples()[i - 1]));
+			CHECK_NEAR(block->Info().centerFrequency + step / (2 * std::numbers::pi) * kRate, kTone, 3);
+		}
+	}
 }
 
 TEST(FrontEndRemovesDc)

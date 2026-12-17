@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <deque>
 #include <format>
@@ -18,6 +19,7 @@
 #include <imgui_bevel/ComboBox.hpp>
 #include <imgui_bevel/DefaultFonts.hpp>
 #include <imgui_bevel/EtchedPanel.hpp>
+#include <imgui_bevel/FrequencyDial.hpp>
 #include <imgui_bevel/KeyGroup.hpp>
 #include <imgui_bevel/Popover.hpp>
 #include <imgui_bevel/PushButton.hpp>
@@ -50,6 +52,8 @@ constexpr int kWindowHeight = 600;
 // Toolbar keys get a larger font than the body: they are read the most
 constexpr float kToolbarFontSize = 15.0f;
 constexpr float kPopoverWidth = 340.0f;
+constexpr int64_t kMinFrequency = 1'000'000;
+constexpr int64_t kMaxFrequency = 6'000'000'000;
 constexpr float kWaveShare = 0.62f;
 constexpr float kMinPaneHeight = 120.0f;
 constexpr size_t kMaxLogEntries = 100;
@@ -155,12 +159,14 @@ private:
 
 	bevel::KeyGroup _waveKeys{"wavekeys", {{"play", DrawPlayIcon}, {"settings", DrawCogIcon}}};
 	bevel::SegmentedControl _waveToggle{"wave", kWaveLabels};
+	bevel::FrequencyDial _dial{"dial", "TUNE"};
 	bevel::Popover _settings{"settings", kPopoverWidth};
 	bevel::StopSlider _amplitude{"amplitude", true};
 	bevel::StopSlider _cycles{"cycles"};
 	bevel::ComboBox _line{"line"};
 	bevel::Checkbox _filled{"filled"};
 	bevel::Checkbox _grid{"grid"};
+	bevel::Checkbox _dialLock{"diallock"};
 	bevel::StopSlider _speed{"speed", true};
 	bevel::PushButton _reset{"Reset"};
 	bevel::ThemePicker _themePicker{"theme"};
@@ -168,6 +174,8 @@ private:
 
 	size_t _themeIndex;
 	int _waveIndex = 0;
+	int64_t _frequency = 98'700'000;
+	bool _dialLocked = false;
 	bool _running = true;
 	// The wave's part of the height that both panes have together
 	float _waveShare = kWaveShare;
@@ -307,6 +315,12 @@ void Demo::RenderToolbar()
 	// The wave's keys, its shape toggle and the theme picker sit at the right end, the picker last in a trough of its
 	// own. The settings popover hangs from the right edge, so the cog stays near it.
 	float spacing = ImGui::GetStyle().ItemSpacing.x;
+	if (_dial.Render(_frequency, kMinFrequency, kMaxFrequency,
+			_dialLocked ? bevel::DialState::Locked : bevel::DialState::Normal))
+		Log(std::format("Tuned to {:.6f} MHz", static_cast<double>(_frequency) / 1e6));
+	if (_dial.IsHovered())
+		ImGui::SetTooltip(_dialLocked ? "Locked in the settings" : "Wheel over a digit, or click to type");
+	ImGui::SameLine();
 	float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
 	ImGui::SetCursorPosX(right - (_waveKeys.Width() + spacing + _waveToggle.Width() + spacing + _themePicker.Width()));
 	uint32_t onMask = (_running ? 1u << PlayKey : 0u) | (_settings.IsOpen() ? 1u << SettingsKey : 0u);
@@ -368,6 +382,9 @@ void Demo::RenderSettings()
 	_grid.Render(_wave.grid, _wave.grid ? "on" : "off");
 	Popover::Row("Speed");
 	_speed.Render(_wave.speedIndex, static_cast<int>(kSpeeds.size()), std::format("{}x", kSpeeds[_wave.speedIndex]));
+	Popover::Row("Dial");
+	if (_dialLock.Render(_dialLocked, _dialLocked ? "locked" : "unlocked"))
+		Log(_dialLocked ? "Dial locked" : "Dial unlocked");
 	Popover::Rule();
 
 	// A note on the left, Reset at the right edge. The note is set apart in the bundled Italic, at the popover's size

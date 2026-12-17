@@ -92,7 +92,7 @@ struct BlockInfo
 	uint64_t firstSample = 0;   // running count since the run started
 	double centerFrequency = 0; // Hz, RF at the antenna
 	std::chrono::system_clock::time_point time; // when the first sample was received, not when a file is played
-	bool retuned = false;       // the first block with a new centre frequency, see "Tuning"
+	bool retuned = false;       // the first block after the tuner got another frequency, see "Tuning"
 	bool samplesLost = false;   // the hardware lost samples around here; how many is unknown
 	bool jumped = false;        // the user moved the player to another position before this block
 
@@ -593,7 +593,7 @@ public:
 }
 ```
 
-- `Tune()` takes the tuner's frequency and the converter together, so that a block is never marked with a mix of old and new values. The source only uses the converter to mark its blocks with the RF and to undo mirroring.
+- `Tune()` takes the tuner's frequency and the converter together, so that a block is never marked with a mix of old and new values. The tuner goes as near to the frequency as it can. The source only uses the converter to mark its blocks with the RF and to undo mirroring. If only the LO changes, the next block has another centre frequency but isn't marked as `retuned`: the samples go on without a break, and no filter has to start afresh.
 - `GetTunableRange()` covers what can be received, so it reaches half a span beyond the lowest and highest centre frequency of the tuner. It is in RF, with the converter of the last `Tune()`. See "Tunable range" for what the engine does with it.
 - The player has no DC block: a file shows what was recorded.
 - The player can't be tuned. It marks its blocks with the RF centre frequency and the time stored in the file, and ignores the converter passed to `Tune()`. If the file has no time, `time` keeps its default value, and recordings made from it have no `core:datetime` and are named by the current time.
@@ -824,7 +824,7 @@ void RadioPanel::DrawBody()
 `engine::Receiver` lives on the main thread and is the only owner of modules. It does everything that involves more than one of them:
 
 - **Active source:** creates it, starts and stops it, and connects the spectrum, the demodulators and the recorder to its streams. There is always one: without any device it is the player. Play pressed while the source is still stopping is remembered, and the source starts as soon as it has stopped.
-- **Frequencies:** owns the SDR's centre frequency and the converter, and calls `Tune()`. With the player, it takes the centre frequency from the source instead, and passes an empty converter to all modules: a file already stores the RF. The converter key is greyed out, and the user's choice comes back with the next SDR.
+- **Frequencies:** owns the SDR's tuner frequency, in whole Hz, and the converter, and calls `Tune()`. A new converter leaves the tuner where it is and changes the RF. With the player, it takes the centre frequency from the source instead, and passes an empty converter to all modules: a file already stores the RF. The converter key is greyed out, and the user's choice comes back with the next SDR.
 - **Span rules:** keeps every band inside the span, through `ITunable`.
 - **SDR lock:** holds it as long as a module needs it, see below.
 - **Session and bookmarks:** stores each module as its `TypeId()`, its frequency and the JSON from `SaveState()`. A bookmark has the band in place of the frequency. A demodulator's number and a source's device id are stored with the session.
@@ -850,7 +850,7 @@ Only tuning a demodulator past the edge with its dial, or clicking a bookmark ou
 
 The source's `GetTunableRange()` is the only limit for tuning. The engine and the UI don't ask why it is what it is: the hardware's limits, the converter, the SDR lock, or a file that can't be tuned.
 
-- **The span** must stay inside the range. If the range is no wider than the span, the SDR can't be tuned at all. Its dial is then locked, and every Baseband bookmark is greyed out, even one for the current centre frequency.
+- **The span** must stay inside the range. If the range is no wider than the span, the SDR can't be tuned at all. Its dial is then locked, or greyed out with a file, and every Baseband bookmark is greyed out, even one for the current centre frequency.
 - **A demodulator's dial** stops where its band reaches the end of the range.
 - **A bookmark** is greyed out if its band doesn't fit into the range. The band of a Baseband bookmark is the whole span around its centre frequency.
 

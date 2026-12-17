@@ -27,11 +27,13 @@ enum class WellKind
 	Field,
 };
 
-// Which way a raised panel's notch points: up at a key above the panel, or down at a key below it
+// Which way a raised panel's notch points: up at a key above the panel, down at a key below it, or sideways
 enum class NotchDirection
 {
 	Up,
 	Down,
+	Left,
+	Right,
 };
 
 // Paints the bevelled controls, lit from the top left: raised keys with a light top/left edge and a dark bottom/right
@@ -64,9 +66,11 @@ public:
 	static void DrawRaised(ImDrawList* draw, const ImRect& rect);
 	// The background of a small label that floats over other content: raised like a popover, but with no shadow
 	static void DrawTag(ImDrawList* draw, const ImRect& rect);
-	// The notch on a raised panel's edge at edgeY (its top edge for Up, its bottom edge for Down), pointing at the key
-	// that opened it, centred on centreX
-	static void DrawNotch(ImDrawList* draw, float centreX, float edgeY, NotchDirection direction);
+	// The notch on a raised panel's edge, pointing away from the panel at the key that opened it. x and y are the
+	// middle of its base, on that edge.
+	static void DrawNotch(ImDrawList* draw, float x, float y, NotchDirection direction);
+	// How far the middle of a notch has to stay from the panel's corners
+	[[nodiscard]] static float NotchMargin();
 	// Between the key that opens a popover and the popover, room for the notch
 	[[nodiscard]] static float PopoverAnchorGap();
 	// A child window's groove: a dark line with a light one inside it at the top/left and outside it at the
@@ -76,6 +80,11 @@ public:
 	static void DrawEtchedRule(ImDrawList* draw, float left, float right, float y);
 	// Height DrawEtchedRule takes
 	[[nodiscard]] static float RuleHeight();
+	// The background of a row in a list
+	static void DrawListRow(ImDrawList* draw, const ImRect& rect, bool selected, bool hovered, bool held);
+	// Says that something is locked, beside its label. It fits into a square of PadlockSize.
+	static void DrawPadlock(ImDrawList* draw, ImVec2 centre, ImU32 color);
+	[[nodiscard]] static float PadlockSize();
 
 private:
 	// The halves of a rectangle's outline: top and left, or bottom and right. Each half takes half of the top-right and

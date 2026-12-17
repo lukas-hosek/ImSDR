@@ -135,6 +135,7 @@ TEST(HackRfMarksTheFirstBlockAfterTuning)
 	HackRfSource source(tester.control, kSerial);
 	StreamCollector record(source.RecordStream());
 	const dsp::Converter converter = {.mixing = dsp::Converter::Mixing::LoMinusSdr, .loFrequency = 10e9};
+	const dsp::Converter otherLo = {.mixing = dsp::Converter::Mixing::LoMinusSdr, .loFrequency = 11e9};
 	source.Tune(200e6, {});
 	source.Start();
 	UpdateUntil(source, [&record] { return record.TotalSamples() > 5000; });
@@ -144,6 +145,9 @@ TEST(HackRfMarksTheFirstBlockAfterTuning)
 	source.Tune(300e6, converter);
 	CHECK_EQUAL(source.CenterFrequency(), 9.7e9);
 	UpdateUntil(source, [&record] { return record.Runs()[0].blocks.back().centerFrequency == 9.7e9; });
+	source.Tune(300e6, otherLo);
+	CHECK_EQUAL(source.CenterFrequency(), 10.7e9);
+	UpdateUntil(source, [&record] { return record.Runs()[0].blocks.back().centerFrequency == 10.7e9; });
 	CloseAndWait(source);
 	record.Close();
 
@@ -157,13 +161,14 @@ TEST(HackRfMarksTheFirstBlockAfterTuning)
 		const std::byte received = run.bytes[(i + 1) * test::FakeHackRfDevice::kTransferSamples * 2 - 1];
 		CHECK(received == std::byte(3) || (info.centerFrequency == 200e6 && received == std::byte(2)));
 		const bool isNew = frequencies.empty() || info.centerFrequency != frequencies.back();
-		CHECK_EQUAL(info.retuned, isNew && !frequencies.empty());
-		CHECK_EQUAL(info.mirrored, info.centerFrequency == 9.7e9);
-		CHECK(info.converter == (info.mirrored ? converter : dsp::Converter()));
+		// Another LO only changes what the frequencies are called
+		CHECK_EQUAL(info.retuned, isNew && !frequencies.empty() && info.centerFrequency != 10.7e9);
+		CHECK_EQUAL(info.mirrored, info.centerFrequency > 9e9);
+		CHECK(info.converter == (info.centerFrequency > 10e9 ? otherLo : info.mirrored ? converter : dsp::Converter()));
 		if (isNew)
 			frequencies.push_back(info.centerFrequency);
 	}
-	CHECK(frequencies == std::vector<double>({200e6, 300e6, 9.7e9}));
+	CHECK(frequencies == std::vector<double>({200e6, 300e6, 9.7e9, 10.7e9}));
 	// Another converter doesn't touch the device
 	int tunedCount = 0;
 	for (const std::string& call : tester.desk.TakeCalls())

@@ -33,7 +33,7 @@ struct BlockInfo
 	uint64_t firstSample = 0;   // running count since the run started
 	double centerFrequency = 0; // Hz, RF at the antenna
 	std::chrono::system_clock::time_point time; // when the first sample was received, not when a file is played
-	bool retuned = false;       // the first block with a new centre frequency
+	bool retuned = false;       // the first block after the tuner got another frequency
 	bool samplesLost = false;   // the hardware lost samples around here; how many is unknown
 	bool jumped = false;        // the user moved the player to another position before this block
 

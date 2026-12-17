@@ -3,12 +3,14 @@
 #pragma once
 
 #include "engine/Receiver.hpp"
+#include "ui/ConverterPicker.hpp"
 #include "ui/LiveSpectrum.hpp"
 #include "ui/SourcePicker.hpp"
 #include "ui/SpectrumView.hpp"
 #include "ui/StatusBar.hpp"
 
 #include <imgui.h>
+#include <imgui_bevel/FrequencyDial.hpp>
 #include <imgui_bevel/KeyGroup.hpp>
 
 namespace ui
@@ -26,13 +28,18 @@ public:
 	void Render(ImVec2 position, ImVec2 size);
 
 private:
-	void RenderTopBar();
+	[[nodiscard]] static float TopBarHeight();
+	// mainArea is what lies between the top bar and the status bar
+	void RenderTopBar(const ImRect& mainArea);
 	void RenderPlayKey();
+	void RenderSdrDial();
 
 	engine::Receiver& _receiver;
 	LiveSpectrum& _spectrum;
 	bevel::KeyGroup _playKey;
 	SourcePicker _sourcePicker;
+	bevel::FrequencyDial _sdrDial;
+	ConverterPicker _converterPicker;
 	SpectrumView _spectrumView;
 	StatusBar _statusBar;
 };

@@ -137,6 +137,7 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 - The FFT's results go back to the CPU, where the trace and the waterfall pick them up. `gpu::SpectrumAnalyzer` does all of this and never waits for the GPU.
 - Waterfall speed (1×, ½, ¼, ⅛) merges lines per row and keeps the strongest value.
 - `gpu::Waterfall` keeps the history in 256 MB of the GPU's memory, with 16 bits for each level: 2048 rows of 65,536 bins, or 4096 rows if they are shorter. Every row also keeps the range of frequencies that it was received with. So a retune, zoom, or a change of the levels or the palette just draws the same history again.
+- The history and the averages keep their frequencies without the converter's LO. It is added when they are drawn, so a new LO relabels what was received before, too, and the picture doesn't move. The picture starts empty with another source, and when a converter begins or stops to mirror, because the old one would be upside down.
 - The trace and the waterfall show the strongest of the bins that fall into one pixel, so zooming out doesn't lose a narrow signal.
 - `ui::LiveSpectrum` connects all this to the DSP stream. It runs on the main thread once per turn of the main loop, also while the window is minimised.
 - The frame cap limits drawing only. Its steps are whole divisors of the display's refresh rate; the default is vsync.
@@ -151,6 +152,7 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 | Up-converter | SDR − LO |
 | LO above RF | LO − SDR; the signal arrives mirrored and the front-end flips it back |
 
+- The dial, a drag with the right button and the converter's popover all work in RF. The engine calculates the tuner's frequency, which stays where it is when the converter changes. While the picture is dragged, the frequency is a round number, with steps of 1 kHz or finer, at most one pixel wide.
 - Demodulators and the slice always stay inside the SDR span. A band that sticks out is moved inwards, whether the cause is a retune of the SDR, a wider mode or filter, or a lower sample rate.
 - Only tuning a demodulator past the edge with its dial, or clicking a bookmark outside the span, retunes the SDR, just enough. Dragging it in the spectrum stops at the edge.
 - The source reports its tunable range: normally everything the hardware can receive through the current converter, but only the current span while the SDR is locked or a file is played. Dials stop at its ends, and bookmarks that don't fit into it are greyed out. While the SDR is locked, bookmarks of slices and Baseband bookmarks are always greyed out. With a file, Baseband bookmarks are too.

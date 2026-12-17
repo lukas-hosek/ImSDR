@@ -43,6 +43,7 @@ add_library(imgui_bevel STATIC
 	src/Popover.cpp
 	src/EtchedPanel.cpp
 	src/Splitter.cpp
+	src/FrequencyDial.cpp
 	src/ThemeRegistry.cpp
 	src/ThemePicker.cpp
 )

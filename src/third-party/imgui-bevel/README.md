@@ -24,7 +24,8 @@ Colour themes switch at runtime. **Navy** is the default; **Crimson** (dark), **
 | `Checkbox` | A sunken box with a check mark, then a caption. |
 | `StopSlider` | A slider over a fixed number of stops that shows your text, with optional tick marks. |
 | `ComboBox` | A drop-down list in a sunken well. Its options can have a note and be greyed out. |
-| `Popover` | A raised panel hanging from the key that opened it, holding a form: `Section` headings, `Row` labels, etched `Rule`s. |
+| `FrequencyDial` | Eleven digits in a well, up to 99.999 GHz. The mouse wheel steps the digit under the mouse, with a carry, and a click lets the user type a frequency. It can be locked, with a padlock, or greyed out. |
+| `Popover` | A raised panel with a notch that points at the key that opened it, holding a form: `Section` headings, `Row` labels, etched `Rule`s, and lists of `ListRow`s. Give it an area to stay in, the edge it sits on and the way it extends, or just the key it hangs from. |
 | `EtchedPanel` | A child window framed by an etched groove. |
 | `Splitter` | The gap between two regions, with an etched grip. Dragging it moves the boundary, and a double click restores the default. |
 | `ThemePicker` | A key with a contrast icon that opens a list of the registered themes, each beside a sample key in its colours. |

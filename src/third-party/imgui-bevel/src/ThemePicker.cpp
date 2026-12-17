@@ -131,13 +131,7 @@ int ThemePicker::RenderList(float troughRight, const ImRect& key, size_t current
 			picked = static_cast<int>(index);
 			ImGui::CloseCurrentPopup();
 		}
-		if (index == current)
-			draw->AddRectFilled(row.Min, row.Max, WithAlpha(colors.accent, kListSelectedAlpha));
-		if (held && hovered)
-			draw->AddRectFilled(row.Min, row.Max, WithAlpha(colors.accent, kListActiveAlpha));
-		else if (hovered)
-			draw->AddRectFilled(row.Min, row.Max, WithAlpha(colors.listHoverTint, kListHoveredAlpha));
-
+		Bevel::DrawListRow(draw, row, index == current, hovered, held);
 		DrawSample(draw, ImVec2(row.Min.x + rowPadding, row.Min.y + sampleTop), themes[index]);
 		detail::ScopedFont font(detail::TextRole::FieldValue);
 		float nameTop = std::floor(row.GetCenter().y - ImGui::GetFontSize() * 0.5f);

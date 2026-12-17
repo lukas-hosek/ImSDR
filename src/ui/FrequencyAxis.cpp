@@ -46,6 +46,13 @@ std::vector<FrequencyTick> FrequencyAxis::Ticks(float minSpacing) const
 	return ticks;
 }
 
+double RoundForDragging(double frequency, double hzPerPixel)
+{
+	constexpr double kMaxStep = 1000;
+	const double step = std::clamp(std::pow(10, std::floor(std::log10(hzPerPixel))), 1.0, kMaxStep);
+	return std::round(frequency / step) * step;
+}
+
 modules::FrequencyRange FrequencyZoom::Visible(const gpu::SpectrumRange& span) const
 {
 	const double width = _width > 0 ? std::min(_width, span.sampleRate) : span.sampleRate;

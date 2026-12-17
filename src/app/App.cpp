@@ -66,6 +66,7 @@ void App::Run()
 			_receiver.Close();
 
 		_receiver.Update();
+		_spectrum.SetSource(_receiver.ActiveSource(), _receiver.Converter());
 		_spectrum.Update();
 		// Nothing is presented while minimised, so vsync wouldn't slow the loop down
 		if (_window.IsMinimized())

@@ -91,7 +91,7 @@ void SpectrumViewSettings::SetMaxDb(float level)
 	maxDb = std::max(std::min(std::round(level), kHighestLevelDb), minDb + kMinLevelRangeDb);
 }
 
-void SpectrumView::Render(
+std::optional<double> SpectrumView::Render(
 	ImVec2 size, const gpu::SpectrumRange& span, const gpu::SpectrumLine& trace, gpu::Waterfall& waterfall)
 {
 	const ImVec2 origin = ImFloor(ImGui::GetCursorScreenPos());
@@ -107,12 +107,13 @@ void SpectrumView::Render(
 	// What the spectrum and the waterfall share
 	const float regionsHeight = area.GetHeight() - axisHeight - bevel::Splitter::Thickness();
 	if (area.GetWidth() < 1 || regionsHeight < Scaled(kMinSpectrumHeight + kMinWaterfallHeight))
-		return;
+		return std::nullopt;
 
 	ImGui::PushID("spectrum");
 	ImGui::PushFont(nullptr, kLabelFontSize);
 	// First, so that this frame is already laid out with the new zoom
 	HandleZoom(area, span);
+	const std::optional<double> draggedCenter = HandleDrag(area, span);
 	const FrequencyAxis axis(_zoom.Visible(span), area.Min.x, area.GetWidth());
 	_ticks = span.sampleRate > 0 ? axis.Ticks(Scaled(kMinTickSpacing)) : std::vector<FrequencyTick>();
 
@@ -128,6 +129,7 @@ void SpectrumView::Render(
 	ImGui::PopFont();
 	ImGui::PopID();
 	ImGui::SetCursorScreenPos(afterwards);
+	return draggedCenter;
 }
 
 void SpectrumView::HandleZoom(const ImRect& area, const gpu::SpectrumRange& span)
@@ -138,6 +140,24 @@ void SpectrumView::HandleZoom(const ImRect& area, const gpu::SpectrumRange& span
 		return;
 	const FrequencyAxis before(_zoom.Visible(span), area.Min.x, area.GetWidth());
 	_zoom.Magnify(std::pow(kZoomPerNotch, notches), before.FrequencyAt(ImGui::GetIO().MousePos.x), span);
+}
+
+std::optional<double> SpectrumView::HandleDrag(const ImRect& area, const gpu::SpectrumRange& span)
+{
+	if (ImGui::IsMouseClicked(ImGuiMouseButton_Right) && span.sampleRate > 0 && ImGui::IsWindowHovered() &&
+		ImGui::IsMouseHoveringRect(area.Min, area.Max))
+	{
+		_draggedCenter = span.centerFrequency;
+		return std::nullopt;
+	}
+	if (!ImGui::IsMouseDown(ImGuiMouseButton_Right))
+		_draggedCenter.reset();
+	if (!_draggedCenter || ImGui::GetIO().MouseDelta.x == 0)
+		return std::nullopt;
+
+	const double hzPerPixel = _zoom.Visible(span).Width() / static_cast<double>(area.GetWidth());
+	*_draggedCenter -= static_cast<double>(ImGui::GetIO().MouseDelta.x) * hzPerPixel;
+	return RoundForDragging(*_draggedCenter, hzPerPixel);
 }
 
 void SpectrumView::RenderSpectrum(const ImRect& area, const FrequencyAxis& axis, const gpu::SpectrumLine& trace)

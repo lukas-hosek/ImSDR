@@ -3,6 +3,7 @@
 #include "engine/Receiver.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <stdexcept>
 
@@ -11,11 +12,15 @@ namespace engine
 
 using modules::SourceState;
 
+static constexpr dsp::Converter kNoConverter;
+
 Receiver::Receiver(const modules::ModuleRegistry& registry, modules::ModuleContext context, SourceId source)
 	: _registry(registry), _context(std::move(context)), _sourceId(std::move(source)), _source(CreateSource(_sourceId))
 {
 	if (!_source)
 		throw std::invalid_argument(std::format("There is no source of the type {}", _sourceId.typeId));
+	if (IsSdr())
+		Tune(_tunerFrequency);
 }
 
 std::unique_ptr<modules::IIqSource> Receiver::CreateSource(const SourceId& id)
@@ -61,6 +66,8 @@ void Receiver::SelectSource(const SourceId& id)
 	_source = std::move(next);
 	_sourceId = id;
 	_isStartWaiting = false;
+	if (IsSdr())
+		Tune(_tunerFrequency);
 }
 
 void Receiver::OpenFile(const SourceId& id, const std::filesystem::path& file)
@@ -93,6 +100,46 @@ bool Receiver::IsRunning() const
 {
 	const SourceState state = _source->GetStatus().state;
 	return state == SourceState::Starting || state == SourceState::Running || _isStartWaiting;
+}
+
+modules::FrequencyRange Receiver::CenterRange() const
+{
+	if (!CanTune())
+		return {CenterFrequency(), CenterFrequency()};
+	const modules::FrequencyRange tunable = _source->GetTunableRange();
+	const double halfSpan = _source->SampleRate() / 2;
+	return {tunable.lowest + halfSpan, tunable.highest - halfSpan};
+}
+
+bool Receiver::CanTune() const
+{
+	// Not exactly the span, because both ends of the range are rounded
+	constexpr double kTolerance = 1;
+	return _source->GetTunableRange().Width() > _source->SampleRate() + kTolerance;
+}
+
+void Receiver::TuneSdr(double centerHz)
+{
+	if (CanTune())
+		Tune(_converter.ToTuner(centerHz));
+}
+
+const dsp::Converter& Receiver::Converter() const { return IsSdr() ? _converter : kNoConverter; }
+
+void Receiver::SetConverter(const dsp::Converter& converter)
+{
+	if (!CanTune())
+		return;
+	_converter = converter;
+	Tune(_tunerFrequency);
+}
+
+void Receiver::Tune(double tunerHz)
+{
+	// Whole Hz, because calculations with a high LO leave a tiny error, and any other frequency is a retune
+	_source->Tune(std::round(tunerHz), _converter);
+	// Another one if the SDR can't get there
+	_tunerFrequency = TunerFrequency();
 }
 
 float Receiver::BufferFill() const { return _source->Health().fill; }

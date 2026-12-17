@@ -125,6 +125,20 @@ void Waterfall::AddLine(const SpectrumLine& line)
 	++_version;
 }
 
+void Waterfall::Clear()
+{
+	_rows.clear();
+	++_version;
+}
+
+void Waterfall::SetFrequencyOffset(double hz)
+{
+	if (hz == _frequencyOffset)
+		return;
+	_frequencyOffset = hz;
+	++_version;
+}
+
 void Waterfall::Draw(const WaterfallView& view, const Image& image)
 {
 	assert(view.width > 0 && view.height > 0 && view.width <= image.Extent().width &&
@@ -148,8 +162,8 @@ void Waterfall::Draw(const WaterfallView& view, const Image& image)
 		const Row& row = _rows[_rows.size() - 1 - index];
 		const double binWidth = row.range.sampleRate / row.size;
 		// A bin lies around its frequency, and the centre has bin size / 2
-		const double firstBin =
-			(view.lowestFrequency - row.range.centerFrequency) / binWidth + row.size / 2 + 0.5;
+		const double centerFrequency = row.range.centerFrequency + _frequencyOffset;
+		const double firstBin = (view.lowestFrequency - centerFrequency) / binWidth + row.size / 2 + 0.5;
 		table[index] = {
 			.levels = AddressOf(row),
 			// After a large retune it can be too far away for the shader's integers

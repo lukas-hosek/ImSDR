@@ -43,6 +43,9 @@ public:
 	// A row is the strongest of this many lines
 	void SetLinesPerRow(int count);
 	void AddLine(const SpectrumLine& line);
+	void Clear();
+	// Added to the frequencies of all rows, including those that are already there
+	void SetFrequencyOffset(double hz);
 
 	// Draws into the top left corner of image, which must be large enough, with the newest row on top
 	void Draw(const WaterfallView& view, const Image& image);
@@ -76,6 +79,7 @@ private:
 
 	std::deque<Row> _rows; // the newest is the last
 	uint64_t _end = 0;     // of the newest row
+	double _frequencyOffset = 0;
 	int _linesPerRow = 1;
 	int _linesInRow = 0;
 	uint64_t _version = 0;

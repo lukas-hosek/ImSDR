@@ -2,7 +2,7 @@
 
 Software-defined radio receiver for Linux, in C++23 with Dear ImGui. The binary is `imsdr`. The first supported hardware is the HackRF; a baseband file player is the second source.
 
-Status: the app plays SigMF recordings or receives with the HackRF, and shows the spectrum and waterfall. There is no tuning, no settings for the HackRF, no demodulators and no saved settings yet. Keep this file up to date as that changes.
+Status: the app plays SigMF recordings or receives with the HackRF, can be tuned, also through a converter, and shows the spectrum and waterfall. There are no settings for the HackRF, no demodulators and no saved settings yet. Keep this file up to date as that changes.
 
 The first version is being built on the branch `impl`, following `docs/plan.md`: the order of the steps, their checks, the rules for working through them, and the progress. Read it before continuing the implementation.
 
@@ -57,6 +57,7 @@ The first version is being built on the branch `impl`, following `docs/plan.md`:
 - DSP routines have no scalar C++ version. Their reference is a Python/numpy implementation in `tests/`, which the tests compare with the C++ output. `imsdr_dsp_tool` runs one routine over a file for them (`tests/tools/DspTool.cpp`, fixture `run_dsp`). The references are in `tests/reference/`
 - `imsdr_gpu_tool` and `run_gpu` do the same for the GPU's compute shaders. Every such test runs on the real GPU and on `llvmpipe`, with Vulkan's validation on. The preset `thread` leaves them out
 - `build/tests/imsdr_hackrf_tool <seconds>` receives with the real HackRF and reports every lost sample. `tests/support/FakeHackRf.hpp` stands in for it in the tests
+- `tests/support/ImGuiTester.hpp` runs ImGui without a window, for tests that click, drag and type. imgui-bevel has no tests of its own, so its controls are tested here too
 - `build/tests/imsdr_benchmark` measures how much of a CPU core each DSP routine needs. Add new routines to it
 - `tests/signals/` generates SigMF files with known signals. `tests/signals/band.py` holds a band with one signal of every kind, and says what each contains
 - ThreadSanitizer crashes at startup on this kernel unless address randomisation is off. CTest takes care of it; by hand, start the program with `setarch -R`
@@ -104,7 +105,7 @@ Linux comes first, but a Windows port is planned. Don't build Windows support ye
 ## imgui-bevel
 The user's own library of bevelled ImGui controls (github.com/lukas-hosek/imgui-bevel), a git subtree in `src/third-party/imgui-bevel`. It is actively developed here, on the library's `imsdr` branch.
 - Change it freely whenever ImSDR needs a new control, a fix or a new look, and commit it like any ImSDR file. Read its own `.claude/CLAUDE.md` first
-- New generic controls belong in the library, not in ImSDR. The canvas's `controls` page proposes the ones ImSDR needs: FrequencyDial, LevelMeter, ScrubBar, SidePanel, Section, Rail, Splitter
+- New generic controls belong in the library, not in ImSDR. The canvas's `controls` page proposes those that ImSDR needs, of which FrequencyDial and Splitter are done: LevelMeter, ScrubBar, SidePanel, Section, Rail
 - Keep it free of ImSDR: no ImSDR names, includes or examples
 - wifiscan also uses and develops it, on the `wifiscan` branch. The branches meet in `main`, so don't break the existing controls or the look of Navy
 - Publish only when the user asks: `git subtree push --prefix=src/third-party/imgui-bevel git@github.com:lukas-hosek/imgui-bevel.git imsdr`. Merging `imsdr` into `main` is a separate step, as the user says

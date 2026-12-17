@@ -70,7 +70,7 @@ void HackRfSession::StartRun(const HackRfRequest& request)
 	_report.losses = {};
 	_sampleRate = request.settings.sampleRate;
 	_receivedSamples = 0;
-	_lastCenterFrequency.reset();
+	_lastTuning.reset();
 	_hasNewLosses = false;
 	_isSkipping = true;
 	_hasReceived = false;
@@ -117,7 +117,7 @@ HackRfSession::DeviceState HackRfSession::DescribeDevice(const HackRfRequest& re
 		.vgaGain = settings.vgaGain,
 		.preamp = settings.preamp,
 		.biasTee = settings.biasTee,
-		.tuning = {request.converter.ToRf(request.tunerFrequency), request.converter},
+		.tuning = {request.tunerFrequency, request.converter},
 	};
 }
 
@@ -243,10 +243,10 @@ void HackRfSession::Receive(std::span<const std::byte> samples)
 	{
 		block->Prepare({
 			.firstSample = _receivedSamples,
-			.centerFrequency = tuning.centerFrequency,
+			.centerFrequency = tuning.converter.ToRf(tuning.tunerFrequency),
 			.time = std::chrono::system_clock::now() -
 				std::chrono::duration_cast<std::chrono::system_clock::duration>(duration),
-			.retuned = _lastCenterFrequency && tuning.centerFrequency != _lastCenterFrequency,
+			.retuned = _lastTuning && !tuning.HasSameSignal(*_lastTuning),
 			.samplesLost = _hasNewLosses.exchange(false),
 			.mirrored = tuning.converter.IsMirroring(),
 			.converter = tuning.converter,
@@ -254,7 +254,7 @@ void HackRfSession::Receive(std::span<const std::byte> samples)
 		std::ranges::copy(samples.first(static_cast<size_t>(sampleCount) * kBytesPerSample),
 			block->WritableBytes().begin());
 		_pipeline.Publish(block);
-		_lastCenterFrequency = tuning.centerFrequency;
+		_lastTuning = tuning;
 	}
 	_receivedSamples += static_cast<uint64_t>(sampleCount);
 }

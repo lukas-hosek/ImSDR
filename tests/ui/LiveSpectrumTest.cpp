@@ -3,6 +3,7 @@
 #include "dsp/BlockStream.hpp"
 #include "gpu/Device.hpp"
 #include "gpu/Instance.hpp"
+#include "support/ImageReader.hpp"
 #include "support/Test.hpp"
 #include "ui/LiveSpectrum.hpp"
 
@@ -83,6 +84,20 @@ public:
 				power += spectrum.Trace().power[static_cast<size_t>(index)];
 		}
 		return power;
+	}
+
+	// How many rows of the waterfall, from the newest on, have the tone here
+	int WaterfallRowsAt(double frequency)
+	{
+		constexpr uint32_t kRows = 20;
+		gpu::WaterfallView view{.width = 1, .height = kRows, .lowestFrequency = frequency - 500,
+			.highestFrequency = frequency + 500, .minDb = -20, .maxDb = 0};
+		view.colors.fill(0);
+		view.colors.back() = 1;
+		const gpu::Image image(_device, {1, kRows});
+		spectrum.Waterfall().Draw(view, image);
+		const std::vector<uint32_t> pixels = tests::ReadImage(_device, image, {1, kRows});
+		return static_cast<int>(std::ranges::find(pixels, 0u) - pixels.begin());
 	}
 
 	bool IsPoolIdle() const { return _pool.IsIdle(); }
@@ -180,6 +195,126 @@ TEST(NewSettingsInTheMiddleOfARun)
 	tester.Settle();
 	CHECK_EQUAL(tester.spectrum.Trace().power.size(), 4u * kSize);
 	CHECK_NEAR(tester.spectrum.Trace().power[4 * (kSize / 2 + 100)], 1, 1e-5);
+	tester.End(dsp::RunEnd::Stopped);
+	tester.Settle();
+}
+
+using Mixing = dsp::Converter::Mixing;
+
+static const engine::SourceId kSdr = {"sdr", "1"};
+constexpr double kTone = 100 * kRate / kSize; // Hz from the centre, if it is in bin 100
+
+static double TraceCenter(const LiveSpectrumTester& tester)
+{
+	return tester.spectrum.Trace().range.centerFrequency;
+}
+
+TEST(AnotherLoMovesTheLabelsOnly)
+{
+	LiveSpectrumTester tester;
+	tester.spectrum.SetSource(kSdr, {});
+	tester.Begin();
+	for (int block = 0; block < 4; ++block)
+		tester.Publish(100);
+	tester.Settle();
+	CHECK_EQUAL(TraceCenter(tester), 100e6);
+	CHECK_EQUAL(tester.WaterfallRowsAt(100e6 + kTone), 2);
+
+	const dsp::Converter lnb = {Mixing::SdrPlusLo, 9750e6};
+	const uint64_t version = tester.spectrum.Waterfall().Version();
+	tester.spectrum.SetSource(kSdr, {});
+	CHECK_EQUAL(tester.spectrum.Waterfall().Version(), version);
+	tester.spectrum.SetSource(kSdr, lnb);
+	CHECK(tester.spectrum.Waterfall().Version() != version);
+	CHECK_EQUAL(TraceCenter(tester), 9850e6);
+	CHECK_EQUAL(tester.WaterfallRowsAt(9850e6 + kTone), 2);
+	CHECK_EQUAL(tester.WaterfallRowsAt(100e6 + kTone), 0);
+
+	// The first blocks are still from before the change. The tone goes on as if nothing had happened.
+	for (int block = 0; block < 3; ++block)
+		tester.Publish(100);
+	tester.Publish(100, 0, {.centerFrequency = 9850e6, .converter = lnb});
+	tester.Settle();
+	CHECK_EQUAL(TraceCenter(tester), 9850e6);
+	CHECK(tester.PowerBeside(100) < kNothing);
+	CHECK_EQUAL(tester.WaterfallRowsAt(9850e6 + kTone), 4);
+
+	tester.spectrum.SetSource(kSdr, {Mixing::SdrMinusLo, 125e6});
+	CHECK_EQUAL(TraceCenter(tester), -25e6);
+	CHECK_EQUAL(tester.WaterfallRowsAt(-25e6 + kTone), 4);
+	tester.End(dsp::RunEnd::Stopped);
+	tester.Settle();
+}
+
+TEST(MirroringConverterStartsWithAnEmptyPicture)
+{
+	LiveSpectrumTester tester;
+	tester.spectrum.SetSource(kSdr, {});
+	tester.Begin();
+	for (int block = 0; block < 4; ++block)
+		tester.Publish(100);
+	tester.Settle();
+	tester.Publish(100);
+
+	// Through this one, the tuner's 100 MHz are called 100 MHz as well
+	const dsp::Converter mirroring = {Mixing::LoMinusSdr, 200e6};
+	tester.spectrum.SetSource(kSdr, mirroring);
+	CHECK(tester.spectrum.Trace().power.empty());
+	CHECK_EQUAL(tester.WaterfallRowsAt(100e6 + kTone), 0);
+	tester.Publish(100);
+	tester.Settle();
+	CHECK(tester.spectrum.Trace().power.empty());
+
+	for (int block = 0; block < 4; ++block)
+		tester.Publish(-100, 0, {.centerFrequency = 100e6, .converter = mirroring});
+	tester.Settle();
+	CHECK_EQUAL(TraceCenter(tester), 100e6);
+	CHECK(tester.PowerBeside(-100) < kNothing);
+	CHECK_EQUAL(tester.WaterfallRowsAt(100e6 - kTone), 2);
+	CHECK_EQUAL(tester.WaterfallRowsAt(100e6 + kTone), 0);
+
+	// Another LO above the RF only changes the labels
+	tester.spectrum.SetSource(kSdr, {Mixing::LoMinusSdr, 500e6});
+	CHECK_EQUAL(TraceCenter(tester), 400e6);
+	CHECK_EQUAL(tester.WaterfallRowsAt(400e6 - kTone), 2);
+	tester.End(dsp::RunEnd::Stopped);
+	tester.Settle();
+}
+
+TEST(AnotherSourceStartsWithAnEmptyPicture)
+{
+	LiveSpectrumTester tester;
+	tester.Begin();
+	for (int block = 0; block < 4; ++block)
+		tester.Publish(100);
+	tester.Settle();
+	// Not the first time, when it only says what it is
+	tester.spectrum.SetSource(kSdr, {});
+	CHECK_EQUAL(tester.WaterfallRowsAt(100e6 + kTone), 2);
+	for (int block = 0; block < 4; ++block)
+		tester.Publish(100);
+	// Now the GPU works on them
+	tester.spectrum.Update();
+	tester.Publish(100);
+	tester.Publish(100);
+
+	const uint64_t version = tester.spectrum.Waterfall().Version();
+	tester.spectrum.SetSource({"player", ""}, {});
+	CHECK(tester.spectrum.Waterfall().Version() != version);
+	CHECK(tester.spectrum.Trace().power.empty());
+	CHECK_EQUAL(tester.WaterfallRowsAt(100e6 + kTone), 0);
+	// Those that are still on their way are from the old one
+	tester.Settle();
+	tester.End(dsp::RunEnd::Stopped);
+	tester.Settle();
+	CHECK(tester.spectrum.Trace().power.empty());
+	CHECK(tester.IsPoolIdle());
+
+	tester.Begin();
+	for (int block = 0; block < 4; ++block)
+		tester.Publish(100);
+	tester.Settle();
+	CHECK_EQUAL(tester.WaterfallRowsAt(100e6 + kTone), 2);
 	tester.End(dsp::RunEnd::Stopped);
 	tester.Settle();
 }

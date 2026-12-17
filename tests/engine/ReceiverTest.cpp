@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "engine/Receiver.hpp"
 #include "modules/sources/player/PlayerSource.hpp"
+#include "support/FakeSource.hpp"
 #include "support/TemporaryFolder.hpp"
 #include "support/Test.hpp"
 
@@ -15,98 +16,7 @@ using namespace std::chrono_literals;
 using engine::Receiver;
 using engine::SourceId;
 using modules::SourceState;
-
-// The test decides when it has stopped or closed
-class FakeSource final : public modules::IIqSource
-{
-public:
-	FakeSource(std::string deviceId, std::set<FakeSource*>& instances)
-		: deviceId(std::move(deviceId)), _instances(instances)
-	{
-		_instances.insert(this);
-	}
-
-	~FakeSource() override { _instances.erase(this); }
-
-	std::string_view TypeId() const override { return "fake"; }
-	std::string Label() const override { return "Fake"; }
-	void Update() override { ++updateCount; }
-	std::string SaveState() const override { return state; }
-	std::expected<void, std::string> LoadState(std::string_view json, modules::StateUse) override
-	{
-		state = json;
-		return {};
-	}
-	std::string ProposeBookmarkName() const override { return ""; }
-	dsp::QueueHealth Health() const override { return health; }
-	void Close() override { isClosing = true; }
-	bool IsClosed() const override { return isClosing && canClose; }
-
-	void Start() override
-	{
-		if (status.state == SourceState::Stopped)
-			status.state = SourceState::Running;
-	}
-	void Stop() override
-	{
-		if (status.state == SourceState::Running)
-			status.state = SourceState::Stopping;
-	}
-	modules::SourceStatus GetStatus() const override { return status; }
-	modules::FrequencyRange GetTunableRange() const override { return {}; }
-	void Tune(double, const dsp::Converter&) override {}
-	double CenterFrequency() const override { return 0; }
-	double SampleRate() const override { return 0; }
-	void SetLock(std::string_view) override {}
-	std::string DescribeHardware() const override { return ""; }
-	dsp::BlockStream& DspStream() override { return _dspStream; }
-	dsp::BlockStream& RecordStream() override { return _recordStream; }
-
-	// One run with one block on the DSP stream
-	void PlayBlock(double centerFrequency)
-	{
-		_dspStream.BeginRun({.sampleRate = 1000, .maxBlockSamples = 10}, _pool);
-		{
-			const dsp::BlockPool::Reservation reservation = _pool.Reserve(1);
-			const base::Ref<dsp::Block> block = _pool.TryAcquire();
-			block->Prepare({.centerFrequency = centerFrequency}, dsp::SampleFormat::Cf32, 10);
-			_dspStream.Publish(block);
-		}
-		_dspStream.EndRun(dsp::RunEnd::Stopped);
-		_dspStream.ReleaseRun();
-	}
-
-	const std::string deviceId;
-	std::string state = "default";
-	modules::SourceStatus status;
-	dsp::QueueHealth health;
-	int updateCount = 0;
-	bool isClosing = false;
-	bool canClose = false;
-
-private:
-	std::set<FakeSource*>& _instances;
-	dsp::BlockPool _pool{10 * sizeof(std::complex<float>)};
-	dsp::BlockStream _dspStream;
-	dsp::BlockStream _recordStream;
-};
-
-class FakeProvider final : public modules::ISourceProvider
-{
-public:
-	explicit FakeProvider(std::set<FakeSource*>& instances) : _instances(instances) {}
-
-	std::string_view TypeId() const override { return "fake"; }
-	std::string_view Name() const override { return "Fake"; }
-	std::vector<modules::SourceDevice> Devices() const override { return {}; }
-	std::unique_ptr<modules::IIqSource> Create(modules::ModuleContext&, std::string_view deviceId) override
-	{
-		return std::make_unique<FakeSource>(std::string(deviceId), _instances);
-	}
-
-private:
-	std::set<FakeSource*>& _instances;
-};
+using test::FakeSource;
 
 static const SourceId kFirst = {"fake", "1"};
 static const SourceId kSecond = {"fake", "2"};
@@ -116,7 +26,7 @@ struct ReceiverTester
 {
 	ReceiverTester()
 	{
-		registry.Add(std::make_unique<FakeProvider>(fakes));
+		registry.Add(std::make_unique<test::FakeProvider>(fakes));
 		registry.Add(std::make_unique<modules::PlayerProvider>());
 	}
 
@@ -395,6 +305,151 @@ TEST(ReceiverOpensFiles)
 	receiver.Close();
 	receiver.OpenFile(kPlayer, "other");
 	CHECK(receiver.Source().AsFileSource()->File() == file);
+}
+
+using Mixing = dsp::Converter::Mixing;
+
+TEST(ReceiverTunesWithinTheRangeOfTheSdr)
+{
+	ReceiverTester tester;
+	Receiver receiver(tester.registry, {}, kFirst);
+	const FakeSource& source = tester.Active(receiver);
+	CHECK_EQUAL(source.tunerFrequency, 100e6);
+	CHECK(receiver.CanTune());
+	CHECK_EQUAL(receiver.CenterRange().lowest, 1e6);
+	CHECK_EQUAL(receiver.CenterRange().highest, 6e9);
+	receiver.TuneSdr(433.92e6);
+	CHECK_EQUAL(source.tunerFrequency, 433.92e6);
+	CHECK_EQUAL(receiver.CenterFrequency(), 433.92e6);
+	receiver.TuneSdr(-5);
+	CHECK_EQUAL(receiver.CenterFrequency(), 1e6);
+	receiver.TuneSdr(7e9);
+	CHECK_EQUAL(receiver.CenterFrequency(), 6e9);
+
+	// The next SDR gets the frequency that this one really had
+	tester.Active(receiver).tunerRange = {24e6, 1.7e9};
+	receiver.TuneSdr(7e9);
+	receiver.SelectSource(kSecond);
+	CHECK_EQUAL(receiver.CenterFrequency(), 1.7e9);
+}
+
+TEST(ReceiverTunesThroughEveryKindOfConverter)
+{
+	struct Case
+	{
+		dsp::Converter converter;
+		double rf; // of the tuner at 100 MHz
+		double lowest;
+		double highest;
+	};
+	const Case cases[] = {
+		{{Mixing::None, 0}, 100e6, 1e6, 6e9},
+		{{Mixing::SdrPlusLo, 9750e6}, 9850e6, 9751e6, 15'750e6},
+		{{Mixing::SdrMinusLo, 125e6}, -25e6, -124e6, 5875e6},
+		{{Mixing::LoMinusSdr, 5150e6}, 5050e6, -850e6, 5149e6},
+	};
+	ReceiverTester tester;
+	for (const Case& expected : cases)
+	{
+		Receiver receiver(tester.registry, {}, kFirst);
+		const FakeSource& source = tester.Active(receiver);
+		// The tuner stays where it is
+		receiver.SetConverter(expected.converter);
+		CHECK(source.converter == expected.converter);
+		CHECK(receiver.Converter() == expected.converter);
+		CHECK_EQUAL(source.tunerFrequency, 100e6);
+		CHECK_EQUAL(receiver.TunerFrequency(), 100e6);
+		CHECK_EQUAL(receiver.CenterFrequency(), expected.rf);
+		CHECK_EQUAL(receiver.CenterRange().lowest, expected.lowest);
+		CHECK_EQUAL(receiver.CenterRange().highest, expected.highest);
+
+		receiver.TuneSdr(expected.rf + 2e6);
+		CHECK_EQUAL(source.tunerFrequency, expected.converter.IsMirroring() ? 98e6 : 102e6);
+		CHECK_EQUAL(receiver.CenterFrequency(), expected.rf + 2e6);
+		receiver.TuneSdr(-1e12);
+		CHECK_EQUAL(receiver.CenterFrequency(), expected.lowest);
+		receiver.TuneSdr(1e12);
+		CHECK_EQUAL(receiver.CenterFrequency(), expected.highest);
+		receiver.SetConverter({});
+		CHECK_EQUAL(receiver.CenterFrequency(), expected.converter.IsMirroring() ? 1e6 : 6e9);
+	}
+}
+
+TEST(ReceiverKeepsTheTunerStillWhileTheLoChanges)
+{
+	ReceiverTester tester;
+	Receiver receiver(tester.registry, {}, kFirst);
+	const FakeSource& source = tester.Active(receiver);
+	receiver.SetConverter({Mixing::SdrPlusLo, 10'368'000'123.4});
+	receiver.TuneSdr(10'500'000'001);
+	const double tunerFrequency = source.tunerFrequency;
+	for (int step = 0; step < 1000; ++step)
+	{
+		receiver.SetConverter({Mixing::SdrPlusLo, 10'368'000'123.4 + step * 0.1});
+		CHECK_EQUAL(source.tunerFrequency, tunerFrequency);
+	}
+}
+
+TEST(LockedReceiverKeepsItsTuning)
+{
+	ReceiverTester tester;
+	Receiver receiver(tester.registry, {}, kFirst);
+	const dsp::Converter converter = {Mixing::LoMinusSdr, 10e9};
+	receiver.SetConverter(converter);
+	receiver.TuneSdr(9e9);
+	const double center = receiver.CenterFrequency();
+	receiver.Source().SetLock("Baseband");
+	CHECK(!receiver.CanTune());
+	CHECK_EQUAL(receiver.CenterRange().lowest, center);
+	CHECK_EQUAL(receiver.CenterRange().highest, center);
+	const int tuneCount = tester.Active(receiver).tuneCount;
+	receiver.TuneSdr(8e9);
+	receiver.SetConverter({});
+	CHECK_EQUAL(tester.Active(receiver).tuneCount, tuneCount);
+	CHECK_EQUAL(receiver.CenterFrequency(), center);
+	CHECK(receiver.Converter() == converter);
+
+	// Just below a power of two, the width of the span isn't exact
+	receiver.Source().SetLock("");
+	receiver.TuneSdr(1e9);
+	for (int tenth = 0; tenth < 10; ++tenth)
+	{
+		receiver.SetConverter({Mixing::SdrPlusLo, 0x1p33 - 1 - receiver.TunerFrequency() + tenth * 0.1});
+		receiver.Source().SetLock("Baseband");
+		CHECK(!receiver.CanTune());
+		receiver.Source().SetLock("");
+		CHECK(receiver.CanTune());
+	}
+}
+
+TEST(ReceiverKeepsTheTuningForTheNextSdr)
+{
+	const test::TemporaryFolder folder;
+	ReceiverTester tester;
+	Receiver receiver(tester.registry, {}, kFirst);
+	const dsp::Converter converter = {Mixing::SdrPlusLo, 1e9};
+	receiver.SetConverter(converter);
+	receiver.TuneSdr(1.2e9);
+
+	// The file stores the RF
+	receiver.OpenFile(kPlayer, WriteRecording(folder, "a"));
+	CHECK(receiver.Converter() == dsp::Converter());
+	CHECK_EQUAL(receiver.CenterFrequency(), 98e6);
+	CHECK_EQUAL(receiver.TunerFrequency(), 98e6);
+	CHECK(!receiver.CanTune());
+	receiver.TuneSdr(99e6);
+	receiver.SetConverter({Mixing::SdrPlusLo, 2e9});
+	CHECK_EQUAL(receiver.CenterFrequency(), 98e6);
+
+	receiver.SelectSource(kSecond);
+	CHECK(receiver.Converter() == converter);
+	CHECK(tester.Active(receiver).converter == converter);
+	CHECK_EQUAL(receiver.CenterFrequency(), 1.2e9);
+
+	// Without a file there is nothing to tune either
+	receiver.SelectSource(kPlayer);
+	receiver.OpenFile(kPlayer, "");
+	CHECK(!receiver.CanTune());
 }
 
 // Everything a user can do, at any moment

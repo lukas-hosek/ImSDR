@@ -37,9 +37,23 @@ void SpectrumAverage::Add(const gpu::SpectrumLine& line)
 	Calculate();
 }
 
+void SpectrumAverage::Clear()
+{
+	_lines.clear();
+	_result = {};
+}
+
+void SpectrumAverage::SetFrequencyOffset(double hz)
+{
+	_frequencyOffset = hz;
+	if (!_lines.empty())
+		_result.range.centerFrequency = _lines.back().range.centerFrequency + hz;
+}
+
 void SpectrumAverage::Calculate()
 {
 	_result.range = _lines.back().range;
+	_result.range.centerFrequency += _frequencyOffset;
 	_result.power.assign(_lines.back().power.size(), 0.0f);
 	const float weight = 1.0f / static_cast<float>(_lines.size());
 	for (const gpu::SpectrumLine& line : _lines)
@@ -48,6 +62,9 @@ void SpectrumAverage::Calculate()
 			_result.power[bin] += line.power[bin] * weight;
 	}
 }
+
+// What the converter adds to every frequency
+static double LoShare(const dsp::Converter& converter) { return converter.ToRf(0); }
 
 LiveSpectrum::LiveSpectrum(const gpu::Device& device)
 	: _device(device), _reader(base::MakeRef<dsp::StreamReader>(kQueueDepth)), _waterfall(device)
@@ -66,6 +83,29 @@ void LiveSpectrum::SetSettings(const LiveSpectrumSettings& settings)
 	_settings = settings;
 }
 
+void LiveSpectrum::SetSource(const engine::SourceId& id, const dsp::Converter& converter)
+{
+	const bool isOtherSource = _source && *_source != id;
+	_isWaitingForRun |= isOtherSource;
+	// What was received through a mirroring converter is upside down for any other
+	if (isOtherSource || converter.IsMirroring() != _converter.IsMirroring())
+		Clear();
+	_source = id;
+	_converter = converter;
+	_average.SetFrequencyOffset(LoShare(converter));
+	_waterfall.SetFrequencyOffset(LoShare(converter));
+}
+
+void LiveSpectrum::Clear()
+{
+	_rest = {};
+	_block = nullptr;
+	// It may still work on lines
+	_analyzer.emplace(_device, _settings.transform);
+	_average.Clear();
+	_waterfall.Clear();
+}
+
 void LiveSpectrum::Update()
 {
 	ReadLines();
@@ -73,7 +113,8 @@ void LiveSpectrum::Update()
 	{
 		if (_rest.empty())
 			continue;
-		const gpu::SpectrumRange range{_block->Info().centerFrequency, _sampleRate};
+		const dsp::BlockInfo& info = _block->Info();
+		const gpu::SpectrumRange range{info.centerFrequency - LoShare(info.converter), _sampleRate};
 		const size_t taken = _analyzer->Process(_rest, range);
 		// The GPU is behind. If it stays so, the queue fills up and the spectrum loses blocks, but nobody else does.
 		if (taken == 0)
@@ -96,14 +137,21 @@ bool LiveSpectrum::ReadStream()
 		_sampleRate = item.stream.sampleRate;
 		_analyzer->MarkGap();
 		_nextSample = 0;
+		_isWaitingForRun = false;
 		break;
 	case dsp::StreamItem::Kind::Block:
-		TakeBlock(std::move(item.block));
+		if (!IsOutdated(item.block->Info()))
+			TakeBlock(std::move(item.block));
 		break;
 	case dsp::StreamItem::Kind::Ended:
 		break;
 	}
 	return true;
+}
+
+bool LiveSpectrum::IsOutdated(const dsp::BlockInfo& info) const
+{
+	return _isWaitingForRun || info.converter.IsMirroring() != _converter.IsMirroring();
 }
 
 void LiveSpectrum::TakeBlock(dsp::BlockRef block)

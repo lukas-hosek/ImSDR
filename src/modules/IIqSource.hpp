@@ -71,7 +71,8 @@ public:
 
 	// Everything the span can be moved over at the moment. While locked, and for the player, only the current span.
 	virtual FrequencyRange GetTunableRange() const = 0;
-	// Both together, so that a block is never marked with a mix of old and new values
+	// Both together, so that a block is never marked with a mix of old and new values. The tuner goes as near to the
+	// frequency as it can.
 	virtual void Tune(double tunerHz, const dsp::Converter& converter) = 0;
 
 	// The span, known even while no blocks arrive

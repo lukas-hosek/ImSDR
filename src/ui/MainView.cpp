@@ -3,8 +3,10 @@
 #include "ui/MainView.hpp"
 
 #include <cmath>
+#include <cstdint>
 #include <imgui_bevel/Bevel.hpp>
 #include <imgui_bevel/Style.hpp>
+#include <optional>
 
 namespace ui
 {
@@ -24,7 +26,8 @@ void DrawPlayIcon(ImDrawList* draw, const ImRect& key, ImU32 color)
 MainView::MainView(const platform::Window& window, const gpu::Device& device, const modules::ModuleRegistry& registry,
 	engine::Receiver& receiver, LiveSpectrum& spectrum)
 	: _receiver(receiver), _spectrum(spectrum), _playKey("play", {{"play", DrawPlayIcon}}),
-	  _sourcePicker(window, registry, receiver), _spectrumView(device)
+	  _sourcePicker(window, registry, receiver), _sdrDial("sdr", "SDR"), _converterPicker(receiver),
+	  _spectrumView(device)
 {
 }
 
@@ -36,30 +39,50 @@ void MainView::Render(ImVec2 position, ImVec2 size)
 		ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollWithMouse;
 	if (ImGui::Begin("##main", nullptr, kFlags))
 	{
-		RenderTopBar();
+		// Before anything can change it, because the trace and the waterfall only follow in the next frame
+		const gpu::SpectrumRange span{_receiver.CenterFrequency(), _receiver.Source().SampleRate()};
+		const ImVec2 padding = ImGui::GetStyle().WindowPadding;
+		const ImVec2 origin = ImGui::GetCursorScreenPos();
 		const ImVec2 statusBarPosition = position + ImVec2(0, size.y - StatusBar::Height());
-		const ImVec2 available(ImGui::GetContentRegionAvail().x,
-			statusBarPosition.y - ImGui::GetStyle().WindowPadding.y - ImGui::GetCursorScreenPos().y);
-		const gpu::SpectrumRange span{_receiver.Source().CenterFrequency(), _receiver.Source().SampleRate()};
-		_spectrumView.Render(available, span, _spectrum.Trace(), _spectrum.Waterfall());
+		const ImRect mainArea(ImVec2(origin.x, origin.y + TopBarHeight() + padding.y),
+			ImVec2(position.x + size.x - padding.x, statusBarPosition.y - padding.y));
+		RenderTopBar(mainArea);
+		ImGui::SetCursorScreenPos(mainArea.Min);
+		const std::optional<double> center =
+			_spectrumView.Render(mainArea.GetSize(), span, _spectrum.Trace(), _spectrum.Waterfall());
+		if (center)
+			_receiver.TuneSdr(*center);
 		_statusBar.Render(statusBarPosition, size.x, _receiver, _sourcePicker.Error());
 	}
 	ImGui::End();
 }
 
-void MainView::RenderTopBar()
+float MainView::TopBarHeight()
 {
-	const ImVec2 origin = ImGui::GetCursorScreenPos();
 	ImGui::PushFont(nullptr, kToolbarFontSize);
-	const float barHeight = bevel::KeyGroup::Height();
-	RenderPlayKey();
+	const float height = bevel::KeyGroup::Height();
 	ImGui::PopFont();
-	ImGui::SameLine();
+	return height;
+}
+
+void MainView::RenderTopBar(const ImRect& mainArea)
+{
+	const float top = ImGui::GetCursorScreenPos().y;
+	const auto placeNext = [top](float offset)
+	{
+		ImGui::SameLine();
+		ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, top + offset));
+	};
+	ImGui::PushFont(nullptr, kToolbarFontSize);
+	RenderPlayKey();
 	// The fields are lower than the keys
-	ImGui::SetCursorScreenPos(ImVec2(
-		ImGui::GetCursorScreenPos().x, origin.y + std::floor((barHeight - bevel::Bevel::FieldHeight()) / 2)));
+	placeNext(std::floor((TopBarHeight() - bevel::Bevel::FieldHeight()) / 2));
 	_sourcePicker.Render();
-	ImGui::SetCursorScreenPos(origin + ImVec2(0, barHeight + ImGui::GetStyle().WindowPadding.y));
+	placeNext(0);
+	RenderSdrDial();
+	placeNext(0);
+	_converterPicker.Render(mainArea);
+	ImGui::PopFont();
 }
 
 void MainView::RenderPlayKey()
@@ -75,6 +98,18 @@ void MainView::RenderPlayKey()
 	}
 	if (_playKey.HoveredKey() == 0)
 		ImGui::SetTooltip("%s", isRunning ? "Stop" : "Run");
+}
+
+void MainView::RenderSdrDial()
+{
+	const bool isFile = _receiver.Source().AsFileSource() != nullptr;
+	const bool canTune = _receiver.CanTune();
+	const bevel::DialState state = isFile ? bevel::DialState::Disabled
+		: canTune ? bevel::DialState::Normal : bevel::DialState::Locked;
+	const modules::FrequencyRange range = _receiver.CenterRange();
+	int64_t frequency = std::llround(_receiver.CenterFrequency());
+	if (_sdrDial.Render(frequency, std::llround(range.lowest), std::llround(range.highest), state))
+		_receiver.TuneSdr(static_cast<double>(frequency));
 }
 
 } // namespace ui

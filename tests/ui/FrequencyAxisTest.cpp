@@ -43,6 +43,14 @@ TEST(TicksAreRoundAndFarEnoughApart)
 	}
 }
 
+TEST(DraggedFrequenciesAreRound)
+{
+	CHECK_EQUAL(RoundForDragging(99'123'456.7, 20e6 / 1000), 99'123'000.0);
+	CHECK_EQUAL(RoundForDragging(99'123'456.7, 999), 99'123'500.0);
+	CHECK_EQUAL(RoundForDragging(99'123'456.7, 50), 99'123'460.0);
+	CHECK_EQUAL(RoundForDragging(-25'123'456.7, 0.5), -25'123'457.0);
+}
+
 TEST(ZoomKeepsTheFrequencyUnderTheMouse)
 {
 	FrequencyZoom zoom;

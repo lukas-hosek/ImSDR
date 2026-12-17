@@ -36,6 +36,9 @@ private:
 	float _width;
 };
 
+// For a frequency that the user drags: a round number, but not so round that the picture would jump
+[[nodiscard]] double RoundForDragging(double frequency, double hzPerPixel);
+
 // The part of the source's span that the user looks at. It is kept relative to the span's centre, so it moves along
 // when the source is tuned to another frequency.
 class FrequencyZoom final

@@ -27,6 +27,7 @@ constexpr int kShadowLayers = 8;
 constexpr float kPopoverAnchorGap = 9.0f;
 // The notch's height and half-width
 constexpr float kNotchSize = 6.0f;
+constexpr float kPadlockSize = 10.0f;
 
 } // namespace
 
@@ -153,23 +154,66 @@ void Bevel::DrawRaisedFace(ImDrawList* draw, const ImRect& rect, float rounding)
 	StrokeHalf(draw, inner, Half::BottomRight, colors.popoverInnerShadow, innerRounding);
 }
 
-void Bevel::DrawNotch(ImDrawList* draw, float centreX, float edgeY, NotchDirection direction)
+void Bevel::DrawNotch(ImDrawList* draw, float x, float y, NotchDirection direction)
 {
 	const Palette& colors = GetStyle().colors;
 	float notch = std::round(kNotchSize * DpiScale());
 	float edge = EdgeWidth();
-	float x = std::round(centreX);
-	// +1 when the notch points down, off the panel's bottom edge
-	float outward = direction == NotchDirection::Up ? -1.0f : 1.0f;
-	float tip = edgeY + outward * notch;
+	// Off the panel, and from the middle of the base to its end
+	ImVec2 outward;
+	ImVec2 along;
+	if (direction == NotchDirection::Up || direction == NotchDirection::Down)
+	{
+		x = std::round(x);
+		outward = ImVec2(0.0f, direction == NotchDirection::Up ? -1.0f : 1.0f);
+		along = ImVec2(1.0f, 0.0f);
+	}
+	else
+	{
+		y = std::round(y);
+		outward = ImVec2(direction == NotchDirection::Left ? -1.0f : 1.0f, 0.0f);
+		along = ImVec2(0.0f, 1.0f);
+	}
+	ImVec2 middle(x, y);
+	ImVec2 tip = middle + outward * notch;
 	// The fill covers the frame's edges under the notch's base, so the notch reads as part of the panel
-	float base = edgeY - outward * 2.0f * edge;
+	ImVec2 base = middle - outward * (2.0f * edge);
+	ImVec2 halfBase = along * (notch + 2.0f * edge);
 	draw->PushClipRectFullScreen();
-	draw->AddTriangleFilled(
-		ImVec2(x - notch - 2.0f * edge, base), ImVec2(x, tip), ImVec2(x + notch + 2.0f * edge, base), colors.popoverBg);
-	draw->AddLine(ImVec2(x - notch, edgeY), ImVec2(x, tip), colors.outline, edge);
-	draw->AddLine(ImVec2(x, tip), ImVec2(x + notch, edgeY), colors.outline, edge);
+	draw->AddTriangleFilled(base - halfBase, tip, base + halfBase, colors.popoverBg);
+	draw->AddLine(middle - along * notch, tip, colors.outline, edge);
+	draw->AddLine(tip, middle + along * notch, colors.outline, edge);
 	draw->PopClipRect();
+}
+
+float Bevel::NotchMargin() { return FrameRadius() + std::round(kNotchSize * DpiScale()) + 2.0f * EdgeWidth(); }
+
+void Bevel::DrawListRow(ImDrawList* draw, const ImRect& rect, bool selected, bool hovered, bool held)
+{
+	const Palette& colors = GetStyle().colors;
+	if (selected)
+		draw->AddRectFilled(rect.Min, rect.Max, WithAlpha(colors.accent, kListSelectedAlpha));
+	if (held && hovered)
+		draw->AddRectFilled(rect.Min, rect.Max, WithAlpha(colors.accent, kListActiveAlpha));
+	else if (hovered)
+		draw->AddRectFilled(rect.Min, rect.Max, WithAlpha(colors.listHoverTint, kListHoveredAlpha));
+}
+
+float Bevel::PadlockSize() { return std::round(kPadlockSize * DpiScale()); }
+
+void Bevel::DrawPadlock(ImDrawList* draw, ImVec2 centre, ImU32 color)
+{
+	// The design draws it in a square of 16
+	float unit = PadlockSize() / 16.0f;
+	ImVec2 bodyMin(std::round(centre.x - 5.5f * unit), std::round(centre.y - unit));
+	ImVec2 bodyMax(std::round(centre.x + 5.5f * unit), std::round(centre.y + 6.5f * unit));
+	draw->AddRectFilled(bodyMin, bodyMax, color);
+	float middle = (bodyMin.x + bodyMax.x) * 0.5f;
+	float radius = 3.2f * unit;
+	draw->PathLineTo(ImVec2(middle - radius, bodyMin.y));
+	draw->PathArcTo(ImVec2(middle, bodyMin.y - 2.2f * unit), radius, IM_PI, 2.0f * IM_PI);
+	draw->PathLineTo(ImVec2(middle + radius, bodyMin.y));
+	draw->PathStroke(color, ImDrawFlags_None, 1.8f * unit);
 }
 
 void Bevel::DrawEtchedFrame(ImDrawList* draw, const ImRect& rect)

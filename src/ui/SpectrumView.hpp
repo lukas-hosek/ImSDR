@@ -9,6 +9,7 @@
 #include <imgui.h>
 #include <imgui_bevel/Splitter.hpp>
 #include <imgui_internal.h>
+#include <optional>
 #include <vector>
 
 namespace ui
@@ -45,12 +46,15 @@ public:
 	explicit SpectrumView(const gpu::Device& device) : _waterfallImage(device) {}
 
 	// At the cursor. span is what the source receives now; the trace and the waterfall may still be older.
-	void Render(ImVec2 size, const gpu::SpectrumRange& span, const gpu::SpectrumLine& trace, gpu::Waterfall& waterfall);
+	// Returns the centre frequency that the user wants while they drag the picture with the right button.
+	[[nodiscard]] std::optional<double> Render(ImVec2 size, const gpu::SpectrumRange& span,
+		const gpu::SpectrumLine& trace, gpu::Waterfall& waterfall);
 
 	SpectrumViewSettings settings;
 
 private:
 	void HandleZoom(const ImRect& area, const gpu::SpectrumRange& span);
+	[[nodiscard]] std::optional<double> HandleDrag(const ImRect& area, const gpu::SpectrumRange& span);
 	void RenderSpectrum(const ImRect& area, const FrequencyAxis& axis, const gpu::SpectrumLine& trace);
 	void DrawTrace(ImDrawList* draw, const ImRect& area, const FrequencyAxis& axis, const gpu::SpectrumLine& trace);
 	void DrawLevelGrid(ImDrawList* draw, const ImRect& area) const;
@@ -68,6 +72,8 @@ private:
 	// Both as the drag of a limit began, because it changes the scale of the axis
 	float _draggedFromLevel = 0;
 	float _dragDbPerPixel = 0;
+
+	std::optional<double> _draggedCenter; // Hz, not rounded; none while the right button isn't down
 
 	ImGuiImage _waterfallImage;
 	// What the image shows

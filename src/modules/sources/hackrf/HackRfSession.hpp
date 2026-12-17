@@ -72,10 +72,15 @@ private:
 	// What the samples are marked with
 	struct Tuning
 	{
-		double centerFrequency = 0; // RF
+		double tunerFrequency = 0;
 		dsp::Converter converter;
 
 		bool operator==(const Tuning&) const = default;
+		// Another LO only changes what the frequencies are called
+		bool HasSameSignal(const Tuning& other) const
+		{
+			return tunerFrequency == other.tunerFrequency && converter.IsMirroring() == other.converter.IsMirroring();
+		}
 	};
 
 	// The settings as the device knows them
@@ -129,7 +134,7 @@ private:
 	// libhackrf's thread only, or the control thread while nothing is received
 	double _sampleRate = 0;
 	uint64_t _receivedSamples = 0;
-	std::optional<double> _lastCenterFrequency; // of the last block in this run
+	std::optional<Tuning> _lastTuning; // of the last block in this run
 	bool _isThreadSetUp = false;
 };
 

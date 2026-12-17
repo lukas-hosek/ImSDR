@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** 11 of 36 steps done. Next step: 3.2.
+**Progress:** 12 of 36 steps done. Next step: 3.3.
 
 ## Rules for the work
 
@@ -73,7 +73,7 @@ At the end, a file plays with a live spectrum and waterfall.
 
 - [x] **3.1 Source and control thread.** Provider, hotplug polling, start and stop, rate, filter, gains, Preamp, Bias-T, clock, PPM, loss counter. libhackrf sits behind a thin interface, so a fake device can stand in for it.
   *Check:* with the fake: unplugging, failing calls, retune marks, settings during a run. With the hardware: 20 MS/s for ten minutes without loss.
-- [ ] **3.2 Tuning.** FrequencyDial in imgui-bevel (27 px high in the top bar, wheel with carry, typed input, locked look), RMB drag, tunable range, converter with its popover (plate O).
+- [x] **3.2 Tuning.** FrequencyDial in imgui-bevel (27 px high in the top bar, wheel with carry, typed input, locked look), RMB drag, tunable range, converter with its popover (plate O).
   *Check:* all four kinds of converter in tests; a mirrored signal comes out upright; plates A, O, R.
 - [ ] **3.3 SDR window.** Popover placement by area, edge, anchor and hint; LevelMeter and the `warn` colour; the window's controls and cog popover (plates A, I).
   *Check:* plates, in all five themes for the new colour. wifiscan's use of the old popover call still compiles.
@@ -125,7 +125,7 @@ At the end, a file plays with a live spectrum and waterfall.
   *Check:* a restart looks the same; broken, older and newer files never stop the app.
 - [ ] **7.2 Bookmarks.** Spectrum bookmarks, tags and list, proposed names, greyed out rows; the player's bookmarks (plates C, N).
   *Check:* the rules of the canvas's bookmarks note, each in a test.
-- [ ] **7.3 Converter presets.**
+- [ ] **7.3 Converter presets.** The user's own: saved with "Save as preset…", named, deleted, and kept with the session.
 
 ## Part 8: Finish
 
@@ -157,6 +157,10 @@ Made while planning, where the canvas leaves something open:
 | The HackRF is open only while it receives | The canvas doesn't say. This way other programs can use it while ImSDR is stopped |
 | ImSDR starts with the first HackRF that is plugged in | The canvas says only what happens without one. From step 7.1 on, the saved session decides |
 | The pointer over the spectrum is the normal arrow, not a crosshair | ImGui has no crosshair |
+| Another source starts with an empty spectrum and waterfall | The canvas doesn't say. Its levels and its time have nothing to do with those of the source before |
+| The same happens when a converter begins or stops to mirror | The picture can't stay as it is then, because left and right are swapped |
+| The converter's "Manual" row is there whenever no preset matches | The mock-up keeps it after an edit by hand, even if the result is the same as a preset |
+| The converter's popover gets "Save as preset…" in step 7.3 | Before that, nothing is saved |
 
 ## Checks for the user
 
