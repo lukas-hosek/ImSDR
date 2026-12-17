@@ -128,8 +128,9 @@ static void Decimate(const Arguments& arguments)
 	dsp::HalfbandCascade cascade(arguments.Integer("factor"), arguments.Integer("block"));
 	ForEachBlock<Complex>(arguments, [&](std::span<Complex> samples)
 	{
-		const int count = cascade.Process(samples, samples.data());
-		WriteBlock<Complex>(samples.first(static_cast<size_t>(count)));
+		std::vector<Complex> output(samples.size() / static_cast<size_t>(arguments.Integer("factor")) + 1);
+		const int count = cascade.Process(samples, output.data());
+		WriteBlock<Complex>(std::span(output).first(static_cast<size_t>(count)));
 	});
 }
 

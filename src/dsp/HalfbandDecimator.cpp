@@ -109,12 +109,17 @@ HalfbandCascade::HalfbandCascade(int factor, int maxInputSamples)
 	}
 }
 
-int HalfbandCascade::Process(std::span<const std::complex<float>> input, std::complex<float>* output)
+int HalfbandCascade::Process(std::span<std::complex<float>> samples, std::complex<float>* output)
 {
-	assert(!_stages.empty() || output == input.data());
-	for (HalfbandDecimator& stage : _stages)
-		input = {output, static_cast<size_t>(stage.Process(input, output))};
-	return static_cast<int>(input.size());
+	if (_stages.empty())
+	{
+		if (output != samples.data())
+			std::ranges::copy(samples, output);
+		return static_cast<int>(samples.size());
+	}
+	for (size_t i = 0; i + 1 < _stages.size(); ++i)
+		samples = samples.first(static_cast<size_t>(_stages[i].Process(samples, samples.data())));
+	return _stages.back().Process(samples, output);
 }
 
 void HalfbandCascade::Reset()

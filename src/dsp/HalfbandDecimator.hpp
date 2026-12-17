@@ -43,8 +43,9 @@ class HalfbandCascade final
 public:
 	HalfbandCascade(int factor, int maxInputSamples);
 
-	// output may be the same memory as input. With the factor 1 it has to be.
-	int Process(std::span<const std::complex<float>> input, std::complex<float>* output);
+	// Returns how many samples it wrote to output, which may be the same memory as samples. Those are overwritten: the
+	// stages before the last one need more room for their results than there is in output.
+	int Process(std::span<std::complex<float>> samples, std::complex<float>* output);
 	void Reset();
 
 private:

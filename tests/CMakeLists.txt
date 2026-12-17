@@ -26,7 +26,9 @@ imsdr_add_test(base
 	LIBRARIES imsdr_base)
 imsdr_add_test(dsp SOURCES dsp/ConverterTest.cpp dsp/BlockPoolTest.cpp dsp/BlockStreamTest.cpp LIBRARIES imsdr_dsp)
 imsdr_add_test(io SOURCES io/SigMfReaderTest.cpp LIBRARIES imsdr_io)
-imsdr_add_test(modules SOURCES modules/ProcessingThreadTest.cpp LIBRARIES imsdr_modules)
+imsdr_add_test(modules
+	SOURCES modules/FrontEndProcessorTest.cpp modules/PlayerSourceTest.cpp modules/ProcessingThreadTest.cpp
+	LIBRARIES imsdr_modules imsdr_player)
 imsdr_add_test(platform SOURCES platform/ThreadsTest.cpp LIBRARIES imsdr_platform)
 
 # Runs one DSP routine over a file, so that pytest can compare it with the numpy reference

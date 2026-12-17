@@ -1,0 +1,348 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+#include "modules/sources/player/PlayerSource.hpp"
+#include "support/StreamCollector.hpp"
+#include "support/TemporaryFolder.hpp"
+#include "support/Test.hpp"
+
+#include <cstring>
+#include <functional>
+
+using namespace std::chrono_literals;
+using dsp::RunEnd;
+using modules::PlayerSettings;
+using modules::PlayerSource;
+using modules::SourceState;
+using test::StreamCollector;
+
+constexpr int kSampleRate = 200'000;
+constexpr int kFileSamples = 30'000; // 0.15 s
+
+// Sample number n has the content n, so that its origin is known
+static std::filesystem::path WriteNumberedFile(const test::TemporaryFolder& folder, int sampleCount = kFileSamples)
+{
+	std::string data;
+	for (int32_t i = 0; i < sampleCount; ++i)
+		data.append(reinterpret_cast<const char*>(&i), sizeof(i));
+	folder.Write("numbers.sigmf-data", data);
+	return folder.Write("numbers.sigmf-meta", std::format(R"({{
+		"global": {{"core:datatype": "ci16_le", "core:sample_rate": {}, "core:description": "Test"}},
+		"captures": [
+			{{"core:sample_start": 0, "core:frequency": 98e6, "core:datetime": "2026-01-01T00:00:00Z"}},
+			{{"core:sample_start": 20000, "core:frequency": 99e6, "core:datetime": "2026-01-01T01:00:00Z"}}
+		]}})", kSampleRate));
+}
+
+static std::vector<int32_t> Numbers(const StreamCollector::Run& run)
+{
+	std::vector<int32_t> numbers(run.bytes.size() / sizeof(int32_t));
+	std::memcpy(numbers.data(), run.bytes.data(), run.bytes.size());
+	return numbers;
+}
+
+// The main loop of the app
+static void UpdateUntil(PlayerSource& player, const std::function<bool()>& isDone)
+{
+	for (int i = 0; i < 5000; ++i)
+	{
+		player.Update();
+		if (isDone())
+			return;
+		std::this_thread::sleep_for(1ms);
+	}
+	CHECK(false);
+}
+
+static void CloseAndWait(PlayerSource& player)
+{
+	player.Close();
+	UpdateUntil(player, [&player] { return player.IsClosed(); });
+}
+
+static bool IsStopped(const PlayerSource& player)
+{
+	return player.GetStatus().state == SourceState::Stopped;
+}
+
+TEST(PlayerDeliversTheWholeFileInRealTime)
+{
+	const test::TemporaryFolder folder;
+	PlayerSource player;
+	CHECK(player.GetStatus().state == SourceState::Unavailable);
+	player.SetSettings({.file = WriteNumberedFile(folder), .loop = false});
+	CHECK(IsStopped(player));
+	CHECK_EQUAL(player.CenterFrequency(), 98e6);
+	CHECK_EQUAL(player.SampleRate(), kSampleRate);
+	CHECK_EQUAL(player.Duration(), 0.15);
+
+	StreamCollector record(player.RecordStream());
+	StreamCollector dsp(player.DspStream());
+	const auto start = std::chrono::steady_clock::now();
+	player.Start();
+	CHECK(player.GetStatus().state == SourceState::Running);
+	UpdateUntil(player, [&player] { return IsStopped(player); });
+	const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+	CHECK(seconds >= 0.149);
+	CHECK(seconds < 0.4);
+	CHECK_NEAR(player.Position(), 0.15, 1e-9);
+	record.Close();
+	dsp.Close();
+
+	CHECK_EQUAL(record.Runs().size(), 1u);
+	const StreamCollector::Run raw = record.Runs()[0];
+	CHECK(raw.stream.format == dsp::SampleFormat::Ci16);
+	CHECK(raw.ends == std::vector{RunEnd::Stopped});
+	const std::vector<int32_t> numbers = Numbers(raw);
+	CHECK_EQUAL(numbers.size(), size_t(kFileSamples));
+	bool isComplete = true;
+	for (size_t i = 0; i < numbers.size(); ++i)
+		isComplete &= numbers[i] == static_cast<int32_t>(i);
+	CHECK(isComplete);
+
+	const StreamCollector::Run converted = dsp.Runs()[0];
+	CHECK(converted.stream.format == dsp::SampleFormat::Cf32);
+	CHECK_EQUAL(converted.SampleCount(), uint64_t(kFileSamples));
+	std::complex<float> sample;
+	std::memcpy(&sample, &converted.bytes[8 * 1000], 8);
+	CHECK(sample == std::complex<float>(1000 / 32768.0f, 0));
+
+	// The next start begins at the beginning of the file
+	player.Start();
+	CHECK_EQUAL(player.Position(), 0.15);
+	UpdateUntil(player, [&player] { return player.Position() > 0 && player.Position() < 0.1; });
+	CloseAndWait(player);
+}
+
+TEST(LoopedFileIsOneContinuousSignal)
+{
+	const test::TemporaryFolder folder;
+	PlayerSource player;
+	player.SetSettings({.file = WriteNumberedFile(folder), .loop = true});
+	StreamCollector record(player.RecordStream());
+	player.Start();
+	UpdateUntil(player, [&record] { return record.TotalSamples() > 2 * kFileSamples + 5000; });
+	CloseAndWait(player);
+	record.Close();
+
+	const StreamCollector::Run run = record.Runs()[0];
+	const std::vector<int32_t> numbers = Numbers(run);
+	bool isContinuous = true;
+	for (size_t i = 0; i < numbers.size(); ++i)
+		isContinuous &= numbers[i] == static_cast<int32_t>(i % kFileSamples);
+	CHECK(isContinuous);
+	CHECK_EQUAL(run.lostSamples, 0u);
+	uint64_t sampleCount = 0;
+	for (size_t i = 0; i < run.blocks.size(); ++i)
+	{
+		CHECK_EQUAL(run.blocks[i].firstSample, sampleCount);
+		CHECK(!run.blocks[i].jumped);
+		CHECK_EQUAL(run.blocks[i].centerFrequency, 98e6);
+		sampleCount += static_cast<uint64_t>(run.blockLengths[i]);
+	}
+}
+
+TEST(JumpIsMarkedAndKeepsTheCount)
+{
+	const test::TemporaryFolder folder;
+	PlayerSource player;
+	player.SetSettings({.file = WriteNumberedFile(folder), .loop = false});
+	StreamCollector record(player.RecordStream());
+	StreamCollector dsp(player.DspStream());
+	player.Start();
+	UpdateUntil(player, [&record] { return record.TotalSamples() > 0; });
+	player.Seek(0.125);
+	CHECK_EQUAL(player.Position(), 0.125);
+	UpdateUntil(player, [&player] { return IsStopped(player); });
+	CloseAndWait(player);
+	record.Close();
+	dsp.Close();
+
+	for (const StreamCollector::Run& run : {record.Runs()[0], dsp.Runs()[0]})
+	{
+		int jumpCount = 0;
+		uint64_t sampleCount = 0;
+		for (size_t i = 0; i < run.blocks.size(); ++i)
+		{
+			const dsp::BlockInfo& block = run.blocks[i];
+			CHECK_EQUAL(block.firstSample, sampleCount);
+			sampleCount += static_cast<uint64_t>(run.blockLengths[i]);
+			if (!block.jumped)
+				continue;
+			++jumpCount;
+			// The time follows the second capture: 5000 samples after its start
+			CHECK(block.time == std::chrono::sys_days(std::chrono::January / 1 / 2026) + 1h + 25ms);
+		}
+		CHECK_EQUAL(jumpCount, 1);
+	}
+	const std::vector<int32_t> numbers = Numbers(record.Runs()[0]);
+	CHECK_EQUAL(numbers.back(), kFileSamples - 1);
+	CHECK(std::ranges::count(numbers, 25'000) == 1);
+	CHECK(std::ranges::count(numbers, 24'999) == 0);
+}
+
+TEST(StopKeepsThePosition)
+{
+	const test::TemporaryFolder folder;
+	PlayerSource player;
+	player.SetSettings({.file = WriteNumberedFile(folder), .loop = false});
+	StreamCollector record(player.RecordStream());
+	player.Start();
+	UpdateUntil(player, [&record] { return record.TotalSamples() > 5000; });
+	player.Stop();
+	UpdateUntil(player, [&player] { return IsStopped(player); });
+	const double position = player.Position();
+	player.Start();
+	UpdateUntil(player, [&player] { return IsStopped(player); });
+
+	// Moved while it is stopped
+	player.Seek(0.1);
+	CHECK_EQUAL(player.Position(), 0.1);
+	player.Start();
+	UpdateUntil(player, [&player] { return IsStopped(player); });
+	CloseAndWait(player);
+	record.Close();
+
+	CHECK_EQUAL(record.Runs().size(), 3u);
+	const std::vector<int32_t> first = Numbers(record.Runs()[0]);
+	const std::vector<int32_t> second = Numbers(record.Runs()[1]);
+	CHECK_EQUAL(position, static_cast<double>(first.size()) / kSampleRate);
+	CHECK_EQUAL(second.front(), first.back() + 1);
+	CHECK_EQUAL(second.back(), kFileSamples - 1);
+	CHECK_EQUAL(Numbers(record.Runs()[2]).front(), 20'000);
+	CHECK(!record.Runs()[2].blocks[0].jumped);
+}
+
+TEST(DecimationRestartsTheRunWhereItWas)
+{
+	const test::TemporaryFolder folder;
+	PlayerSource player;
+	PlayerSettings settings = {.file = WriteNumberedFile(folder), .loop = false};
+	player.SetSettings(settings);
+	StreamCollector record(player.RecordStream());
+	StreamCollector dsp(player.DspStream());
+	player.Start();
+	UpdateUntil(player, [&dsp] { return dsp.TotalSamples() > 5000; });
+	settings.decimation = 4;
+	player.SetSettings(settings);
+	CHECK_EQUAL(player.SampleRate(), kSampleRate / 4.0);
+	UpdateUntil(player, [&player] { return IsStopped(player); });
+	CloseAndWait(player);
+	record.Close();
+	dsp.Close();
+
+	CHECK_EQUAL(record.Runs().size(), 2u);
+	const StreamCollector::Run before = record.Runs()[0];
+	const StreamCollector::Run after = record.Runs()[1];
+	CHECK(before.ends == std::vector{RunEnd::Restarting});
+	CHECK(after.ends == std::vector{RunEnd::Stopped});
+	CHECK(after.stream.format == dsp::SampleFormat::Cf32);
+	CHECK_EQUAL(after.stream.decimation, 4);
+	CHECK_EQUAL(after.stream.sampleRate, kSampleRate / 4.0);
+	CHECK_EQUAL(after.stream.effectiveBits, 13.0f);
+	// Nothing is missing between the two runs
+	CHECK_EQUAL(before.SampleCount() + 4 * after.SampleCount(), uint64_t(kFileSamples));
+	// Both streams carry the same blocks
+	CHECK(dsp.Runs()[1].bytes == after.bytes);
+}
+
+TEST(StopDuringARestartEndsTheRunForGood)
+{
+	const test::TemporaryFolder folder;
+	PlayerSource player;
+	PlayerSettings settings = {.file = WriteNumberedFile(folder)};
+	player.SetSettings(settings);
+	StreamCollector dsp(player.DspStream());
+	player.Start();
+	UpdateUntil(player, [&dsp] { return dsp.TotalSamples() > 0; });
+	settings.decimation = 2;
+	player.SetSettings(settings);
+	player.Stop();
+	CloseAndWait(player);
+	dsp.Close();
+	CHECK_EQUAL(dsp.Runs().size(), 1u);
+	CHECK(dsp.Runs()[0].ends.back() == RunEnd::Stopped);
+}
+
+TEST(AnotherFileStopsTheFirst)
+{
+	const test::TemporaryFolder first;
+	const test::TemporaryFolder second;
+	PlayerSource player;
+	player.SetSettings({.file = WriteNumberedFile(first)});
+	StreamCollector record(player.RecordStream());
+	player.Start();
+	UpdateUntil(player, [&record] { return record.TotalSamples() > 0; });
+	player.SetSettings({.file = WriteNumberedFile(second, 1000)});
+	UpdateUntil(player, [&player] { return IsStopped(player); });
+	player.Update();
+	CHECK_NEAR(player.Duration(), 0.005, 1e-9);
+	CHECK_EQUAL(player.Position(), 0.0);
+
+	player.SetSettings({.file = first.Path() / "missing.sigmf-meta"});
+	CHECK(player.GetStatus().state == SourceState::Unavailable);
+	CHECK_EQUAL(player.GetStatus().error.View(), "The metadata file can't be opened");
+	CHECK(player.Transport() == nullptr);
+	player.Start();
+	CHECK(player.GetStatus().state == SourceState::Unavailable);
+	CloseAndWait(player);
+}
+
+TEST(LockedPlayerKeepsItsStream)
+{
+	const test::TemporaryFolder folder;
+	const std::filesystem::path path = WriteNumberedFile(folder);
+	PlayerSource player;
+	player.SetSettings({.file = path, .decimation = 2});
+	player.SetLock("Baseband");
+	player.SetSettings({.file = "other.sigmf-meta", .decimation = 8, .loop = false});
+	CHECK(player.Settings().file == path);
+	CHECK_EQUAL(player.Settings().decimation, 2);
+	CHECK(!player.Settings().loop);
+	player.SetLock("");
+	player.SetSettings({.file = path, .decimation = 7});
+	CHECK_EQUAL(player.Settings().decimation, 4);
+	CloseAndWait(player);
+}
+
+TEST(PlayerStateSurvivesSaving)
+{
+	const test::TemporaryFolder folder;
+	std::filesystem::create_directory(folder.Path() / "Žluť \"1\"");
+	const test::TemporaryFolder other;
+	PlayerSource player;
+	player.SetSettings({.file = folder.Path() / "Žluť \"1\"" / "x.sigmf-meta", .decimation = 8, .loop = false});
+	PlayerSource copy;
+	CHECK(copy.LoadState(player.SaveState(), modules::StateUse::Session).has_value());
+	CHECK(copy.Settings() == player.Settings());
+
+	// Missing fields get their defaults, unknown ones are ignored, and damaged state changes nothing
+	CHECK(copy.LoadState(R"({"decimation": 2, "unknown": [1]})", modules::StateUse::Session).has_value());
+	CHECK((copy.Settings() == PlayerSettings{.decimation = 2}));
+	for (const std::string_view damaged : {"", "{", "[]", R"({"decimation": "two"})", R"({"decimation": 2)"})
+		CHECK(!copy.LoadState(damaged, modules::StateUse::Session).has_value());
+	CHECK((copy.Settings() == PlayerSettings{.decimation = 2}));
+	CloseAndWait(player);
+	CloseAndWait(copy);
+}
+
+TEST(PlayerClosesOnlyWhenAllBlocksAreBack)
+{
+	const test::TemporaryFolder folder;
+	PlayerSource player;
+	player.SetSettings({.file = WriteNumberedFile(folder)});
+	auto reader = base::MakeRef<dsp::StreamReader>(100ms);
+	player.DspStream().Add(reader);
+	player.Start();
+	UpdateUntil(player, [&reader] { return reader->Health().fill > 0.3f; });
+	player.Close();
+	for (int i = 0; i < 100; ++i)
+	{
+		player.Update();
+		std::this_thread::sleep_for(1ms);
+	}
+	CHECK(!player.IsClosed());
+	while (reader->TryRead().kind != dsp::StreamItem::Kind::Ended)
+	{
+	}
+	UpdateUntil(player, [&player] { return player.IsClosed(); });
+}

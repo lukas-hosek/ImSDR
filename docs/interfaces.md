@@ -4,7 +4,7 @@ How sources, demodulators and the baseband recorder connect to the rest of ImSDR
 
 This file describes the current state, not its history. When an interface changes during implementation, change it here too.
 
-Status: "Building blocks" is implemented. The rest is a draft.
+Status: "Building blocks", `IModule`, "Sources" and the player are implemented. The rest is a draft.
 
 ## Overview
 
@@ -577,6 +577,7 @@ public:
 
 - `Tune()` takes the tuner's frequency and the converter together, so that a block is never marked with a mix of old and new values. The source only uses the converter to mark its blocks with the RF and to undo mirroring.
 - `GetTunableRange()` covers what can be received, so it reaches half a span beyond the lowest and highest centre frequency of the tuner. It is in RF, with the converter of the last `Tune()`. See "Tunable range" for what the engine does with it.
+- The player has no DC block: a file shows what was recorded.
 - The player can't be tuned. It marks its blocks with the RF centre frequency and the time stored in the file, and ignores the converter passed to `Tune()`. If the file has no time, `time` keeps its default value, and recordings made from it have no `core:datetime` and are named by the current time.
 - **The player has no pause.** Like any source it only has `Start()` and `Stop()`. `Stop()` ends the run, which also finishes recordings, but keeps the position, and `Start()` goes on from there. The Play key in the top bar and the Play and Stop keys in the transport bar call the same two methods.
 - At the end of a file the player stops by itself, unless Loop is on. The next `Start()` then begins at the start of the file.
@@ -589,7 +590,11 @@ public:
 - A source's `Health()` is that of the raw queue in front of its front-end. Samples lost there are missing for everyone, but are counted only there. The source's row in the tooltip adds them to the hardware's gaps.
 - **While it is locked**, the HackRF refuses changes to the sample rate, decimation, baseband filter, clock source and PPM correction. Its panel greys them out and names the module that holds the lock. Gains, Preamp, Bias-T and DC block stay usable. The player refuses changes to the decimation and to its file's rate and centre, but can still jump: a file can be played again.
 - All libhackrf calls run on one device control thread, owned by the HackRF's provider. It opens and sets up the device, looks for devices once a second, and polls the loss counter.
-- All live sources share `SourcePipeline`: block pool, front-end thread and both streams. A new SDR only has to deliver raw buffers and control its hardware.
+- All sources share `SourcePipeline`: block pools, front-end thread and both streams. A new SDR only has to deliver raw buffers and control its hardware:
+  1. `BeginRun()` on the main thread allocates everything. Then the source starts its producer.
+  2. The producer takes a block with `TryAcquire()`, fills it and calls `Publish()`, and at the end `EndRun()`.
+  3. `Update()` sees that the front-end is finished too, frees the run, and `CanBeginRun()` is true again.
+- A source that restarts does this twice, and calls `CancelRestart()` if the second run can't begin.
 
 ## Demodulators
 
