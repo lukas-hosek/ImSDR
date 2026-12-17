@@ -30,6 +30,8 @@ public:
 	const std::string& SerialNumber() const { return _session->SerialNumber(); }
 	const std::string& LockHolder() const { return _lockHolder; }
 	const HackRfReport& Report() const { return _session->Report(); } // as of the last Update()
+	// What arrives at the device's converter. The peak is that since the Update() before. Zero while nothing arrives.
+	const dsp::SignalLevel& AdcLevel() const { return _adcLevel; }
 
 	std::string_view TypeId() const override { return kTypeId; }
 	std::string Label() const override { return "HackRF One"; }
@@ -63,6 +65,7 @@ private:
 	HackRfControl& _control;
 	std::string _lockHolder;
 	SourceStatus _status;
+	dsp::SignalLevel _adcLevel;
 	HackRfRequest _request;
 	bool _isRestarting = false; // the run ends only to begin again with another rate
 	bool _isClosing = false;

@@ -101,6 +101,7 @@ HackRfResult HackRfSession::Open()
 	_isThreadSetUp = false; // every open device has its own
 	if (_report.firmware.IsEmpty())
 		_report.firmware = std::string_view(_device->ReadFirmwareVersion().value_or(""));
+	_report.hasExternalClock = _device->HasExternalClock().value_or(false);
 	return {};
 }
 

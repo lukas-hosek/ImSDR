@@ -63,6 +63,9 @@ struct Palette
 	ImU32 popoverInnerShadow = IM_COL32(11, 13, 18, 255);
 	ImU32 popoverShadow = IM_COL32(0, 0, 0, 153);
 	ImU32 listHoverTint = IM_COL32(255, 255, 255, 255);
+
+	// Trouble, such as a level that is too high: for warnings only, so that it stands out
+	ImU32 warn = IM_COL32(245, 165, 36, 255);
 };
 
 // The color with its alpha multiplied by alphaScale (0..1)

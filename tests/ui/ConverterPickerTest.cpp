@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
-#include "modules/sources/player/PlayerSource.hpp"
 #include "support/FakeSource.hpp"
 #include "support/ImGuiTester.hpp"
 #include "support/Test.hpp"
@@ -10,14 +9,6 @@ using Mixing = dsp::Converter::Mixing;
 
 static const engine::SourceId kSdr = {"fake", "1"};
 static const engine::SourceId kPlayer = {std::string(modules::PlayerSource::kTypeId), ""};
-
-static modules::ModuleRegistry MakeRegistry(std::set<test::FakeSource*>& fakes)
-{
-	modules::ModuleRegistry registry;
-	registry.Add(std::make_unique<test::FakeProvider>(fakes));
-	registry.Add(std::make_unique<modules::PlayerProvider>());
-	return registry;
-}
 
 // The key is in the top left corner, and the popover fills the width that it wants from the left edge on
 struct ConverterPickerTester
@@ -40,7 +31,7 @@ struct ConverterPickerTester
 	static constexpr float kListTop = 117;
 
 	std::set<test::FakeSource*> fakes;
-	modules::ModuleRegistry registry = MakeRegistry(fakes);
+	modules::ModuleRegistry registry = test::MakeSources(fakes);
 	engine::Receiver receiver{registry, {}, kSdr};
 	ui::ConverterPicker picker{receiver};
 	test::ImGuiTester gui{[this]

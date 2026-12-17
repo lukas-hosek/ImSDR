@@ -101,8 +101,7 @@ void ComboBox::DrawField(ImDrawList* draw, const ImRect& field, const char* prev
 	draw->PopClipRect();
 }
 
-int ComboBox::RenderList(
-	ImGuiID popupId, const ImRect& field, int selectedIndex, std::span<const ComboOption> options)
+int ComboBox::RenderList(ImGuiID popupId, const ImRect& field, int selectedIndex, std::span<const ComboOption> options)
 {
 	// The list draws its own raised frame, so ImGui's background and border stay out of the way
 	ImGui::PushStyleColor(ImGuiCol_PopupBg, IM_COL32(0, 0, 0, 0));
@@ -113,8 +112,7 @@ int ComboBox::RenderList(
 	if (!open)
 		return -1;
 
-	ImGuiWindow* list = ImGui::GetCurrentWindow();
-	Bevel::DrawRaised(list->DrawList, list->Rect());
+	Bevel::DrawRaisedWindow(*ImGui::GetCurrentWindow());
 
 	int clicked = -1;
 	{

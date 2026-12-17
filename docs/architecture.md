@@ -58,7 +58,7 @@ Main thread: UI, spectrum FFT, drawing
 |---|---|---|
 | USB (libhackrf's own) | Copies the transfer into a block and queues it, nothing else | Realtime |
 | Player, instead of the USB thread | Reads the file, and delivers the blocks at the rate at which they were received | Raised |
-| Front-end | Conversion, DC block, decimation; publishes the DSP stream | Raised |
+| Front-end | Conversion, level, DC block, decimation; publishes the DSP stream | Raised |
 | One per demodulator | Its whole chain, up to the audio ring | Raised |
 | Recorder | Slice extraction and format conversion | Raised |
 | Disk, one per radio and one for the recorder | Opens, writes and closes the files | Normal |
@@ -90,7 +90,7 @@ Measured on the development PC (Ryzen 9 9950X3D), with a timer in place of a rea
 | DSP thread wake-up, same load | Up to 37 ms; 3 ms with raised priority |
 | One `write()` during a large file copy | Up to 166 ms |
 | Mixing and decimating one radio at 20 MS/s | About 2.5% of a core |
-| Front-end at 20 MS/s: conversion, DC block, decimation | 0.1%, 0.5% and up to 3.6% of a core |
+| Front-end at 20 MS/s: conversion, level, DC block, decimation | 0.1%, 0.4%, 0.5% and up to 3.7% of a core |
 
 ## IQ blocks
 

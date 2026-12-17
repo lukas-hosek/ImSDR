@@ -5,6 +5,8 @@
 #include <cmath>
 #include <cstdint>
 #include <imgui_bevel/Bevel.hpp>
+#include <imgui_bevel/Icons.hpp>
+#include <imgui_bevel/Splitter.hpp>
 #include <imgui_bevel/Style.hpp>
 #include <optional>
 
@@ -14,20 +16,11 @@ namespace ui
 // At 1x scale
 constexpr float kToolbarFontSize = 15.0f;
 
-void DrawPlayIcon(ImDrawList* draw, const ImRect& key, ImU32 color)
-{
-	const float scale = bevel::DpiScale();
-	const ImVec2 centre = key.GetCenter();
-	// Optically centred: a triangle's mass sits left of its bounding box centre
-	draw->AddTriangleFilled(centre + ImVec2(-3.5f, -4.5f) * scale, centre + ImVec2(4.5f, 0.0f) * scale,
-		centre + ImVec2(-3.5f, 4.5f) * scale, color);
-}
-
 MainView::MainView(const platform::Window& window, const gpu::Device& device, const modules::ModuleRegistry& registry,
-	engine::Receiver& receiver, LiveSpectrum& spectrum)
-	: _receiver(receiver), _spectrum(spectrum), _playKey("play", {{"play", DrawPlayIcon}}),
+	const modules::PanelRegistry& panels, engine::Receiver& receiver, LiveSpectrum& spectrum)
+	: _receiver(receiver), _spectrum(spectrum), _playKey("play", {{"play", bevel::icons::DrawPlay}}),
 	  _sourcePicker(window, registry, receiver), _sdrDial("sdr", "SDR"), _converterPicker(receiver),
-	  _spectrumView(device)
+	  _sidebar(panels, receiver), _spectrumView(device)
 {
 }
 
@@ -46,10 +39,14 @@ void MainView::Render(ImVec2 position, ImVec2 size)
 		const ImVec2 statusBarPosition = position + ImVec2(0, size.y - StatusBar::Height());
 		const ImRect mainArea(ImVec2(origin.x, origin.y + TopBarHeight() + padding.y),
 			ImVec2(position.x + size.x - padding.x, statusBarPosition.y - padding.y));
+		ImRect viewArea = mainArea;
+		viewArea.Min.x += Sidebar::Width() + bevel::Splitter::Thickness();
 		RenderTopBar(mainArea);
 		ImGui::SetCursorScreenPos(mainArea.Min);
+		_sidebar.Render(mainArea.GetHeight(), viewArea);
+		ImGui::SetCursorScreenPos(viewArea.Min);
 		const std::optional<double> center =
-			_spectrumView.Render(mainArea.GetSize(), span, _spectrum.Trace(), _spectrum.Waterfall());
+			_spectrumView.Render(viewArea.GetSize(), span, _spectrum.Trace(), _spectrum.Waterfall());
 		if (center)
 			_receiver.TuneSdr(*center);
 		_statusBar.Render(statusBarPosition, size.x, _receiver, _sourcePicker.Error());

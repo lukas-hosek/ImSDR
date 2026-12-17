@@ -54,6 +54,18 @@ public:
 	friend Float8 operator/(Float8 a, Float8 b) { return Float8(_mm256_div_ps(a._value, b._value)); }
 	Float8& operator+=(Float8 other) { return *this = *this + other; }
 
+	// Of each pair of elements the higher one
+	friend Float8 Max(Float8 a, Float8 b) { return Float8(_mm256_max_ps(a._value, b._value)); }
+	// Without the sign
+	friend Float8 Abs(Float8 value) { return Float8(_mm256_andnot_ps(_mm256_set1_ps(-0.0f), value._value)); }
+
+	float HighestElement() const
+	{
+		const __m128 four = _mm_max_ps(_mm256_castps256_ps128(_value), _mm256_extractf128_ps(_value, 1));
+		const __m128 two = _mm_max_ps(four, _mm_movehl_ps(four, four));
+		return _mm_cvtss_f32(_mm_max_ss(two, _mm_movehdup_ps(two)));
+	}
+
 	float Sum() const
 	{
 		const __m128 four = _mm_add_ps(_mm256_castps256_ps128(_value), _mm256_extractf128_ps(_value, 1));

@@ -115,6 +115,7 @@ void HackRfSource::Update()
 		HandleRunEnd();
 	if (_isClosing && _pipeline.CanBeginRun())
 		_pipeline.Close();
+	_adcLevel = _pipeline.TakeRawLevel();
 	UpdateStatus();
 }
 

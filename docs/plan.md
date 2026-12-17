@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** 12 of 36 steps done. Next step: 3.3.
+**Progress:** 13 of 36 steps done. Next step: 4.1.
 
 ## Rules for the work
 
@@ -75,7 +75,7 @@ At the end, a file plays with a live spectrum and waterfall.
   *Check:* with the fake: unplugging, failing calls, retune marks, settings during a run. With the hardware: 20 MS/s for ten minutes without loss.
 - [x] **3.2 Tuning.** FrequencyDial in imgui-bevel (27 px high in the top bar, wheel with carry, typed input, locked look), RMB drag, tunable range, converter with its popover (plate O).
   *Check:* all four kinds of converter in tests; a mirrored signal comes out upright; plates A, O, R.
-- [ ] **3.3 SDR window.** Popover placement by area, edge, anchor and hint; LevelMeter and the `warn` colour; the window's controls and cog popover (plates A, I).
+- [x] **3.3 SDR window.** Popover placement by area, edge, anchor and hint; LevelMeter and the `warn` colour; the window's controls and cog popover (plates A, I).
   *Check:* plates, in all five themes for the new colour. wifiscan's use of the old popover call still compiles.
 
 ## Part 4: Radio
@@ -95,10 +95,10 @@ At the end, a file plays with a live spectrum and waterfall.
 
 ## Part 5: Main window
 
-- [ ] **5.1 Sidebar.** SidePanel, Section, Rail and Splitter in imgui-bevel; adding and removing radios, settings popovers, collapsed mode, overfull column (plates A, B, H).
+- [ ] **5.1 Sidebar.** SidePanel, Section and Rail in imgui-bevel, and the existing Splitter; adding and removing radios, collapsed mode, overfull column (plates A, B, H). `DockWindow` is the window of one module since step 3.3.
 - [ ] **5.2 Engine rules.** Span rules, tunable range, numbering, closing modules in the background.
   *Check:* engine tests without a window for every case in `interfaces.md`.
-- [ ] **5.3 Transport bar.** ScrubBar, Play, Stop, loop, time readout (plate C).
+- [ ] **5.3 Transport bar.** ScrubBar, Play, Stop, loop, time readout; the player's popover with the file's samples, rate and centre (plate C).
 - [ ] **5.4 Display popover.** FFT bins, window, averaging, line rate, palette, waterfall speed, frame cap (plate K).
 - [ ] **5.5 Status bar.** Buffer, Dropped, tooltip per module, amber warnings, theme key (plate P).
 - [ ] **5.6 App icon** and `.desktop` entry (plate W3).
@@ -130,7 +130,7 @@ At the end, a file plays with a live spectrum and waterfall.
 ## Part 8: Finish
 
 - [ ] **8.1 Long run.** Eight hours of reception or looped playback with three radios: no growth in memory, no loss.
-- [ ] **8.2 Cleanup.** `README.md` for users, documents checked against the code line by line, this plan deleted.
+- [ ] **8.2 Cleanup.** `README.md` for users, new screenshots in the README of imgui-bevel, documents checked against the code line by line, this plan deleted.
 
 ## Not in v1
 
@@ -161,6 +161,9 @@ Made while planning, where the canvas leaves something open:
 | The same happens when a converter begins or stops to mirror | The picture can't stay as it is then, because left and right are swapped |
 | The converter's "Manual" row is there whenever no preset matches | The mock-up keeps it after an edit by hand, even if the result is the same as a preset |
 | The converter's popover gets "Save as preset…" in step 7.3 | Before that, nothing is saved |
+| "Reset" in the HackRF's popover resets all its settings, not only PPM | Plate I doesn't say which. A tooltip tells what it does |
+| The ADC meter holds the highest peak for 1.5 s, and takes the warning colour while that is at full scale | The canvas shows both looks, but no times. Clipping lasts for moments too short to see |
+| The sidebar has a fixed width and only the source's window until step 5.1 | That step brings the splitter, the radios and the collapsed mode |
 
 ## Checks for the user
 

@@ -6,10 +6,12 @@
 #include "dsp/DcBlock.hpp"
 #include "dsp/HalfbandDecimator.hpp"
 #include "dsp/SampleConversion.hpp"
+#include "dsp/SignalLevel.hpp"
 #include "io/SigMfReader.hpp"
 #include "tools/Tool.hpp"
 
 #include <algorithm>
+#include <array>
 
 namespace tools
 {
@@ -56,6 +58,16 @@ static void Decimate(const Arguments& arguments)
 	});
 }
 
+// The power and the peak of each block
+static void Measure(const Arguments& arguments)
+{
+	ForEachBlock<Complex>(arguments, [&](std::span<const Complex> samples)
+	{
+		const dsp::SignalLevel level = dsp::MeasureLevel(samples);
+		WriteBlock<float>(std::array{level.power, level.peak});
+	});
+}
+
 // The raw samples of a SigMF recording. Reads its file and not stdin.
 static void ReadSigMf(const Arguments& arguments)
 {
@@ -79,6 +91,7 @@ static const Routines kRoutines = {
 	{"copy", Copy},
 	{"dc_block", RemoveDc},
 	{"decimate", Decimate},
+	{"measure_level", Measure},
 	{"read_sigmf", ReadSigMf},
 };
 

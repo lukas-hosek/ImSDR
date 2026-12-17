@@ -25,6 +25,8 @@ ImGuiLayer::ImGuiLayer(const platform::Window& window, const gpu::Instance& inst
 	ImGuiStyle& style = ImGui::GetStyle();
 	// Lines the options of a combo box up with the text in its field
 	style.FramePadding.x = 8.0f;
+	// Clear of the edges of a list's or popover's frame
+	style.ScrollbarPadding = 4.0f;
 	style.ScaleAllSizes(window.UiScale());
 	style.FontSizeBase = bevel::GetStyle().fonts.bodySize;
 	style.FontScaleDpi = window.UiScale();

@@ -21,6 +21,18 @@ int BytesPerSample(SampleFormat format)
 	return 8;
 }
 
+std::string_view NameOf(SampleFormat format)
+{
+	switch (format)
+	{
+	case SampleFormat::Ci8: return "ci8";
+	case SampleFormat::Cu8: return "cu8";
+	case SampleFormat::Ci16: return "ci16";
+	case SampleFormat::Cf32: break;
+	}
+	return "cf32";
+}
+
 Block::Block(BlockPool& pool, size_t capacityBytes) : _pool(pool), _data(capacityBytes)
 {
 }

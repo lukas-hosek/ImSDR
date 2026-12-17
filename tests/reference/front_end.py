@@ -27,6 +27,11 @@ def dc_block(samples, sample_rate, block):
 	return result
 
 
+def signal_level(samples):
+	"""The average power, and the highest I or Q"""
+	return np.mean(np.abs(samples) ** 2), max(np.abs(samples.real).max(), np.abs(samples.imag).max())
+
+
 def halfband(passband, stopband_db=DESIGN_STOPBAND_DB):
 	"""All coefficients, with the zeros. passband is a part of the input's sample rate"""
 	transition = 0.5 - 2 * passband

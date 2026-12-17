@@ -605,6 +605,9 @@ public:
 - The centre frequency and the converter belong to the engine, so a source's saved state contains neither.
 - Every device keeps its own settings: the engine stores a source's state by `TypeId()` and device id. The PPM correction, for example, is right for one HackRF only.
 - The source picker is the only place to switch devices. A source's panel just shows the serial number.
+- `HackRfSource::AdcLevel()` is for the meter in its window: the level at the device's converter, before the DC block and the decimation. The front-end measures every block, and the source fetches the result in `Update()`, with the highest peak since the last frame, so that the meter shows even the shortest clipping.
+- Whether the HackRF uses an external clock is asked every time the device is opened, so it is known as soon as the device is plugged in.
+- "Reset" in the HackRF's popover puts all settings of this device back to their defaults, also those in its window. It leaves the frequency alone, which belongs to the engine.
 - Choosing a source that plays files opens the file dialog first, also when that source is already active. The source only changes once a file is picked. Opening the file that is already open reads it again.
 - A new source or a new file is stopped until the user presses Play.
 - A source's `Health()` is that of the raw queue in front of its front-end. Samples lost there are missing for everyone, but are counted only there. The source's row in the tooltip adds them to the hardware's gaps.
@@ -698,7 +701,7 @@ public:
 }
 ```
 
-The sidebar draws what all modules share: header, REC key, cog, close key, popover frame and the icon in the collapsed sidebar. A panel only draws its own controls. The spectrum draws the bands from `ITunable`, so no module draws on it.
+The sidebar draws what all modules share: header, REC key, cog, close key, popover frame and the icon in the collapsed sidebar. This is in `ui::ModuleWindow`, around a `bevel::DockWindow`. A panel only draws its own controls, laid out with `bevel::Form`. Rows that several panels have are classes in `modules/panels/`, such as `DecimationKeys`. The spectrum draws the bands from `ITunable`, so no module draws on it.
 
 ## Registration
 
@@ -893,6 +896,6 @@ When the source stops or is unplugged, the run ends. Open recordings are finishe
 | `audio/` | `Mixer`, `MixerInput`, `IAudioOut` |
 | `io/` | The file formats: SigMF, later FLAC and WAV |
 | `modules/` | The interfaces, `ModuleRegistry`, `ProcessingThread`, `RecordingWriter`, `SourcePipeline` |
-| `modules/panels/` | `IModulePanel`, `PanelRegistry` |
-| `modules/demods/radio/` | Two libraries: `radio` without ImGui, `radio-panel` with it |
+| `modules/panels/` | `IModulePanel`, `PanelRegistry`, `DecimationKeys` |
+| `modules/sources/hackrf/`, `modules/sources/player/`, `modules/demods/radio/` | Two libraries each: `imsdr_hackrf` without ImGui, `imsdr_hackrf_panel` with it |
 | `engine/` | `Receiver`. Uses the modules, never the panels |

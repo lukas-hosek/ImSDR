@@ -40,10 +40,15 @@ add_library(imgui_bevel STATIC
 	src/Checkbox.cpp
 	src/StopSlider.cpp
 	src/ComboBox.cpp
+	src/Form.cpp
 	src/Popover.cpp
+	src/DockWindow.cpp
 	src/EtchedPanel.cpp
 	src/Splitter.cpp
 	src/FrequencyDial.cpp
+	src/NumberField.cpp
+	src/LevelMeter.cpp
+	src/Icons.cpp
 	src/ThemeRegistry.cpp
 	src/ThemePicker.cpp
 )

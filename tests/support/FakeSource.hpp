@@ -2,7 +2,8 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #pragma once
 
-#include "modules/IIqSource.hpp"
+#include "modules/ModuleRegistry.hpp"
+#include "modules/sources/player/PlayerSource.hpp"
 
 #include <algorithm>
 #include <memory>
@@ -120,5 +121,14 @@ public:
 private:
 	std::set<FakeSource*>& _instances;
 };
+
+// The kinds of sources that an app with one kind of SDR has
+inline modules::ModuleRegistry MakeSources(std::set<FakeSource*>& instances)
+{
+	modules::ModuleRegistry registry;
+	registry.Add(std::make_unique<FakeProvider>(instances));
+	registry.Add(std::make_unique<modules::PlayerProvider>());
+	return registry;
+}
 
 } // namespace test

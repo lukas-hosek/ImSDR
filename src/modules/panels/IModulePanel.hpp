@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+#pragma once
+
+#include <string>
+
+namespace modules
+{
+
+// The UI of one module: its window in the sidebar, and the popover with the settings that are rarely changed.
+// It draws the module's own controls, the sidebar everything that all modules share.
+class IModulePanel
+{
+public:
+	virtual ~IModulePanel() = default;
+
+	virtual std::string Title() const = 0;   // "RADIO 1"
+	virtual std::string Summary() const = 0; // shown while collapsed
+	virtual void DrawBody() = 0;
+	virtual bool HasSettings() const { return false; } // whether the header has a cog
+	virtual void DrawSettings() {}                     // the content of the cog's popover
+};
+
+// Where the controls of a panel begin, right of their labels. At 1x scale.
+constexpr float kPanelControlColumn = 84.0f;
+
+} // namespace modules

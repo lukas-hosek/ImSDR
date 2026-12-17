@@ -9,11 +9,11 @@ namespace bevel::detail
 // The text the controls set in their own font; each role has a face and a size in GetStyle().fonts
 enum class TextRole
 {
-	PopoverBody,
+	FormBody,
 	FieldValue,
 	SectionHeading,
-	// The label of a small sample key, such as a theme picker's "Aa"
-	KeySample,
+	// Small print, and the label of a small sample key, such as a theme picker's "Aa"
+	Caption,
 	// Set apart from the text beside it, such as the note of a combo box's option
 	Note,
 };

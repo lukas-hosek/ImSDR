@@ -140,6 +140,26 @@ void Bevel::DrawRaised(ImDrawList* draw, const ImRect& rect)
 	draw->PopClipRect();
 }
 
+void Bevel::DrawRaisedWindow(const ImGuiWindow& window)
+{
+	ImDrawList* draw = window.DrawList;
+	int scrollbarIndexCount = draw->IdxBuffer.Size;
+	DrawRaised(draw, window.Rect());
+	if (scrollbarIndexCount == 0)
+		return;
+
+	// The frame has covered the scrollbar. Its triangles are repeated rather than drawn anew, as only ImGui knows
+	// where it has put them.
+	draw->PushClipRect(window.Rect().Min, window.Rect().Max);
+	draw->PrimReserve(scrollbarIndexCount, 0);
+	for (int index = 0; index < scrollbarIndexCount; ++index)
+		draw->_IdxWritePtr[index] = draw->IdxBuffer[index];
+	draw->_IdxWritePtr += scrollbarIndexCount;
+	draw->PopClipRect();
+}
+
+void Bevel::DrawPanel(ImDrawList* draw, const ImRect& rect) { DrawRaisedFace(draw, Snapped(rect), FrameRadius()); }
+
 void Bevel::DrawTag(ImDrawList* draw, const ImRect& rect) { DrawRaisedFace(draw, Snapped(rect), KeyRadius()); }
 
 void Bevel::DrawRaisedFace(ImDrawList* draw, const ImRect& rect, float rounding)

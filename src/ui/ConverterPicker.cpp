@@ -115,10 +115,10 @@ void ConverterPicker::Render(const ImRect& popoverArea)
 	const ImVec2 anchor = _key.KeyRect(0).GetCenter();
 	if (!_popover.Begin(popoverArea, bevel::PopoverEdge::Top, anchor, bevel::PopoverHint::Right))
 		return;
-	bevel::Popover::Section("CONVERTER");
+	bevel::Form::Section("CONVERTER");
 	RenderPresets();
-	bevel::Popover::Rule();
-	bevel::Popover::Section("MANUAL");
+	bevel::Form::Rule();
+	bevel::Form::Section("MANUAL");
 	RenderManual();
 	_popover.End();
 }
@@ -187,7 +187,7 @@ void ConverterPicker::RenderManual()
 	dsp::Converter converter = _receiver.Converter();
 	bool hasChanged = false;
 
-	bevel::Popover::Row("LO", kControlColumn, kLoDialHeight);
+	bevel::Form::Row("LO", kControlColumn, kLoDialHeight);
 	int64_t lo = std::llround(converter.loFrequency);
 	if (_loDial.Render(lo, 0, kHighestLo))
 	{
@@ -197,12 +197,9 @@ void ConverterPicker::RenderManual()
 			converter.mixing = Mixing::SdrPlusLo;
 	}
 
-	bevel::Popover::Row("RF =", kControlColumn);
 	const MixingText* const current = FindMixingText(converter.mixing);
-	ImGui::PushFont(nullptr, bevel::GetStyle().fonts.smallSize);
-	_mixingKeys.SetHeight(bevel::Bevel::FieldHeight());
-	const int picked = _mixingKeys.Render(current != nullptr ? 1u << (current - kMixingTexts.data()) : 0u);
-	ImGui::PopFont();
+	const uint32_t onMask = current != nullptr ? 1u << (current - kMixingTexts.data()) : 0u;
+	const int picked = bevel::Form::KeyRow("RF =", _mixingKeys, onMask, kControlColumn);
 	if (picked >= 0)
 	{
 		converter.mixing = kMixingTexts[static_cast<size_t>(picked)].mixing;
@@ -215,10 +212,7 @@ void ConverterPicker::RenderManual()
 	ImGui::PopFont();
 	ImGui::PopStyleColor();
 
-	bevel::Popover::Row("Tuner", kControlColumn);
-	ImGui::PushStyleColor(ImGuiCol_Text, bevel::GetStyle().colors.valueText);
-	ImGui::TextUnformatted(FormatTuner(_receiver.TunerFrequency()).c_str());
-	ImGui::PopStyleColor();
+	bevel::Form::TextRow("Tuner", FormatTuner(_receiver.TunerFrequency()).c_str(), kControlColumn);
 
 	if (hasChanged)
 		_receiver.SetConverter(converter);

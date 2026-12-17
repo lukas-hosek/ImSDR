@@ -137,6 +137,20 @@ TEST(PopoverFollowsThePlacementRule)
 	}
 }
 
+TEST(PopoverShowsItsScrollbar)
+{
+	PopoverTester popover({8, 8, 372, 232}, PopoverEdge::Left, {4, 100}, PopoverHint::Bottom, 500);
+	test::ImGuiTester tester([&popover] { popover.Render(); });
+	tester.Frame();
+	CHECK(popover.hasScrollbar);
+	// Its grab is at the top, as long as nobody scrolls. The frame is drawn after ImGui's scrollbar, but not over it.
+	const ImVec2 track(popover.frame.Max.x - ImGui::GetStyle().ScrollbarSize / 2, 0);
+	CHECK_EQUAL(tester.ColorAt({track.x, popover.frame.Min.y + 20}), ImGui::GetColorU32(ImGuiCol_ScrollbarGrab));
+	CHECK_EQUAL(tester.ColorAt({track.x, popover.frame.Max.y - 20}), bevel::GetStyle().colors.popoverBg);
+	CHECK_EQUAL(tester.ColorAt({popover.frame.Min.x + 20, popover.frame.Min.y + 20}),
+		bevel::GetStyle().colors.popoverBg);
+}
+
 TEST(PopoverGrowsWithItsContent)
 {
 	PopoverTester popover({0, 0, 400, 300}, PopoverEdge::Bottom, {200, 320}, PopoverHint::Centre, 100);

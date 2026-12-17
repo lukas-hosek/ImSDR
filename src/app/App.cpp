@@ -2,9 +2,8 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "app/App.hpp"
 
-#include "modules/sources/hackrf/HackRfLibrary.hpp"
-#include "modules/sources/hackrf/HackRfSource.hpp"
-#include "modules/sources/player/PlayerSource.hpp"
+#include "modules/sources/hackrf/HackRfPanel.hpp"
+#include "modules/sources/player/PlayerPanel.hpp"
 
 #include <SDL3/SDL_events.h>
 #include <imgui.h>
@@ -20,12 +19,12 @@ constexpr int kMinimizedPollMilliseconds = 100;
 
 static const engine::SourceId kPlayer = {std::string(modules::PlayerSource::kTypeId), ""};
 
-static modules::ModuleRegistry CreateRegistry()
+static ModuleKinds RegisterModules()
 {
-	modules::ModuleRegistry registry;
-	registry.Add(std::make_unique<modules::HackRfProvider>(std::make_unique<modules::HackRfLibrary>()));
-	registry.Add(std::make_unique<modules::PlayerProvider>());
-	return registry;
+	ModuleKinds modules;
+	RegisterHackRf(modules.registry, modules.panels);
+	RegisterPlayer(modules.registry, modules.panels);
+	return modules;
 }
 
 // The first SDR that is plugged in, or else the player
@@ -44,9 +43,9 @@ App::App(const Options& options)
 	: _window("ImSDR", kWindowWidth, kWindowHeight),
 	  _instance(_window.RequiredVulkanExtensions(), options.vulkanValidation),
 	  _surface(_instance, _window.CreateVulkanSurface(_instance.Handle())), _device(_instance, _surface),
-	  _swapchain(_device, _surface), _imgui(_window, _instance, _device, _swapchain), _registry(CreateRegistry()),
-	  _receiver(_registry, {}, FindFirstSource(_registry)), _spectrum(_device),
-	  _mainView(_window, _device, _registry, _receiver, _spectrum)
+	  _swapchain(_device, _surface), _imgui(_window, _instance, _device, _swapchain), _modules(RegisterModules()),
+	  _receiver(_modules.registry, {}, FindFirstSource(_modules.registry)), _spectrum(_device),
+	  _mainView(_window, _device, _modules.registry, _modules.panels, _receiver, _spectrum)
 {
 	_receiver.ConnectSpectrum(_spectrum.Reader());
 	if (!options.file.empty())

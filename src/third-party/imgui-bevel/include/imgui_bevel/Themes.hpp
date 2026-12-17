@@ -86,6 +86,8 @@ inline constexpr Palette Frost{
 	.popoverInnerShadow = IM_COL32(178, 184, 192, 255),
 	.popoverShadow = IM_COL32(0, 0, 0, 46),
 	.listHoverTint = IM_COL32(0, 0, 0, 255),
+
+	.warn = IM_COL32(122, 70, 0, 255),
 };
 
 // Warm off-white surfaces with the red accent, each neutral at the luma of its Frost counterpart
@@ -125,6 +127,8 @@ inline constexpr Palette Bone{
 	.popoverInnerShadow = IM_COL32(187, 182, 178, 255),
 	.popoverShadow = IM_COL32(0, 0, 0, 46),
 	.listHoverTint = IM_COL32(0, 0, 0, 255),
+
+	.warn = IM_COL32(122, 70, 0, 255),
 };
 
 // Near-white surfaces for bright rooms and screen captures, with a deep blue accent
@@ -164,6 +168,8 @@ inline constexpr Palette Daylight{
 	.popoverInnerShadow = IM_COL32(205, 210, 212, 255),
 	.popoverShadow = IM_COL32(0, 0, 0, 46),
 	.listHoverTint = IM_COL32(0, 0, 0, 255),
+
+	.warn = IM_COL32(138, 82, 0, 255),
 };
 
 } // namespace bevel::themes

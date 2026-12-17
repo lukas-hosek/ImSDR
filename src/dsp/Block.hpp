@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string_view>
 
 namespace dsp
 {
@@ -27,6 +28,7 @@ enum class SampleFormat
 
 // Of one complex sample
 int BytesPerSample(SampleFormat format);
+std::string_view NameOf(SampleFormat format); // "ci8"
 
 struct BlockInfo
 {

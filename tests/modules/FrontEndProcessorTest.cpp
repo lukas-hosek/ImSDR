@@ -157,6 +157,28 @@ TEST(FrontEndRemovesDc)
 	CHECK(std::abs(fixture.NextBlock()->Samples()[0]) < 1e-6f);
 }
 
+// What the hardware's converter gets, so before the DC block and the decimation
+TEST(FrontEndMeasuresTheRawLevel)
+{
+	FrontEndFixture fixture(4);
+	fixture.processor.SetDcBlock(true);
+	CHECK_EQUAL(fixture.processor.TakeRawLevel().peak, 0.0f);
+	fixture.Process({}, FrontEndFixture::kBlockSamples, {0.5f, -0.75f});
+	fixture.Process({}, FrontEndFixture::kBlockSamples, {0.25f, 0});
+	const dsp::SignalLevel first = fixture.processor.TakeRawLevel();
+	CHECK_EQUAL(first.power, 0.0625f);
+	CHECK_EQUAL(first.peak, 0.75f);
+	// Nobody has to see the same peak twice, but the signal is still there
+	const dsp::SignalLevel second = fixture.processor.TakeRawLevel();
+	CHECK_EQUAL(second.power, 0.0625f);
+	CHECK_EQUAL(second.peak, 0.0f);
+
+	fixture.Process({});
+	fixture.processor.StreamEnded(dsp::RunEnd::Stopped);
+	CHECK_EQUAL(fixture.processor.TakeRawLevel().power, 0.0f);
+	CHECK_EQUAL(fixture.processor.TakeRawLevel().peak, 0.0f);
+}
+
 TEST(FrontEndCountsDecimatedSamples)
 {
 	FrontEndFixture fixture(4);

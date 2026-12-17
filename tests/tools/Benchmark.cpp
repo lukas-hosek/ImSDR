@@ -7,6 +7,7 @@
 #include "dsp/DcBlock.hpp"
 #include "dsp/HalfbandDecimator.hpp"
 #include "dsp/SampleConversion.hpp"
+#include "dsp/SignalLevel.hpp"
 
 #include <chrono>
 #include <complex>
@@ -52,6 +53,7 @@ static void MeasureFrontEnd()
 	convert();
 
 	Measure("ci8 to cf32", kSampleRate, kBlockSamples, convert);
+	Measure("level", kSampleRate, kBlockSamples, [&] { dsp::MeasureLevel(samples.Span()); });
 	dsp::DcBlock dcBlock(kSampleRate);
 	Measure("DC block", kSampleRate, kBlockSamples, [&] { dcBlock.Process(samples.Span()); });
 	for (const int factor : {2, 16})

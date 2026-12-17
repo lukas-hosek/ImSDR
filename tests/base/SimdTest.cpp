@@ -56,6 +56,10 @@ TEST(ArithmeticWorksOnAllElements)
 	CHECK_EQUAL((counting - Float8(1)).Sum(), 28.0f);
 	CHECK_EQUAL((counting / Float8(2)).Sum(), 18.0f);
 	CHECK_EQUAL(base::MultiplyAdd(counting, Float8(2), Float8(1)).Sum(), 80.0f);
+	CHECK_EQUAL(counting.HighestElement(), 8.0f);
+	CHECK_EQUAL((Float8(0) - counting).HighestElement(), -1.0f);
+	CHECK(ToArray(Abs(Float8(0) - counting)) == kCounting);
+	CHECK((ToArray(Max(counting, Float8(5))) == std::array<float, 8>{5, 5, 5, 5, 5, 6, 7, 8}));
 	CHECK(counting.ComplexSum() == std::complex<float>(16, 20));
 	CHECK((ToArray(base::SwapRealImaginary(counting)) == std::array<float, 8>{2, 1, 4, 3, 6, 5, 8, 7}));
 }

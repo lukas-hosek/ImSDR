@@ -7,6 +7,7 @@
 #include "gpu/Instance.hpp"
 #include "gpu/Surface.hpp"
 #include "gpu/Swapchain.hpp"
+#include "modules/panels/PanelRegistry.hpp"
 #include "platform/Window.hpp"
 #include "ui/ImGuiLayer.hpp"
 #include "ui/LiveSpectrum.hpp"
@@ -22,6 +23,13 @@ struct Options
 	// Check every Vulkan call and report mistakes on stderr. Slow; for development.
 	bool vulkanValidation = false;
 	std::filesystem::path file; // a recording to open in the player; empty: none
+};
+
+// All kinds of modules that ImSDR has, each with its panel
+struct ModuleKinds
+{
+	modules::ModuleRegistry registry;
+	modules::PanelRegistry panels;
 };
 
 // Owns everything and runs the main loop
@@ -43,7 +51,7 @@ private:
 	gpu::Device _device;
 	gpu::Swapchain _swapchain;
 	ui::ImGuiLayer _imgui;
-	modules::ModuleRegistry _registry;
+	const ModuleKinds _modules;
 	engine::Receiver _receiver;
 	ui::LiveSpectrum _spectrum;
 	ui::MainView _mainView;

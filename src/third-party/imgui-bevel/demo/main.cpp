@@ -2,8 +2,8 @@
 // imgui-bevel - copyright (c) 2026 Lukas Hosek
 //
 // The demo: every control in one window. A toolbar drives a waveform and ends in a theme picker, a settings popover
-// edits the wave, and a list of plain ImGui rows logs each change, to show ApplyImGuiColors() too. Besides the
-// library's themes, it registers one of its own, Teal.
+// edits the wave, a docked window beside it has a level meter, and a list of plain ImGui rows logs each change, to show
+// ApplyImGuiColors() too. Besides the library's themes, it registers one of its own, Teal.
 //
 //     imgui_bevel_demo [--theme NAME]
 #include <GLFW/glfw3.h>
@@ -18,9 +18,14 @@
 #include <imgui_bevel/Checkbox.hpp>
 #include <imgui_bevel/ComboBox.hpp>
 #include <imgui_bevel/DefaultFonts.hpp>
+#include <imgui_bevel/DockWindow.hpp>
 #include <imgui_bevel/EtchedPanel.hpp>
+#include <imgui_bevel/Form.hpp>
 #include <imgui_bevel/FrequencyDial.hpp>
+#include <imgui_bevel/Icons.hpp>
 #include <imgui_bevel/KeyGroup.hpp>
+#include <imgui_bevel/LevelMeter.hpp>
+#include <imgui_bevel/NumberField.hpp>
 #include <imgui_bevel/Popover.hpp>
 #include <imgui_bevel/PushButton.hpp>
 #include <imgui_bevel/SegmentedControl.hpp>
@@ -52,6 +57,12 @@ constexpr int kWindowHeight = 600;
 // Toolbar keys get a larger font than the body: they are read the most
 constexpr float kToolbarFontSize = 15.0f;
 constexpr float kPopoverWidth = 340.0f;
+constexpr float kDockWidth = 220.0f;
+constexpr float kDockLabelColumn = 60.0f;
+constexpr double kMaxGain = 20.0;
+// The meter shows 50 dB, and the last 6 of them are too much
+constexpr float kMeterRange = 50.0f;
+constexpr float kMeterHeadroom = 6.0f / kMeterRange;
 constexpr int64_t kMinFrequency = 1'000'000;
 constexpr int64_t kMaxFrequency = 6'000'000'000;
 constexpr float kWaveShare = 0.62f;
@@ -63,30 +74,6 @@ const std::array<std::string, 3> kLineOptions{"Thin", "Medium", "Thick"};
 constexpr std::array<int, 5> kAmplitudePercent{20, 40, 60, 80, 100};
 constexpr std::array<float, 4> kSpeeds{0.25f, 0.5f, 1.0f, 2.0f};
 constexpr int kMaxCycles = 8;
-
-void DrawPlayIcon(ImDrawList* draw, const ImRect& key, ImU32 color)
-{
-	float scale = bevel::DpiScale();
-	ImVec2 centre = key.GetCenter();
-	// Optically centred: a triangle's mass sits left of its bounding box centre
-	draw->AddTriangleFilled(centre + ImVec2(-3.5f, -4.5f) * scale, centre + ImVec2(4.5f, 0.0f) * scale,
-		centre + ImVec2(-3.5f, 4.5f) * scale, color);
-}
-
-void DrawCogIcon(ImDrawList* draw, const ImRect& key, ImU32 color)
-{
-	float scale = bevel::DpiScale();
-	ImVec2 centre = key.GetCenter();
-	constexpr int kTeeth = 8;
-	// A ring with eight square teeth around it
-	draw->AddCircle(centre, 4.4f * scale, color, 0, 2.0f * scale);
-	for (int tooth = 0; tooth < kTeeth; ++tooth)
-	{
-		float angle = 2.0f * kPi * static_cast<float>(tooth) / kTeeth;
-		ImVec2 direction(std::cos(angle), std::sin(angle));
-		draw->AddLine(centre + direction * 5.0f * scale, centre + direction * 7.2f * scale, color, 2.4f * scale);
-	}
-}
 
 // A dark theme of the demo's own, registered beside the library's: a Palette names only what it changes from Navy
 constexpr bevel::Palette kTeal{
@@ -151,13 +138,14 @@ private:
 	void RenderFrame(float deltaSeconds);
 	void RenderToolbar();
 	void RenderSettings();
+	void RenderOutput();
 	void RenderWave(float deltaSeconds);
 	void RenderLog();
 	void Log(std::string entry);
 	// The wave's height, -1..1, at time t in cycles
 	[[nodiscard]] float WaveValue(float t) const;
 
-	bevel::KeyGroup _waveKeys{"wavekeys", {{"play", DrawPlayIcon}, {"settings", DrawCogIcon}}};
+	bevel::KeyGroup _waveKeys{"wavekeys", {{"play", bevel::icons::DrawPlay}, {"settings", bevel::icons::DrawCog}}};
 	bevel::SegmentedControl _waveToggle{"wave", kWaveLabels};
 	bevel::FrequencyDial _dial{"dial", "TUNE"};
 	bevel::Popover _settings{"settings", kPopoverWidth};
@@ -169,6 +157,9 @@ private:
 	bevel::Checkbox _dialLock{"diallock"};
 	bevel::StopSlider _speed{"speed", true};
 	bevel::PushButton _reset{"Reset"};
+	bevel::DockWindow _output{"output"};
+	bevel::NumberField _gainField{"gain"};
+	bevel::LevelMeter _levelMeter{kMeterHeadroom};
 	bevel::ThemePicker _themePicker{"theme"};
 	bevel::Splitter _split{"split", bevel::SplitAxis::Horizontal};
 
@@ -177,6 +168,8 @@ private:
 	int64_t _frequency = 98'700'000;
 	bool _dialLocked = false;
 	bool _running = true;
+	double _gain = 0.0;
+	bool _outputOpen = true;
 	// The wave's part of the height that both panes have together
 	float _waveShare = kWaveShare;
 	// Where the wave starts, in cycles
@@ -293,6 +286,8 @@ void Demo::RenderFrame(float deltaSeconds)
 		{
 			bevel::EtchedPanel pane("wave", ImVec2(0.0f, waveHeight));
 			RenderToolbar();
+			RenderOutput();
+			ImGui::SameLine();
 			RenderWave(deltaSeconds);
 		}
 		float minPane = kMinPaneHeight * bevel::DpiScale();
@@ -387,16 +382,7 @@ void Demo::RenderSettings()
 		Log(_dialLocked ? "Dial locked" : "Dial unlocked");
 	Popover::Rule();
 
-	// A note on the left, Reset at the right edge. The note is set apart in the bundled Italic, at the popover's size
-	// (0: keep the current size); without the bundled fonts, italic is null and the note stays upright.
-	ImGui::AlignTextToFramePadding();
-	ImGui::PushStyleColor(ImGuiCol_Text, bevel::GetStyle().colors.mutedText);
-	ImGui::PushFont(bevel::GetStyle().fonts.italic, 0.0f);
-	ImGui::TextUnformatted("Changes apply live");
-	ImGui::PopFont();
-	ImGui::PopStyleColor();
-	ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - _reset.Size().x);
-	if (_reset.Render())
+	if (bevel::Form::ButtonRow("Changes apply live", _reset))
 	{
 		_wave = WaveSettings{};
 		Log("Settings reset");
@@ -405,6 +391,30 @@ void Demo::RenderSettings()
 
 	if (_wave != before)
 		Log(_wave.Describe());
+}
+
+void Demo::RenderOutput()
+{
+	using bevel::Form;
+	// The column that the window is docked in
+	if (ImGui::BeginChild("dock", ImVec2(kDockWidth * bevel::DpiScale(), 0.0f)))
+	{
+		if (_output.Begin("OUTPUT", std::format("{:+g} dB", _gain).c_str(), _outputOpen))
+		{
+			Form::Row("Gain", kDockLabelColumn);
+			if (_gainField.Render(_gain, -kMaxGain, kMaxGain))
+				Log(std::format("Gain: {:+g} dB", _gain));
+			Form::Row("Level", kDockLabelColumn);
+			float peak =
+				_running ? std::abs(WaveValue(_phase)) * std::pow(10.0f, static_cast<float>(_gain) / 20.0f) : 0.0f;
+			float decibels = 20.0f * std::log10(std::max(peak, 1e-6f));
+			float shown = 1.0f + decibels / kMeterRange;
+			_levelMeter.Render(shown - 3.0f / kMeterRange, shown);
+			Form::Caption("The gain in dB. Too much clips the signal.");
+		}
+		_output.End();
+	}
+	ImGui::EndChild();
 }
 
 void Demo::RenderWave(float deltaSeconds)

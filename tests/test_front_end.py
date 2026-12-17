@@ -40,6 +40,27 @@ def test_swapping_turns_the_spectrum_around(run_dsp):
 
 
 @pytest.mark.parametrize("block", BLOCKS)
+def test_signal_level(run_dsp, block):
+	samples = 0.3 * noise(50_001)
+	result = run_dsp("measure_level", samples, np.float32, block=block).reshape(-1, 2)
+	expected = [front_end.signal_level(samples[start:start + block]) for start in range(0, len(samples), block)]
+	assert np.allclose(result, expected, rtol=1e-5)
+
+
+@pytest.mark.parametrize("place", range(9))
+def test_peak_is_found_everywhere(run_dsp, place):
+	for value in (0.9, -0.9, 0.9j, -0.9j):
+		samples = np.full(9, 0.1 - 0.1j, np.complex64)
+		samples[place] = value
+		assert run_dsp("measure_level", samples, np.float32, block=9)[1] == np.float32(0.9)
+
+
+def test_carrier_at_full_scale_has_the_level_1(run_dsp):
+	tone = np.exp(2j * np.pi * 0.01 * np.arange(100_000)).astype(np.complex64)
+	assert np.allclose(run_dsp("measure_level", tone, np.float32, block=100_000), [1, 1], rtol=1e-5)
+
+
+@pytest.mark.parametrize("block", BLOCKS)
 def test_dc_block(run_dsp, block):
 	samples = 0.1 * noise(50_001) + np.complex64(0.2 - 0.1j)
 	result = run_dsp("dc_block", samples, np.complex64, rate=1_000_000, block=block)

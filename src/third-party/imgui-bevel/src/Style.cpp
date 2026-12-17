@@ -94,13 +94,13 @@ void PushTextFont(TextRole role)
 	const Fonts& fonts = GetStyle().fonts;
 	switch (role)
 	{
-	case TextRole::PopoverBody:
+	case TextRole::FormBody:
 		ImGui::PushFont(fonts.regular, fonts.bodySize);
 		return;
 	case TextRole::FieldValue:
 		ImGui::PushFont(fonts.regular, fonts.smallSize);
 		return;
-	case TextRole::KeySample:
+	case TextRole::Caption:
 		ImGui::PushFont(fonts.regular, fonts.captionSize);
 		return;
 	case TextRole::SectionHeading:

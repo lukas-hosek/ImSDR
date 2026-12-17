@@ -25,15 +25,21 @@ Colour themes switch at runtime. **Navy** is the default; **Crimson** (dark), **
 | `StopSlider` | A slider over a fixed number of stops that shows your text, with optional tick marks. |
 | `ComboBox` | A drop-down list in a sunken well. Its options can have a note and be greyed out. |
 | `FrequencyDial` | Eleven digits in a well, up to 99.999 GHz. The mouse wheel steps the digit under the mouse, with a carry, and a click lets the user type a frequency. It can be locked, with a padlock, or greyed out. |
-| `Popover` | A raised panel with a notch that points at the key that opened it, holding a form: `Section` headings, `Row` labels, etched `Rule`s, and lists of `ListRow`s. Give it an area to stay in, the edge it sits on and the way it extends, or just the key it hangs from. |
+| `NumberField` | A well into which the user types a number, within limits. |
+| `LevelMeter` | A well that fills up with the level, and a mark that holds the peak. At full scale it takes the palette's warning colour. |
+| `Popover` | A raised panel with a notch that points at the key that opened it, holding a form or a list of `ListRow`s. Give it an area to stay in, the edge it sits on and the way it extends, or just the key it hangs from. |
+| `DockWindow` | A small raised window for a sidebar, holding a form. The chevron in its header folds it away, and the header then shows a summary. Keys, such as a cog, can stand in the header. |
+| `Form` | The layout inside a popover or a docked window: headings, labelled rows of controls, keys or text, small print and etched rules. |
 | `EtchedPanel` | A child window framed by an etched groove. |
 | `Splitter` | The gap between two regions, with an etched grip. Dragging it moves the boundary, and a double click restores the default. |
 | `ThemePicker` | A key with a contrast icon that opens a list of the registered themes, each beside a sample key in its colours. |
+| `icons` | Painters for the keys' icons: play and cog. |
 | `Bevel` | The painter behind all of them, for drawing your own controls in the same style. |
 
 Each control is a member object: configure it once, then render it every frame with your state. Your code keeps the state; the control only shows it and reports changes.
 
 ```cpp
+#include <imgui_bevel/Form.hpp>
 #include <imgui_bevel/Popover.hpp>
 #include <imgui_bevel/SegmentedControl.hpp>
 #include <imgui_bevel/StopSlider.hpp>
@@ -51,8 +57,8 @@ public:
 		// The popover hangs from the item that opens it
 		if (_settings.Begin(ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax())))
 		{
-			bevel::Popover::Section("AUDIO");
-			bevel::Popover::Row("Volume");
+			bevel::Form::Section("AUDIO");
+			bevel::Form::Row("Volume", 84.0f);     // where the controls begin, in px at 1x scale
 			_volume.Render(_volumeStop, 11, std::format("{} %", _volumeStop * 10));
 			_settings.End();
 		}

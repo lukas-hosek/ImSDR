@@ -2,7 +2,7 @@
 
 Software-defined radio receiver for Linux, in C++23 with Dear ImGui. The binary is `imsdr`. The first supported hardware is the HackRF; a baseband file player is the second source.
 
-Status: the app plays SigMF recordings or receives with the HackRF, can be tuned, also through a converter, and shows the spectrum and waterfall. There are no settings for the HackRF, no demodulators and no saved settings yet. Keep this file up to date as that changes.
+Status: the app plays SigMF recordings or receives with the HackRF, can be tuned, also through a converter, and shows the spectrum and waterfall. The sidebar has the settings of the HackRF or the player. There are no demodulators and no saved settings yet. Keep this file up to date as that changes.
 
 The first version is being built on the branch `impl`, following `docs/plan.md`: the order of the steps, their checks, the rules for working through them, and the progress. Read it before continuing the implementation.
 
@@ -53,11 +53,11 @@ The first version is being built on the branch `impl`, following `docs/plan.md`:
 ## Python and testing
 - Use Python freely for scripts and test harnesses, in the project venv: `.venv/bin/python`. Install packages as needed without asking, and pin them in `requirements.txt`. Set up after a clone: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`
 - The `gui-test` skill (`.claude/skills/gui-test`) launches the app, drives it with the mouse and keys, and takes screenshots. Check UI changes with it, and keep its SKILL.md up to date with the app
-- `tests/CMakeLists.txt` has one C++ test program per library in `src/`, written with `TEST` and `CHECK` from `tests/support/Test.hpp`. `test_<library> <text>` runs only the tests whose names contain the text
+- `tests/CMakeLists.txt` has one C++ test program per library in `src/`, and `panels` for all modules' panels, written with `TEST` and `CHECK` from `tests/support/Test.hpp`. `test_<library> <text>` runs only the tests whose names contain the text
 - DSP routines have no scalar C++ version. Their reference is a Python/numpy implementation in `tests/`, which the tests compare with the C++ output. `imsdr_dsp_tool` runs one routine over a file for them (`tests/tools/DspTool.cpp`, fixture `run_dsp`). The references are in `tests/reference/`
 - `imsdr_gpu_tool` and `run_gpu` do the same for the GPU's compute shaders. Every such test runs on the real GPU and on `llvmpipe`, with Vulkan's validation on. The preset `thread` leaves them out
 - `build/tests/imsdr_hackrf_tool <seconds>` receives with the real HackRF and reports every lost sample. `tests/support/FakeHackRf.hpp` stands in for it in the tests
-- `tests/support/ImGuiTester.hpp` runs ImGui without a window, for tests that click, drag and type. imgui-bevel has no tests of its own, so its controls are tested here too
+- `tests/support/ImGuiTester.hpp` runs ImGui without a window, for tests that click, drag and type. It finds the controls along a line, reads the text and tells the colour at a point. imgui-bevel has no tests of its own, so its controls are tested here too
 - `build/tests/imsdr_benchmark` measures how much of a CPU core each DSP routine needs. Add new routines to it
 - `tests/signals/` generates SigMF files with known signals. `tests/signals/band.py` holds a band with one signal of every kind, and says what each contains
 - ThreadSanitizer crashes at startup on this kernel unless address randomisation is off. CTest takes care of it; by hand, start the program with `setarch -R`
@@ -76,7 +76,7 @@ src/
   audio/        mixer, IAudioOut and its first implementation, SdlAudioOut (SDL3 audio)
   io/           SigMF reading and writing, WAV (later FLAC)
   modules/      interfaces and shared classes: IModule, IIqSource, IDemodulator, ITunable, IRecordable, module registry, processing thread
-    panels/     IModulePanel and the panel registry
+    panels/     IModulePanel, the panel registry, and rows that several panels have
     sources/    hackrf/, player/ (the player is a source but not an SDR)
     demods/     radio/ (later lrpt/, hrpt/, lrit/)
     recorder/
@@ -89,7 +89,7 @@ src/
 - Dependencies point one way: `base` <- `dsp` <- `modules` <- `engine` <- `ui` <- `app`. The helpers `gpu`, `audio`, `io` and `platform` never include anything from `modules` or above
 - `base`, `dsp` and `io` never include ImGui, SDL or Vulkan, so the signal path runs and is tested without a window
 - Each folder is its own CMake library target, so that a wrong include fails the build where possible
-- A module owns its UI, in separate files: `HackRfSource.cpp` talks to the hardware, `HackRfPanel.cpp` draws the settings
+- A module owns its UI, in separate files and libraries: `HackRfSource.cpp` (`imsdr_hackrf`) talks to the hardware, `HackRfPanel.cpp` (`imsdr_hackrf_panel`) draws the settings
 - Algorithms go in `dsp/`, wiring in `modules/`: the FM demodulator is in `dsp/`, the Radio module connects it to the stream, audio and settings
 - `base/` gets only what is needed. Use the standard library where it does the job
 
@@ -105,7 +105,7 @@ Linux comes first, but a Windows port is planned. Don't build Windows support ye
 ## imgui-bevel
 The user's own library of bevelled ImGui controls (github.com/lukas-hosek/imgui-bevel), a git subtree in `src/third-party/imgui-bevel`. It is actively developed here, on the library's `imsdr` branch.
 - Change it freely whenever ImSDR needs a new control, a fix or a new look, and commit it like any ImSDR file. Read its own `.claude/CLAUDE.md` first
-- New generic controls belong in the library, not in ImSDR. The canvas's `controls` page proposes those that ImSDR needs, of which FrequencyDial and Splitter are done: LevelMeter, ScrubBar, SidePanel, Section, Rail
+- New generic controls belong in the library, not in ImSDR. The canvas's `controls` page proposes those that ImSDR needs. FrequencyDial, Splitter and LevelMeter are done, and DockWindow with Form takes the place of a module's window; ScrubBar, SidePanel, Section and Rail are still missing
 - Keep it free of ImSDR: no ImSDR names, includes or examples
 - wifiscan also uses and develops it, on the `wifiscan` branch. The branches meet in `main`, so don't break the existing controls or the look of Navy
 - Publish only when the user asks: `git subtree push --prefix=src/third-party/imgui-bevel git@github.com:lukas-hosek/imgui-bevel.git imsdr`. Merging `imsdr` into `main` is a separate step, as the user says

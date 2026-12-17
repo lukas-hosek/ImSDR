@@ -5,6 +5,7 @@
 #include "engine/Receiver.hpp"
 #include "ui/ConverterPicker.hpp"
 #include "ui/LiveSpectrum.hpp"
+#include "ui/Sidebar.hpp"
 #include "ui/SourcePicker.hpp"
 #include "ui/SpectrumView.hpp"
 #include "ui/StatusBar.hpp"
@@ -16,12 +17,12 @@
 namespace ui
 {
 
-// The SDR view: top bar, spectrum and waterfall, status bar
+// The SDR view: top bar, sidebar, spectrum and waterfall, status bar
 class MainView final
 {
 public:
 	MainView(const platform::Window& window, const gpu::Device& device, const modules::ModuleRegistry& registry,
-		engine::Receiver& receiver, LiveSpectrum& spectrum);
+		const modules::PanelRegistry& panels, engine::Receiver& receiver, LiveSpectrum& spectrum);
 
 	// Lays the view out in the given part of the window. It must not assume that this starts at 0, 0: a custom title
 	// bar may come above it later.
@@ -40,6 +41,7 @@ private:
 	SourcePicker _sourcePicker;
 	bevel::FrequencyDial _sdrDial;
 	ConverterPicker _converterPicker;
+	Sidebar _sidebar;
 	SpectrumView _spectrumView;
 	StatusBar _statusBar;
 };

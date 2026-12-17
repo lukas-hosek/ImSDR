@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: MIT
+// imgui-bevel - copyright (c) 2026 Lukas Hosek
+#include "imgui_bevel/Form.hpp"
+#include "ScopedFont.hpp"
+#include "imgui_bevel/Bevel.hpp"
+#include "imgui_bevel/Style.hpp"
+#include <cfloat>
+#include <cmath>
+
+namespace bevel
+{
+
+namespace
+{
+
+// Layout in px at 1x scale, from the design
+constexpr float kFramePaddingX = 8.0f;
+constexpr ImVec2 kItemSpacing{8.0f, 6.0f};
+
+constexpr int kStyleVarCount = 2;
+constexpr int kStyleColorCount = 1;
+
+void DrawLabel(const char* label)
+{
+	ImGui::PushStyleColor(ImGuiCol_Text, GetStyle().colors.valueText);
+	ImGui::TextUnformatted(label);
+	ImGui::PopStyleColor();
+}
+
+} // namespace
+
+void Form::PushStyle()
+{
+	float scale = DpiScale();
+	// A frame as tall as the form's fields, so text aligned to frame padding lines up with them
+	float framePaddingY = (Bevel::FieldHeight() - GetStyle().fonts.bodySize * scale) * 0.5f;
+	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(std::round(kFramePaddingX * scale), framePaddingY));
+	// Whole pixels, as ImGui sizes windows in them: otherwise the content of one that fits its content may be half a
+	// pixel taller, and it shows a scrollbar
+	ImGui::PushStyleVar(
+		ImGuiStyleVar_ItemSpacing, ImVec2(std::round(kItemSpacing.x * scale), std::round(kItemSpacing.y * scale)));
+	ImGui::PushStyleColor(ImGuiCol_Text, GetStyle().colors.text);
+	detail::PushTextFont(detail::TextRole::FormBody);
+}
+
+void Form::PopStyle()
+{
+	ImGui::PopFont();
+	ImGui::PopStyleColor(kStyleColorCount);
+	ImGui::PopStyleVar(kStyleVarCount);
+}
+
+void Form::Section(const char* title)
+{
+	detail::ScopedFont font(detail::TextRole::SectionHeading);
+	ImGui::PushStyleColor(ImGuiCol_Text, GetStyle().colors.mutedText);
+	ImGui::TextUnformatted(title);
+	ImGui::PopStyleColor();
+}
+
+void Form::Row(const char* label, float controlColumn, float controlHeight)
+{
+	// Level with the middle of the control
+	float top = ImGui::GetCursorPosY();
+	float extraHeight = ImMax(0.0f, std::round(controlHeight * DpiScale()) - Bevel::FieldHeight());
+	ImGui::SetCursorPosY(top + std::floor(extraHeight * 0.5f));
+	ImGui::AlignTextToFramePadding();
+	DrawLabel(label);
+	ImGui::SameLine(std::round(controlColumn * DpiScale()));
+	ImGui::SetCursorPosY(top);
+	ImGui::SetNextItemWidth(-FLT_MIN);
+}
+
+int Form::KeyRow(const char* label, KeyGroup& keys, uint32_t onMask, float controlColumn, uint32_t disabledMask)
+{
+	float height = 0.0f;
+	{
+		detail::ScopedFont font(detail::TextRole::FieldValue);
+		height = KeyGroup::Height();
+	}
+	Row(label, controlColumn, height / DpiScale());
+	detail::ScopedFont font(detail::TextRole::FieldValue);
+	return keys.Render(onMask, disabledMask);
+}
+
+void Form::TextRow(const char* label, const char* text, float controlColumn)
+{
+	Row(label, controlColumn);
+	ImGui::AlignTextToFramePadding();
+	DrawLabel(text);
+}
+
+bool Form::ButtonRow(const char* note, PushButton& button)
+{
+	ImGui::AlignTextToFramePadding();
+	ImGui::PushStyleColor(ImGuiCol_Text, GetStyle().colors.mutedText);
+	// Without an italic face the note stays upright
+	ImGui::PushFont(GetStyle().fonts.italic, 0.0f);
+	ImGui::TextUnformatted(note);
+	ImGui::PopFont();
+	ImGui::PopStyleColor();
+	ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - button.Size().x);
+	return button.Render();
+}
+
+void Form::Caption(const char* text)
+{
+	detail::ScopedFont font(detail::TextRole::Caption);
+	ImGui::PushStyleColor(ImGuiCol_Text, GetStyle().colors.mutedText);
+	ImGui::PushTextWrapPos(0.0f);
+	ImGui::TextUnformatted(text);
+	ImGui::PopTextWrapPos();
+	ImGui::PopStyleColor();
+}
+
+void Form::Rule()
+{
+	ImVec2 start = ImGui::GetCursorScreenPos();
+	float width = ImGui::GetContentRegionAvail().x;
+	Bevel::DrawEtchedRule(ImGui::GetWindowDrawList(), start.x, start.x + width, start.y);
+	ImGui::Dummy(ImVec2(width, Bevel::RuleHeight()));
+}
+
+} // namespace bevel

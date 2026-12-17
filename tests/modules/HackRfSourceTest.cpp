@@ -476,6 +476,25 @@ TEST(LockedHackRfKeepsItsStream)
 	CloseAndWait(source);
 }
 
+TEST(HackRfShowsWhatItsConverterGets)
+{
+	HackRfTester tester;
+	HackRfSource source(tester.control, kSerial);
+	source.Tune(3.2e9, {});
+	tester.Settle(source);
+	CHECK(source.Report().hasExternalClock);
+	CHECK_EQUAL(source.AdcLevel().power, 0.0f);
+	source.Start();
+	// All samples are 32 + 32j of 128, except the first ones of the transfers, which count from 0
+	UpdateUntil(source, [&source] { return source.AdcLevel().peak > 100 / 128.0f; });
+	CHECK_NEAR(source.AdcLevel().power, 0.125, 0.001);
+	source.Stop();
+	UpdateUntil(source, SourceState::Stopped);
+	CHECK_EQUAL(source.AdcLevel().power, 0.0f);
+	CHECK_EQUAL(source.AdcLevel().peak, 0.0f);
+	CloseAndWait(source);
+}
+
 TEST(HackRfSettingsStayWithinTheHardware)
 {
 	const HackRfSettings wild = {.lnaGain = 39, .vgaGain = -5, .sampleRate = 11e6, .filterWidth = 5.2e6,

@@ -27,6 +27,8 @@ $G stop                           # closes the window, then waits until the app 
 
 Coordinates are relative to the window's content, the same pixels as a full `shot`. They depend on the window size and DPI scale, so find them in a fresh shot.
 
+From left to right, the top bar has the Play key, the source picker, the dial of the SDR and the converter's key. Below it is the sidebar with the window of the active source, whose chevron folds it and whose cog opens more settings. The theme key is in the bottom right corner.
+
 ## Rules
 - **An instance the user opened is theirs.** `start` refuses to run beside one, as it may hold the HackRF. Ask the user to close it; never kill it or click in it.
 - **Screenshots go in the session scratchpad.** Give the user their full paths.
@@ -45,4 +47,5 @@ Coordinates are relative to the window's content, the same pixels as a full `sho
 ## Known quirks
 - The file dialog is a window of the desktop, not of the app. `shot` can't show it, and every command of `gui.py` takes the focus away from it. Open files with the argument instead.
 - The first click after the pointer enters the window can be lost. Click an empty spot first.
+- While a popover or a list is open, a click outside only closes it. Click again for what is there.
 - If `start` fails, read `build/gui-test/app.log`.

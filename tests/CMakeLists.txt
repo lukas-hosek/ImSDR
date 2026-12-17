@@ -30,13 +30,17 @@ imsdr_add_test(modules
 	SOURCES modules/FrontEndProcessorTest.cpp modules/HackRfSourceTest.cpp modules/PlayerSourceTest.cpp
 		modules/ProcessingThreadStressTest.cpp modules/ProcessingThreadTest.cpp modules/SourcePipelineTest.cpp
 	LIBRARIES imsdr_modules imsdr_hackrf imsdr_player)
+imsdr_add_test(panels
+	SOURCES modules/HackRfPanelTest.cpp modules/PlayerPanelTest.cpp
+	LIBRARIES imsdr_hackrf_panel imsdr_player_panel)
 imsdr_add_test(engine SOURCES engine/ReceiverTest.cpp LIBRARIES imsdr_engine imsdr_player)
 # ThreadSanitizer can't see into the GPU drivers, and reports false races between their threads
 if(NOT IMSDR_SANITIZER STREQUAL "thread")
 	imsdr_add_test(gpu SOURCES gpu/SpectrumAnalyzerTest.cpp LIBRARIES imsdr_gpu)
 	imsdr_add_test(ui
-		SOURCES ui/ConverterPickerTest.cpp ui/FrequencyAxisTest.cpp ui/FrequencyDialTest.cpp
-			ui/LiveSpectrumTest.cpp ui/PopoverTest.cpp ui/SpectrumViewTest.cpp
+		SOURCES ui/ConverterPickerTest.cpp ui/DockWindowTest.cpp ui/FrequencyAxisTest.cpp ui/FrequencyDialTest.cpp
+			ui/LevelMeterTest.cpp ui/LiveSpectrumTest.cpp ui/NumberFieldTest.cpp ui/PopoverTest.cpp ui/SidebarTest.cpp
+			ui/SpectrumViewTest.cpp
 		LIBRARIES imsdr_ui imsdr_player)
 	set(gpu_test_environment "LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/support/gpu-driver-leaks.txt:print_suppressions=0")
 	set_tests_properties(gpu ui PROPERTIES

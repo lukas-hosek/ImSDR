@@ -2,10 +2,15 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <functional>
 #include <imgui.h>
 #include <imgui_bevel/DefaultFonts.hpp>
 #include <imgui_bevel/Style.hpp>
+#include <imgui_internal.h>
+#include <string>
+#include <vector>
 
 namespace test
 {
@@ -45,7 +50,14 @@ public:
 		ImGui::SetNextWindowPos(ImVec2(0, 0));
 		ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
 		ImGui::Begin("test", nullptr, ImGuiWindowFlags_NoDecoration);
+		if (_isReadingText)
+			ImGui::LogToBuffer();
 		_render();
+		if (_isReadingText)
+		{
+			_text = ImGui::GetCurrentContext()->LogBuffer.c_str();
+			ImGui::LogFinish();
+		}
 		ImGui::End();
 		ImGui::Render();
 		for (ImTextureData* const texture : ImGui::GetPlatformIO().Textures)
@@ -103,8 +115,71 @@ public:
 		Frame();
 	}
 
+	// The middles of all controls that the mouse meets on the straight way between two points, so that a test needs to
+	// know only their order
+	std::vector<ImVec2> FindControls(ImVec2 from, ImVec2 to)
+	{
+		std::vector<ImVec2> middles;
+		ImGuiID current = 0;
+		ImVec2 first;
+		ImVec2 last = from;
+		const float length = std::max(std::abs(to.x - from.x), std::abs(to.y - from.y));
+		for (float way = 0; way <= length; way += 1)
+		{
+			const ImVec2 position = ImLerp(from, to, way / length);
+			MoveTo(position);
+			const ImGuiID hovered = ImGui::GetCurrentContext()->HoveredId;
+			if (hovered != current)
+			{
+				if (current != 0)
+					middles.push_back((first + last) * 0.5f);
+				first = position;
+				current = hovered;
+			}
+			last = position;
+		}
+		return middles;
+	}
+
+	// All text in this frame that isn't drawn directly into a draw list
+	std::string ReadText()
+	{
+		_isReadingText = true;
+		Frame();
+		_isReadingText = false;
+		return _text;
+	}
+
+	// Of what covers everything else there in the last frame. Transparent where nothing is drawn.
+	static ImU32 ColorAt(ImVec2 position)
+	{
+		ImU32 color = 0;
+		for (const ImDrawList* const list : ImGui::GetDrawData()->CmdLists)
+		{
+			for (const ImDrawCmd& command : list->CmdBuffer)
+			{
+				if (!ImRect(command.ClipRect).Contains(position))
+					continue;
+				for (unsigned int index = 0; index < command.ElemCount; index += 3)
+				{
+					const ImDrawIdx* const corners = &list->IdxBuffer[static_cast<int>(command.IdxOffset + index)];
+					const auto vertex = [list, &command, corners](int corner) -> const ImDrawVert&
+					{
+						return list->VtxBuffer[static_cast<int>(command.VtxOffset + corners[corner])];
+					};
+					const bool isOpaque = (vertex(0).col & IM_COL32_A_MASK) == IM_COL32_A_MASK;
+					if (isOpaque && ImTriangleContainsPoint(vertex(0).pos, vertex(1).pos, vertex(2).pos, position))
+						color = vertex(0).col;
+				}
+			}
+		}
+		return color;
+	}
+
 private:
 	const std::function<void()> _render;
+	bool _isReadingText = false;
+	std::string _text;
 };
 
 } // namespace test

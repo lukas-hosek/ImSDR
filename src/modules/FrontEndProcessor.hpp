@@ -6,6 +6,7 @@
 #include "dsp/BlockStream.hpp"
 #include "dsp/DcBlock.hpp"
 #include "dsp/HalfbandDecimator.hpp"
+#include "dsp/SignalLevel.hpp"
 #include "modules/IBlockProcessor.hpp"
 
 #include <atomic>
@@ -28,6 +29,9 @@ public:
 	void SetDcBlock(bool isOn) { _isDcBlockOn = isOn; }
 	// Main thread: how many runs have ended, with everything published
 	uint32_t FinishedRunCount() const { return _finishedRunCount.load(std::memory_order_acquire); }
+	// Main thread: the raw samples' level, before anything is filtered out. The power is that of the last block, the
+	// peak the highest one since the last call. Zero while no run is going.
+	dsp::SignalLevel TakeRawLevel();
 
 	void ApplySettings() override {}
 	void StreamStarted(const dsp::StreamInfo& stream) override;
@@ -37,11 +41,14 @@ public:
 
 private:
 	void MarkNextBlock(const dsp::BlockInfo& info);
+	void ReportLevel(const dsp::SignalLevel& level);
 
 	dsp::BlockStream& _dspStream;
 	dsp::BlockStream& _recordStream;
 	std::atomic<bool> _isDcBlockOn = false;
 	std::atomic<uint32_t> _finishedRunCount = 0;
+	std::atomic<float> _rawPower = 0;
+	std::atomic<float> _rawPeak = 0;
 
 	// Set by the main thread between two runs
 	int _decimation = 1;

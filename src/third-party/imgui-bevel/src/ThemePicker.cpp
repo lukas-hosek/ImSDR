@@ -145,7 +145,7 @@ int ThemePicker::RenderList(float troughRight, const ImRect& key, size_t current
 
 float ThemePicker::SampleWidth()
 {
-	detail::ScopedFont font(detail::TextRole::KeySample);
+	detail::ScopedFont font(detail::TextRole::Caption);
 	float keyWidth = std::round(ImGui::CalcTextSize(kSampleLabel).x) + 2.0f * Scaled(kSampleLabelPadding);
 	return keyWidth + 2.0f * Scaled(kSampleTroughPadding);
 }
@@ -170,7 +170,7 @@ float ThemePicker::ListHeight()
 void ThemePicker::DrawSample(ImDrawList* draw, ImVec2 origin, const Theme& theme)
 {
 	detail::ScopedPalette palette(theme.palette);
-	detail::ScopedFont font(detail::TextRole::KeySample);
+	detail::ScopedFont font(detail::TextRole::Caption);
 	float padding = Scaled(kSampleTroughPadding);
 	ImRect trough(origin, origin + ImVec2(SampleWidth(), Scaled(kSampleHeight)));
 	ImRect key(trough.Min + ImVec2(padding, padding), trough.Max - ImVec2(padding, padding));

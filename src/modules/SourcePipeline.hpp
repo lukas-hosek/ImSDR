@@ -27,6 +27,8 @@ public:
 	dsp::BlockStream& RecordStream() { return _recordStream; }
 	dsp::QueueHealth Health() const { return _frontEndThread.Health(); } // of the queue in front of the front-end
 
+	// Of the raw samples: see FrontEndProcessor. Only one caller gets each peak.
+	dsp::SignalLevel TakeRawLevel() { return _frontEnd.TakeRawLevel(); }
 	void SetDcBlock(bool isOn) { _frontEnd.SetDcBlock(isOn); } // any thread
 
 	// Before the producer starts. raw describes its blocks, with the decimation 1. Only while CanBeginRun().

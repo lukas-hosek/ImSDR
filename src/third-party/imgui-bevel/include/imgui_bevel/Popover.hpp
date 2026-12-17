@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // imgui-bevel - copyright (c) 2026 Lukas Hosek
 #pragma once
+#include "Form.hpp"
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <string>
@@ -37,9 +38,7 @@ struct PopoverRow
 
 // A raised popup panel with a notch that points at the key that opened it. It stays inside an area that the caller
 // gives it, which should not contain the key, and scrolls if its content is taller than that. It closes on Esc or a
-// click outside, like an ImGui popup. Holds a form: section headings, labelled rows of fields, lists, and etched rules
-// between them. Its content is set in the regular face at the body size of GetStyle().fonts, which the form's row
-// height is measured for.
+// click outside, like an ImGui popup. Holds a Form, and lists.
 class Popover
 {
 public:
@@ -51,7 +50,7 @@ public:
 
 	// Call every frame, with everything in screen px. The popover sits flush on the given edge of the area, extends in
 	// the hinted direction and slides along the edge to stay inside. The notch is level with the anchor, as near as the
-	// corners allow. When it returns true the popover is open, with the body font pushed: fill it, then call End.
+	// corners allow. When it returns true the popover is open, with the form's style pushed: fill it, then call End.
 	bool Begin(const ImRect& area, PopoverEdge edge, ImVec2 anchor, PopoverHint hint);
 	// The same, but it hangs under the key, with its right edge on the current window's right content edge
 	bool Begin(const ImRect& key);
@@ -60,12 +59,13 @@ public:
 	// As of the last Begin
 	[[nodiscard]] bool IsOpen() const noexcept { return _open; }
 
-	// Form layout inside the popover
-	static void Section(const char* title);
-	// The label in the left column, then the cursor at the control column with the rest of the width for the control.
-	// In px at 1x scale: where that column starts, and the height of a control that isn't as tall as a field.
-	static void Row(const char* label, float controlColumn = 138.0f, float controlHeight = 0.0f);
-	static void Rule();
+	// The parts of its form, see Form. The controls of most popovers start at the same column.
+	static void Section(const char* title) { Form::Section(title); }
+	static void Row(const char* label, float controlColumn = 138.0f, float controlHeight = 0.0f)
+	{
+		Form::Row(label, controlColumn, controlHeight);
+	}
+	static void Rule() { Form::Rule(); }
 	// One row of a list, from edge to edge of the popover, with the next one right below it. height in screen px.
 	// ImGui::IsItemHovered() works for it.
 	static PopoverRow ListRow(const char* id, float height, bool selected, bool enabled = true);
@@ -73,8 +73,6 @@ public:
 private:
 	// size.y is 0 to fit the content
 	bool BeginWindow(ImVec2 position, ImVec2 pivot, ImVec2 size, ImGuiWindowFlags flags);
-	static void PushContentStyle(float scale);
-	static void PopContentStyle();
 
 	std::string _id;
 	float _width;

@@ -64,6 +64,10 @@ public:
 	static void DrawGrab(ImDrawList* draw, const ImRect& rect);
 	// The popover's frame, with a soft drop shadow under it
 	static void DrawRaised(ImDrawList* draw, const ImRect& rect);
+	// The same for a whole window that has just begun. ImGui has drawn its scrollbar by then, which stays on top.
+	static void DrawRaisedWindow(const ImGuiWindow& window);
+	// The frame of a docked window: the same, but with no shadow, as it belongs to the window around it
+	static void DrawPanel(ImDrawList* draw, const ImRect& rect);
 	// The background of a small label that floats over other content: raised like a popover, but with no shadow
 	static void DrawTag(ImDrawList* draw, const ImRect& rect);
 	// The notch on a raised panel's edge, pointing away from the panel at the key that opened it. x and y are the

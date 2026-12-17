@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "engine/Receiver.hpp"
-#include "modules/sources/player/PlayerSource.hpp"
 #include "support/FakeSource.hpp"
 #include "support/TemporaryFolder.hpp"
 #include "support/Test.hpp"
@@ -24,16 +23,10 @@ static const SourceId kPlayer = {std::string(modules::PlayerSource::kTypeId), ""
 
 struct ReceiverTester
 {
-	ReceiverTester()
-	{
-		registry.Add(std::make_unique<test::FakeProvider>(fakes));
-		registry.Add(std::make_unique<modules::PlayerProvider>());
-	}
-
 	FakeSource& Active(Receiver& receiver) const { return dynamic_cast<FakeSource&>(receiver.Source()); }
 
 	std::set<FakeSource*> fakes; // all that exist
-	modules::ModuleRegistry registry;
+	modules::ModuleRegistry registry = test::MakeSources(fakes);
 };
 
 TEST(ReceiverStartsWithTheGivenSource)
