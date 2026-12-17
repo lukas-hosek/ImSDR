@@ -2,11 +2,8 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "gpu/SpectrumAnalyzer.hpp"
 
-#include "gpu/Check.hpp"
-
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <numbers>
 #include <stdexcept>
 #include <utility>
@@ -84,25 +81,11 @@ SpectrumAnalyzer::SpectrumAnalyzer(const Device& device, const SpectrumSettings&
 	  _work{Buffer(device, BufferUse::GpuOnly, kWorkSamples * sizeof(std::complex<float>)),
 		  Buffer(device, BufferUse::GpuOnly, kWorkSamples * sizeof(std::complex<float>))},
 	  _powerSum(device, BufferUse::GpuOnly, _size * sizeof(float)),
-	  _lines(device, BufferUse::ReadBack, kSubmissions * _size * sizeof(float))
+	  _lines(device, BufferUse::ReadBack, VkDeviceSize{kSubmissions} * _size * sizeof(float)),
+	  _commands(device, kSubmissions)
 {
 	CreatePipelines();
 	CreateTables();
-	CreateSubmissions();
-}
-
-SpectrumAnalyzer::~SpectrumAnalyzer()
-{
-	const VkSemaphoreWaitInfo wait{
-		.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO,
-		.semaphoreCount = 1,
-		.pSemaphores = &_finished,
-		.pValues = &_submitted,
-	};
-	vkWaitSemaphores(_device.Handle(), &wait, std::numeric_limits<uint64_t>::max());
-	vkDestroySemaphore(_device.Handle(), _finished, nullptr);
-	for (const Submission& submission : _submissions)
-		vkDestroyCommandPool(_device.Handle(), submission.pool, nullptr);
 }
 
 void SpectrumAnalyzer::CreatePipelines()
@@ -135,34 +118,6 @@ void SpectrumAnalyzer::CreateTables()
 		twiddles[index] = std::polar(1.0, -2 * std::numbers::pi * index / _size);
 }
 
-void SpectrumAnalyzer::CreateSubmissions()
-{
-	const VkSemaphoreTypeCreateInfo type{
-		.sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO,
-		.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE,
-	};
-	const VkSemaphoreCreateInfo semaphore{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, .pNext = &type};
-	Check(vkCreateSemaphore(_device.Handle(), &semaphore, nullptr, &_finished), "Creating a semaphore");
-
-	for (Submission& submission : _submissions)
-	{
-		const VkCommandPoolCreateInfo pool{
-			.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
-			.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT,
-			.queueFamilyIndex = _device.QueueFamily(),
-		};
-		Check(vkCreateCommandPool(_device.Handle(), &pool, nullptr, &submission.pool), "Creating a command pool");
-		const VkCommandBufferAllocateInfo commands{
-			.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
-			.commandPool = submission.pool,
-			.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
-			.commandBufferCount = 1,
-		};
-		Check(vkAllocateCommandBuffers(_device.Handle(), &commands, &submission.commands),
-			"Allocating a command buffer");
-	}
-}
-
 void SpectrumAnalyzer::SetRange(const SpectrumRange& range)
 {
 	if (range.sampleRate != _range.sampleRate)
@@ -180,24 +135,17 @@ void SpectrumAnalyzer::SetRange(const SpectrumRange& range)
 
 void SpectrumAnalyzer::MarkGap() { _nextTransform = _end; }
 
-uint64_t SpectrumAnalyzer::FinishedSubmissions() const
-{
-	uint64_t finished = 0;
-	Check(vkGetSemaphoreCounterValue(_device.Handle(), _finished, &finished), "Asking for the GPU's progress");
-	return finished;
-}
-
 size_t SpectrumAnalyzer::TakeableSamples(size_t offered)
 {
-	const uint64_t finished = FinishedSubmissions();
+	const uint64_t finished = _commands.Finished();
 	while (_released < finished && !_submissions[_released % kSubmissions].line)
 		++_released;
-	if (_submitted - _released == kSubmissions)
+	if (_commands.Submitted() - _released == kSubmissions)
 		return 0;
 
 	// The GPU may still read what the new samples would overwrite
 	uint64_t oldestNeeded = _nextTransform;
-	if (finished < _submitted)
+	if (finished < _commands.Submitted())
 		oldestNeeded = std::min(oldestNeeded, _submissions[finished % kSubmissions].firstSample);
 	const uint64_t free = oldestNeeded + kRingSamples - _end;
 	return static_cast<size_t>(std::min<uint64_t>({offered, free, kMaxSubmissionSamples, _lineEnd - _end}));
@@ -238,16 +186,11 @@ void SpectrumAnalyzer::Submit()
 	if (!hasTransforms && !hasLine)
 		return;
 
-	Submission& submission = _submissions[_submitted % kSubmissions];
+	Submission& submission = _submissions[_commands.Submitted() % kSubmissions];
 	submission.firstSample = _nextTransform;
-	Check(vkResetCommandPool(_device.Handle(), submission.pool, 0), "Resetting a command pool");
-	const VkCommandBufferBeginInfo begin{
-		.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
-		.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
-	};
-	Check(vkBeginCommandBuffer(submission.commands, &begin), "Beginning a command buffer");
+	const VkCommandBuffer commands = _commands.Begin();
 	// It uses the same buffers as the submission before
-	AddComputeBarrier(submission.commands);
+	AddComputeBarrier(commands);
 
 	if (hasTransforms && _summedRange != _range)
 	{
@@ -259,38 +202,18 @@ void SpectrumAnalyzer::Submit()
 	{
 		const uint64_t ready = (_end - _nextTransform - _size) / _hop + 1;
 		const uint32_t count = static_cast<uint32_t>(std::min<uint64_t>(ready, kWorkSamples / _size));
-		RecordTransforms(submission.commands, count);
+		RecordTransforms(commands, count);
 		_nextTransform += uint64_t{count} * _hop;
 		_summedTransforms += count;
 	}
 	submission.line.reset();
 	if (hasLine)
 	{
-		RecordLine(submission.commands, _submitted);
+		RecordLine(commands);
 		submission.line = _summedRange;
 		_summedTransforms = 0;
 	}
-	Check(vkEndCommandBuffer(submission.commands), "Ending a command buffer");
-
-	++_submitted;
-	const VkCommandBufferSubmitInfo commands{
-		.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
-		.commandBuffer = submission.commands,
-	};
-	const VkSemaphoreSubmitInfo signal{
-		.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
-		.semaphore = _finished,
-		.value = _submitted,
-		.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-	};
-	const VkSubmitInfo2 submit{
-		.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
-		.commandBufferInfoCount = 1,
-		.pCommandBufferInfos = &commands,
-		.signalSemaphoreInfoCount = 1,
-		.pSignalSemaphoreInfos = &signal,
-	};
-	Check(vkQueueSubmit2(_device.Queue(), 1, &submit, VK_NULL_HANDLE), "Submitting a spectrum");
+	_commands.Submit();
 }
 
 void SpectrumAnalyzer::RecordTransforms(VkCommandBuffer commands, uint32_t count)
@@ -327,11 +250,11 @@ void SpectrumAnalyzer::RecordTransforms(VkCommandBuffer commands, uint32_t count
 	AddComputeBarrier(commands);
 }
 
-void SpectrumAnalyzer::RecordLine(VkCommandBuffer commands, uint64_t submission)
+void SpectrumAnalyzer::RecordLine(VkCommandBuffer commands)
 {
 	const FinishLineConstants constants{
 		.powerSum = _powerSum.Address(),
-		.line = _lines.Address() + submission % kSubmissions * _size * sizeof(float),
+		.line = _lines.Address() + _commands.Submitted() % kSubmissions * _size * sizeof(float),
 		.size = _size,
 		.scale = static_cast<float>(1 / (static_cast<double>(_summedTransforms) * _windowSum * _windowSum)),
 	};
@@ -341,7 +264,7 @@ void SpectrumAnalyzer::RecordLine(VkCommandBuffer commands, uint64_t submission)
 
 bool SpectrumAnalyzer::ReadLine(SpectrumLine& line)
 {
-	const uint64_t finished = FinishedSubmissions();
+	const uint64_t finished = _commands.Finished();
 	for (; _released < finished; ++_released)
 	{
 		const uint64_t slot = _released % kSubmissions;

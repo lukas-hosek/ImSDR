@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 # ImSDR - copyright (c) 2026 Lukas Hosek
 imsdr_add_library(gpu
-	SOURCES Buffer.cpp Check.cpp ComputePipeline.cpp Device.cpp Instance.cpp SpectrumAnalyzer.cpp Surface.cpp
-		Swapchain.cpp
+	SOURCES Buffer.cpp Check.cpp CommandRing.cpp ComputePipeline.cpp Device.cpp Image.cpp Instance.cpp
+		SpectrumAnalyzer.cpp Surface.cpp Swapchain.cpp Waterfall.cpp
 	PUBLIC imsdr_dsp Vulkan::Vulkan)
 
 # Compiles a shader to SPIR-V, as an initializer that the C++ code includes into an array
@@ -22,6 +22,6 @@ function(imsdr_add_shader target shader)
 	target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 endfunction()
 
-foreach(shader Fft AddPower FinishLine)
+foreach(shader Fft AddPower FinishLine AddToRow DrawWaterfall)
 	imsdr_add_shader(imsdr_gpu shaders/${shader}.comp)
 endforeach()

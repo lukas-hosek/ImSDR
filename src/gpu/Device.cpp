@@ -117,6 +117,23 @@ Device::~Device() { vkDestroyDevice(_device, nullptr); }
 
 void Device::WaitIdle() const { Check(vkDeviceWaitIdle(_device), "Waiting for the GPU"); }
 
+uint32_t Device::SelectMemoryType(
+	uint32_t allowedTypes, VkMemoryPropertyFlags required, VkMemoryPropertyFlags preferred) const
+{
+	VkPhysicalDeviceMemoryProperties properties;
+	vkGetPhysicalDeviceMemoryProperties(_physicalDevice, &properties);
+	for (const VkMemoryPropertyFlags flags : {required | preferred, required})
+	{
+		for (uint32_t index = 0; index < properties.memoryTypeCount; ++index)
+		{
+			const bool isAllowed = (allowedTypes & (1u << index)) != 0;
+			if (isAllowed && (properties.memoryTypes[index].propertyFlags & flags) == flags)
+				return index;
+		}
+	}
+	throw std::runtime_error("The GPU has no suitable memory");
+}
+
 void Device::SelectPhysicalDevice(const Instance& instance, const Surface* surface)
 {
 	int bestRank = -1;

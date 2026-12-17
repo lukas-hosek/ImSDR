@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** 8 of 36 steps done. Next step: 2.5.
+**Progress:** 9 of 36 steps done. Next step: 2.6.
 
 ## Rules for the work
 
@@ -64,7 +64,7 @@ At the end, a file plays with a live spectrum and waterfall.
   *Check:* sample counts, flags and times over loops and jumps; Stop keeps the position.
 - [x] **2.4 GPU FFT.** Shader build and embedding, compute pipelines, Stockham FFT, windows, power averaging with 75% overlap, read-back.
   *Check:* equal to numpy for every size on the GPU, and on `llvmpipe` as a second driver; validation stays silent.
-- [ ] **2.5 Spectrum and waterfall view.** Plates L, M. Trace, dB axis, frequency axis, waterfall history with the range of each row, palettes, zoom, level dragging.
+- [x] **2.5 Spectrum and waterfall view.** Plates L, M. Trace, dB axis, frequency axis, waterfall history with the range of each row, palettes, zoom, level dragging.
   *Check:* tones appear at the right frequency and level; after a retune the old rows move with the axis; a level change recolours the history.
 - [ ] **2.6 Minimal engine and app.** `Receiver` with a source, `ModuleRegistry`, the Play key, source picker, file dialog. The status bar shows real values.
   *Check:* the generated file plays from the GUI; start, stop and quit at any moment, also under AddressSanitizer.
@@ -148,6 +148,8 @@ Made while planning, where the canvas leaves something open:
 | The dial is 27 px high | The decisions note says so; the 40 px on the controls page is older |
 | Thread priorities don't use `SDL_SetCurrentThreadPriority()` | SDL asks the desktop portal, which fails here ("pidns required but no pidfd provided"), and SDL then doesn't try `rtkit` itself. Asking `rtkit` directly works |
 | libhackrf gets a thin interface | Unplugging and errors can't be tested repeatably with the real device |
+| The steps of the frequency axis follow the space: labels are at least 80 px apart | The plate has fixed steps for its one width. They would overlap in a narrow window or with a wide span |
+| The pointer over the spectrum is the normal arrow, not a crosshair | ImGui has no crosshair |
 
 ## Checks for the user
 

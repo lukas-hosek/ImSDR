@@ -2,6 +2,9 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #pragma once
 
+#include "ui/LiveSpectrum.hpp"
+#include "ui/SpectrumView.hpp"
+
 #include <cstddef>
 #include <imgui.h>
 #include <imgui_bevel/KeyGroup.hpp>
@@ -11,12 +14,11 @@
 namespace ui
 {
 
-// The SDR view: top bar, spectrum and waterfall, status bar. So far only the frame of it, with nothing behind it.
+// The SDR view: top bar, spectrum and waterfall, status bar
 class MainView final
 {
 public:
-	// deviceName is shown in the status bar
-	explicit MainView(std::string deviceName);
+	MainView(const gpu::Device& device, LiveSpectrum& spectrum);
 
 	// Lays the view out in the given part of the window. It must not assume that this starts at 0, 0: a custom title
 	// bar may come above it later.
@@ -26,7 +28,9 @@ private:
 	void RenderTopBar();
 	void RenderStatusBar();
 
-	std::string _deviceName;
+	const gpu::Device& _device;
+	LiveSpectrum& _spectrum;
+	SpectrumView _spectrumView;
 	bevel::KeyGroup _runKey;
 	bevel::ThemePicker _themePicker{"theme"};
 	size_t _themeIndex = 0;

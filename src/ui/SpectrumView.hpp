@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+#pragma once
+
+#include "gpu/Waterfall.hpp"
+#include "ui/FrequencyAxis.hpp"
+#include "ui/ImGuiImage.hpp"
+
+#include <imgui.h>
+#include <imgui_bevel/Splitter.hpp>
+#include <imgui_internal.h>
+#include <vector>
+
+namespace ui
+{
+
+// The strength of the spectrum at one place on the screen
+struct TracePoint
+{
+	float x;
+	float power;
+};
+
+// One point for each pixel with the strongest of its bins, so that a narrow signal doesn't get lost. If the bins are
+// wider than a pixel, one point for each bin.
+void CalculateTrace(const gpu::SpectrumLine& line, const FrequencyAxis& axis, float left, float right,
+	std::vector<TracePoint>& points);
+
+struct SpectrumViewSettings
+{
+	// The range of both the trace and the waterfall's colours, in whole dB
+	float minDb = -120;
+	float maxDb = -20;
+	int palette = 0; // of WaterfallPalettes()
+	float spectrumShare = 0.33f; // of the height that the spectrum and the waterfall have together
+
+	void SetMinDb(float level);
+	void SetMaxDb(float level);
+};
+
+// The spectrum, its axes and the waterfall
+class SpectrumView final
+{
+public:
+	explicit SpectrumView(const gpu::Device& device) : _waterfallImage(device) {}
+
+	// At the cursor. span is what the source receives now; the trace and the waterfall may still be older.
+	void Render(ImVec2 size, const gpu::SpectrumRange& span, const gpu::SpectrumLine& trace, gpu::Waterfall& waterfall);
+
+	SpectrumViewSettings settings;
+
+private:
+	void HandleZoom(const ImRect& area, const gpu::SpectrumRange& span);
+	void RenderSpectrum(const ImRect& area, const FrequencyAxis& axis, const gpu::SpectrumLine& trace);
+	void DrawTrace(ImDrawList* draw, const ImRect& area, const FrequencyAxis& axis, const gpu::SpectrumLine& trace);
+	void DrawLevelGrid(ImDrawList* draw, const ImRect& area) const;
+	// Returns the new level while the user drags the label
+	[[nodiscard]] float RenderLevelLimit(const char* id, const ImRect& area, bool isTop, float level);
+	void DrawFrequencyAxis(const ImRect& area, const FrequencyAxis& axis) const;
+	void RenderSplitter(const ImRect& area, float regionsHeight);
+	void RenderWaterfall(const ImRect& area, const FrequencyAxis& axis, gpu::Waterfall& waterfall);
+
+	FrequencyZoom _zoom;
+	std::vector<FrequencyTick> _ticks;
+	std::vector<TracePoint> _trace;
+	std::vector<ImVec2> _line;
+	bevel::Splitter _splitter{"split", bevel::SplitAxis::Horizontal};
+	// Both as the drag of a limit began, because it changes the scale of the axis
+	float _draggedFromLevel = 0;
+	float _dragDbPerPixel = 0;
+
+	ImGuiImage _waterfallImage;
+	// What the image shows
+	gpu::WaterfallView _drawnView;
+	uint64_t _drawnVersion = 0;
+};
+
+} // namespace ui

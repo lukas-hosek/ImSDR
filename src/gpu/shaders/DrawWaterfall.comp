@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+
+// Colours the visible part of the waterfall's history. Each row of pixels shows one row of the history.
+#version 460
+#extension GL_EXT_buffer_reference : require
+
+layout(local_size_x = 64) in;
+
+layout(buffer_reference, std430) readonly buffer Levels { uint values[]; }; // two in each, 16 bits long
+
+struct Row
+{
+	Levels levels;
+	float firstBin; // at the left edge; may be outside of the row
+	float binsPerPixel;
+	uint size;
+	uint padding;
+};
+
+layout(buffer_reference, std430) readonly buffer Rows { Row values[]; };
+layout(buffer_reference, std430) readonly buffer Colors { uint values[256]; };
+layout(buffer_reference, std430) writeonly buffer Pixels { uint values[]; };
+
+layout(push_constant) uniform Constants
+{
+	Rows rows;
+	Colors colors;
+	Pixels pixels;
+	uint width;
+	uint rowCount;
+	uint background; // where there is no signal
+	float lowestLevel; // gets the first colour
+	float colorsPerLevel;
+	uint padding;
+};
+
+uint LevelAt(Levels levels, uint bin)
+{
+	return levels.values[bin / 2] >> (bin % 2 * 16) & 0xffff;
+}
+
+uint ColorAt(uvec2 position)
+{
+	if (position.y >= rowCount)
+		return background;
+	Row row = rows.values[position.y];
+	// Every bin belongs to exactly one pixel, so that zooming out doesn't lose a narrow signal
+	const int first = int(floor(row.firstBin + float(position.x) * row.binsPerPixel));
+	const int next = int(floor(row.firstBin + float(position.x + 1) * row.binsPerPixel));
+	if (first < 0 || first >= int(row.size))
+		return background;
+
+	const uint end = uint(clamp(next, first + 1, int(row.size)));
+	uint level = 0;
+	for (uint bin = uint(first); bin < end; ++bin)
+		level = max(level, LevelAt(row.levels, bin));
+	const float color = (float(level) - lowestLevel) * colorsPerLevel;
+	return colors.values[uint(clamp(round(color), 0.0, 255.0))];
+}
+
+void main()
+{
+	if (gl_GlobalInvocationID.x < width)
+		pixels.values[gl_GlobalInvocationID.y * width + gl_GlobalInvocationID.x] = ColorAt(gl_GlobalInvocationID.xy);
+}

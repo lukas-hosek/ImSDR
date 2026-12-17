@@ -22,6 +22,7 @@
 #include <imgui_bevel/Popover.hpp>
 #include <imgui_bevel/PushButton.hpp>
 #include <imgui_bevel/SegmentedControl.hpp>
+#include <imgui_bevel/Splitter.hpp>
 #include <imgui_bevel/StopSlider.hpp>
 #include <imgui_bevel/Style.hpp>
 #include <imgui_bevel/ThemePicker.hpp>
@@ -49,6 +50,8 @@ constexpr int kWindowHeight = 600;
 // Toolbar keys get a larger font than the body: they are read the most
 constexpr float kToolbarFontSize = 15.0f;
 constexpr float kPopoverWidth = 340.0f;
+constexpr float kWaveShare = 0.62f;
+constexpr float kMinPaneHeight = 120.0f;
 constexpr size_t kMaxLogEntries = 100;
 
 constexpr std::array<const char*, 3> kWaveLabels{"Sine", "Square", "Saw"};
@@ -161,10 +164,13 @@ private:
 	bevel::StopSlider _speed{"speed", true};
 	bevel::PushButton _reset{"Reset"};
 	bevel::ThemePicker _themePicker{"theme"};
+	bevel::Splitter _split{"split", bevel::SplitAxis::Horizontal};
 
 	size_t _themeIndex;
 	int _waveIndex = 0;
 	bool _running = true;
+	// The wave's part of the height that both panes have together
+	float _waveShare = kWaveShare;
 	// Where the wave starts, in cycles
 	float _phase = 0.0f;
 	WaveSettings _wave;
@@ -271,14 +277,21 @@ void Demo::RenderFrame(float deltaSeconds)
 
 	if (ImGui::Begin("##demo", nullptr, kFlags))
 	{
-		// ImGui puts ItemSpacing.y after the first pane, so it is budgeted before splitting the height
-		float available = ImGui::GetContentRegionAvail().y - ImGui::GetStyle().ItemSpacing.y;
-		float waveHeight = std::floor(available * 0.62f);
+		// The splitter is the gap between the panes. Its place is set, because ImGui would add spacing around it.
+		ImVec2 available = ImGui::GetContentRegionAvail();
+		float top = ImGui::GetCursorPosY();
+		float bothPanes = available.y - bevel::Splitter::Thickness();
+		float waveHeight = std::floor(bothPanes * _waveShare);
 		{
 			bevel::EtchedPanel pane("wave", ImVec2(0.0f, waveHeight));
 			RenderToolbar();
 			RenderWave(deltaSeconds);
 		}
+		float minPane = kMinPaneHeight * bevel::DpiScale();
+		ImGui::SetCursorPosY(top + waveHeight);
+		if (_split.Render(waveHeight, minPane, bothPanes - minPane, bothPanes * kWaveShare, available.x))
+			_waveShare = waveHeight / bothPanes;
+		ImGui::SetCursorPosY(top + waveHeight + bevel::Splitter::Thickness());
 		{
 			bevel::EtchedPanel pane("log", ImVec2(0.0f, 0.0f));
 			RenderLog();

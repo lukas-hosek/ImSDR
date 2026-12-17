@@ -27,6 +27,7 @@ public:
 	Buffer& operator=(const Buffer&) = delete;
 
 	[[nodiscard]] VkDeviceAddress Address() const noexcept { return _address; }
+	[[nodiscard]] VkBuffer Handle() const noexcept { return _buffer; }
 
 	// The buffer as the CPU sees it, for every use but GpuOnly. Needs no flushing.
 	template <class Item>
@@ -36,8 +37,6 @@ public:
 	}
 
 private:
-	[[nodiscard]] uint32_t SelectMemoryType(BufferUse use, uint32_t allowedTypes) const;
-
 	const Device& _device;
 	const VkDeviceSize _bytes;
 	VkBuffer _buffer = VK_NULL_HANDLE;

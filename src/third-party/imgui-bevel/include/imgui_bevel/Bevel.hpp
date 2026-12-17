@@ -62,6 +62,8 @@ public:
 	static void DrawGrab(ImDrawList* draw, const ImRect& rect);
 	// The popover's frame, with a soft drop shadow under it
 	static void DrawRaised(ImDrawList* draw, const ImRect& rect);
+	// The background of a small label that floats over other content: raised like a popover, but with no shadow
+	static void DrawTag(ImDrawList* draw, const ImRect& rect);
 	// The notch on a raised panel's edge at edgeY (its top edge for Up, its bottom edge for Down), pointing at the key
 	// that opened it, centred on centreX
 	static void DrawNotch(ImDrawList* draw, float centreX, float edgeY, NotchDirection direction);
@@ -91,6 +93,7 @@ private:
 	static void StrokeHalf(ImDrawList* draw, const ImRect& rect, Half half, ImU32 color, float rounding);
 	// Strokes the whole outline one edge wide, just inside rect
 	static void StrokeOutline(ImDrawList* draw, const ImRect& rect, ImU32 color, float rounding);
+	static void DrawRaisedFace(ImDrawList* draw, const ImRect& rect, float rounding);
 	static void DrawDropShadow(ImDrawList* draw, const ImRect& rect, float rounding);
 	// Whole pixels, so the one-pixel edges land on pixel centres
 	[[nodiscard]] static ImRect Snapped(const ImRect& rect);

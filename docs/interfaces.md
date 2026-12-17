@@ -516,6 +516,8 @@ struct FrequencyRange
 {
 	double lowest = 0; // Hz, RF
 	double highest = 0;
+
+	double Width() const;
 };
 
 // The transport bar under the waterfall

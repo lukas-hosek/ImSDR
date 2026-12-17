@@ -33,8 +33,11 @@ imsdr_add_test(modules
 # ThreadSanitizer can't see into the GPU drivers, and reports false races between their threads
 if(NOT IMSDR_SANITIZER STREQUAL "thread")
 	imsdr_add_test(gpu SOURCES gpu/SpectrumAnalyzerTest.cpp LIBRARIES imsdr_gpu)
+	imsdr_add_test(ui
+		SOURCES ui/FrequencyAxisTest.cpp ui/LiveSpectrumTest.cpp ui/SpectrumViewTest.cpp
+		LIBRARIES imsdr_ui)
 	set(gpu_test_environment "LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/support/gpu-driver-leaks.txt:print_suppressions=0")
-	set_tests_properties(gpu PROPERTIES
+	set_tests_properties(gpu ui PROPERTIES
 		ENVIRONMENT "${gpu_test_environment}"
 		# The messages of Vulkan's validation layer
 		FAIL_REGULAR_EXPRESSION "vulkan (error|warning)")

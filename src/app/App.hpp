@@ -8,6 +8,7 @@
 #include "gpu/Swapchain.hpp"
 #include "platform/Window.hpp"
 #include "ui/ImGuiLayer.hpp"
+#include "ui/LiveSpectrum.hpp"
 #include "ui/MainView.hpp"
 
 namespace app
@@ -38,6 +39,7 @@ private:
 	gpu::Device _device;
 	gpu::Swapchain _swapchain;
 	ui::ImGuiLayer _imgui;
+	ui::LiveSpectrum _spectrum;
 	ui::MainView _mainView;
 };
 

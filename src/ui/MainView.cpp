@@ -3,10 +3,8 @@
 #include "ui/MainView.hpp"
 
 #include <format>
-#include <imgui_bevel/EtchedPanel.hpp>
 #include <imgui_bevel/Style.hpp>
 #include <imgui_bevel/ThemeRegistry.hpp>
-#include <utility>
 
 namespace ui
 {
@@ -23,8 +21,8 @@ void DrawPlayIcon(ImDrawList* draw, const ImRect& key, ImU32 color)
 		centre + ImVec2(-3.5f, 4.5f) * scale, color);
 }
 
-MainView::MainView(std::string deviceName)
-	: _deviceName(std::move(deviceName)), _runKey("run", {{"run", DrawPlayIcon}})
+MainView::MainView(const gpu::Device& device, LiveSpectrum& spectrum)
+	: _device(device), _spectrum(spectrum), _spectrumView(device), _runKey("run", {{"run", DrawPlayIcon}})
 {
 	bevel::ApplyTheme(bevel::Themes()[_themeIndex]);
 }
@@ -39,10 +37,9 @@ void MainView::Render(ImVec2 position, ImVec2 size)
 	{
 		RenderTopBar();
 		const float statusBarHeight = ImGui::GetTextLineHeight() + ImGui::GetStyle().ItemSpacing.y;
-		{
-			const bevel::EtchedPanel panel(
-				"spectrum", ImVec2(0.0f, ImGui::GetContentRegionAvail().y - statusBarHeight));
-		}
+		const ImVec2 available = ImGui::GetContentRegionAvail();
+		_spectrumView.Render(ImVec2(available.x, available.y - statusBarHeight), _spectrum.Trace().range,
+			_spectrum.Trace(), _spectrum.Waterfall());
 		RenderStatusBar();
 	}
 	ImGui::End();
@@ -62,7 +59,7 @@ void MainView::RenderStatusBar()
 {
 	ImGui::PushStyleColor(ImGuiCol_Text, bevel::GetStyle().colors.mutedText);
 	const std::string status = std::format(
-		"{} · {} · {:.0f} fps", _running ? "Running" : "Stopped", _deviceName, ImGui::GetIO().Framerate);
+		"{} · {} · {:.0f} fps", _running ? "Running" : "Stopped", _device.Name(), ImGui::GetIO().Framerate);
 	ImGui::TextUnformatted(status.c_str());
 	ImGui::PopStyleColor();
 

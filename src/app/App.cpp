@@ -18,7 +18,8 @@ App::App(const Options& options)
 	: _window("ImSDR", kWindowWidth, kWindowHeight),
 	  _instance(_window.RequiredVulkanExtensions(), options.vulkanValidation),
 	  _surface(_instance, _window.CreateVulkanSurface(_instance.Handle())), _device(_instance, _surface),
-	  _swapchain(_device, _surface), _imgui(_window, _instance, _device, _swapchain), _mainView(_device.Name())
+	  _swapchain(_device, _surface), _imgui(_window, _instance, _device, _swapchain), _spectrum(_device),
+	  _mainView(_device, _spectrum)
 {
 }
 
@@ -31,6 +32,7 @@ void App::Run()
 		while (_window.PollEvent(event))
 			_imgui.ProcessEvent(event);
 
+		_spectrum.Update();
 		// Nothing is presented while minimised, so vsync wouldn't slow the loop down
 		if (_window.IsMinimized())
 			_window.WaitForEvent(kMinimizedPollMilliseconds);

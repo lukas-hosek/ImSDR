@@ -46,15 +46,24 @@ Instance::Instance(std::vector<const char*> extensions, bool validation)
 			VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT,
 		.pfnUserCallback = PrintValidationMessage,
 	};
+	// Also reports missing barriers for images. Those for buffers it can't see, as shaders reach them by address.
+	const VkValidationFeatureEnableEXT synchronization = VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT;
+	const VkValidationFeaturesEXT features{
+		.sType = VK_STRUCTURE_TYPE_VALIDATION_FEATURES_EXT,
+		// Covers the creation and destruction of the instance itself, when no messenger exists
+		.pNext = &messenger,
+		.enabledValidationFeatureCount = 1,
+		.pEnabledValidationFeatures = &synchronization,
+	};
 	if (validation)
 	{
 		RequireValidationLayer();
 		extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+		extensions.push_back(VK_EXT_VALIDATION_FEATURES_EXTENSION_NAME);
 	}
 	const VkInstanceCreateInfo info{
 		.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
-		// Covers the creation and destruction of the instance itself, when no messenger exists
-		.pNext = validation ? &messenger : nullptr,
+		.pNext = validation ? &features : nullptr,
 		.pApplicationInfo = &application,
 		.enabledLayerCount = validation ? 1u : 0u,
 		.ppEnabledLayerNames = &kValidationLayer,

@@ -4,8 +4,6 @@
 
 #include "gpu/Check.hpp"
 
-#include <stdexcept>
-
 namespace gpu
 {
 
@@ -38,13 +36,15 @@ Buffer::Buffer(const Device& device, BufferUse use, VkDeviceSize bytes) : _devic
 	const VkBufferCreateInfo bufferInfo{
 		.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
 		.size = bytes,
-		.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+		.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT |
+			VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
 		.sharingMode = VK_SHARING_MODE_EXCLUSIVE,
 	};
 	Check(vkCreateBuffer(_device.Handle(), &bufferInfo, nullptr, &_buffer), "Creating a buffer");
 	VkMemoryRequirements requirements;
 	vkGetBufferMemoryRequirements(_device.Handle(), _buffer, &requirements);
 
+	const MemoryWish wish = WishFor(use);
 	const VkMemoryAllocateFlagsInfo flags{
 		.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO,
 		.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT,
@@ -53,7 +53,7 @@ Buffer::Buffer(const Device& device, BufferUse use, VkDeviceSize bytes) : _devic
 		.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
 		.pNext = &flags,
 		.allocationSize = requirements.size,
-		.memoryTypeIndex = SelectMemoryType(use, requirements.memoryTypeBits),
+		.memoryTypeIndex = _device.SelectMemoryType(requirements.memoryTypeBits, wish.required, wish.preferred),
 	};
 	Check(vkAllocateMemory(_device.Handle(), &memoryInfo, nullptr, &_memory), "Allocating GPU memory");
 	Check(vkBindBufferMemory(_device.Handle(), _buffer, _memory, 0), "Binding a buffer");
@@ -71,23 +71,6 @@ Buffer::~Buffer()
 {
 	vkDestroyBuffer(_device.Handle(), _buffer, nullptr);
 	vkFreeMemory(_device.Handle(), _memory, nullptr);
-}
-
-uint32_t Buffer::SelectMemoryType(BufferUse use, uint32_t allowedTypes) const
-{
-	VkPhysicalDeviceMemoryProperties properties;
-	vkGetPhysicalDeviceMemoryProperties(_device.PhysicalDevice(), &properties);
-	const MemoryWish wish = WishFor(use);
-	for (const VkMemoryPropertyFlags flags : {wish.required | wish.preferred, wish.required})
-	{
-		for (uint32_t index = 0; index < properties.memoryTypeCount; ++index)
-		{
-			const bool isAllowed = (allowedTypes & (1u << index)) != 0;
-			if (isAllowed && (properties.memoryTypes[index].propertyFlags & flags) == flags)
-				return index;
-		}
-	}
-	throw std::runtime_error("The GPU has no suitable memory");
 }
 
 } // namespace gpu

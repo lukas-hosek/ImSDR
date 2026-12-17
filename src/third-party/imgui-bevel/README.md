@@ -26,6 +26,7 @@ Colour themes switch at runtime. **Navy** is the default; **Crimson** (dark), **
 | `ComboBox` | A drop-down list in a sunken well. |
 | `Popover` | A raised panel hanging from the key that opened it, holding a form: `Section` headings, `Row` labels, etched `Rule`s. |
 | `EtchedPanel` | A child window framed by an etched groove. |
+| `Splitter` | The gap between two regions, with an etched grip. Dragging it moves the boundary, and a double click restores the default. |
 | `ThemePicker` | A key with a contrast icon that opens a list of the registered themes, each beside a sample key in its colours. |
 | `Bevel` | The painter behind all of them, for drawing your own controls in the same style. |
 

@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+
+// Adds a line of the spectrum to a row of the waterfall's history, which keeps the strongest level at each frequency.
+// Each item is two bins, because a row has 16 bits for each.
+#version 460
+#extension GL_EXT_buffer_reference : require
+
+layout(local_size_x = 64) in;
+
+layout(buffer_reference, std430) readonly buffer Line { float power[]; };
+layout(buffer_reference, std430) buffer Row { uint levels[]; };
+
+layout(push_constant) uniform Constants
+{
+	Line line;
+	Row row;
+	float lowestDb;
+	float stepsPerDb;
+	uint isFirst; // the row is new
+	uint padding;
+};
+
+float Level(uint bin)
+{
+	const float kDbPerOctave = 3.01029996;
+	// The logarithm of 0 is undefined
+	const float db = log2(max(line.power[bin], 1e-30)) * kDbPerOctave;
+	return (db - lowestDb) * stepsPerDb;
+}
+
+void main()
+{
+	const uint pair = gl_GlobalInvocationID.x;
+	uvec2 levels = uvec2(clamp(round(vec2(Level(2 * pair), Level(2 * pair + 1))), 0.0, 65535.0));
+	if (isFirst == 0)
+	{
+		const uint before = row.levels[pair];
+		levels = max(levels, uvec2(before & 0xffff, before >> 16));
+	}
+	row.levels[pair] = levels.x | levels.y << 16;
+}

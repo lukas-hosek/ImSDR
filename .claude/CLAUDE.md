@@ -2,7 +2,7 @@
 
 Software-defined radio receiver for Linux, in C++23 with Dear ImGui. The binary is `imsdr`. The first supported hardware is the HackRF; a baseband file player is the second source.
 
-Status: the app opens its window (Vulkan, ImGui, theme picker) with a placeholder main view. There is no signal path yet. Keep this file up to date as that changes.
+Status: the app opens its window with the spectrum view, but no source is connected to it yet. Keep this file up to date as that changes.
 
 The first version is being built on the branch `impl`, following `docs/plan.md`: the order of the steps, their checks, the rules for working through them, and the progress. Read it before continuing the implementation.
 
@@ -33,7 +33,7 @@ The first version is being built on the branch `impl`, following `docs/plan.md`:
 - Default build type is RelWithDebInfo: DSP is too slow at -O0
 - `src/CMakeLists.txt` defines `imsdr_add_library()`. Each folder's `CMakeLists.txt` lists its sources explicitly and the libraries it may use
 - `cmake --workflow --preset default` configures, builds and runs all tests. The presets `thread` and `address` do it with sanitizers, in `build/thread-sanitizer` and `build/address-sanitizer`
-- `./build/imsdr --vulkan-validation` reports Vulkan mistakes on stderr. Run it after every change to Vulkan code; it must stay silent
+- `./build/imsdr --vulkan-validation` reports Vulkan mistakes on stderr. Run it after every change to Vulkan code; it must stay silent. It includes missing barriers for images, but not for buffers, as shaders reach those by address
 - `README.md` lists the system packages with one `apt install` command. Update it whenever a dependency is added or dropped
 
 ## Layout

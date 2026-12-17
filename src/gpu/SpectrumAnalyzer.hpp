@@ -4,6 +4,7 @@
 
 #include "dsp/Window.hpp"
 #include "gpu/Buffer.hpp"
+#include "gpu/CommandRing.hpp"
 #include "gpu/ComputePipeline.hpp"
 
 #include <array>
@@ -48,7 +49,6 @@ class SpectrumAnalyzer final
 {
 public:
 	SpectrumAnalyzer(const Device& device, const SpectrumSettings& settings);
-	~SpectrumAnalyzer();
 	SpectrumAnalyzer(const SpectrumAnalyzer&) = delete;
 	SpectrumAnalyzer& operator=(const SpectrumAnalyzer&) = delete;
 
@@ -75,21 +75,17 @@ private:
 	// What the GPU does in one go. Ends at most one line.
 	struct Submission
 	{
-		VkCommandPool pool = VK_NULL_HANDLE;
-		VkCommandBuffer commands = VK_NULL_HANDLE;
 		uint64_t firstSample = 0; // the oldest sample that it reads
 		std::optional<SpectrumRange> line;
 	};
 
 	void CreatePipelines();
 	void CreateTables();
-	void CreateSubmissions();
 	void SetRange(const SpectrumRange& range);
 	[[nodiscard]] size_t TakeableSamples(size_t offered);
-	[[nodiscard]] uint64_t FinishedSubmissions() const;
 	void Submit();
 	void RecordTransforms(VkCommandBuffer commands, uint32_t count);
-	void RecordLine(VkCommandBuffer commands, uint64_t submission);
+	void RecordLine(VkCommandBuffer commands);
 
 	const Device& _device;
 	const SpectrumSettings _settings;
@@ -108,10 +104,8 @@ private:
 	double _windowSum = 0;
 
 	// Enough for the blocks and the lines of 100 ms, should the caller be late
-	static constexpr uint64_t kSubmissions = 16;
+	static constexpr uint32_t kSubmissions = 16;
 	std::array<Submission, kSubmissions> _submissions;
-	VkSemaphore _finished = VK_NULL_HANDLE; // counts the submissions that the GPU has finished
-	uint64_t _submitted = 0;
 	uint64_t _released = 0; // submissions whose line was read, so that they can be used again
 
 	// Positions in the stream count all samples since the beginning
@@ -123,6 +117,8 @@ private:
 	uint32_t _hop = 0;
 	uint64_t _summedTransforms = 0;
 	SpectrumRange _summedRange;
+
+	CommandRing _commands; // last, because the GPU has to finish before the buffers go
 };
 
 } // namespace gpu

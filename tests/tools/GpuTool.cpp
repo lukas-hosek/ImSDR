@@ -6,9 +6,12 @@
 #include "gpu/Device.hpp"
 #include "gpu/Instance.hpp"
 #include "gpu/SpectrumAnalyzer.hpp"
+#include "gpu/Waterfall.hpp"
+#include "support/ImageReader.hpp"
 #include "tools/Tool.hpp"
 
 #include <chrono>
+#include <numeric>
 #include <thread>
 
 namespace tools
@@ -62,9 +65,50 @@ static void Spectrum(const Arguments& arguments)
 	}
 }
 
+// Draws the waterfall of all lines. Each starts with three doubles: centre frequency, sample rate and size. Colour n
+// gets the value n.
+static void Waterfall(const Arguments& arguments)
+{
+	const gpu::Instance instance({}, true);
+	const gpu::Device device(instance);
+	gpu::WaterfallView view{
+		.width = static_cast<uint32_t>(arguments.Integer("width")),
+		.height = static_cast<uint32_t>(arguments.Integer("height")),
+		.lowestFrequency = arguments.Number("lowest"),
+		.highestFrequency = arguments.Number("highest"),
+		.minDb = static_cast<float>(arguments.Number("min_db")),
+		.maxDb = static_cast<float>(arguments.Number("max_db")),
+		.background = 0xffffffff,
+	};
+	std::iota(view.colors.begin(), view.colors.end(), 0u);
+	const gpu::Image image(device, {view.width + 100, view.height + 10});
+	const gpu::Image smallImage(device, {2, 2});
+
+	gpu::Waterfall waterfall(device);
+	waterfall.SetLinesPerRow(arguments.Integer("lines_per_row"));
+	for (auto header = ReadBlock<double>(3); !header.empty(); header = ReadBlock<double>(3))
+	{
+		const gpu::SpectrumLine line{
+			.range = {.centerFrequency = header[0], .sampleRate = header[1]},
+			.power = ReadBlock<float>(static_cast<size_t>(header[2])),
+		};
+		waterfall.AddLine(line);
+		// A small picture of the first lines must not leave anything behind
+		if (waterfall.Version() == 2)
+		{
+			gpu::WaterfallView smallView = view;
+			smallView.width = smallView.height = 2;
+			waterfall.Draw(smallView, smallImage);
+		}
+	}
+	waterfall.Draw(view, image);
+	WriteBlock<uint32_t>(tests::ReadImage(device, image, {view.width, view.height}));
+}
+
 static const Routines kRoutines = {
 	{"name", PrintName},
 	{"spectrum", Spectrum},
+	{"waterfall", Waterfall},
 };
 
 } // namespace tools

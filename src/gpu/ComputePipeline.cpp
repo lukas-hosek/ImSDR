@@ -61,12 +61,12 @@ ComputePipeline::~ComputePipeline()
 	vkDestroyPipelineLayout(_device.Handle(), _layout, nullptr);
 }
 
-void ComputePipeline::Run(
-	VkCommandBuffer commands, const void* constants, uint32_t constantsBytes, uint32_t itemCount) const
+void ComputePipeline::Run(VkCommandBuffer commands, const void* constants, uint32_t constantsBytes, uint32_t itemCount,
+	uint32_t rowCount) const
 {
 	vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_COMPUTE, _pipeline);
 	vkCmdPushConstants(commands, _layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, constantsBytes, constants);
-	vkCmdDispatch(commands, (itemCount + kGroupSize - 1) / kGroupSize, 1, 1);
+	vkCmdDispatch(commands, (itemCount + kGroupSize - 1) / kGroupSize, rowCount, 1);
 }
 
 static void AddBarrier(VkCommandBuffer commands, VkPipelineStageFlags2 reader, VkAccessFlags2 access)

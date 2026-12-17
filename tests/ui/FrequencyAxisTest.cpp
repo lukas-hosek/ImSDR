@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+#include "support/Test.hpp"
+#include "ui/FrequencyAxis.hpp"
+
+#include <vector>
+
+namespace ui
+{
+
+constexpr gpu::SpectrumRange kSpan{.centerFrequency = 98e6, .sampleRate = 8e6};
+
+static std::vector<std::string> Labels(const FrequencyAxis& axis, float minSpacing)
+{
+	std::vector<std::string> labels;
+	for (const FrequencyTick& tick : axis.Ticks(minSpacing))
+		labels.push_back(tick.label);
+	return labels;
+}
+
+TEST(AxisMapsBothWays)
+{
+	const FrequencyAxis axis({94e6, 102e6}, 100, 800);
+	CHECK_NEAR(axis.PositionOf(94e6), 100, 1e-3);
+	CHECK_NEAR(axis.PositionOf(98.7e6), 570, 1e-3);
+	CHECK_NEAR(axis.FrequencyAt(570), 98.7e6, 10);
+}
+
+TEST(TicksAreRoundAndFarEnoughApart)
+{
+	const std::vector<std::string> wide{"94.0", "95.0", "96.0", "97.0", "98.0", "99.0", "100.0", "101.0", "102.0"};
+	CHECK(Labels({{94e6, 102e6}, 0, 1000}, 80) == wide);
+	const std::vector<std::string> quarters{"10489.25", "10489.50", "10489.75"};
+	CHECK(Labels({{10489.1e6, 10489.9e6}, 0, 400}, 80) == quarters);
+	const std::vector<std::string> fine{"97.975", "98.000", "98.025"};
+	CHECK(Labels({{97.96e6, 98.04e6}, 0, 400}, 80) == fine);
+	for (const double width : {48e3, 1e6, 3e6, 20e6, 61e6})
+	{
+		const FrequencyAxis axis({1e9, 1e9 + width}, 0, 1200);
+		const std::vector<FrequencyTick> ticks = axis.Ticks(80);
+		CHECK(ticks.size() >= 4);
+		CHECK(axis.PositionOf(ticks[1].frequency) - axis.PositionOf(ticks[0].frequency) >= 80);
+	}
+}
+
+TEST(ZoomKeepsTheFrequencyUnderTheMouse)
+{
+	FrequencyZoom zoom;
+	const double mouse = 99.5e6;
+	for (int notch = 0; notch < 5; ++notch)
+	{
+		const FrequencyAxis before(zoom.Visible(kSpan), 0, 1000);
+		zoom.Magnify(1.25, mouse, kSpan);
+		const FrequencyAxis after(zoom.Visible(kSpan), 0, 1000);
+		CHECK_NEAR(after.Range().Width(), before.Range().Width() / 1.25, 1);
+		CHECK_NEAR(after.PositionOf(mouse), before.PositionOf(mouse), 0.01);
+	}
+}
+
+TEST(ZoomStaysInsideTheSpan)
+{
+	FrequencyZoom zoom;
+	zoom.Magnify(4, 94.1e6, kSpan);
+	zoom.Magnify(0.5, 101e6, kSpan); // around the far side, which would reach over the lower edge
+	CHECK(zoom.Visible(kSpan).lowest >= 94e6);
+	CHECK_NEAR(zoom.Visible(kSpan).Width(), 4e6, 1);
+	zoom.Magnify(0.01, 98e6, kSpan);
+	CHECK_NEAR(zoom.Visible(kSpan).lowest, 94e6, 1);
+	CHECK_NEAR(zoom.Visible(kSpan).highest, 102e6, 1);
+	zoom.Magnify(1e6, 98e6, kSpan);
+	CHECK_NEAR(zoom.Visible(kSpan).Width(), FrequencyZoom::kMinWidth, 1);
+}
+
+TEST(ZoomMovesAlongWithARetune)
+{
+	FrequencyZoom zoom;
+	zoom.Magnify(4, 99e6, kSpan);
+	const modules::FrequencyRange before = zoom.Visible(kSpan);
+	gpu::SpectrumRange span = kSpan;
+	span.centerFrequency += 5e6;
+	CHECK_NEAR(zoom.Visible(span).lowest, before.lowest + 5e6, 1);
+	CHECK_NEAR(zoom.Visible(span).highest, before.highest + 5e6, 1);
+}
+
+TEST(ZoomFitsIntoANarrowerSpan)
+{
+	FrequencyZoom zoom;
+	zoom.Magnify(2, 102e6, kSpan); // the upper half
+	constexpr gpu::SpectrumRange kNarrow{.centerFrequency = 98e6, .sampleRate = 2e6};
+	CHECK_NEAR(zoom.Visible(kNarrow).lowest, 97e6, 1);
+	CHECK_NEAR(zoom.Visible(kNarrow).highest, 99e6, 1);
+	// The whole span stays the whole span when it gets wider
+	FrequencyZoom whole;
+	whole.Magnify(1, 98e6, kNarrow);
+	CHECK_NEAR(whole.Visible(kSpan).Width(), 8e6, 1);
+}
+
+} // namespace ui

@@ -24,6 +24,11 @@ public:
 
 	void WaitIdle() const;
 
+	// The kind of memory for a buffer or image: one of allowedTypes that has the required properties, and the preferred
+	// ones too if there is such a type
+	[[nodiscard]] uint32_t SelectMemoryType(
+		uint32_t allowedTypes, VkMemoryPropertyFlags required, VkMemoryPropertyFlags preferred) const;
+
 	[[nodiscard]] VkDevice Handle() const noexcept { return _device; }
 	[[nodiscard]] VkPhysicalDevice PhysicalDevice() const noexcept { return _physicalDevice; }
 	[[nodiscard]] VkQueue Queue() const noexcept { return _queue; }

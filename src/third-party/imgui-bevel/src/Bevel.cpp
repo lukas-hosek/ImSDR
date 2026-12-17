@@ -131,21 +131,26 @@ void Bevel::DrawGrab(ImDrawList* draw, const ImRect& rect)
 
 void Bevel::DrawRaised(ImDrawList* draw, const ImRect& rect)
 {
-	const Palette& colors = GetStyle().colors;
 	ImRect frame = Snapped(rect);
-	float rounding = FrameRadius();
-	float edge = EdgeWidth();
-	float innerRounding = std::max(0.0f, rounding - edge);
-
 	// A popup window clips its draw list to its content; the frame's edges and the shadow lie outside that
 	draw->PushClipRectFullScreen();
-	DrawDropShadow(draw, frame, rounding);
-	draw->AddRectFilled(frame.Min, frame.Max, colors.popoverBg, rounding);
-	StrokeOutline(draw, frame, colors.outline, rounding);
-	ImRect inner = Expanded(frame, -edge);
+	DrawDropShadow(draw, frame, FrameRadius());
+	DrawRaisedFace(draw, frame, FrameRadius());
+	draw->PopClipRect();
+}
+
+void Bevel::DrawTag(ImDrawList* draw, const ImRect& rect) { DrawRaisedFace(draw, Snapped(rect), KeyRadius()); }
+
+void Bevel::DrawRaisedFace(ImDrawList* draw, const ImRect& rect, float rounding)
+{
+	const Palette& colors = GetStyle().colors;
+	float edge = EdgeWidth();
+	float innerRounding = std::max(0.0f, rounding - edge);
+	draw->AddRectFilled(rect.Min, rect.Max, colors.popoverBg, rounding);
+	StrokeOutline(draw, rect, colors.outline, rounding);
+	ImRect inner = Expanded(rect, -edge);
 	StrokeHalf(draw, inner, Half::TopLeft, colors.popoverHighlight, innerRounding);
 	StrokeHalf(draw, inner, Half::BottomRight, colors.popoverInnerShadow, innerRounding);
-	draw->PopClipRect();
 }
 
 void Bevel::DrawNotch(ImDrawList* draw, float centreX, float edgeY, NotchDirection direction)

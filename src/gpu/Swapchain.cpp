@@ -167,7 +167,8 @@ void Swapchain::TransitionImage(VkImageLayout from, VkImageLayout to)
 		// The same stage that the submission waits in for the image, so the transition comes after that wait
 		.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
 		.srcAccessMask = isToDraw ? VK_ACCESS_2_NONE : VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
-		.dstStageMask = isToDraw ? VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT : VK_PIPELINE_STAGE_2_NONE,
+		// Presentation waits for a semaphore that is signalled after this stage, so also after the transition
+		.dstStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
 		.dstAccessMask = isToDraw
 			? VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT
 			: VK_ACCESS_2_NONE,
@@ -252,7 +253,7 @@ void Swapchain::EndFrame()
 	const VkSemaphoreSubmitInfo signal{
 		.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
 		.semaphore = rendered,
-		.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+		.stageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
 	};
 	const VkCommandBufferSubmitInfo commands{
 		.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
