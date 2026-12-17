@@ -41,7 +41,7 @@ sudo apt install gdb vulkan-validationlayers python3-venv
 ## Build
 
 ```sh
-git clone --recurse-submodules <repository URL> ImSDR
+git clone --recurse-submodules https://github.com/lukas-hosek/ImSDR.git
 cd ImSDR
 cmake -S . -B build
 cmake --build build -j$(nproc)
