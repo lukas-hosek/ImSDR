@@ -11,7 +11,7 @@ namespace gpu
 {
 
 // The GPU and its one queue, which does graphics, compute and presentation
-class Device
+class Device final
 {
 public:
 	// Takes the best GPU that can draw to surface: a discrete one, then an integrated one, then anything else

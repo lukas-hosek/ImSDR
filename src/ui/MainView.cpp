@@ -11,22 +11,17 @@
 namespace ui
 {
 
-namespace
-{
-
 // At 1x scale
 constexpr float kToolbarFontSize = 15.0f;
 
 void DrawPlayIcon(ImDrawList* draw, const ImRect& key, ImU32 color)
 {
-	float scale = bevel::DpiScale();
-	ImVec2 centre = key.GetCenter();
+	const float scale = bevel::DpiScale();
+	const ImVec2 centre = key.GetCenter();
 	// Optically centred: a triangle's mass sits left of its bounding box centre
 	draw->AddTriangleFilled(centre + ImVec2(-3.5f, -4.5f) * scale, centre + ImVec2(4.5f, 0.0f) * scale,
 		centre + ImVec2(-3.5f, 4.5f) * scale, color);
 }
-
-} // namespace
 
 MainView::MainView(std::string deviceName)
 	: _deviceName(std::move(deviceName)), _runKey("run", {{"run", DrawPlayIcon}})
@@ -43,9 +38,10 @@ void MainView::Render(ImVec2 position, ImVec2 size)
 	if (ImGui::Begin("##main", nullptr, kFlags))
 	{
 		RenderTopBar();
-		float statusBarHeight = ImGui::GetTextLineHeight() + ImGui::GetStyle().ItemSpacing.y;
+		const float statusBarHeight = ImGui::GetTextLineHeight() + ImGui::GetStyle().ItemSpacing.y;
 		{
-			bevel::EtchedPanel panel("spectrum", ImVec2(0.0f, ImGui::GetContentRegionAvail().y - statusBarHeight));
+			const bevel::EtchedPanel panel(
+				"spectrum", ImVec2(0.0f, ImGui::GetContentRegionAvail().y - statusBarHeight));
 		}
 		RenderStatusBar();
 	}
@@ -65,14 +61,14 @@ void MainView::RenderTopBar()
 void MainView::RenderStatusBar()
 {
 	ImGui::PushStyleColor(ImGuiCol_Text, bevel::GetStyle().colors.mutedText);
-	std::string status = std::format(
+	const std::string status = std::format(
 		"{} · {} · {:.0f} fps", _running ? "Running" : "Stopped", _deviceName, ImGui::GetIO().Framerate);
 	ImGui::TextUnformatted(status.c_str());
 	ImGui::PopStyleColor();
 
 	_themePicker.SetHeight(ImGui::GetTextLineHeight());
 	ImGui::SameLine(ImGui::GetContentRegionMax().x - _themePicker.Width());
-	int picked = _themePicker.Render(_themeIndex);
+	const int picked = _themePicker.Render(_themeIndex);
 	if (picked >= 0)
 	{
 		_themeIndex = static_cast<size_t>(picked);

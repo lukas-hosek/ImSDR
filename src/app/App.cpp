@@ -9,15 +9,10 @@
 namespace app
 {
 
-namespace
-{
-
 // At 1x scale: the size that the UI is designed for
 constexpr int kWindowWidth = 1440;
 constexpr int kWindowHeight = 900;
 constexpr int kMinimizedPollMilliseconds = 100;
-
-} // namespace
 
 App::App(const Options& options)
 	: _window("ImSDR", kWindowWidth, kWindowHeight),
@@ -49,12 +44,12 @@ void App::Run()
 void App::RenderFrame()
 {
 	_imgui.BeginFrame();
-	const ImGuiViewport* viewport = ImGui::GetMainViewport();
+	const ImGuiViewport* const viewport = ImGui::GetMainViewport();
 	_mainView.Render(viewport->WorkPos, viewport->WorkSize);
 	_imgui.EndFrame();
 
-	ImVec4 background = ImGui::ColorConvertU32ToFloat4(bevel::GetStyle().colors.background);
-	VkCommandBuffer commands = _swapchain.BeginFrame(
+	const ImVec4 background = ImGui::ColorConvertU32ToFloat4(bevel::GetStyle().colors.background);
+	const VkCommandBuffer commands = _swapchain.BeginFrame(
 		_window.PixelSize(), {.float32 = {background.x, background.y, background.z, background.w}});
 	if (commands == VK_NULL_HANDLE)
 		return;

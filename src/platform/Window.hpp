@@ -14,7 +14,7 @@ namespace platform
 
 // The application's one window. All window chrome goes through here: v1 uses the system's title bar, and a custom one
 // may replace it later.
-class Window
+class Window final
 {
 public:
 	// width and height are at 1x scale; the window grows with the display's scale but never past its usable area.

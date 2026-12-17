@@ -12,7 +12,7 @@ namespace gpu
 inline constexpr uint32_t kApiVersion = VK_API_VERSION_1_3;
 
 // The Vulkan instance, optionally with the validation layer, whose messages go to stderr
-class Instance
+class Instance final
 {
 public:
 	Instance(std::vector<const char*> extensions, bool validation);

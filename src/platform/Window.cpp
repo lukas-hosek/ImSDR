@@ -11,15 +11,10 @@
 namespace platform
 {
 
-namespace
-{
-
 [[noreturn]] void ThrowSdlError(const char* action)
 {
 	throw std::runtime_error(std::format("{}: {}", action, SDL_GetError()));
 }
-
-} // namespace
 
 Window::Window(const std::string& title, int width, int height)
 {
@@ -28,7 +23,7 @@ Window::Window(const std::string& title, int width, int height)
 	if (!SDL_Init(SDL_INIT_VIDEO))
 		ThrowSdlError("Could not initialise SDL");
 
-	SDL_DisplayID display = SDL_GetPrimaryDisplay();
+	const SDL_DisplayID display = SDL_GetPrimaryDisplay();
 	float scale = SDL_GetDisplayContentScale(display);
 	if (scale <= 0.0f)
 		scale = 1.0f;
@@ -45,7 +40,7 @@ Window::Window(const std::string& title, int width, int height)
 		SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN | SDL_WINDOW_HIGH_PIXEL_DENSITY);
 	if (_window == nullptr)
 	{
-		std::string error = SDL_GetError();
+		const std::string error = SDL_GetError();
 		SDL_Quit();
 		throw std::runtime_error("Could not create the window: " + error);
 	}
@@ -83,15 +78,15 @@ VkExtent2D Window::PixelSize() const
 float Window::UiScale() const
 {
 	// The display scale covers both the desktop's scaling and the pixel density. ImGui handles the density itself.
-	float density = SDL_GetWindowPixelDensity(_window);
-	float scale = SDL_GetWindowDisplayScale(_window);
+	const float density = SDL_GetWindowPixelDensity(_window);
+	const float scale = SDL_GetWindowDisplayScale(_window);
 	return density > 0.0f && scale > 0.0f ? scale / density : 1.0f;
 }
 
 std::vector<const char*> Window::RequiredVulkanExtensions() const
 {
 	uint32_t count = 0;
-	const char* const* names = SDL_Vulkan_GetInstanceExtensions(&count);
+	const char* const* const names = SDL_Vulkan_GetInstanceExtensions(&count);
 	if (names == nullptr)
 		ThrowSdlError("Could not query the Vulkan extensions for the window");
 	return {names, names + count};

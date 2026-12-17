@@ -10,7 +10,7 @@
 int main(int argc, char** argv)
 {
 	app::Options options;
-	for (std::string_view argument : std::span(argv + 1, argv + argc))
+	for (const std::string_view argument : std::span(argv + 1, argv + argc))
 	{
 		if (argument == "--vulkan-validation")
 			options.vulkanValidation = true;

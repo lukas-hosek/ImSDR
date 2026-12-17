@@ -11,7 +11,7 @@ namespace ui
 {
 
 // Dear ImGui's context and its SDL3 and Vulkan backends
-class ImGuiLayer
+class ImGuiLayer final
 {
 public:
 	ImGuiLayer(const platform::Window& window, const gpu::Instance& instance, const gpu::Device& device,

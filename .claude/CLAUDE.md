@@ -122,8 +122,10 @@ Every source file starts with this header:
 - Use namespaces to separate logical parts of the program.
 - Use virtual interfaces where a class has, or is expected to have, more than one implementation, or where callers should depend only on the contract (e.g. `IIqSource`).
 - Prefer methods to free helper functions if the routine logically belongs to a class.
+- Do not use anonymous namespaces. They add unnecessary visual clutter to the code. Give file-local symbols specific names that are unique in their namespace, and check types, inline functions and templates with a search: the linker doesn't report when two .cpp files define them differently
 - Add short comments to non-trivial code sections. Explain **why, not how**
-- Do not duplicate code.
+- Do not duplicate code. Design UI controls, DSP blocks and the like so that they can be reused: no dependencies on one particular caller, and generic controls go in imgui-bevel. Don't add options or abstractions before something needs them
+- Use `override` on every overriding method, and `final` on every class not meant to be derived from. Use `const` for methods, references, pointers and locals that don't change, but not for by-value parameters or data members
 
 ### Formatting
 There is no `.clang-format` for ImSDR's own code; follow these rules by hand. Don't run clang-format on it.

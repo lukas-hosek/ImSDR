@@ -9,11 +9,8 @@
 namespace gpu
 {
 
-namespace
-{
-
 // The errors that can be expected in practice; for the others the number has to do
-std::string Describe(VkResult result)
+std::string DescribeResult(VkResult result)
 {
 	switch (result)
 	{
@@ -38,12 +35,10 @@ std::string Describe(VkResult result)
 	}
 }
 
-} // namespace
-
 void Check(VkResult result, const char* action)
 {
 	if (result < 0)
-		throw std::runtime_error(std::format("{} failed: {}", action, Describe(result)));
+		throw std::runtime_error(std::format("{} failed: {}", action, DescribeResult(result)));
 }
 
 } // namespace gpu

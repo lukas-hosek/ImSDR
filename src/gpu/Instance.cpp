@@ -12,51 +12,46 @@
 namespace gpu
 {
 
-namespace
-{
-
 constexpr const char* kValidationLayer = "VK_LAYER_KHRONOS_validation";
 
-VKAPI_ATTR VkBool32 VKAPI_CALL PrintMessage(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
+VKAPI_ATTR VkBool32 VKAPI_CALL PrintValidationMessage(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
 	VkDebugUtilsMessageTypeFlagsEXT, const VkDebugUtilsMessengerCallbackDataEXT* data, void*)
 {
-	const char* label = severity >= VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT ? "error" : "warning";
+	const char* const label = severity >= VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT ? "error" : "warning";
 	std::fprintf(stderr, "vulkan %s: %s\n", label, data->pMessage);
 	return VK_FALSE;
 }
 
 void RequireValidationLayer()
 {
-	std::vector<VkLayerProperties> layers = Enumerate<VkLayerProperties>(vkEnumerateInstanceLayerProperties);
-	bool found = std::ranges::any_of(
+	const std::vector<VkLayerProperties> layers = Enumerate<VkLayerProperties>(vkEnumerateInstanceLayerProperties);
+	const bool found = std::ranges::any_of(
 		layers, [](const VkLayerProperties& layer) { return std::string_view(layer.layerName) == kValidationLayer; });
 	if (!found)
 		throw std::runtime_error("The Vulkan validation layer is not installed (package vulkan-validationlayers)");
 }
 
-} // namespace
-
 Instance::Instance(std::vector<const char*> extensions, bool validation)
 {
-	VkApplicationInfo application{
+	const VkApplicationInfo application{
 		.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
 		.pApplicationName = "ImSDR",
 		.apiVersion = kApiVersion,
 	};
-	VkDebugUtilsMessengerCreateInfoEXT messenger{
+	const VkDebugUtilsMessengerCreateInfoEXT messenger{
 		.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT,
 		.messageSeverity =
 			VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT,
 		.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
 			VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT,
-		.pfnUserCallback = PrintMessage,
+		.pfnUserCallback = PrintValidationMessage,
 	};
 	if (validation)
 	{
 		RequireValidationLayer();
 		extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
 	}
-	VkInstanceCreateInfo info{
+	const VkInstanceCreateInfo info{
 		.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
 		// Covers the creation and destruction of the instance itself, when no messenger exists
 		.pNext = validation ? &messenger : nullptr,
@@ -70,7 +65,7 @@ Instance::Instance(std::vector<const char*> extensions, bool validation)
 
 	if (validation)
 	{
-		auto create = reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(
+		const auto create = reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(
 			vkGetInstanceProcAddr(_instance, "vkCreateDebugUtilsMessengerEXT"));
 		// Without it the app still works, only with fewer messages
 		if (create != nullptr)
@@ -82,7 +77,7 @@ Instance::~Instance()
 {
 	if (_messenger != VK_NULL_HANDLE)
 	{
-		auto destroy = reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(
+		const auto destroy = reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(
 			vkGetInstanceProcAddr(_instance, "vkDestroyDebugUtilsMessengerEXT"));
 		destroy(_instance, _messenger, nullptr);
 	}

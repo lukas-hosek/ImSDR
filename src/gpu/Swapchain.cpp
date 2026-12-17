@@ -11,12 +11,9 @@
 namespace gpu
 {
 
-namespace
-{
-
 VkSemaphore CreateSemaphore(VkDevice device)
 {
-	VkSemaphoreCreateInfo info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+	const VkSemaphoreCreateInfo info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
 	VkSemaphore semaphore = VK_NULL_HANDLE;
 	Check(vkCreateSemaphore(device, &info, nullptr, &semaphore), "Creating a semaphore");
 	return semaphore;
@@ -27,8 +24,6 @@ constexpr VkImageSubresourceRange kColorImage{
 	.levelCount = 1,
 	.layerCount = 1,
 };
-
-} // namespace
 
 Swapchain::Swapchain(const Device& device, const Surface& surface) : _device(device), _surface(surface)
 {
@@ -41,7 +36,7 @@ Swapchain::~Swapchain()
 	vkDeviceWaitIdle(_device.Handle());
 	DestroyImages();
 	vkDestroySwapchainKHR(_device.Handle(), _swapchain, nullptr);
-	for (Frame& frame : _frames)
+	for (const Frame& frame : _frames)
 	{
 		vkDestroyFence(_device.Handle(), frame.finished, nullptr);
 		vkDestroySemaphore(_device.Handle(), frame.acquired, nullptr);
@@ -51,10 +46,10 @@ Swapchain::~Swapchain()
 
 void Swapchain::SelectFormat()
 {
-	auto formats = Enumerate<VkSurfaceFormatKHR>(
+	const auto formats = Enumerate<VkSurfaceFormatKHR>(
 		vkGetPhysicalDeviceSurfaceFormatsKHR, _device.PhysicalDevice(), _surface.Handle());
 	// Not an sRGB format: ImGui's colours are already encoded, and a second encoding would wash them out
-	auto plain = std::ranges::find_if(formats, [](const VkSurfaceFormatKHR& format)
+	const auto plain = std::ranges::find_if(formats, [](const VkSurfaceFormatKHR& format)
 	{
 		return format.format == VK_FORMAT_B8G8R8A8_UNORM || format.format == VK_FORMAT_R8G8B8A8_UNORM;
 	});
@@ -65,13 +60,13 @@ void Swapchain::CreateFrames()
 {
 	for (Frame& frame : _frames)
 	{
-		VkCommandPoolCreateInfo pool{
+		const VkCommandPoolCreateInfo pool{
 			.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
 			.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT,
 			.queueFamilyIndex = _device.QueueFamily(),
 		};
 		Check(vkCreateCommandPool(_device.Handle(), &pool, nullptr, &frame.pool), "Creating a command pool");
-		VkCommandBufferAllocateInfo commands{
+		const VkCommandBufferAllocateInfo commands{
 			.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
 			.commandPool = frame.pool,
 			.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
@@ -80,7 +75,7 @@ void Swapchain::CreateFrames()
 		Check(vkAllocateCommandBuffers(_device.Handle(), &commands, &frame.commands), "Allocating a command buffer");
 		frame.acquired = CreateSemaphore(_device.Handle());
 		// Signalled from the start, so the first frame doesn't wait for one that never ran
-		VkFenceCreateInfo fence{
+		const VkFenceCreateInfo fence{
 			.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO,
 			.flags = VK_FENCE_CREATE_SIGNALED_BIT,
 		};
@@ -112,8 +107,8 @@ bool Swapchain::Rebuild(VkExtent2D windowSize)
 
 	_device.WaitIdle();
 	DestroyImages();
-	VkSwapchainKHR old = _swapchain;
-	VkSwapchainCreateInfoKHR info{
+	const VkSwapchainKHR old = _swapchain;
+	const VkSwapchainCreateInfoKHR info{
 		.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
 		.surface = _surface.Handle(),
 		.minImageCount = imageCount,
@@ -137,10 +132,10 @@ bool Swapchain::Rebuild(VkExtent2D windowSize)
 	_extent = extent;
 	_windowSize = windowSize;
 
-	for (VkImage handle : Enumerate<VkImage>(vkGetSwapchainImagesKHR, _device.Handle(), _swapchain))
+	for (const VkImage handle : Enumerate<VkImage>(vkGetSwapchainImagesKHR, _device.Handle(), _swapchain))
 	{
 		Image& image = _images.emplace_back(Image{.image = handle});
-		VkImageViewCreateInfo view{
+		const VkImageViewCreateInfo view{
 			.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
 			.image = handle,
 			.viewType = VK_IMAGE_VIEW_TYPE_2D,
@@ -156,7 +151,7 @@ bool Swapchain::Rebuild(VkExtent2D windowSize)
 
 void Swapchain::DestroyImages()
 {
-	for (Image& image : _images)
+	for (const Image& image : _images)
 	{
 		vkDestroySemaphore(_device.Handle(), image.rendered, nullptr);
 		vkDestroyImageView(_device.Handle(), image.view, nullptr);
@@ -166,8 +161,8 @@ void Swapchain::DestroyImages()
 
 void Swapchain::TransitionImage(VkImageLayout from, VkImageLayout to)
 {
-	bool isToDraw = to == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-	VkImageMemoryBarrier2 barrier{
+	const bool isToDraw = to == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+	const VkImageMemoryBarrier2 barrier{
 		.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
 		// The same stage that the submission waits in for the image, so the transition comes after that wait
 		.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
@@ -183,7 +178,7 @@ void Swapchain::TransitionImage(VkImageLayout from, VkImageLayout to)
 		.image = _images[_imageIndex].image,
 		.subresourceRange = kColorImage,
 	};
-	VkDependencyInfo dependency{
+	const VkDependencyInfo dependency{
 		.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
 		.imageMemoryBarrierCount = 1,
 		.pImageMemoryBarriers = &barrier,
@@ -193,14 +188,14 @@ void Swapchain::TransitionImage(VkImageLayout from, VkImageLayout to)
 
 VkCommandBuffer Swapchain::BeginFrame(VkExtent2D windowSize, VkClearColorValue clearColor)
 {
-	bool isResized = windowSize.width != _windowSize.width || windowSize.height != _windowSize.height;
+	const bool isResized = windowSize.width != _windowSize.width || windowSize.height != _windowSize.height;
 	if ((_needsRebuild || isResized) && !Rebuild(windowSize))
 		return VK_NULL_HANDLE;
 
-	Frame& frame = _frames[_frameIndex];
+	const Frame& frame = _frames[_frameIndex];
 	constexpr uint64_t kForever = std::numeric_limits<uint64_t>::max();
 	Check(vkWaitForFences(_device.Handle(), 1, &frame.finished, VK_TRUE, kForever), "Waiting for a frame");
-	VkResult acquired = vkAcquireNextImageKHR(
+	const VkResult acquired = vkAcquireNextImageKHR(
 		_device.Handle(), _swapchain, kForever, frame.acquired, VK_NULL_HANDLE, &_imageIndex);
 	if (acquired == VK_ERROR_OUT_OF_DATE_KHR)
 	{
@@ -215,14 +210,14 @@ VkCommandBuffer Swapchain::BeginFrame(VkExtent2D windowSize, VkClearColorValue c
 	// Only now that the frame is certain to be submitted: an unsignalled fence would block the next BeginFrame
 	Check(vkResetFences(_device.Handle(), 1, &frame.finished), "Resetting a fence");
 	Check(vkResetCommandPool(_device.Handle(), frame.pool, 0), "Resetting a command pool");
-	VkCommandBufferBeginInfo begin{
+	const VkCommandBufferBeginInfo begin{
 		.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
 		.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
 	};
 	Check(vkBeginCommandBuffer(frame.commands, &begin), "Beginning a command buffer");
 
 	TransitionImage(VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-	VkRenderingAttachmentInfo color{
+	const VkRenderingAttachmentInfo color{
 		.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
 		.imageView = _images[_imageIndex].view,
 		.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -230,7 +225,7 @@ VkCommandBuffer Swapchain::BeginFrame(VkExtent2D windowSize, VkClearColorValue c
 		.storeOp = VK_ATTACHMENT_STORE_OP_STORE,
 		.clearValue = {.color = clearColor},
 	};
-	VkRenderingInfo rendering{
+	const VkRenderingInfo rendering{
 		.sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
 		.renderArea = {.extent = _extent},
 		.layerCount = 1,
@@ -243,27 +238,27 @@ VkCommandBuffer Swapchain::BeginFrame(VkExtent2D windowSize, VkClearColorValue c
 
 void Swapchain::EndFrame()
 {
-	Frame& frame = _frames[_frameIndex];
+	const Frame& frame = _frames[_frameIndex];
 	vkCmdEndRendering(frame.commands);
 	TransitionImage(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
 	Check(vkEndCommandBuffer(frame.commands), "Ending a command buffer");
 
-	VkSemaphore rendered = _images[_imageIndex].rendered;
-	VkSemaphoreSubmitInfo wait{
+	const VkSemaphore rendered = _images[_imageIndex].rendered;
+	const VkSemaphoreSubmitInfo wait{
 		.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
 		.semaphore = frame.acquired,
 		.stageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
 	};
-	VkSemaphoreSubmitInfo signal{
+	const VkSemaphoreSubmitInfo signal{
 		.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
 		.semaphore = rendered,
 		.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
 	};
-	VkCommandBufferSubmitInfo commands{
+	const VkCommandBufferSubmitInfo commands{
 		.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
 		.commandBuffer = frame.commands,
 	};
-	VkSubmitInfo2 submit{
+	const VkSubmitInfo2 submit{
 		.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
 		.waitSemaphoreInfoCount = 1,
 		.pWaitSemaphoreInfos = &wait,
@@ -274,7 +269,7 @@ void Swapchain::EndFrame()
 	};
 	Check(vkQueueSubmit2(_device.Queue(), 1, &submit, frame.finished), "Submitting a frame");
 
-	VkPresentInfoKHR present{
+	const VkPresentInfoKHR present{
 		.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
 		.waitSemaphoreCount = 1,
 		.pWaitSemaphores = &rendered,
@@ -282,7 +277,7 @@ void Swapchain::EndFrame()
 		.pSwapchains = &_swapchain,
 		.pImageIndices = &_imageIndex,
 	};
-	VkResult presented = vkQueuePresentKHR(_device.Queue(), &present);
+	const VkResult presented = vkQueuePresentKHR(_device.Queue(), &present);
 	if (presented == VK_ERROR_OUT_OF_DATE_KHR || presented == VK_SUBOPTIMAL_KHR)
 		_needsRebuild = true;
 	else

@@ -28,7 +28,7 @@ ImGuiLayer::ImGuiLayer(const platform::Window& window, const gpu::Instance& inst
 	style.FontScaleDpi = window.UiScale();
 
 	ImGui_ImplSDL3_InitForVulkan(window.Handle());
-	VkFormat format = swapchain.Format();
+	const VkFormat format = swapchain.Format();
 	ImGui_ImplVulkan_InitInfo info{};
 	info.ApiVersion = gpu::kApiVersion;
 	info.Instance = instance.Handle();

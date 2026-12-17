@@ -12,7 +12,7 @@ namespace ui
 {
 
 // The SDR view: top bar, spectrum and waterfall, status bar. So far only the frame of it, with nothing behind it.
-class MainView
+class MainView final
 {
 public:
 	// deviceName is shown in the status bar

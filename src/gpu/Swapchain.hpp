@@ -12,7 +12,7 @@ namespace gpu
 {
 
 // The window's images, and the commands and synchronisation to draw one frame after another into them
-class Swapchain
+class Swapchain final
 {
 public:
 	Swapchain(const Device& device, const Surface& surface);

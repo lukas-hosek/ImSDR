@@ -20,7 +20,7 @@ struct Options
 };
 
 // Owns everything and runs the main loop
-class App
+class App final
 {
 public:
 	explicit App(const Options& options);

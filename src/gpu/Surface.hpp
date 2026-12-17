@@ -8,7 +8,7 @@ namespace gpu
 {
 
 // Owns the surface that connects Vulkan to the window
-class Surface
+class Surface final
 {
 public:
 	Surface(const Instance& instance, VkSurfaceKHR surface) : _instance(instance), _surface(surface) {}

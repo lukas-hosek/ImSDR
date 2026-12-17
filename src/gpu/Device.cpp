@@ -12,10 +12,7 @@
 namespace gpu
 {
 
-namespace
-{
-
-int Rank(VkPhysicalDeviceType type)
+int RankDeviceType(VkPhysicalDeviceType type)
 {
 	switch (type)
 	{
@@ -43,7 +40,7 @@ bool HasRequiredFeatures(VkPhysicalDevice device)
 
 bool HasSwapchain(VkPhysicalDevice device)
 {
-	auto extensions = Enumerate<VkExtensionProperties>(
+	const auto extensions = Enumerate<VkExtensionProperties>(
 		vkEnumerateDeviceExtensionProperties, device, static_cast<const char*>(nullptr));
 	return std::ranges::any_of(extensions, [](const VkExtensionProperties& extension)
 	{
@@ -70,26 +67,24 @@ std::optional<uint32_t> FindQueueFamily(VkPhysicalDevice device, VkSurfaceKHR su
 	return std::nullopt;
 }
 
-} // namespace
-
 Device::Device(const Instance& instance, const Surface& surface)
 {
 	SelectPhysicalDevice(instance, surface);
 
-	float priority = 1.0f;
-	VkDeviceQueueCreateInfo queue{
+	const float priority = 1.0f;
+	const VkDeviceQueueCreateInfo queue{
 		.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
 		.queueFamilyIndex = _queueFamily,
 		.queueCount = 1,
 		.pQueuePriorities = &priority,
 	};
-	VkPhysicalDeviceVulkan13Features features{
+	const VkPhysicalDeviceVulkan13Features features{
 		.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
 		.synchronization2 = VK_TRUE,
 		.dynamicRendering = VK_TRUE,
 	};
-	const char* extension = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
-	VkDeviceCreateInfo info{
+	const char* const extension = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
+	const VkDeviceCreateInfo info{
 		.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
 		.pNext = &features,
 		.queueCreateInfoCount = 1,
@@ -108,16 +103,16 @@ void Device::WaitIdle() const { Check(vkDeviceWaitIdle(_device), "Waiting for th
 void Device::SelectPhysicalDevice(const Instance& instance, const Surface& surface)
 {
 	int bestRank = -1;
-	for (VkPhysicalDevice candidate : Enumerate<VkPhysicalDevice>(vkEnumeratePhysicalDevices, instance.Handle()))
+	for (const VkPhysicalDevice candidate : Enumerate<VkPhysicalDevice>(vkEnumeratePhysicalDevices, instance.Handle()))
 	{
 		VkPhysicalDeviceProperties properties;
 		vkGetPhysicalDeviceProperties(candidate, &properties);
-		int rank = Rank(properties.deviceType);
+		const int rank = RankDeviceType(properties.deviceType);
 		// The version goes first: the features below can only be queried on a 1.3 device
 		if (rank <= bestRank || properties.apiVersion < kApiVersion || !HasSwapchain(candidate) ||
 			!HasRequiredFeatures(candidate))
 			continue;
-		std::optional<uint32_t> family = FindQueueFamily(candidate, surface.Handle());
+		const std::optional<uint32_t> family = FindQueueFamily(candidate, surface.Handle());
 		if (!family)
 			continue;
 		bestRank = rank;
