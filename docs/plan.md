@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** 2 of 36 steps done. Next step: 1.3.
+**Progress:** 3 of 36 steps done. Next step: 1.4.
 
 ## Rules for the work
 
@@ -47,7 +47,7 @@ No window needed. Everything after this depends on it.
   *Check:* one trivial test of each kind passes, also with the sanitizers; the generated file has its signals where numpy expects them.
 - [x] **1.2 `base/`.** `RefCounted`, `Ref`, `FixedString`, `TripleBuffer`, a lock-free single-producer queue, SIMD wrapper (AVX2 + FMA), aligned buffers, dB and unit helpers.
   *Check:* unit tests; threads hammer `TripleBuffer` and the queue under ThreadSanitizer.
-- [ ] **1.3 Blocks and streams.** `Converter`, `StreamInfo`, `BlockInfo`, `Block`, the pool, `StreamReader`, `BlockStream`.
+- [x] **1.3 Blocks and streams.** `Converter`, `StreamInfo`, `BlockInfo`, `Block`, the pool, `StreamReader`, `BlockStream`.
   *Check:* a stress test with a slow, a stuck and a coming-and-going consumer while runs restart. Nobody else loses a block, sample counts add up, every block returns to the pool, every run ends with `Ended`.
 - [ ] **1.4 Processing thread.** `IBlockProcessor`, `ProcessingThread`, gap detection, thread names, and a hook through which `platform/` sets priorities, with its implementation: a direct call to `rtkit`.
   *Check:* a test processor sees the documented order of calls in all cases: restart, input change, close in the middle of a run.

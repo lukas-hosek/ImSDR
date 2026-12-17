@@ -4,7 +4,7 @@ How sources, demodulators and the baseband recorder connect to the rest of ImSDR
 
 This file describes the current state, not its history. When an interface changes during implementation, change it here too.
 
-Status: draft. Nothing here is implemented yet.
+Status: "Passing values between threads" and "Blocks and streams" are implemented. The rest is a draft.
 
 ## Overview
 
@@ -121,7 +121,8 @@ enum class RunEnd
 	Restarting // only the sample rate or decimation changes: another run follows
 };
 
-// What a consumer reads, in this order for every run: Started, any number of Blocks, Ended
+// What a consumer reads, in this order for every run: Started, any number of Blocks, Ended.
+// If the run that should follow Ended with Restarting can't start, a second Ended says Stopped.
 struct StreamItem
 {
 	enum class Kind { Nothing, Started, Block, Ended };
@@ -160,19 +161,38 @@ public:
 	void Add(base::Ref<StreamReader> reader); // joins a run that is already going
 	void Remove(const StreamReader& reader);  // it can still read the blocks it has, then Ended
 
-	void BeginRun(const StreamInfo& stream); // before the producer starts: allocates the queues and their blocks
-	void Publish(BlockRef block);            // producer's thread: never waits
-	void EndRun(RunEnd end);                 // producer's thread, after its last Publish()
+	// Before the producer starts: allocates the queues and their blocks. The pool has to outlive the run's blocks.
+	void BeginRun(const StreamInfo& stream, BlockPool& pool);
+	void Publish(const BlockRef& block); // producer's thread: never waits
+	void EndRun(RunEnd end);             // producer's thread, after its last Publish()
+
+	// Once the producer is finished with the run: lets go of its queues, so that the pool can become idle
+	void ReleaseRun();
+	// The last run ended with Restarting, but the next one can't start
+	void CancelRestart();
+};
+
+// The memory for the blocks of one run. Every user reserves as many blocks as it can hold at once, so nobody can use up
+// the blocks that the others need. Must live until IsIdle() is true.
+class BlockPool final
+{
+public:
+	explicit BlockPool(size_t bytesPerBlock);
+
+	Reservation Reserve(int blockCount); // allocates what isn't there already; given back when it is destroyed
+	base::Ref<Block> TryAcquire();       // producer's thread: never waits, empty if somebody holds too many blocks
+	bool IsIdle() const;                 // all blocks are back and nobody has any reserved
 };
 
 }
 ```
 
 - **One queue per run:** a queue has one producer, one size and one end. A quick restart can't mix the blocks of two runs, and the queue's depth in seconds is converted with the rate of its run.
-- **Restarting:** the source first lets the front-end work off its queue, then ends the run and begins the next. This matters for the Record stream: its producer is the USB thread without decimation, and the front-end with it. If the new run can't start, the source calls `EndRun(RunEnd::Stopped)` once more.
+- **Restarting:** the source first lets the front-end work off its queue, then ends the run and begins the next. This matters for the Record stream: its producer is the USB thread without decimation, and the front-end with it. If the new run can't start, the source calls `CancelRestart()`.
 - **The end of a run is a flag**, not a block. A full queue can't lose it, so a recording always gets closed.
-- **Adding and removing consumers** never disturbs the producer. `Publish()` reads a list of queues that never changes; the main thread puts a new list in its place, and frees the old list and queue once the producer can't be using them any more. The producer never locks or frees anything.
-- **Blocks outlive their run.** A source's `IsClosed()` stays false until all its blocks are back in the pool, so a consumer may hold on to blocks of a source that is being closed.
+- **Adding and removing consumers** never disturbs the producer. `Publish()` reads a list of queues that never changes; the main thread puts a new list in its place (`base::Snapshot`), and frees the old list and queue once the producer can't be using them any more. The producer never locks or frees anything. The main thread may have to wait for it, but only for the moment in which it hands out one block.
+- **One pool per run and block size.** Every queue reserves its own depth in the pool, plus two blocks that its consumer may have in hand, and the source reserves what its producer needs. A consumer holds at most those two blocks outside its queue.
+- **Blocks outlive their run.** A source keeps a pool until `IsIdle()`, and its `IsClosed()` stays false until then, so a consumer may hold on to blocks of a source that is being closed.
 - **The spectrum** reads with `TryRead()`, because it runs on the main thread.
 - The front-end also undoes the mirroring of a converter whose LO is above the RF, by swapping I and Q. Spectrum, demodulators and slices therefore always see upright samples. The recorder does the same to raw blocks, so every file is upright too.
 
@@ -469,7 +489,7 @@ public:
 }
 ```
 
-The audio thread reads its list of inputs the same way a producer reads its list of queues: it never locks or frees anything.
+The audio thread reads its list of inputs through a `base::Snapshot`, as a producer reads its list of queues: it never locks or frees anything.
 
 ## Sources
 
@@ -836,8 +856,8 @@ When the source stops or is unplugged, the run ends. Open recordings are finishe
 
 | Where | What |
 |---|---|
-| `base/` | `TripleBuffer`, `FixedString`, `Ref`, `RefCounted` |
-| `dsp/` | `Block`, `StreamReader`, `BlockStream`, `Converter`, front-end |
+| `base/` | `TripleBuffer`, `Snapshot`, `SpscQueue`, `FixedString`, `Ref`, `RefCounted` |
+| `dsp/` | `Block`, `BlockPool`, `StreamReader`, `BlockStream`, `Converter`, front-end |
 | `audio/` | `Mixer`, `MixerInput`, `IAudioOut` |
 | `io/` | The file formats: SigMF, later FLAC and WAV |
 | `modules/` | The interfaces, `ModuleRegistry`, `ProcessingThread`, `RecordingWriter`, `SourcePipeline` |

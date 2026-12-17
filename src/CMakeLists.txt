@@ -22,6 +22,7 @@ function(imsdr_set_compile_options target)
 endfunction()
 
 add_subdirectory(base)
+add_subdirectory(dsp)
 add_subdirectory(platform)
 add_subdirectory(gpu)
 add_subdirectory(ui)

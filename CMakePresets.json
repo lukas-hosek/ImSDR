@@ -9,15 +9,21 @@
 		},
 		{
 			"name": "thread",
-			"displayName": "ThreadSanitizer",
+			"displayName": "ThreadSanitizer and assertions",
 			"binaryDir": "${sourceDir}/build/thread-sanitizer",
-			"cacheVariables": { "IMSDR_SANITIZER": "thread" }
+			"cacheVariables": {
+				"IMSDR_SANITIZER": "thread",
+				"CMAKE_CXX_FLAGS_RELWITHDEBINFO": "-O2 -g"
+			}
 		},
 		{
 			"name": "address",
-			"displayName": "AddressSanitizer and UndefinedBehaviorSanitizer",
+			"displayName": "AddressSanitizer, UndefinedBehaviorSanitizer and assertions",
 			"binaryDir": "${sourceDir}/build/address-sanitizer",
-			"cacheVariables": { "IMSDR_SANITIZER": "address" }
+			"cacheVariables": {
+				"IMSDR_SANITIZER": "address",
+				"CMAKE_CXX_FLAGS_RELWITHDEBINFO": "-O2 -g"
+			}
 		}
 	],
 	"buildPresets": [

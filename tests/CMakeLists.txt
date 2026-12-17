@@ -22,8 +22,9 @@ endfunction()
 imsdr_add_test(support SOURCES support/SupportTest.cpp)
 imsdr_add_test(base
 	SOURCES base/RefCountedTest.cpp base/FixedStringTest.cpp base/TripleBufferTest.cpp base/SpscQueueTest.cpp
-		base/AlignedBufferTest.cpp base/SimdTest.cpp
+		base/SnapshotTest.cpp base/AlignedBufferTest.cpp base/SimdTest.cpp
 	LIBRARIES imsdr_base)
+imsdr_add_test(dsp SOURCES dsp/ConverterTest.cpp dsp/BlockPoolTest.cpp dsp/BlockStreamTest.cpp LIBRARIES imsdr_dsp)
 
 # Runs one DSP routine over a file, so that pytest can compare it with the numpy reference
 add_executable(imsdr_dsp_tool tools/DspTool.cpp)
