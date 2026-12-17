@@ -25,12 +25,13 @@ imsdr_add_test(base
 		base/SnapshotTest.cpp base/AlignedBufferTest.cpp base/SimdTest.cpp
 	LIBRARIES imsdr_base)
 imsdr_add_test(dsp SOURCES dsp/ConverterTest.cpp dsp/BlockPoolTest.cpp dsp/BlockStreamTest.cpp LIBRARIES imsdr_dsp)
+imsdr_add_test(io SOURCES io/SigMfReaderTest.cpp LIBRARIES imsdr_io)
 imsdr_add_test(modules SOURCES modules/ProcessingThreadTest.cpp LIBRARIES imsdr_modules)
 imsdr_add_test(platform SOURCES platform/ThreadsTest.cpp LIBRARIES imsdr_platform)
 
 # Runs one DSP routine over a file, so that pytest can compare it with the numpy reference
 add_executable(imsdr_dsp_tool tools/DspTool.cpp)
-target_include_directories(imsdr_dsp_tool PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(imsdr_dsp_tool PRIVATE imsdr_io)
 imsdr_set_compile_options(imsdr_dsp_tool)
 
 set(test_python ${CMAKE_SOURCE_DIR}/.venv/bin/python)

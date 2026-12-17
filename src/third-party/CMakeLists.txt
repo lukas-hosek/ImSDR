@@ -22,5 +22,9 @@ target_link_libraries(imgui PUBLIC SDL3::SDL3-static Vulkan::Vulkan)
 # ImVec2/ImVec4 arithmetic operators, for the views that draw their own geometry
 target_compile_definitions(imgui PUBLIC IMGUI_DEFINE_MATH_OPERATORS)
 
+# Only headers. Its own CMakeLists.txt needs a newer CMake than this project.
+add_library(glaze INTERFACE)
+target_include_directories(glaze SYSTEM INTERFACE glaze/include)
+
 # Builds against the imgui target above
 add_subdirectory(imgui-bevel)

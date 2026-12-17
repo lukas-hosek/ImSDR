@@ -32,7 +32,7 @@ sudo apt install \
 | `libwayland-dev`, `libxkbcommon-dev`, `libegl-dev`, `libdecor-0-dev` | SDL3 on Wayland |
 | `libpipewire-0.3-dev`, `libpulse-dev`, `libasound2-dev` | SDL3 audio output |
 
-SDL3 and Dear ImGui are git submodules, built together with the app. They don't have to be installed.
+SDL3, Dear ImGui and [Glaze](https://github.com/stephenberry/glaze) (JSON) are git submodules, built together with the app. They don't have to be installed.
 
 For development, these are useful too:
 

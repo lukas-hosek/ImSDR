@@ -23,7 +23,7 @@ The first version is being built on the branch `impl`, following `docs/plan.md`:
   - Missing: `<print>`, `<generator>`, `<mdspan>`, `<flat_map>`, `ranges::to`, deducing `this`. Use `std::format` for text
 - Vulkan for rendering and for compute (FFT, waterfall). SDL3 for the window, input and Vulkan surface. ImGui's SDL3 and Vulkan backends
 - SDL3 is built from the submodule, but takes the X11, Wayland and audio headers from the system. Without any audio `-dev` package it still builds, with no usable audio device
-- Glaze for JSON (not added yet). Pin the version: new major versions may drop GCC 13. v9.1.0 was tested with it. Read with `error_on_unknown_keys = false`
+- Glaze for JSON. Its version is pinned, because new major versions may drop GCC 13. Include it only in .cpp files, as it compiles slowly. Read with `error_on_unknown_keys = false`
 - Our own SIMD code and our own compute shader FFT, not a library. Minimum CPU: AVX2 + FMA
 - libhackrf (system package, which uses the system's libusb) for the HackRF
 - imgui-bevel for every UI control (see below)
@@ -40,7 +40,7 @@ The first version is being built on the branch `impl`, following `docs/plan.md`:
 - `src/`: all source code, see "Source structure"
 - `tests/`: tests, outside `src/`
 - `src/third-party/`: dependencies. Prefer a git submodule, pinned to a release tag, over a system package
-  - Submodules: `imgui` (v1.93.1), `SDL` (release-3.4.22). After a clone: `git submodule update --init`
+  - Submodules: `imgui` (v1.93.1), `SDL` (release-3.4.22), `glaze` (v9.1.0). After a clone: `git submodule update --init`
   - imgui-bevel is the exception, a git subtree (see below)
   - libhackrf and libusb come from the system. Don't vendor them
 - `docs/`: design documents
@@ -70,7 +70,7 @@ src/
   gpu/          Vulkan device, compute pipelines, spectrum FFT, waterfall history
     shaders/
   audio/        mixer, IAudioOut and its first implementation, SdlAudioOut (SDL3 audio)
-  io/           SigMF reading and writing (later FLAC, WAV)
+  io/           SigMF reading and writing, WAV (later FLAC)
   modules/      interfaces and shared classes: IModule, IIqSource, IDemodulator, ITunable, IRecordable, module registry, processing thread
     panels/     IModulePanel and the panel registry
     sources/    hackrf/, player/ (the player is a source but not an SDR)

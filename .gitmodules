@@ -6,3 +6,7 @@
 	path = src/third-party/SDL
 	url = https://github.com/libsdl-org/SDL.git
 	shallow = true
+[submodule "src/third-party/glaze"]
+	path = src/third-party/glaze
+	url = https://github.com/stephenberry/glaze.git
+	shallow = true

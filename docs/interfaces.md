@@ -421,7 +421,7 @@ struct RecordingTarget
 // What the processing thread knows when a file or a capture segment begins
 struct RecordingStart
 {
-	io::SampleType sampleType = io::SampleType::Ci16;
+	dsp::SampleFormat format = dsp::SampleFormat::Ci16;
 	double sampleRate = 0;
 	double centerFrequency = 0;  // Hz, RF
 	uint64_t skippedSamples = 0; // lost right before this segment

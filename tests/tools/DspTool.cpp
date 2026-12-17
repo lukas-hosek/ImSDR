@@ -7,6 +7,9 @@
 //
 // The Python tests compare the result with a numpy reference, see tests/conftest.py.
 
+#include "io/SigMfReader.hpp"
+
+#include <algorithm>
 #include <charconv>
 #include <cstddef>
 #include <cstdio>
@@ -82,10 +85,29 @@ static void Copy(const Arguments& arguments)
 		WriteBlock<std::byte>(block);
 }
 
+// The raw samples of a SigMF recording. Reads its file and not stdin.
+static void ReadSigMf(const Arguments& arguments)
+{
+	auto reader = io::SigMfReader::Open(arguments.Text("path"));
+	if (!reader)
+		throw std::runtime_error(reader.error());
+	const uint64_t blockSamples = static_cast<uint64_t>(arguments.Integer("block"));
+	std::vector<std::byte> bytes;
+	for (uint64_t sample = 0; sample < reader->SampleCount(); sample += blockSamples)
+	{
+		const uint64_t count = std::min(blockSamples, reader->SampleCount() - sample);
+		bytes.resize(count * static_cast<uint64_t>(dsp::BytesPerSample(reader->Metadata().format)));
+		if (!reader->Read(sample, bytes))
+			throw std::runtime_error("can't read the samples");
+		WriteBlock<std::byte>(bytes);
+	}
+}
+
 using Routine = void (*)(const Arguments& arguments);
 
 static const std::map<std::string_view, Routine> kRoutines = {
 	{"copy", Copy},
+	{"read_sigmf", ReadSigMf},
 };
 
 } // namespace tools
