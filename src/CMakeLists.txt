@@ -23,6 +23,7 @@ endfunction()
 
 add_subdirectory(base)
 add_subdirectory(dsp)
+add_subdirectory(modules)
 add_subdirectory(platform)
 add_subdirectory(gpu)
 add_subdirectory(ui)

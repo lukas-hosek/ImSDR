@@ -4,7 +4,7 @@ How sources, demodulators and the baseband recorder connect to the rest of ImSDR
 
 This file describes the current state, not its history. When an interface changes during implementation, change it here too.
 
-Status: "Passing values between threads" and "Blocks and streams" are implemented. The rest is a draft.
+Status: "Building blocks" is implemented. The rest is a draft.
 
 ## Overview
 
@@ -216,7 +216,8 @@ public:
 	virtual void Process(const dsp::Block& block) = 0;
 	// So many are missing before the next block, wherever they were lost
 	virtual void SamplesLost(uint64_t count) = 0;
-	// Also when the module closes or changes its input: that counts as Stopped
+	// Also when the module closes or changes its input: that counts as Stopped.
+	// After Restarting it comes a second time, with Stopped, if no other run follows after all.
 	virtual void StreamEnded(dsp::RunEnd end) = 0;
 };
 
@@ -224,7 +225,7 @@ public:
 class ProcessingThread final
 {
 public:
-	ProcessingThread(IBlockProcessor& processor, std::string name);
+	ProcessingThread(IBlockProcessor& processor, std::string name, base::ThreadPriority priority = Raised);
 
 	void SetInput(dsp::BlockStream* stream, std::chrono::milliseconds queueDepth); // null disconnects
 	void Wake();                                                                   // settings changed
@@ -237,6 +238,7 @@ public:
 ```
 
 - `ProcessingThread` compares sample counts, so no module has to detect gaps itself.
+- Every thread calls `base::SetUpCurrentThread()` with its name and priority as it starts. `platform/` installs the function behind it; without one, as in tests, it does nothing.
 - `SetInput()` makes a new `StreamReader`. The thread finishes the old one first.
 - `StreamStarted()` prepares everything any setting could need, such as filters of the greatest length, the chains of all radio modes and buffers for `maxBlockSamples`. Switching the mode later allocates nothing.
 - `ApplySettings()` can come while no run is going, for example when a label changes.
@@ -856,7 +858,7 @@ When the source stops or is unplugged, the run ends. Open recordings are finishe
 
 | Where | What |
 |---|---|
-| `base/` | `TripleBuffer`, `Snapshot`, `SpscQueue`, `FixedString`, `Ref`, `RefCounted` |
+| `base/` | `TripleBuffer`, `Snapshot`, `SpscQueue`, `FixedString`, `Ref`, `RefCounted`, `SetUpCurrentThread()` |
 | `dsp/` | `Block`, `BlockPool`, `StreamReader`, `BlockStream`, `Converter`, front-end |
 | `audio/` | `Mixer`, `MixerInput`, `IAudioOut` |
 | `io/` | The file formats: SigMF, later FLAC and WAV |

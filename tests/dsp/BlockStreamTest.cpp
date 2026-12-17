@@ -2,13 +2,12 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "dsp/BlockStream.hpp"
 #include "support/Test.hpp"
+#include "support/TestProducer.hpp"
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
-#include <memory>
 #include <thread>
-#include <vector>
 
 using namespace std::chrono_literals;
 using dsp::BlockStream;
@@ -16,55 +15,9 @@ using dsp::RunEnd;
 using dsp::StreamItem;
 using dsp::StreamReader;
 using Kind = dsp::StreamItem::Kind;
-
-constexpr int kBlockSamples = 64;
-constexpr double kSampleRate = 64'000; // one block per millisecond
-constexpr dsp::StreamInfo kStream = {.sampleRate = kSampleRate, .maxBlockSamples = kBlockSamples};
-constexpr size_t kBlockBytes = kBlockSamples * sizeof(std::complex<float>);
-
-// Produces runs of numbered samples, as a source does
-class TestProducer final
-{
-public:
-	BlockStream& Stream() { return _stream; }
-
-	void Begin()
-	{
-		_pools.push_back(std::make_unique<dsp::BlockPool>(kBlockBytes));
-		_reservation.emplace(_pools.back()->Reserve(1));
-		_stream.BeginRun(kStream, *_pools.back());
-		_sampleCount = 0;
-	}
-
-	bool Publish()
-	{
-		const base::Ref<dsp::Block> block = _pools.back()->TryAcquire();
-		if (!block)
-			return false;
-		block->Prepare({.firstSample = _sampleCount}, dsp::SampleFormat::Cf32, kBlockSamples);
-		std::ranges::fill(block->WritableSamples(), Content(_sampleCount));
-		_stream.Publish(block);
-		_sampleCount += kBlockSamples;
-		return true;
-	}
-
-	void Release()
-	{
-		_stream.ReleaseRun();
-		_reservation.reset();
-	}
-
-	uint64_t SampleCount() const { return _sampleCount; }
-	bool IsIdle() const { return std::ranges::all_of(_pools, [](const auto& pool) { return pool->IsIdle(); }); }
-
-	static std::complex<float> Content(uint64_t firstSample) { return static_cast<float>(firstSample % 100'003); }
-
-private:
-	std::vector<std::unique_ptr<dsp::BlockPool>> _pools; // first, because it has to outlive everything that uses blocks
-	BlockStream _stream;
-	std::optional<dsp::BlockPool::Reservation> _reservation;
-	uint64_t _sampleCount = 0;
-};
+using test::kBlockSamples;
+using test::kSampleRate;
+using test::TestProducer;
 
 TEST(ReaderGetsStartBlocksAndEnd)
 {

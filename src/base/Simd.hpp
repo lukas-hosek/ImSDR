@@ -93,4 +93,12 @@ inline Float8 SwapRealImaginary(Float8 value)
 	return Float8(_mm256_permute_ps(value.Value(), 0b10110001));
 }
 
+// For the calling thread: numbers too small for the normal format become zero. Filters produce them as they fade out
+// after a signal ends, and the CPU calculates with them many times slower.
+inline void FlushTinyNumbersToZero()
+{
+	_MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON);
+	_MM_SET_DENORMALS_ZERO_MODE(_MM_DENORMALS_ZERO_ON);
+}
+
 } // namespace base

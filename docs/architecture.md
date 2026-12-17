@@ -66,7 +66,7 @@ Main thread: UI, spectrum FFT, drawing
 1. **Never wait for a consumer.** A push to a full queue fails at once and only that consumer misses the block.
 2. **Each consumer brings its own memory.** Adding one adds its blocks to the pool, so a stuck one can't use up the blocks the others need.
 3. **No locks, allocation or file access** in the USB, front-end and demodulator threads.
-4. **Priorities are a bonus.** If the system refuses them, everything still runs with less margin. Only the USB thread is realtime, because the system kills a realtime thread that runs too long without sleeping.
+4. **Priorities are a bonus.** If the system refuses them, everything still runs with less margin. Only the USB thread is realtime, because the system kills a realtime thread that runs too long without sleeping. On Linux the `rtkit` service grants them, so `platform/` asks it over D-Bus.
 
 - A full-span recording without decimation takes its blocks straight from the USB thread, so it doesn't depend on any DSP. Slice and decimated recordings need the front-end, because its output is what they record.
 - libhackrf's control calls block, and are forbidden inside its callback. That is why they have a thread of their own.
