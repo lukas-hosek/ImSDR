@@ -1,0 +1,30 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "CMake Configure",
+			"type": "shell",
+			"command": "cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo",
+			"group": "build",
+			"problemMatcher": [],
+			"presentation": { "reveal": "always" }
+		},
+		{
+			"label": "CMake Build",
+			"type": "shell",
+			"command": "cmake --build build -j$(nproc)",
+			"group": { "kind": "build", "isDefault": true },
+			"problemMatcher": "$gcc",
+			"dependsOn": "CMake Configure",
+			"presentation": { "reveal": "always" }
+		},
+		{
+			"label": "Run demo",
+			"type": "shell",
+			"command": "./build/demo/imgui_bevel_demo",
+			"group": "test",
+			"dependsOn": "CMake Build",
+			"presentation": { "reveal": "always", "panel": "dedicated" }
+		}
+	]
+}

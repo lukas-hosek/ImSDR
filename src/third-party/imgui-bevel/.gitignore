@@ -1,0 +1,14 @@
+# Build output
+build/
+/compile_commands.json
+
+# IDE
+.claude/settings.local.json
+.copilot/
+
+# Python
+__pycache__/
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,31 @@
+{
+	"editor.formatOnSave": false,
+	"editor.formatOnPaste": false,
+	"editor.formatOnType": false,
+	"editor.codeActionsOnSave": {},
+	"C_Cpp.clang_format_style": "file",
+	"C_Cpp.clang_format_fallbackStyle": "none",
+	"[cpp]": {
+		"editor.defaultFormatter": "ms-vscode.cpptools",
+		"editor.formatOnSave": false,
+		"editor.formatOnPaste": false,
+		"editor.formatOnType": false,
+		"editor.codeActionsOnSave": {}
+	},
+	"cmake.buildDirectory": "${workspaceFolder}/build",
+	"cmake.configureArgs": [
+		"-DCMAKE_BUILD_TYPE=RelWithDebInfo"
+	],
+	"cmake.buildArgs": [
+		"-j8"
+	],
+	"C_Cpp.default.compileCommands": "${workspaceFolder}/build/compile_commands.json",
+	"files.associations": {
+		"*.hpp": "cpp",
+		"*.cpp": "cpp"
+	},
+	"terminal.integrated.defaultProfile.linux": "bash",
+	"C_Cpp.files.exclude": {
+		"**/third_party/**": true
+	}
+}
