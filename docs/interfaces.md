@@ -20,11 +20,13 @@ The module works without its panel, so tests and the engine need no window.
 ```
 main thread                              module's own thread
 
-RadioPanel --SetSettings()--> RadioModule ==TripleBuffer==> RadioProcessor <-- BlockQueue <-- source
-           <---Status()------             <=TripleBuffer===                 --> audio ring, disk thread
+RadioPanel --SetSettings()--> RadioModule ==TripleBuffer==> RadioProcessor <-- StreamReader <-- source
+           <---Status()------             <=TripleBuffer===                 --> audio ring, RecordingWriter
 ```
 
 **The thread rule:** everything in this document is called on the main thread and returns at once, unless a comment says otherwise. Work that takes time is started by the call, and its result shows up in the status.
+
+**The frame rule:** the engine calls `Update()` on every module once per frame, before the UI is drawn. Only `Update()` fetches a new status. Everything else reads what it fetched, so all parts of the UI show the same values within a frame, and getters can be `const`.
 
 ## Building blocks
 
@@ -50,30 +52,52 @@ public:
 
 - **Settings** travel from the main thread to the module. The main thread keeps the master copy and is the only writer.
 - **Status** travels back. Status structs contain no `std::string`, because the processing thread would have to allocate. Text goes into a `base::FixedString<N>`.
-- **One-shot actions**, such as a jump in the player, are a counter plus an argument in the settings message. The module acts when the counter changes.
+- **One-shot actions**, such as a jump in the player or a press of REC, are a counter plus an argument in the settings message. The module acts when the counter changes, so nothing happens twice.
 
 ### Blocks and streams
+
+A **run** lasts from one start of the source to its end. Changing the sample rate or decimation ends the run and begins another, so both are fixed within a run.
 
 ```cpp
 namespace dsp
 {
 
+// Between the tuner and the antenna
+struct Converter
+{
+	enum class Mixing { None, SdrPlusLo, SdrMinusLo, LoMinusSdr }; // how the RF is calculated
+
+	Mixing mixing = Mixing::None;
+	double loFrequency = 0; // Hz
+
+	double ToRf(double tunerHz) const;
+	double ToTuner(double rfHz) const;
+	bool IsMirroring() const; // LoMinusSdr
+};
+
 enum class SampleFormat { Ci8, Cu8, Ci16, Cf32 };
+
+// Fixed for a whole run
+struct StreamInfo
+{
+	SampleFormat format = SampleFormat::Cf32;
+	double sampleRate = 0;   // Hz
+	int maxBlockSamples = 0; // no block of the run is longer
+	int decimation = 1;
+	float effectiveBits = 8;
+};
 
 struct BlockInfo
 {
-	uint32_t streamId = 0;      // new after every start and every change of sample rate or decimation
-	uint64_t firstSample = 0;   // running count since the stream started
-	double sampleRate = 0;      // Hz
+	uint64_t firstSample = 0;   // running count since the run started
 	double centerFrequency = 0; // Hz, RF at the antenna
-	bool retuned = false;       // the tuning changed somewhere inside this block
+	std::chrono::system_clock::time_point time; // when the first sample was received, not when a file is played
+	bool retuned = false;       // the first block with a new centre frequency, see "Tuning"
 	bool samplesLost = false;   // the hardware lost samples around here; how many is unknown
-	bool jumped = false;        // the player moved to another position before this block
+	bool jumped = false;        // the user moved the player to another position before this block
 
-	// What the recorder needs for its format and metadata
-	int decimation = 1;
+	// What the recorder needs for its metadata
 	bool dcBlocked = false;
-	float effectiveBits = 8;
 	bool mirrored = false; // raw blocks only: the recorder swaps I and Q as it writes them
 	Converter converter;   // already applied to centerFrequency; only for the file's description
 };
@@ -91,40 +115,65 @@ public:
 
 using BlockRef = base::Ref<const Block>;
 
-struct QueueHealth
+enum class RunEnd
 {
-	float fill = 0;           // 0 to 1
-	uint32_t gaps = 0;        // since the stream started
-	uint64_t lostSamples = 0; // in all gaps together
+	Stopped,   // the source stopped, failed or was disconnected
+	Restarting // only the sample rate or decimation changes: another run follows
 };
 
-// Belongs to one consumer. Its depth is given in time, but it always holds at least four blocks.
-class BlockQueue final : public base::RefCounted
+// What a consumer reads, in this order for every run: Started, any number of Blocks, Ended
+struct StreamItem
+{
+	enum class Kind { Nothing, Started, Block, Ended };
+
+	Kind kind = Kind::Nothing;
+	StreamInfo stream;            // Started
+	BlockRef block;               // Block
+	RunEnd end = RunEnd::Stopped; // Ended
+};
+
+// Counts only what was lost because this queue was full
+struct QueueHealth
+{
+	float fill = 0;         // 0 to 1
+	uint32_t gaps = 0;      // since the run started
+	double lostSeconds = 0; // in all gaps together
+	double longestGap = 0;  // seconds
+};
+
+// A consumer's connection to one stream. It lasts over many runs, and has a new queue for each.
+class StreamReader final : public base::RefCounted
 {
 public:
-	explicit BlockQueue(std::chrono::milliseconds depth);
+	explicit StreamReader(std::chrono::milliseconds queueDepth); // but always at least four blocks
 
-	bool Push(BlockRef block);  // source's thread: false if full
-	BlockRef Pop();             // consumer's thread: waits; null after Wake() or at the end of the stream
-	bool HasEnded() const;      // consumer's thread: the stream ended and every block was popped
+	StreamItem Read();          // consumer's thread: waits; Nothing after Wake()
+	StreamItem TryRead();       // consumer's thread: never waits; Nothing if there is nothing to read
 	void Wake();                // any thread
 	QueueHealth Health() const; // any thread
 };
 
-// One producer, any number of consumers
+// One producer at a time, any number of consumers
 class BlockStream final
 {
 public:
-	void Add(base::Ref<BlockQueue> queue); // also adds the queue's share of blocks to the pool
-	void Remove(const BlockQueue& queue);
-	void Publish(BlockRef block);          // source's thread: never waits
-	void End();                            // source's thread
+	void Add(base::Ref<StreamReader> reader); // joins a run that is already going
+	void Remove(const StreamReader& reader);  // it can still read the blocks it has, then Ended
+
+	void BeginRun(const StreamInfo& stream); // before the producer starts: allocates the queues and their blocks
+	void Publish(BlockRef block);            // producer's thread: never waits
+	void EndRun(RunEnd end);                 // producer's thread, after its last Publish()
 };
 
 }
 ```
 
-- The end of a stream is a flag on the queue, not a block. A full queue can't lose it, so a recording always gets closed.
+- **One queue per run:** a queue has one producer, one size and one end. A quick restart can't mix the blocks of two runs, and the queue's depth in seconds is converted with the rate of its run.
+- **Restarting:** the source first lets the front-end work off its queue, then ends the run and begins the next. This matters for the Record stream: its producer is the USB thread without decimation, and the front-end with it. If the new run can't start, the source calls `EndRun(RunEnd::Stopped)` once more.
+- **The end of a run is a flag**, not a block. A full queue can't lose it, so a recording always gets closed.
+- **Adding and removing consumers** never disturbs the producer. `Publish()` reads a list of queues that never changes; the main thread puts a new list in its place, and frees the old list and queue once the producer can't be using them any more. The producer never locks or frees anything.
+- **Blocks outlive their run.** A source's `IsClosed()` stays false until all its blocks are back in the pool, so a consumer may hold on to blocks of a source that is being closed.
+- **The spectrum** reads with `TryRead()`, because it runs on the main thread.
 - The front-end also undoes the mirroring of a converter whose LO is above the RF, by swapping I and Q. Spectrum, demodulators and slices therefore always see upright samples. The recorder does the same to raw blocks, so every file is upright too.
 
 ### The processing thread
@@ -140,22 +189,26 @@ class IBlockProcessor
 public:
 	virtual ~IBlockProcessor() = default;
 
-	virtual void StreamStarted(const dsp::BlockInfo& info) = 0; // the only place that may allocate
-	virtual void ApplySettings() = 0;                           // before each block, and after Wake()
+	// Before StreamStarted(), before each block, and after Wake()
+	virtual void ApplySettings() = 0;
+	// The only place that may allocate
+	virtual void StreamStarted(const dsp::StreamInfo& stream) = 0;
 	virtual void Process(const dsp::Block& block) = 0;
-	virtual void SamplesLost(uint64_t count) = 0;               // the queue was full
-	virtual void StreamEnded() = 0;                             // also when the module closes
+	// So many are missing before the next block, wherever they were lost
+	virtual void SamplesLost(uint64_t count) = 0;
+	// Also when the module closes or changes its input: that counts as Stopped
+	virtual void StreamEnded(dsp::RunEnd end) = 0;
 };
 
-// Owns a queue and a thread, and drives a processor with them
+// Owns a StreamReader and a thread, and drives a processor with them
 class ProcessingThread final
 {
 public:
-	ProcessingThread(IBlockProcessor& processor, std::string name, std::chrono::milliseconds queueDepth);
+	ProcessingThread(IBlockProcessor& processor, std::string name);
 
-	void SetInput(dsp::BlockStream* stream); // null disconnects
-	void Wake();                             // settings changed; matters when no blocks arrive
-	void Close();                            // finish the queued blocks, then end
+	void SetInput(dsp::BlockStream* stream, std::chrono::milliseconds queueDepth); // null disconnects
+	void Wake();                                                                   // settings changed
+	void Close();                                                                  // finish the queued blocks, then end
 	bool IsClosed() const;
 	dsp::QueueHealth Health() const;
 };
@@ -163,8 +216,10 @@ public:
 }
 ```
 
-- `ProcessingThread` compares sample counts and stream ids, so no module has to detect gaps or restarts itself.
-- `StreamStarted()` prepares everything any setting could need, such as filters of the greatest length and the chains of all radio modes. Switching the mode later allocates nothing.
+- `ProcessingThread` compares sample counts, so no module has to detect gaps itself.
+- `SetInput()` makes a new `StreamReader`. The thread finishes the old one first.
+- `StreamStarted()` prepares everything any setting could need, such as filters of the greatest length, the chains of all radio modes and buffers for `maxBlockSamples`. Switching the mode later allocates nothing.
+- `ApplySettings()` can come while no run is going, for example when a label changes.
 
 ## Common to all modules
 
@@ -181,8 +236,11 @@ public:
 	virtual ~IModule() = default;
 
 	virtual std::string_view TypeId() const = 0; // "radio", "hackrf": stored in files, so it never changes
+	virtual std::string Label() const = 0;       // "Radio 2", "HackRF One"
 
-	// Everything the module's UI can set, as JSON. Loading works while the module runs.
+	virtual void Update() = 0; // once per frame, also while closing: fetches the latest status
+
+	// Everything the module's UI can set except frequencies, as JSON. Loading works while the module runs.
 	virtual std::string SaveState() const = 0;
 	virtual std::expected<void, std::string> LoadState(std::string_view json, StateUse use) = 0;
 	virtual std::string ProposeBookmarkName() const = 0;
@@ -191,7 +249,7 @@ public:
 	virtual ITunable* AsTunable() { return nullptr; }
 	virtual IRecordable* AsRecordable() { return nullptr; }
 
-	virtual dsp::QueueHealth Health() const = 0; // for the status bar
+	virtual dsp::QueueHealth Health() const = 0; // for the status bar and its tooltip
 
 	// Disconnects, works off the queued blocks and finishes recordings in the background.
 	// The module may be destroyed once IsClosed() is true; that never waits.
@@ -199,12 +257,21 @@ public:
 	virtual bool IsClosed() const = 0;
 };
 
+// What a module gets from the app when it is created
+struct ModuleContext
+{
+	audio::Mixer& mixer;
+	std::filesystem::path recordingFolder; // the default, before the user picks another one
+};
+
 }
 ```
 
-`LoadState()` with `StateUse::Bookmark` leaves alone what belongs to the instance rather than to the signal: label, volume, mute and the recording settings. Otherwise a click on a bookmark could change the volume or the recording folder.
-
-Whether a module is recording isn't part of its state. ImSDR never starts recording by itself after a restart.
+- `Label()` names the module where its panel can't: in the status bar's tooltip, in file names, and in the list of unfinished recordings while quitting, when the panel is already gone.
+- `LoadState()` reads into a fresh settings struct and takes it over only if all of it is valid. A missing field therefore gets its default and not the current value, and a failed load changes nothing.
+- `LoadState()` with `StateUse::Bookmark` leaves alone what belongs to the instance rather than to the signal: label, volume, mute and the recording settings. Otherwise a click on a bookmark could change the volume or the recording folder.
+- Frequencies are stored by the engine, next to the module's JSON, and nowhere else. A bookmark stores the whole `Band`: the list needs it without creating a module, to grey out what is out of reach.
+- Whether a module is recording isn't part of its state. ImSDR never starts recording by itself after a restart.
 
 ### Tuning
 
@@ -214,7 +281,7 @@ Radios, decoders and the recorder's slice look and behave the same in the spectr
 namespace modules
 {
 
-// Edges are offsets from the centre. USB has its lower edge at 0, LSB its upper one.
+// Edges are offsets from the centre: 300 and 2700 Hz for USB, -2700 and -300 Hz for LSB
 struct Band
 {
 	double center = 0; // Hz, RF
@@ -230,7 +297,9 @@ public:
 	virtual ~ITunable() = default;
 
 	virtual Band GetBand() const = 0;
-	virtual void SetCenter(double hz) = 0;
+	virtual bool CanTune() const { return true; } // false while tuning would damage a recording, as for the slice
+	virtual void SetCenter(double hz, const dsp::Converter& converter) = 0; // ignored while CanTune() is false
+
 	virtual double SnapStep() const = 0;                     // grid for dragging, 0 = none
 	virtual bool CanSetEdges() const = 0;                    // false for WFM and the slice
 	virtual void SetEdge(BandEdge edge, double offset) = 0;  // limited to what the mode allows
@@ -241,8 +310,12 @@ public:
 ```
 
 - `AsTunable()` is null for a source and for the recorder in Full mode. The second dial then shows DEMOD and dashes.
-- Modules know nothing about the SDR span. The engine keeps every band inside it.
-- A block's centre frequency and the module's own give the offset to mix with, so a retune takes effect at exactly the right block. While the band lies outside a block, a radio outputs silence.
+- Modules know nothing about the SDR span. The engine keeps every band inside it, see "Span rules".
+- A block's centre frequency and the module's own give the offset to mix with, so a module needs no notice of a retune.
+- Both come with the converter they were calculated with, and the module compares them at the tuner. Changing the converter relabels everything at once, but blocks from before the change are still in the queues: without this, the offset would be wrong until they are used up.
+- A module whose `CanTune()` is false also holds the SDR lock. The converter can't change then, so ignoring `SetCenter()` never leaves a module with an old one.
+- While a band isn't entirely inside the span of a block, a radio outputs silence.
+- **Retunes are not exact.** The HackRF doesn't say which sample is the first on the new frequency. The source marks the first block that arrives after the change with the new frequency and `retuned`. Samples near it may still belong to the old one, for about one USB transfer: 6.5 ms at 20 MS/s, 65 ms at 2 MS/s.
 
 ### Recording
 
@@ -254,12 +327,15 @@ namespace modules
 
 struct RecordingStatus
 {
-	enum class State { Off, Recording, Finishing, Failed };
+	enum class State { Off, Armed, Recording, Finishing, Failed };
 
 	State state = State::Off;
+	uint32_t requestId = 0; // the press of REC that this state belongs to
 	double seconds = 0;
 	uint64_t bytes = 0;
+	uint64_t bytesWaiting = 0; // not on the disk yet: "38 MB left" while quitting
 	uint64_t lostSamples = 0;
+	base::FixedString<256> fileName;
 	base::FixedString<128> error; // "Disk full, stopped"
 };
 
@@ -268,12 +344,132 @@ class IRecordable
 public:
 	virtual ~IRecordable() = default;
 
+	virtual bool CanRecord() const { return true; } // false greys out REC
 	virtual void SetRecording(bool on) = 0;
 	virtual RecordingStatus GetRecordingStatus() const = 0;
+
+	// True while a recording needs samples without interruptions: the engine then locks the SDR, see "SDR lock".
+	// For the baseband recorder, and later for decoders such as HRPT. A pop in a radio's audio does no harm.
+	virtual bool NeedsSdrLock() const { return false; }
+};
+
+// How a press of REC reaches the processor. Each one is used once, so a recording never restarts by itself.
+struct RecordingRequest
+{
+	uint32_t id = 0; // a new one with every press
+	bool on = false;
 };
 
 }
 ```
+
+REC looks pressed while the state is `Armed` or `Recording`.
+
+When a recording ends by itself, because the source stopped or the disk is full, the module's `Update()` sets `on` back to false. It compares `requestId` first, so that a status from before the press can't cancel it.
+
+| Event | Radio | Baseband recorder |
+|---|---|---|
+| REC pressed while the source is stopped | `Armed`: starts with the first sample after Play | Same |
+| Source stops, is unplugged or is switched | The file is finished and REC is released | Same |
+| Disk full or another error | `Failed`: the recording stops and REC is released, but stays amber until the next press | Same |
+| Sample rate or decimation changes | The same file continues without the moment in between | Not possible, the SDR is locked |
+| SDR retuned | The file continues | Not possible, the SDR is locked |
+| Converter changed | The file continues | Not possible, the SDR is locked |
+| The user jumps in a played file | The file continues | New capture segment in the same file |
+| Samples lost | The file continues | New capture segment in the same file |
+
+### Writing files
+
+Radio and the recorder share the class that writes their files. It has its own disk thread; the file formats themselves are in `io/`.
+
+```cpp
+namespace modules
+{
+
+// What the main thread knows when REC is pressed
+struct RecordingTarget
+{
+	io::FileFormat format = io::FileFormat::SigMf;
+	std::filesystem::path folder;
+	std::string namePattern; // "{date}_{label}_{freq}"
+	std::string label;
+	std::string description; // SigMF only: hardware settings and processing, as readable text
+};
+
+// What the processing thread knows when a file or a capture segment begins
+struct RecordingStart
+{
+	io::SampleType sampleType = io::SampleType::Ci16;
+	double sampleRate = 0;
+	double centerFrequency = 0;  // Hz, RF
+	uint64_t skippedSamples = 0; // lost right before this segment
+	std::chrono::system_clock::time_point time; // of the first sample, from its block
+};
+
+class RecordingWriter final
+{
+public:
+	void SetTarget(const RecordingTarget& target); // for the next file
+
+	// Processing thread. None of these wait, allocate or touch a file.
+	void BeginFile(const RecordingStart& start);
+	void BeginSegment(const RecordingStart& start);
+	bool Write(std::span<const std::byte> samples); // false if the buffer is full or the file failed
+	void EndFile();
+
+	void Update(); // fetches the status, which comes from the disk thread
+	const RecordingStatus& Status() const;
+	dsp::QueueHealth Health() const;
+
+	void Close(); // finish the open file, then end the thread
+	bool IsClosed() const;
+};
+
+}
+```
+
+- The buffer holds 4 s of samples in the format that is written, so a slice needs far less of it than the full span. A few pieces of it always exist. The disk thread allocates the rest when a file begins, and frees it afterwards.
+- A module is closed only when its writer is closed too.
+- A module's `Health()` covers its input queue and its writer: the fuller of the two, and the gaps of both.
+- The time in the metadata and in the file's name is that of the signal. A slice cut out of a file therefore keeps the time at which it was received.
+- An existing file is never overwritten. The new one gets a number at the end of its name.
+
+### Audio output
+
+```cpp
+namespace audio
+{
+
+struct StereoSample
+{
+	float left = 0;
+	float right = 0;
+};
+
+// One radio's way into the mix
+class MixerInput final : public base::RefCounted
+{
+public:
+	void Write(std::span<const StereoSample> audio); // processing thread: never waits, what doesn't fit is dropped
+	float Fill() const;                              // processing thread: the resampler keeps it half full
+	void SetGain(float gain);                        // any thread; 0 = muted
+};
+
+// Mixes all radios into the one output
+class Mixer final
+{
+public:
+	explicit Mixer(IAudioOut& output);
+
+	base::Ref<MixerInput> AddInput();
+	void RemoveInput(const MixerInput& input);
+	int SampleRate() const;
+};
+
+}
+```
+
+The audio thread reads its list of inputs the same way a producer reads its list of queues: it never locks or frees anything.
 
 ## Sources
 
@@ -286,14 +482,15 @@ enum class SourceState { Unavailable, Stopped, Starting, Running, Stopping };
 struct SourceStatus
 {
 	SourceState state = SourceState::Stopped;
-	uint32_t hardwareGaps = 0;       // since the stream started
-	base::FixedString<96> device;    // "HackRF One · fw 2024.02.1"
-	base::FixedString<128> error;    // why it stopped or can't start
+	uint32_t hardwareGaps = 0;     // since the run started
+	double longestHardwareGap = 0; // seconds
+	base::FixedString<96> device;  // "HackRF One · fw 2024.02.1"
+	base::FixedString<128> error;  // why it stopped or can't start
 };
 
-struct TuningRange
+struct FrequencyRange
 {
-	double lowest = 0; // Hz, at the tuner
+	double lowest = 0; // Hz, RF
 	double highest = 0;
 };
 
@@ -315,9 +512,19 @@ public:
 	virtual void Stop() = 0;
 	virtual SourceStatus GetStatus() const = 0;
 
-	virtual std::optional<TuningRange> GetTuningRange() const = 0; // empty: can't be tuned, like the player
+	// Everything the span can be moved over at the moment. While locked, and for the player, only the current span.
+	virtual FrequencyRange GetTunableRange() const = 0;
 	virtual void Tune(double tunerHz, const dsp::Converter& converter) = 0;
-	virtual double SampleRate() const = 0; // of the DSP stream, as set: the width of the span
+
+	// The span, known even while no blocks arrive
+	virtual double CenterFrequency() const = 0; // Hz, RF: as tuned, or as stored in the file
+	virtual double SampleRate() const = 0;      // of the DSP stream, as set
+
+	// While a module records that needs it, refuses every setting that would interrupt the samples
+	virtual void SetLock(std::string_view holder) = 0; // the label of that module, empty = not locked
+
+	// For the description of a recording: "HackRF One, LNA 24 dB, VGA 30 dB"
+	virtual std::string DescribeHardware() const = 0;
 
 	virtual dsp::BlockStream& DspStream() = 0;
 	virtual dsp::BlockStream& RecordStream() = 0;
@@ -347,8 +554,18 @@ public:
 ```
 
 - `Tune()` takes the tuner's frequency and the converter together, so that a block is never marked with a mix of old and new values. The source only uses the converter to mark its blocks with the RF and to undo mirroring.
-- The player can't be tuned. It marks its blocks with the RF centre frequency stored in the file, and ignores the converter.
+- `GetTunableRange()` covers what can be received, so it reaches half a span beyond the lowest and highest centre frequency of the tuner. It is in RF, with the converter of the last `Tune()`. See "Tunable range" for what the engine does with it.
+- The player can't be tuned. It marks its blocks with the RF centre frequency and the time stored in the file, and ignores the converter passed to `Tune()`. If the file has no time, `time` keeps its default value, and recordings made from it have no `core:datetime` and are named by the current time.
+- **The player has no pause.** Like any source it only has `Start()` and `Stop()`. `Stop()` ends the run, which also finishes recordings, but keeps the position, and `Start()` goes on from there. The Play key in the top bar and the Play and Stop keys in the transport bar call the same two methods.
+- At the end of a file the player stops by itself, unless Loop is on. The next `Start()` then begins at the start of the file.
+- A file plays in real time only.
+- A file has one centre frequency. Our own recordings always do, because of the SDR lock. If the capture segments of a SigMF file from another program have different ones, the player uses the first for the whole file.
+- A looping file is one continuous signal. Going back to the start isn't marked as a jump, the sample count runs on, and a recording simply continues until the user stops it.
 - The centre frequency and the converter belong to the engine, so a source's saved state contains neither.
+- Every device keeps its own settings: the engine stores a source's state by `TypeId()` and device id. The PPM correction, for example, is right for one HackRF only.
+- The source picker is the only place to switch devices. A source's panel just shows the serial number.
+- A source's `Health()` is that of the raw queue in front of its front-end. Samples lost there are missing for everyone, but are counted only there. The source's row in the tooltip adds them to the hardware's gaps.
+- **While it is locked**, the HackRF refuses changes to the sample rate, decimation, baseband filter, clock source and PPM correction. Its panel greys them out and names the module that holds the lock. Gains, Preamp, Bias-T and DC block stay usable. The player refuses changes to the decimation and to its file's rate and centre, but can still jump: a file can be played again.
 - All libhackrf calls run on one device control thread, owned by the HackRF's provider. It opens and sets up the device, looks for devices once a second, and polls the loss counter.
 - All live sources share `SourcePipeline`: block pool, front-end thread and both streams. A new SDR only has to deliver raw buffers and control its hardware.
 
@@ -361,14 +578,8 @@ namespace modules
 class IDemodulator : public IModule
 {
 public:
+	virtual int Number() const = 0;                         // on the spectrum tag and the collapsed sidebar's icon
 	virtual void SetInput(dsp::BlockStream* dspStream) = 0; // null: no source
-};
-
-// What a module gets from the app when it is created
-struct ModuleContext
-{
-	audio::Mixer& mixer;
-	std::filesystem::path recordingFolder; // the default, before the user picks another one
 };
 
 struct DemodulatorType
@@ -376,7 +587,7 @@ struct DemodulatorType
 	std::string_view typeId; // "radio"
 	std::string_view name;   // "Radio"
 	std::string_view hint;   // "FM AM SSB CW", in the add menu
-	std::unique_ptr<IDemodulator> (*create)(ModuleContext& context);
+	std::unique_ptr<IDemodulator> (*create)(ModuleContext& context, int number);
 };
 
 // Filled once at startup, see "Registration"
@@ -393,9 +604,17 @@ public:
 }
 ```
 
+The engine gives a new demodulator the lowest number that no other one of its type has. It never changes while the module is open, and is saved with the session. Without a label of its own, a module is called by its type's name and number: "Radio 2".
+
 ## Baseband recorder
 
-There is exactly one, so `BasebandRecorder` is a plain class that implements `IModule`, `IRecordable` and, in Slice mode, `ITunable`. Its `SetInput(IIqSource*)` gets the whole source: Full mode takes the Record stream, Slice mode the DSP stream.
+There is exactly one, so `BasebandRecorder` is a plain class that implements `IModule`, `IRecordable` and, in Slice mode, `ITunable`. Its `SetInput(IIqSource*)` gets the whole source: Full mode takes the Record stream, Slice mode the DSP stream. It connects to the stream only while it is armed or recording. The source can also be the player, to cut a slice out of a recording, decimate it or convert its format. The recorder needs no code of its own for this.
+
+- **While it records**, it needs the SDR lock, and its own capture mode and format and the slice's width and frequency are locked too. A stray click or drag can't damage a long recording.
+- **One condition decides all of this:** REC is on, and the source is starting or running. `NeedsSdrLock()` and `CanTune()` both return it, so the two locks always start and end together. It looks at what the main thread has asked for, not at the status, so there is no moment after the press in which something could still be changed.
+- **The recorder enforces its lock itself.** `SetCenter()` is ignored, `SetSettings()` keeps the locked fields as they are, and `LoadState()` fails. The UI only shows it: a padlock on the dial, greyed out controls, and a slice that can be selected but not dragged in the spectrum.
+- **The processing thread knows nothing about the lock.** Its offset simply never changes, so the oscillator and filters run through without a jump.
+- **If the slice is wider than the span**, `CanRecord()` is false. This can't change during a recording, because the sample rate and the centre frequency are locked.
 
 ## Panels
 
@@ -477,18 +696,19 @@ struct RadioModeSettings
 struct RadioSettings
 {
 	int version = 1;
-	double frequency = 100'000'000;
 	RadioMode mode = RadioMode::Wfm;
 	RadioModeSettings wfm;
 	RadioModeSettings nfm{.lowEdge = -6'250, .highEdge = 6'250, .snapHz = 12'500};
-	// ... am, ssb, cw, and what only one mode has, such as stereo and de-emphasis
+	RadioModeSettings ssb{.lowEdge = 300, .highEdge = 2'700, .snapHz = 10}; // as for USB, LSB mirrors the edges
+	// ... am, cw, and what only one mode has, such as stereo and de-emphasis
 
 	// Left alone by bookmarks
-	std::string label = "Radio 1";
+	std::string label; // empty: "Radio" and its number
 	float volume = 0.7f;
 	bool muted = false;
 	std::filesystem::path recordingFolder;
 	std::string recordingName = "{date}_{label}_{freq}";
+	bool recordOnlyWhenOpen = true; // leaves out everything while the squelch is closed, in one file
 };
 
 struct RadioStatus
@@ -496,25 +716,28 @@ struct RadioStatus
 	float signalDb = -120;
 	float audioLevel = 0;
 	bool squelchOpen = false;
+	bool spanTooNarrow = false; // silent, because the band doesn't fit; the summary says so
 	base::FixedString<8> stationName;
 	base::FixedString<64> radioText;
 };
 
-// What the main thread sends to the processor. Recording isn't a setting, so it isn't saved.
+// What the main thread sends to the processor. Only the settings are part of SaveState().
 struct RadioControl
 {
 	RadioSettings settings;
-	bool recording = false;
+	double frequency = 100'000'000; // Hz, RF
+	dsp::Converter converter;       // that gave this frequency
+	RecordingRequest recording;
 };
 
 class RadioModule final : public IDemodulator, public ITunable, public IRecordable
 {
 public:
-	explicit RadioModule(ModuleContext& context);
+	RadioModule(ModuleContext& context, int number);
 
 	const RadioSettings& Settings() const;
 	void SetSettings(const RadioSettings& settings); // keeps the copy, writes _control, wakes the thread
-	const RadioStatus& Status();
+	const RadioStatus& Status() const;               // as of the last Update()
 
 	// ... IDemodulator, ITunable and IRecordable
 
@@ -522,6 +745,7 @@ private:
 	RadioControl _current; // the main thread's master copy
 	base::TripleBuffer<RadioControl> _control;
 	base::TripleBuffer<RadioStatus> _status;
+	RecordingWriter _writer;
 	std::unique_ptr<IBlockProcessor> _processor;
 	std::unique_ptr<ProcessingThread> _thread; // last, so that it ends before anything it uses
 };
@@ -548,35 +772,75 @@ void RadioPanel::DrawBody()
 `engine::Receiver` lives on the main thread and is the only owner of modules. It does everything that involves more than one of them:
 
 - **Active source:** creates it, starts and stops it, and connects the demodulators and the recorder to its streams.
-- **Frequencies:** owns the SDR's centre frequency and the converter, and calls `Tune()`.
+- **Frequencies:** owns the SDR's centre frequency and the converter, and calls `Tune()`. With the player, it takes the centre frequency from the source instead, and passes an empty converter to all modules: a file already stores the RF. The converter key is greyed out, and the user's choice comes back with the next SDR.
 - **Span rules:** keeps every band inside the span, through `ITunable`.
-- **Session and bookmarks:** stores each module as its `TypeId()`, its frequency and the JSON from `SaveState()`.
+- **SDR lock:** holds it as long as a module needs it, see below.
+- **Session and bookmarks:** stores each module as its `TypeId()`, its frequency and the JSON from `SaveState()`. A bookmark has the band in place of the frequency. A demodulator's number and a source's device id are stored with the session.
 - **Closing modules:** see below.
+
+Once per frame, before the UI is drawn, the engine
+
+1. calls `Update()` on every module, including those that are closing,
+2. passes the SDR lock on to the source,
+3. applies the span rules,
+4. destroys the modules that are closed.
+
+### Span rules
+
+A band can leave the span in many ways: the SDR is retuned, a panel switches to a wider mode or filter, or the sample rate drops. Panels talk only to their own module, so the engine doesn't react to each of these. It checks all bands once per frame:
+
+- **A band that sticks out** is moved inwards until it touches the edge. The SDR stays where it is.
+- **A band wider than the span** can't fit. Only its centre is kept inside the span. A radio is silent and says why in its summary; the slice can't be recorded.
+
+Only tuning a demodulator past the edge with its dial, or clicking a bookmark outside the span, retunes the SDR, just enough. The engine tunes both in the same call, so the check finds nothing to correct.
+
+### Tunable range
+
+The source's `GetTunableRange()` is the only limit for tuning. The engine and the UI don't ask why it is what it is: the hardware's limits, the converter, the SDR lock, or a file that can't be tuned.
+
+- **The span** must stay inside the range. If the range is no wider than the span, the SDR can't be tuned at all. Its dial is then locked, and every Baseband bookmark is greyed out, even one for the current centre frequency.
+- **A demodulator's dial** stops where its band reaches the end of the range.
+- **A bookmark** is greyed out if its band doesn't fit into the range. The band of a Baseband bookmark is the whole span around its centre frequency.
+
+### SDR lock
+
+The SDR is locked while any module's `NeedsSdrLock()` is true: from the press of REC, or from Play if the recording was armed, until REC is released. Several modules can hold the lock at once. The engine asks them and updates the source's lock before every tuning request, so no request slips through within a frame.
+
+While the SDR is locked:
+
+- **The tunable range** is only the current span. So the SDR can't be retuned, radios can be tuned inside the span, and bookmarks outside it are greyed out, all without a rule of their own.
+- **Bookmarks of slices and Baseband bookmarks** are always greyed out, even inside the span, whichever module holds the lock. There is only one SDR and one baseband recorder, so there is never another one to apply them to. This is the one rule for bookmarks that doesn't come from the tunable range.
+- **The source refuses** everything else that would interrupt the samples, see `SetLock()`.
+- **The module that records** locks its own tuning through `CanTune()`, if that would damage its recording as well. The engine's lock is only about the source.
+- **The converter** can't be changed. It belongs to the engine, so the engine refuses it, not the source. The popover still opens, with everything greyed out.
+- **Stopping or switching the source** is still possible, and finishes the recording.
 
 ### Removing a module
 
 1. The user presses ×. The sidebar destroys the panel and the engine calls `Close()`.
-2. The engine moves the module to a list of closing modules.
+2. The engine moves the module to a list of closing modules. Its number is free again.
 3. The module works off its queue, writes the file's metadata and closes the file.
-4. The engine looks at the list once per frame and destroys the modules that are closed.
+4. The engine destroys it once it is closed.
 
 ### Quitting
 
-1. The source stops and the engine closes all modules, as above.
+1. The engine saves the session, stops the source and closes all modules, as above.
 2. The window stays open until the last one is closed. If that takes noticeable time, it shows which recordings are being finished (plate Q on the canvas).
-3. "Quit now", or closing the window a second time, ends the app at once. The recordings stay usable, because their metadata is written when they start, but the last seconds may be missing.
+3. "Quit now", or closing the window a second time, ends the process at once, without running destructors: those would wait for the threads. The recordings stay usable, because their metadata is written when they start and a WAV header is kept up to date, but the last seconds may be missing.
 
 ### Stopping
 
-When the source stops or is unplugged, the streams end. Open recordings are finished, and the modules stay ready for the next start.
+When the source stops or is unplugged, the run ends. Open recordings are finished, REC is released, and the modules stay ready for the next start.
 
 ## Files
 
 | Where | What |
 |---|---|
 | `base/` | `TripleBuffer`, `FixedString`, `Ref`, `RefCounted` |
-| `dsp/` | `Block`, `BlockQueue`, `BlockStream`, `Converter`, front-end |
-| `modules/` | The interfaces, `ModuleRegistry`, `ProcessingThread`, `SourcePipeline` |
+| `dsp/` | `Block`, `StreamReader`, `BlockStream`, `Converter`, front-end |
+| `audio/` | `Mixer`, `MixerInput`, `IAudioOut` |
+| `io/` | The file formats: SigMF, later FLAC and WAV |
+| `modules/` | The interfaces, `ModuleRegistry`, `ProcessingThread`, `RecordingWriter`, `SourcePipeline` |
 | `modules/panels/` | `IModulePanel`, `PanelRegistry` |
 | `modules/demods/radio/` | Two libraries: `radio` without ImGui, `radio-panel` with it |
 | `engine/` | `Receiver`. Uses the modules, never the panels |

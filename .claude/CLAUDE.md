@@ -7,7 +7,7 @@ Status: the app opens its window (Vulkan, ImGui, theme picker) with a placeholde
 ## Design
 - The design lives in the claude.ai Design canvas "SDR app — GUI options": https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG (slug `0d7914b1-a60d-4f31-b5f0-388f19991ea9`). It is the source of truth for the UI and its behaviour. **Read the relevant plate and notes before implementing a piece of UI**
 - Read it with the claude-artifacts tools `list_files` and `read_file` (`read_artifact` doesn't show its content). `project/canvas.json` has the pages, plate titles and all the notes; each plate is `project/<Name>.dc.html`
-- Pages: "Chosen design" (`hybrid`: main window plates A to Q, popovers, and the decisions and behaviour notes), "Window & tabs" (`window`), "Popover behaviour" (`popovers`), "Proposed imgui-bevel controls" (`controls`)
+- Pages: "Chosen design" (`hybrid`: main window plates A to R, popovers, and the decisions and behaviour notes), "Window & tabs" (`window`), "Popover behaviour" (`popovers`), "Proposed imgui-bevel controls" (`controls`)
 - Most Hybrid* plates are thin variants that mount `Hybrid.dc.html`; `Spectrum.dc.html` is the shared spectrum + waterfall
 - The controls are designed in the Design System "imgui-bevel": https://claude.ai/artifact/N2LaX7UvqztMoBiP9RSoWe (slug `aa3fb890-278e-4d7f-968a-ef03dbdc9d97`)
 - `docs/architecture.md` has the non-UI side of the design: streams, threads, modules, DSP, recording formats. Read it before working on sources, demodulators or the recorder

@@ -5,10 +5,12 @@ The engineering side of the ImSDR design, condensed from the notes on the [desig
 ## Modules
 
 - **IQ sources**: HackRF and the baseband player first; RTL-SDR and Airspy later. Exactly one is active, and its settings fill the SDR window.
-- **Demodulators**: zero or more instances, added and removed at runtime. Radio first (WFM, NFM, AM, USB, LSB, CW); LRPT, HRPT and LRIT/HRIT later. Each provides a window body, a settings popover, its band for the spectrum, a summary line and status items.
+- **Demodulators**: zero or more instances, added and removed at runtime. Radio first (WFM, NFM, AM, USB, LSB, CW); LRPT, HRPT and LRIT/HRIT later. Each provides a window body, a settings popover, its band for the spectrum, a summary line and its row in the status bar's tooltip.
 - **Baseband recorder**: records the full span, or a slice that is tuned like a demodulator.
 
-Demodulators, the recorder and the source share one API: serialize and deserialize to JSON everything their UI can set, and propose a bookmark name. The same JSON stores bookmarks and restores the session.
+Demodulators, the recorder and the source share one API: serialize and deserialize to JSON everything their UI can set, and propose a bookmark name. The same JSON stores bookmarks and restores the session. Frequencies are stored next to it, by the engine.
+
+A new demodulator gets the lowest number that no other one of its kind has, and keeps it while it is open.
 
 ## Two streams per source
 
@@ -20,9 +22,10 @@ Nothing outside a source sees anything but these two streams.
 | Content | Converted, DC-blocked, decimated | Decimation off: the hardware bytes as received. Decimation on: the same buffer as the DSP stream |
 | Used by | FFT and waterfall, demodulators, slice recording | Full-span recording |
 
-Each block carries its sample rate, RF centre frequency, a running sample count, and flags for dropped samples and a retune inside the block.
+A **run** lasts from one start of the source to its end. Sample rate, decimation and format are fixed within a run; changing one ends the run and begins another.
 
-The Record stream also carries a format tag, an effective-bits hint (about 8 + ½·log2 D for an 8-bit source decimated by D) and a processing note. The recorder decides everything from those three.
+- Each block carries its RF centre frequency, a running sample count, and flags for dropped samples and a retune.
+- Each run carries its sample rate, a format tag and an effective-bits hint (about 8 + ½·log2 D for an 8-bit source decimated by D). With the processing notes in the blocks (DC-blocked, mirrored), that is all the recorder needs to choose its format.
 
 ### Front-end
 
@@ -40,7 +43,7 @@ hardware buffer -> cf32 (LUT for 8-bit), un-mirror -> DC block -> half-band casc
 Every independent consumer of samples has its own thread and its own queue. A slow or stuck consumer loses its own blocks and affects nobody else.
 
 ```
-USB thread --+-- raw --------------> recorder -> disk thread
+USB thread --+-- raw --------------> recorder -> disk buffer -> disk thread
 (copy only)  +-> front-end --+-----> recorder (slice or decimated)
                              +-----> radio 1 -> audio ring -> SDL audio
                              +-----> AHRPT -> own decode/write threads
@@ -55,7 +58,7 @@ Main thread: UI, spectrum FFT, drawing
 | Front-end | Conversion, DC block, decimation; publishes the DSP stream | Raised |
 | One per demodulator | Its whole chain, up to the audio ring | Raised |
 | Recorder | Slice extraction and format conversion | Raised |
-| Disk, one per open file | `write()` only | Normal |
+| Disk, one per radio and one for the recorder | Opens, writes and closes the files | Normal |
 | Device control | All calls that configure the hardware | Normal |
 | SDL audio | Mixes the audio rings | Set by SDL |
 | Main | UI, spectrum FFT, drawing | Normal |
@@ -85,20 +88,28 @@ Measured on the development PC (Ryzen 9 9950X3D), with a timer in place of a rea
 ## IQ blocks
 
 - Blocks are reference-counted, shared by all consumers, and never changed after they are published. They come from a pool allocated in advance.
-- Each consumer has a bounded queue:
+- Each consumer has a bounded queue, and a new one for every run:
 
 | Queue | Depth | Memory at 20 MS/s |
 |---|---|---|
-| Recorder, raw | 4 s | 160 MB |
+| Front-end, raw | 0.25 s | 10 MB |
+| Recorder, raw | 0.25 s | 10 MB |
+| Recorder, slice or decimated | 0.25 s | 40 MB or less |
 | Decoder | 1 s | 160 MB |
 | Radio, spectrum | 0.25 s each | 40 MB each |
 
+- The long reserve for a slow disk comes after the recorder: a buffer of 4 s in the format that is written. That is 160 MB for the raw full span at 20 MS/s, but only 64 MB for a 4 MHz slice in ci16. It exists only while recording.
+- The producer reads a list of queues that never changes. To add or remove a consumer, the main thread puts a new list in its place, and frees the old one when the producer can't be using it any more. So the producer needs no lock.
+- A source is destroyed only after all its blocks are back in the pool.
+
 - A jump in the running sample count tells a consumer that it missed blocks, and how many samples.
-- A gap in a recording starts a new SigMF capture segment whose `core:global_index` shows its length. The metadata file is written at the start of a recording, so the data stays usable after a crash.
+- A gap in a recording starts a new SigMF capture segment whose `core:global_index` shows its length. The metadata file is written at the start of a recording, and a WAV header is brought up to date every few seconds, so the data stays usable after a crash.
 
 ## Module control
 
 The UI never calls into a running module. It sets the state the module should have, and the module's own thread applies it between two blocks. For a source, the device control thread applies the hardware settings.
+
+Once per frame, before the UI is drawn, the engine fetches the status of every module and checks the rules that involve more than one of them, such as the SDR span.
 
 ## Signal processing code
 
@@ -119,7 +130,7 @@ The UI never calls into a running module. It sets the state the module should ha
 
 ## Frequencies and tuning
 
-- The UI shows RF everywhere. A converter only recalculates frequencies and never touches the hardware settings.
+- The UI shows RF everywhere. A converter only recalculates frequencies and never touches the hardware settings. A played file already stores the RF, so the converter isn't used and its key is greyed out.
 
 | Converter | RF |
 |---|---|
@@ -127,16 +138,30 @@ The UI never calls into a running module. It sets the state the module should ha
 | Up-converter | SDR − LO |
 | LO above RF | LO − SDR; the signal arrives mirrored and the front-end flips it back |
 
-- Demodulators and the slice always stay inside the SDR span. Retuning the SDR clamps them. Tuning one past the edge with its dial retunes the SDR just enough; dragging it in the spectrum stops at the edge.
-- Bookmarks store absolute RF and the module's state, and nothing about the converter. Applying one to a radio changes only what belongs to the signal; label, volume, mute and recording settings stay.
+- Demodulators and the slice always stay inside the SDR span. A band that sticks out is moved inwards, whether the cause is a retune of the SDR, a wider mode or filter, or a lower sample rate.
+- Only tuning a demodulator past the edge with its dial, or clicking a bookmark outside the span, retunes the SDR, just enough. Dragging it in the spectrum stops at the edge.
+- The source reports its tunable range: normally everything the hardware can receive through the current converter, but only the current span while the SDR is locked or a file is played. Dials stop at its ends, and bookmarks that don't fit into it are greyed out. While the SDR is locked, bookmarks of slices and Baseband bookmarks are always greyed out. With a file, Baseband bookmarks are too.
+- A band can be wider than the whole span: 2 MS/s decimated by 16 leaves 125 kHz, less than any WFM filter. The radio is then silent and its summary says why. A slice that doesn't fit can't be recorded.
+- The HackRF doesn't say which sample is the first on a new frequency. Around a retune, up to one USB transfer of samples may be marked with the wrong one: 6.5 ms at 20 MS/s, 65 ms at 2 MS/s.
+- Bookmarks store the band in absolute RF and the module's state, and nothing about the converter. Applying one to a radio changes only what belongs to the signal; label, volume, mute and recording settings stay.
 
 ## Recording
 
 - **Native tag**: bytes are written verbatim, except with a mirroring converter (see below). ci16 and cf32 are optional.
 - **cf32 tag** (decimated or slice): ci16 by default, with ±1.0 at ±16384. cf32 when the effective bits exceed about 14, or when the user picks it.
 - No dither and no noise shaping: the signal's own noise is well above one ci16 step.
-- A sample rate or decimation change closes the file and opens a new one. A retune or a converter change becomes a new capture segment in the same file.
-- Format: SigMF. FLAC and WAV/RF64 are optional extras.
+- **SDR lock:** a module can ask for it while it records, because an interruption would ruin data such as HRPT. The SDR's tuning, sample rate, decimation, baseband filter, clock source and PPM correction are then locked, and so are all converter settings. The baseband recorder uses it in Full and Slice mode, and later decoders will. Radio doesn't: a short pop in the audio does no harm.
+- So a baseband recording is one file with one sample rate and one centre frequency. Lost samples, and a jump in a file being played, begin a new capture segment. A looping file is one continuous signal: going back to the start is not a jump.
+- The baseband recorder also records from a file being played: Slice cuts a part out of a wide recording. Full converts it to another format or, with the player's decimation on, to a lower sample rate; with neither, it copies the file's own bytes.
+- A recording keeps the time at which the signal was received, also when it is made from a file.
+- A radio's audio file continues when the sample rate or decimation changes, because its own rate stays the same.
+- When the source stops or the disk is full, the recording ends and REC is released. The next start of the source doesn't record by itself.
+- Pressing REC while the source is stopped arms the recording: it starts with the first sample after Play.
+- While a baseband file is open, the recorder's capture mode and format and the slice's width and frequency are locked too.
+- An existing file is never overwritten.
+- Baseband format: SigMF. FLAC and WAV/RF64 are optional extras.
+- Audio format: WAV first, 16-bit at 48 kHz, as RF64 beyond 4 GB. FLAC comes later and is then the default. The file is always stereo, because a radio can change between WFM and a mono mode while it records.
+- A radio can leave out everything while its squelch is closed. It stays one file, so the times of the single transmissions are lost.
 - Only standard SigMF fields, no extension of our own. `core:frequency` is the RF centre, so the player needs no converter. Converter, gain and processing go into `core:description` as readable text.
 - Every recording is upright. With a mirroring converter, the recorder swaps I and Q of raw samples as it writes them.
 - Removing a module, stopping or quitting always flushes, writes the header or trailer, and closes the file.
@@ -148,14 +173,16 @@ The UI never calls into a running module. It sets the state the module should ha
 | HackRF unplugged | Receiving stops and Play greys out. After replugging, Play works again but receiving doesn't restart by itself |
 | No device at startup | The source picker starts on the baseband player |
 | Dropped samples | Status bar readouts turn amber, see "Status bar" |
-| Disk full | Recording stops, the REC key turns amber, the summary says so |
+| Disk full | Recording stops and REC is released. The key stays amber until it is pressed again, and the summary says so |
 | File fails to open | The player shows the reason in place of the file name |
+| SigMF file with more than one centre frequency | The player uses the first one for the whole file. Our own recordings always have one |
 
 ## Status bar
 
-- **Buffer**: the fullest queue, not counting the spectrum.
+- **Buffer**: the fullest queue or disk buffer, not counting the spectrum.
 - **Dropped**: how many times the HackRF, a demodulator or the recorder lost samples. It counts gaps, not samples, because the HackRF's firmware reports only how many gaps there were and the longest one. This needs USB API 1.06 or newer. Blocks skipped by the spectrum don't count.
-- A tooltip breaks both down per module (plate P on the canvas).
+- A gap counts only where it happened. Samples lost in the raw queue in front of the front-end are missing for every radio, but count once, for the HackRF.
+- A tooltip breaks both down per module (plate P on the canvas). The HackRF's row shows the raw queue in front of the front-end.
 - Each thread keeps its own atomic counters and the UI only reads them.
 
 ## Audio
@@ -172,6 +199,7 @@ The SDR and the sound card run on separate clocks that never match exactly. Each
 - Never reuse a field name. When a setting changes its type, unit or meaning, add a new field and let the old one be ignored.
 - Enum names are fixed once released. An unknown name is an error, so the whole module would fall back to its defaults.
 - A file that can't be parsed never stops the app: the module falls back to its defaults.
+- Each device has its own settings, stored by serial number. The PPM correction of one HackRF is wrong for another.
 
 ## Files on disk
 
