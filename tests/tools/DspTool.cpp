@@ -5,6 +5,7 @@
 
 #include "dsp/DcBlock.hpp"
 #include "dsp/HalfbandDecimator.hpp"
+#include "dsp/Resampler.hpp"
 #include "dsp/SampleConversion.hpp"
 #include "dsp/SignalLevel.hpp"
 #include "io/SigMfReader.hpp"
@@ -58,6 +59,19 @@ static void Decimate(const Arguments& arguments)
 	});
 }
 
+static void Resample(const Arguments& arguments)
+{
+	dsp::Resampler resampler(arguments.Number("input_rate"), arguments.Number("output_rate"),
+		arguments.Number("passband"), arguments.Integer("block"));
+	resampler.SetCorrection(arguments.Number("correction"));
+	std::vector<Complex> output(static_cast<size_t>(resampler.MaxOutputSamples()));
+	ForEachBlock<Complex>(arguments, [&](std::span<const Complex> samples)
+	{
+		const int count = resampler.Process(samples, output.data());
+		WriteBlock<Complex>(std::span(output).first(static_cast<size_t>(count)));
+	});
+}
+
 // The power and the peak of each block
 static void Measure(const Arguments& arguments)
 {
@@ -93,6 +107,7 @@ static const Routines kRoutines = {
 	{"decimate", Decimate},
 	{"measure_level", Measure},
 	{"read_sigmf", ReadSigMf},
+	{"resample", Resample},
 };
 
 } // namespace tools

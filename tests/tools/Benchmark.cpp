@@ -6,6 +6,7 @@
 #include "base/AlignedBuffer.hpp"
 #include "dsp/DcBlock.hpp"
 #include "dsp/HalfbandDecimator.hpp"
+#include "dsp/Resampler.hpp"
 #include "dsp/SampleConversion.hpp"
 #include "dsp/SignalLevel.hpp"
 
@@ -64,9 +65,20 @@ static void MeasureFrontEnd()
 	}
 }
 
+static void MeasureAudio()
+{
+	constexpr int kAudioSamples = 4800;
+	base::AlignedBuffer<Complex> samples(kAudioSamples);
+	dsp::Resampler resampler(48'000, 48'000, 20'000, kAudioSamples);
+	resampler.SetCorrection(1.0001);
+	base::AlignedBuffer<Complex> output(static_cast<size_t>(resampler.MaxOutputSamples()));
+	Measure("audio resampler", 48'000, kAudioSamples, [&] { resampler.Process(samples.Span(), output.Data()); });
+}
+
 } // namespace tools
 
 int main()
 {
 	tools::MeasureFrontEnd();
+	tools::MeasureAudio();
 }

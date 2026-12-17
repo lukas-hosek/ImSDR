@@ -36,6 +36,11 @@ TEST(IntegersLoadAsFloats)
 	CheckIntegerLoad<int16_t>();
 }
 
+TEST(FactorsLoadTwice)
+{
+	CHECK((ToArray(Float8::LoadTwice(kCounting.data())) == std::array<float, 8>{1, 1, 2, 2, 3, 3, 4, 4}));
+}
+
 TEST(FloatsStoreAsIntegersWithRoundingAndLimits)
 {
 	const std::array<float, 8> floats = {0.4f, 0.6f, -0.6f, 32767, 32768, 1e6f, -1e6f, -32768};

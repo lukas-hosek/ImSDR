@@ -11,6 +11,13 @@
 namespace test
 {
 
+// Everything is many times slower then, so that long simulations have to be shorter
+#if defined(__SANITIZE_THREAD__) || defined(__SANITIZE_ADDRESS__)
+constexpr bool kHasSanitizer = true;
+#else
+constexpr bool kHasSanitizer = false;
+#endif
+
 using TestFunction = void (*)();
 
 // One static instance per test. The test program runs them in the order of the source files.

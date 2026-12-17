@@ -34,6 +34,13 @@ public:
 		return FromIntegers(_mm256_cvtepi16_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(source))));
 	}
 
+	// Four floats, each of them twice in a row: the factors for four complex numbers
+	static Float8 LoadTwice(const float* source)
+	{
+		const __m256i order = _mm256_setr_epi32(0, 0, 1, 1, 2, 2, 3, 3);
+		return Float8(_mm256_permutevar8x32_ps(_mm256_castps128_ps256(_mm_loadu_ps(source)), order));
+	}
+
 	void Store(float* destination) const { _mm256_storeu_ps(destination, _value); }
 	void Store(std::complex<float>* destination) const { Store(reinterpret_cast<float*>(destination)); }
 

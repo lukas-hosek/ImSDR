@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** 13 of 36 steps done. Next step: 4.1.
+**Progress:** 14 of 36 steps done. Next step: 4.2.
 
 ## Rules for the work
 
@@ -80,7 +80,7 @@ At the end, a file plays with a live spectrum and waterfall.
 
 ## Part 4: Radio
 
-- [ ] **4.1 Audio.** `IAudioOut`, `SdlAudioOut`, `Mixer`, resampler that follows the ring's level.
+- [x] **4.1 Audio.** `IAudioOut`, `SdlAudioOut`, `Mixer`, resampler that follows the ring's level.
   *Check:* with a fake output whose clock is off by ±200 ppm for an hour of simulated time: no gaps, steady level.
 - [ ] **4.2 Channel and WFM mono.** Double-precision oscillator, decimating channel filters, FM demodulation, de-emphasis, `RadioModule`, `RadioPanel`.
   *Check:* tone distortion and noise against the numpy reference; no allocation while processing, checked by a test hook. The first audible station.

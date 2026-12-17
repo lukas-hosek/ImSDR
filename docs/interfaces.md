@@ -21,7 +21,7 @@ The module works without its panel, so tests and the engine need no window.
 main thread                              module's own thread
 
 RadioPanel --SetSettings()--> RadioModule ==TripleBuffer==> RadioProcessor <-- StreamReader <-- source
-           <---Status()------             <=TripleBuffer===                 --> audio ring, RecordingWriter
+           <---Status()------             <=TripleBuffer===                 --> audio queue, RecordingWriter
 ```
 
 **The thread rule:** everything in this document is called on the main thread and returns at once, unless a comment says otherwise. Work that takes time is started by the call, and its result shows up in the status. Starting a run allocates the memory for its blocks, which takes about 10 ms at 20 MS/s, and opening a file reads its metadata.
@@ -464,36 +464,56 @@ public:
 namespace audio
 {
 
+constexpr int kSampleRate = 48'000; // of everything that is sound, also of recordings
+
 struct StereoSample
 {
 	float left = 0;
 	float right = 0;
 };
 
-// One radio's way into the mix
+// Calculates the audio that is played next
+class IAudioRenderer
+{
+public:
+	virtual void Render(std::span<StereoSample> audio) = 0; // audio thread
+};
+
+// The sound card
+class IAudioOut
+{
+public:
+	virtual void Start(IAudioRenderer& renderer) = 0;
+	virtual void Stop() = 0; // once it returns, the renderer isn't used any more
+};
+
+// One radio's way into the mix: a queue that is kept half full
 class MixerInput final : public base::RefCounted
 {
 public:
 	void Write(std::span<const StereoSample> audio); // processing thread: never waits, what doesn't fit is dropped
-	float Fill() const;                              // processing thread: the resampler keeps it half full
 	void SetGain(float gain);                        // any thread; 0 = muted
+	float Fill() const;                              // any thread
 };
 
 // Mixes all radios into the one output
-class Mixer final
+class Mixer final : public IAudioRenderer
 {
 public:
-	explicit Mixer(IAudioOut& output);
+	explicit Mixer(IAudioOut& output); // the output has to outlive the mixer
 
 	base::Ref<MixerInput> AddInput();
 	void RemoveInput(const MixerInput& input);
-	int SampleRate() const;
 };
 
 }
 ```
 
-The audio thread reads its list of inputs through a `base::Snapshot`, as a producer reads its list of queues: it never locks or frees anything.
+- The audio thread reads the list of inputs through a `base::Snapshot`, as a producer reads its list of queues: it never locks or frees anything.
+- `Write()` gets audio at exactly 48 kHz by the clock of the signal, and fits it to the clock of the sound card. A radio doesn't have to know about that.
+- A radio calls `Write()` once per block, because the level of the queue is judged by the regular rhythm of the calls.
+- A radio whose squelch is closed writes silence, so that its queue doesn't run dry.
+- `SdlAudioOut` is in a library of its own, `imsdr_sdl_audio`, so that the modules need no SDL.
 
 ## Sources
 
@@ -893,7 +913,7 @@ When the source stops or is unplugged, the run ends. Open recordings are finishe
 |---|---|
 | `base/` | `TripleBuffer`, `Snapshot`, `SpscQueue`, `FixedString`, `Ref`, `RefCounted`, `SetUpCurrentThread()` |
 | `dsp/` | `Block`, `BlockPool`, `StreamReader`, `BlockStream`, `Converter`, front-end |
-| `audio/` | `Mixer`, `MixerInput`, `IAudioOut` |
+| `audio/` | `Mixer`, `MixerInput`, `IAudioOut`, `SdlAudioOut` |
 | `io/` | The file formats: SigMF, later FLAC and WAV |
 | `modules/` | The interfaces, `ModuleRegistry`, `ProcessingThread`, `RecordingWriter`, `SourcePipeline` |
 | `modules/panels/` | `IModulePanel`, `PanelRegistry`, `DecimationKeys` |

@@ -25,6 +25,9 @@ imsdr_add_test(base
 		base/SnapshotTest.cpp base/AlignedBufferTest.cpp base/SimdTest.cpp
 	LIBRARIES imsdr_base)
 imsdr_add_test(dsp SOURCES dsp/ConverterTest.cpp dsp/BlockPoolTest.cpp dsp/BlockStreamTest.cpp LIBRARIES imsdr_dsp)
+imsdr_add_test(audio
+	SOURCES audio/MixerInputTest.cpp audio/MixerTest.cpp audio/SdlAudioOutTest.cpp
+	LIBRARIES imsdr_audio imsdr_sdl_audio SDL3::SDL3-static)
 imsdr_add_test(io SOURCES io/SigMfReaderTest.cpp LIBRARIES imsdr_io)
 imsdr_add_test(modules
 	SOURCES modules/FrontEndProcessorTest.cpp modules/HackRfSourceTest.cpp modules/PlayerSourceTest.cpp

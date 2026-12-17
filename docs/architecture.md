@@ -47,7 +47,7 @@ Every independent consumer of samples has its own thread and its own queue. A sl
 ```
 USB thread --+-- raw --------------> recorder -> disk buffer -> disk thread
 (copy only)  +-> front-end --+-----> recorder (slice or decimated)
-                             +-----> radio 1 -> audio ring -> SDL audio
+                             +-----> radio 1 -> audio queue -> SDL audio
                              +-----> AHRPT -> own decode/write threads
                              +-----> spectrum (skips if late)
 HackRF control thread: tuning, gain, loss counter
@@ -59,11 +59,11 @@ Main thread: UI, spectrum FFT, drawing
 | USB (libhackrf's own) | Copies the transfer into a block and queues it, nothing else | Realtime |
 | Player, instead of the USB thread | Reads the file, and delivers the blocks at the rate at which they were received | Raised |
 | Front-end | Conversion, level, DC block, decimation; publishes the DSP stream | Raised |
-| One per demodulator | Its whole chain, up to the audio ring | Raised |
+| One per demodulator | Its whole chain, up to the audio queue | Raised |
 | Recorder | Slice extraction and format conversion | Raised |
 | Disk, one per radio and one for the recorder | Opens, writes and closes the files | Normal |
 | Device control | All calls that configure the hardware | Normal |
-| SDL audio | Mixes the audio rings | Set by SDL |
+| SDL audio | Mixes the audio queues | Set by SDL |
 | Main | UI, spectrum FFT, drawing | Normal |
 
 1. **Never wait for a consumer.** A push to a full queue fails at once and only that consumer misses the block.
@@ -91,6 +91,7 @@ Measured on the development PC (Ryzen 9 9950X3D), with a timer in place of a rea
 | One `write()` during a large file copy | Up to 166 ms |
 | Mixing and decimating one radio at 20 MS/s | About 2.5% of a core |
 | Front-end at 20 MS/s: conversion, level, DC block, decimation | 0.1%, 0.4%, 0.5% and up to 3.7% of a core |
+| Fitting one radio's audio to the clock of the sound card | Less than 0.1% of a core |
 
 ## IQ blocks
 
@@ -206,7 +207,18 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 
 All radios are mixed into one output. A radio's volume is its level in the mix. Muting it doesn't affect its recording.
 
-The SDR and the sound card run on separate clocks that never match exactly. Each radio's final resampler adjusts its ratio very slightly to keep its audio ring half full. Recordings are taken before that adjustment, so they keep the exact sample rate.
+Everything is 48 kHz stereo in 32-bit float, up to the sound card. SDL opens the system's default output, and follows it when the user picks another one. Without a sound card everything else still works.
+
+The SDR and the sound card run on separate clocks that never match exactly, so each radio has a queue of 250 ms that is kept half full:
+
+- A resampler in front of the queue stretches or shortens the audio. It follows the average level over about 50 seconds, because a quick change could be heard as a wobbling pitch. It settles at the difference of the two clocks, usually below 0.02%, and never goes beyond 0.5%.
+- Recordings are taken before it, so they keep the exact sample rate.
+- The audio is heard 125 ms later than it is demodulated. The queue has to bridge a USB transfer, which lasts up to 65 ms, and threads that wake up late.
+- It begins with as much silence as it takes to be half full. The same happens after it ran dry, and its last samples fade out.
+- If it is full, because the sound card stalled, new audio is dropped until it is half full again: one hole, and not one in every block.
+- Changes of the volume fade over 5 ms, so that they don't click.
+
+`dsp::Resampler` changes the rate by any ratio. It is a windowed sinc filter, stored for 128 positions between two samples, with linear interpolation between them. Everything that would be folded onto the passband is at least 80 dB down.
 
 ## Saved state
 
