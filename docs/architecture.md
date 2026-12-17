@@ -30,10 +30,11 @@ A **run** lasts from one start of the source to its end. Sample rate, decimation
 ### Front-end
 
 ```
-hardware buffer -> cf32 (LUT for 8-bit), un-mirror -> DC block -> half-band cascade ÷D -> DSP stream
+hardware buffer -> cf32, un-mirror -> DC block -> half-band cascade ÷D -> DSP stream
 ```
 
-- Decimation uses half-band FIRs, ÷2 each, with 70 to 80 dB of stopband. A plain sum-and-shift rejects aliases by only about 13 dB.
+- Decimation uses half-band FIRs, ÷2 each, with 78 dB of stopband. The inner 90% of the new span is free of folded signals. A plain sum-and-shift rejects aliases by only about 13 dB.
+- The DC block follows the average with a time constant of 20 ms, so it only removes about 8 Hz on both sides of the centre.
 - With a converter whose LO is above the RF, the front-end swaps I and Q. This mirrors the spectrum and adds only a constant phase shift. Unlike flipping the sign of Q it is lossless in every integer format: `ci8` has −128 but no +128. Everything that reads the DSP stream gets an upright signal. The raw Record stream stays as received, and its blocks say that it is mirrored.
 - Run the HackRF at 8 MS/s or more and decimate in software: its analog filters are poor at low rates.
 - It runs on the CPU. If heavy DSP moves to the GPU, the whole front-end moves with it, so there is never a second conversion path.
@@ -84,6 +85,7 @@ Measured on the development PC (Ryzen 9 9950X3D), with a timer in place of a rea
 | DSP thread wake-up, same load | Up to 37 ms; 3 ms with raised priority |
 | One `write()` during a large file copy | Up to 166 ms |
 | Mixing and decimating one radio at 20 MS/s | About 2.5% of a core |
+| Front-end at 20 MS/s: conversion, DC block, decimation | 0.1%, 0.5% and up to 3.6% of a core |
 
 ## IQ blocks
 

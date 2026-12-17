@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+#include "dsp/SampleConversion.hpp"
+
+#include "base/Simd.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cassert>
+#include <cstdint>
+
+namespace dsp
+{
+
+constexpr size_t kComplexPerVector = base::Float8::kSize / 2;
+
+template <bool SwapIq, class Component>
+static void ConvertComponents(const Component* source, float scale, float offset, std::span<std::complex<float>> samples)
+{
+	const base::Float8 scales(scale);
+	const base::Float8 offsets(offset);
+	const auto convert = [&](const Component* from, std::complex<float>* to)
+	{
+		const base::Float8 value = MultiplyAdd(base::Float8::Load(from), scales, offsets);
+		(SwapIq ? SwapRealImaginary(value) : value).Store(to);
+	};
+
+	size_t i = 0;
+	for (; i + kComplexPerVector <= samples.size(); i += kComplexPerVector)
+		convert(source + 2 * i, &samples[i]);
+
+	// The rest goes through arrays, so that nothing is read or written behind the end
+	const size_t rest = samples.size() - i;
+	std::array<Component, base::Float8::kSize> lastSource = {};
+	std::array<std::complex<float>, kComplexPerVector> lastSamples;
+	std::copy_n(source + 2 * i, 2 * rest, lastSource.begin());
+	convert(lastSource.data(), lastSamples.data());
+	std::copy_n(lastSamples.begin(), rest, samples.begin() + static_cast<std::ptrdiff_t>(i));
+}
+
+template <bool SwapIq>
+static void ConvertFormat(std::span<const std::byte> bytes, SampleFormat format, std::span<std::complex<float>> samples)
+{
+	const void* const source = bytes.data();
+	switch (format)
+	{
+	case SampleFormat::Ci8:
+		ConvertComponents<SwapIq>(static_cast<const int8_t*>(source), 1 / 128.0f, 0, samples);
+		break;
+	case SampleFormat::Cu8:
+		// Zero lies halfway between 127 and 128
+		ConvertComponents<SwapIq>(static_cast<const uint8_t*>(source), 1 / 128.0f, -127.5f / 128, samples);
+		break;
+	case SampleFormat::Ci16:
+		ConvertComponents<SwapIq>(static_cast<const int16_t*>(source), 1 / 32768.0f, 0, samples);
+		break;
+	case SampleFormat::Cf32: ConvertComponents<SwapIq>(static_cast<const float*>(source), 1, 0, samples); break;
+	}
+}
+
+void ConvertToFloat(std::span<const std::byte> bytes, SampleFormat format, bool swapIq,
+	std::span<std::complex<float>> samples)
+{
+	assert(bytes.size() == samples.size() * static_cast<size_t>(BytesPerSample(format)));
+	if (swapIq)
+		ConvertFormat<true>(bytes, format, samples);
+	else
+		ConvertFormat<false>(bytes, format, samples);
+}
+
+} // namespace dsp

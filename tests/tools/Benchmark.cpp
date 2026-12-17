@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+
+// Measures how much of a CPU core each DSP routine needs at the HackRF's highest rate. Run by hand, not by CTest.
+
+#include "base/AlignedBuffer.hpp"
+#include "dsp/DcBlock.hpp"
+#include "dsp/HalfbandDecimator.hpp"
+#include "dsp/SampleConversion.hpp"
+
+#include <chrono>
+#include <complex>
+#include <cstdio>
+#include <random>
+
+namespace tools
+{
+
+using Complex = std::complex<float>;
+
+constexpr double kSampleRate = 20e6;
+constexpr int kBlockSamples = 131'072; // one USB transfer
+
+template <class Process>
+void Measure(const char* name, double sampleRate, int samplesPerCall, Process&& process)
+{
+	using Clock = std::chrono::steady_clock;
+	constexpr auto kDuration = std::chrono::milliseconds(300);
+	process(); // warms up the caches
+	const Clock::time_point start = Clock::now();
+	int callCount = 0;
+	while (Clock::now() - start < kDuration)
+	{
+		process();
+		++callCount;
+	}
+	const double seconds = std::chrono::duration<double>(Clock::now() - start).count();
+	const double samplesPerSecond = static_cast<double>(callCount) * samplesPerCall / seconds;
+	std::printf("%-28s %8.0f MS/s %8.2f %% of a core\n", name, samplesPerSecond / 1e6,
+		100 * sampleRate / samplesPerSecond);
+}
+
+static void MeasureFrontEnd()
+{
+	base::AlignedBuffer<std::byte> raw(2 * kBlockSamples);
+	std::minstd_rand random;
+	for (std::byte& value : raw.Span())
+		value = static_cast<std::byte>(random());
+	base::AlignedBuffer<Complex> samples(kBlockSamples);
+	base::AlignedBuffer<Complex> output(kBlockSamples);
+	const auto convert = [&] { dsp::ConvertToFloat(raw.Span(), dsp::SampleFormat::Ci8, false, samples.Span()); };
+	convert();
+
+	Measure("ci8 to cf32", kSampleRate, kBlockSamples, convert);
+	dsp::DcBlock dcBlock(kSampleRate);
+	Measure("DC block", kSampleRate, kBlockSamples, [&] { dcBlock.Process(samples.Span()); });
+	for (const int factor : {2, 16})
+	{
+		dsp::HalfbandCascade cascade(factor, kBlockSamples);
+		Measure(factor == 2 ? "decimation by 2" : "decimation by 16", kSampleRate, kBlockSamples,
+			[&] { cascade.Process(samples.Span(), output.Data()); });
+	}
+}
+
+} // namespace tools
+
+int main()
+{
+	tools::MeasureFrontEnd();
+}

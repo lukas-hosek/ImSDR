@@ -5,6 +5,7 @@
 #include <complex>
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 
 #include <immintrin.h>
 
@@ -91,6 +92,17 @@ inline Float8 ComplexMultiply(Float8 a, Float8 b)
 inline Float8 SwapRealImaginary(Float8 value)
 {
 	return Float8(_mm256_permute_ps(value.Value(), 0b10110001));
+}
+
+// Eight complex numbers in two vectors: splits them into those at even and those at odd positions
+inline std::pair<Float8, Float8> SplitEvenOdd(Float8 first, Float8 second)
+{
+	const __m256d a = _mm256_castps_pd(first.Value());
+	const __m256d b = _mm256_castps_pd(second.Value());
+	// The unpack instructions work on each half of the vectors, so the result has to be put in order
+	const __m256d even = _mm256_permute4x64_pd(_mm256_unpacklo_pd(a, b), 0b11011000);
+	const __m256d odd = _mm256_permute4x64_pd(_mm256_unpackhi_pd(a, b), 0b11011000);
+	return {Float8(_mm256_castpd_ps(even)), Float8(_mm256_castpd_ps(odd))};
 }
 
 // For the calling thread: numbers too small for the normal format become zero. Filters produce them as they fade out

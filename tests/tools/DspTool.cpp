@@ -7,10 +7,14 @@
 //
 // The Python tests compare the result with a numpy reference, see tests/conftest.py.
 
+#include "dsp/DcBlock.hpp"
+#include "dsp/HalfbandDecimator.hpp"
+#include "dsp/SampleConversion.hpp"
 #include "io/SigMfReader.hpp"
 
 #include <algorithm>
 #include <charconv>
+#include <complex>
 #include <cstddef>
 #include <cstdio>
 #include <exception>
@@ -85,6 +89,50 @@ static void Copy(const Arguments& arguments)
 		WriteBlock<std::byte>(block);
 }
 
+using Complex = std::complex<float>;
+
+// Calls process(block) for every block on stdin
+template <class Sample, class Process>
+void ForEachBlock(const Arguments& arguments, Process&& process)
+{
+	const size_t blockLength = static_cast<size_t>(arguments.Integer("block"));
+	for (auto block = ReadBlock<Sample>(blockLength); !block.empty(); block = ReadBlock<Sample>(blockLength))
+		process(block);
+}
+
+// block is in bytes
+static void Convert(const Arguments& arguments)
+{
+	const dsp::SampleFormat format = static_cast<dsp::SampleFormat>(arguments.Integer("format"));
+	const bool swapIq = arguments.Integer("swap") != 0;
+	ForEachBlock<std::byte>(arguments, [&](std::span<const std::byte> bytes)
+	{
+		std::vector<Complex> samples(bytes.size() / static_cast<size_t>(dsp::BytesPerSample(format)));
+		dsp::ConvertToFloat(bytes, format, swapIq, samples);
+		WriteBlock<Complex>(samples);
+	});
+}
+
+static void RemoveDc(const Arguments& arguments)
+{
+	dsp::DcBlock dcBlock(arguments.Number("rate"));
+	ForEachBlock<Complex>(arguments, [&](std::span<Complex> samples)
+	{
+		dcBlock.Process(samples);
+		WriteBlock<Complex>(samples);
+	});
+}
+
+static void Decimate(const Arguments& arguments)
+{
+	dsp::HalfbandCascade cascade(arguments.Integer("factor"), arguments.Integer("block"));
+	ForEachBlock<Complex>(arguments, [&](std::span<Complex> samples)
+	{
+		const int count = cascade.Process(samples, samples.data());
+		WriteBlock<Complex>(samples.first(static_cast<size_t>(count)));
+	});
+}
+
 // The raw samples of a SigMF recording. Reads its file and not stdin.
 static void ReadSigMf(const Arguments& arguments)
 {
@@ -106,7 +154,10 @@ static void ReadSigMf(const Arguments& arguments)
 using Routine = void (*)(const Arguments& arguments);
 
 static const std::map<std::string_view, Routine> kRoutines = {
+	{"convert", Convert},
 	{"copy", Copy},
+	{"dc_block", RemoveDc},
+	{"decimate", Decimate},
 	{"read_sigmf", ReadSigMf},
 };
 

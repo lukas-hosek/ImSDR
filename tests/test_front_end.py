@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: MIT
+# ImSDR - copyright (c) 2026 Lukas Hosek
+"""Compares the front-end with its reference, and checks what it promises"""
+import numpy as np
+import pytest
+
+from .reference import front_end
+from .signals import sigmf
+
+BLOCKS = [131_072, 1000, 7]
+
+
+def noise(count, seed=1):
+	random = np.random.default_rng(seed)
+	return (random.normal(size=count) + 1j * random.normal(size=count)).astype(np.complex64)
+
+
+def db(value):
+	return 20 * np.log10(np.abs(value) + 1e-30)
+
+
+@pytest.mark.parametrize("swap", [False, True], ids=["normal", "swapped"])
+@pytest.mark.parametrize("data_type", sigmf.DATA_TYPES)
+def test_conversion(run_dsp, data_type, swap):
+	raw = sigmf.to_bytes(0.5 * noise(1003), data_type)
+	format_number = list(sigmf.DATA_TYPES).index(data_type)
+	result = run_dsp("convert", np.frombuffer(raw, np.uint8), np.complex64, format=format_number, swap=int(swap),
+		block=800)
+	expected = sigmf.from_bytes(raw, data_type)
+	if swap:
+		expected = expected.imag + 1j * expected.real
+	assert np.array_equal(result, expected)
+
+
+def test_swapping_turns_the_spectrum_around(run_dsp):
+	"""A tone above the centre ends up at the same distance below it"""
+	tone = np.exp(2j * np.pi * 0.1 * np.arange(1000)).astype(np.complex64)
+	result = run_dsp("convert", tone, np.complex64, format=3, swap=1, block=8000)
+	assert np.allclose(result[1:] / result[:-1], np.exp(-2j * np.pi * 0.1), atol=1e-5)
+
+
+@pytest.mark.parametrize("block", BLOCKS)
+def test_dc_block(run_dsp, block):
+	samples = 0.1 * noise(50_001) + np.complex64(0.2 - 0.1j)
+	result = run_dsp("dc_block", samples, np.complex64, rate=1_000_000, block=block)
+	assert np.abs(result - front_end.dc_block(samples.astype(complex), 1_000_000, block)).max() < 1e-6
+
+
+def test_dc_block_removes_only_the_centre(run_dsp):
+	rate = 2_000_000
+	time = np.arange(2 * rate) / rate
+	signal = 0.1 * np.exp(2j * np.pi * 200 * time)
+	result = run_dsp("dc_block", (signal + 0.05).astype(np.complex64), np.complex64, rate=rate, block=131_072)
+	spectrum = np.fft.fft(result[rate:]) / rate
+	assert db(spectrum[0]) < -80
+	assert db(spectrum[200]) == pytest.approx(-20, abs=0.1)
+
+
+@pytest.mark.parametrize("block", BLOCKS)
+@pytest.mark.parametrize("factor", [1, 2, 4, 16])
+def test_decimation(run_dsp, factor, block):
+	samples = noise(40_000)
+	result = run_dsp("decimate", samples, np.complex64, factor=factor, block=block)
+	expected = front_end.decimate(samples.astype(complex), factor)
+	assert len(result) == 40_000 // factor
+	assert np.abs(result - expected).max() < 3e-6
+
+
+@pytest.mark.parametrize("factor", [2, 4, 8, 16])
+def test_decimation_keeps_the_passband_and_suppresses_the_rest(factor):
+	passband = np.linspace(0, 0.45 / factor, 200)
+	assert np.abs(db(front_end.decimation_response(factor, passband))).max() < 0.01
+
+	# Everything that would be folded onto the passband, around each multiple of the new rate
+	folded = np.concatenate([i / factor + np.linspace(-0.45, 0.45, 400) / factor for i in range(1, factor // 2 + 1)])
+	assert db(front_end.decimation_response(factor, np.minimum(folded, 1 - folded))).max() < -78
+
+
+def test_strong_signal_outside_is_gone(run_dsp):
+	"""The same with the real code: a full-scale tone that would be folded to 0.3 of the new rate"""
+	time = np.arange(200_000)
+	for frequency in (1.3 / 8, 2.3 / 8, 3.3 / 8, -0.7 / 8):
+		tone = np.exp(2j * np.pi * frequency * time).astype(np.complex64)
+		result = run_dsp("decimate", tone, np.complex64, factor=8, block=131_072)
+		assert db(result[200:]).max() < -78

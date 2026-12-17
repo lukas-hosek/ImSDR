@@ -71,6 +71,16 @@ TEST(ComplexNumbersMultiply)
 		CHECK(product[i] == a[i] * b[i]);
 }
 
+TEST(EvenAndOddComplexNumbersSplit)
+{
+	std::array<std::complex<float>, 8> numbers;
+	for (int i = 0; i < 8; ++i)
+		numbers[i] = {static_cast<float>(i), static_cast<float>(-i)};
+	const auto [even, odd] = base::SplitEvenOdd(Float8::Load(numbers.data()), Float8::Load(numbers.data() + 4));
+	CHECK((ToArray(even) == std::array<float, 8>{0, 0, 2, -2, 4, -4, 6, -6}));
+	CHECK((ToArray(odd) == std::array<float, 8>{1, -1, 3, -3, 5, -5, 7, -7}));
+}
+
 TEST(DecibelsConvertBothWays)
 {
 	CHECK_NEAR(base::PowerToDb(100.0), 20, 1e-12);

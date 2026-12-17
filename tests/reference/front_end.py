@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: MIT
+# ImSDR - copyright (c) 2026 Lukas Hosek
+"""What happens to the samples between the hardware and the DSP stream"""
+import numpy as np
+
+DESIGN_STOPBAND_DB = 86
+
+
+def dc_block(samples, sample_rate, block):
+	"""Subtracts a line through the smoothed averages of short pieces"""
+	piece_length = 256
+	time_constant = 0.02
+	result = np.empty(len(samples), complex)
+	average = None
+	for block_start in range(0, len(samples), block):
+		block_end = min(block_start + block, len(samples))
+		for start in range(block_start, block_end, piece_length):
+			piece = samples[start:min(start + piece_length, block_end)]
+			mean = piece.mean()
+			if average is None:
+				average = mean
+			weight = 1 - np.exp(-len(piece) / sample_rate / time_constant)
+			following = average + weight * (mean - average)
+			result[start:start + len(piece)] = piece - average \
+				- np.arange(len(piece)) * (following - average) / len(piece)
+			average = following
+	return result
+
+
+def halfband(passband, stopband_db=DESIGN_STOPBAND_DB):
+	"""All coefficients, with the zeros. passband is a part of the input's sample rate"""
+	transition = 0.5 - 2 * passband
+	length = int(np.ceil((stopband_db - 7.95) / (2.285 * 2 * np.pi * transition))) + 1
+	count = (length + 1) // 4 + 1
+	distance = np.arange(-2 * count, 2 * count + 1)
+	beta = 0.1102 * (stopband_db - 8.7)
+	coefficients = np.sinc(distance / 2) / 2 * np.kaiser(len(distance), beta)
+	coefficients[distance % 2 == 0] = 0
+	coefficients *= 0.5 / coefficients.sum()
+	coefficients[distance == 0] = 0.5
+	return coefficients[1:-1]
+
+
+def cascade_coefficients(factor):
+	stages = []
+	while factor > 1:
+		stages.append(halfband(0.45 / factor))
+		factor //= 2
+	return stages
+
+
+def decimate(samples, factor):
+	for coefficients in cascade_coefficients(factor):
+		samples = np.convolve(samples, coefficients)[1:len(samples):2]
+	return samples
+
+
+def decimation_response(factor, frequency):
+	"""The gain of the whole cascade for frequencies given as a part of the input's sample rate"""
+	gain = np.ones(len(frequency))
+	rate = 1
+	for coefficients in cascade_coefficients(factor):
+		middle = len(coefficients) // 2
+		position = np.arange(len(coefficients)) - middle
+		gain *= np.array([(coefficients * np.cos(2 * np.pi * f / rate * position)).sum() for f in frequency])
+		rate /= 2
+	return gain

@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** 5 of 36 steps done. Next step: 2.2.
+**Progress:** 6 of 36 steps done. Next step: 2.3.
 
 ## Rules for the work
 
@@ -58,7 +58,7 @@ At the end, a file plays with a live spectrum and waterfall.
 
 - [x] **2.1 SigMF reading.** Glaze as a pinned submodule; `io/` reads the metadata and data of `ci8`, `cu8`, `ci16_le` and `cf32_le`.
   *Check:* generated files, missing fields, broken JSON, several capture segments, files over 4 GB (sparse).
-- [ ] **2.2 Front-end.** Conversion, I/Q swap, DC block, half-band cascade.
+- [x] **2.2 Front-end.** Conversion, I/Q swap, DC block, half-band cascade.
   *Check:* equal to numpy within float tolerance; stopband of 70 dB or more; the state carries over between blocks; speed at 20 MS/s.
 - [ ] **2.3 Player source.** `IIqSource`, `ITransport`, `SourcePipeline`, real-time pacing, jump, loop, end of file, decimation.
   *Check:* sample counts, flags and times over loops and jumps; Stop keeps the position.

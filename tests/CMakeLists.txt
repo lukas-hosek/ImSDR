@@ -43,3 +43,7 @@ if(EXISTS ${test_python})
 else()
 	message(WARNING "No .venv, so the Python tests are left out. README.md says how to set it up")
 endif()
+
+add_executable(imsdr_benchmark tools/Benchmark.cpp)
+target_link_libraries(imsdr_benchmark PRIVATE imsdr_dsp)
+imsdr_set_compile_options(imsdr_benchmark)
