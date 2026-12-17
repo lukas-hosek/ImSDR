@@ -5,10 +5,13 @@ Bevelled controls for Dear ImGui, in C++20. They are lit from the top left: keys
 It was extracted from wifiscan (github.com/lukas-hosek/wifiscan), which is still its main user.
 
 ## Where it is developed
-- Active development happens in wifiscan, in its `third_party/imgui-bevel` git subtree. There wifiscan's own CLAUDE.md applies as well, with the subtree's push and pull commands. Its commits arrive in this repository on the `wifiscan` branch and are merged into `main`. Other projects use `main`
-- A standalone checkout of this repository is for merging `wifiscan` into `main`, tagging releases, and work on the demo. A commit made there reaches wifiscan through `git subtree pull` in wifiscan
-- To tell which one you are in: in the subtree, `git rev-parse --show-toplevel` is wifiscan's root, two levels up
-- Paths in this file are relative to the library's root. In the subtree that is `third_party/imgui-bevel`, so its build dir is `third_party/imgui-bevel/build`
+- Active development happens inside the apps that use it, each with the library as a git subtree and its own branch in this repository:
+  - ImSDR: `src/third-party/imgui-bevel`, branch `imsdr`
+  - wifiscan: `third_party/imgui-bevel`, branch `wifiscan`
+- In a subtree the app's own CLAUDE.md applies as well; it has the subtree's push and pull commands. The branches are merged into `main`, and each app gets the other's changes by pulling `main`
+- A standalone checkout of this repository is for merging the app branches into `main`, tagging releases, and work on the demo
+- To tell which one you are in, run `git rev-parse --show-toplevel`: in a subtree it is the app's root
+- Paths in this file are relative to the library's root, so in a subtree its build dir is `build/` inside the subtree folder
 - wifiscan uses Navy. After a change to Navy, the controls' metrics or the fonts, wifiscan must look exactly as before
 
 ## Build
