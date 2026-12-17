@@ -10,7 +10,7 @@ Status: the app opens its window (Vulkan, ImGui, theme picker) with a placeholde
 - Pages: "Chosen design" (`hybrid`: main window plates A to O, popovers, and the decisions and behaviour notes), "Window & tabs" (`window`), "Popover behaviour" (`popovers`), "Proposed imgui-bevel controls" (`controls`)
 - Most Hybrid* plates are thin variants that mount `Hybrid.dc.html`; `Spectrum.dc.html` is the shared spectrum + waterfall
 - The controls are designed in the Design System "imgui-bevel": https://claude.ai/artifact/N2LaX7UvqztMoBiP9RSoWe (slug `aa3fb890-278e-4d7f-968a-ef03dbdc9d97`)
-- `docs/architecture.md` has the non-UI side of the design: streams, modules, DSP, recording formats. Read it before working on sources, demodulators or the recorder
+- `docs/architecture.md` has the non-UI side of the design: streams, threads, modules, DSP, recording formats. Read it before working on sources, demodulators or the recorder
 - Change the canvas only when the user asks. If code has to depart from the design, say so
 
 ## Stack
@@ -19,6 +19,8 @@ Status: the app opens its window (Vulkan, ImGui, theme picker) with a placeholde
   - Missing: `<print>`, `<generator>`, `<mdspan>`, `<flat_map>`, `ranges::to`, deducing `this`. Use `std::format` for text
 - Vulkan for rendering and for compute (FFT, waterfall). SDL3 for the window, input and Vulkan surface. ImGui's SDL3 and Vulkan backends
 - SDL3 is built from the submodule, but takes the X11, Wayland and audio headers from the system. Without any audio `-dev` package it still builds, with no usable audio device
+- Glaze for JSON (not added yet). Pin the version: new major versions may drop GCC 13. v9.1.0 was tested with it. Read with `error_on_unknown_keys = false`
+- Our own SIMD code and our own compute shader FFT, not a library. Minimum CPU: AVX2 + FMA
 - libhackrf (system package, which uses the system's libusb) for the HackRF
 - imgui-bevel for every UI control (see below)
 
@@ -46,7 +48,8 @@ Status: the app opens its window (Vulkan, ImGui, theme picker) with a placeholde
 ## Python and testing
 - Use Python freely for scripts and test harnesses, in the project venv: `.venv/bin/python`. Install packages as needed without asking, and pin them in `requirements.txt`. Set up after a clone: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`
 - The `gui-test` skill (`.claude/skills/gui-test`) launches the app, drives it with the mouse and keys, and takes screenshots. Check UI changes with it, and keep its SKILL.md up to date with the app
-- For that the window title must be exactly `ImSDR`, and the app must honour `XDG_CONFIG_HOME`
+- DSP routines have no scalar C++ version. Their reference is a Python/numpy implementation in `tests/`, which the tests compare with the C++ output
+- For `gui-test` the window title must be exactly `ImSDR`, and the app must honour `XDG_CONFIG_HOME`
 
 ## Source structure
 This is the agreed plan. Create a folder when its first file arrives.
@@ -81,7 +84,7 @@ src/
 Linux comes first, but a Windows port is planned. Don't build Windows support yet; just don't make it harder.
 - OS-specific code lives only in `platform/`, in `audio/` behind `IAudioOut`, and in the hardware sources. Choose the implementation by file in CMake, not with `#ifdef`s spread through the code
 - No POSIX or Linux headers (`unistd.h`, `sys/*`, `pthread.h`) elsewhere. Use the standard library: `std::filesystem`, `std::jthread`, `std::chrono`
-- Standard C++ only, no GNU extensions (`CMAKE_CXX_EXTENSIONS OFF`), so MSVC can compile it. Where a GCC builtin or SIMD intrinsics pay off, wrap them in `base/` with a portable fallback
+- Standard C++ only, no GNU extensions (`CMAKE_CXX_EXTENSIONS OFF`), so MSVC can compile it. Wrap GCC builtins and SIMD intrinsics in `base/`; nothing else uses them directly. AVX2 intrinsics are the same in MSVC
 - `long` is 32 bits on Windows: use fixed-width types for sample counts, frequencies and file offsets
 - Open files in binary mode, and pass `std::filesystem::path` rather than `std::string` paths
 - Ask `platform/` for the config and recording folders; never build `~/.config` paths elsewhere
@@ -100,6 +103,10 @@ The user's own library of bevelled ImGui controls (github.com/lukas-hosek/imgui-
 - v1 uses the normal system title bar. Don't build the custom title bar with tabs, but stay ready for it: keep all window chrome in one place, lay the app out in a content rect it is given (never assume it starts at 0,0), and keep the SDR view one top-level object
 - Every frequency shown is RF at the antenna, with the converter offset applied. Tuner frequencies appear only in the converter and SDR settings popovers
 - Demodulators never see hardware formats: they get only the cf32 DSP stream
+- A producer never waits for a consumer: a push to a full queue fails at once, and only that consumer loses the block
+- No locks, allocation or file access in the USB, front-end and demodulator threads. Files are written by disk threads only
+- The UI never calls into a running module: it sets the desired state, and the module's thread applies it between blocks
+- The spectrum FFT runs on the main thread for now. Keep its code independent of frames, so that it can move to its own thread
 - Oscillator phase is a 64-bit integer or double, never float32
 - Stopping, removing a module or quitting always finishes a recording cleanly
 - Mouse only: no keyboard shortcuts, no context menus
