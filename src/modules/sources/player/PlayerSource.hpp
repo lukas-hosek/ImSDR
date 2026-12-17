@@ -97,7 +97,7 @@ private:
 	void BeginRun();
 	void RequestEnd(dsp::RunEnd end);
 
-	void Play(std::stop_token stop, uint64_t position);
+	void Play(std::stop_token stop, Progress progress);
 	// Fills the block and returns how many samples it got. They continue at the file's start if it is looped.
 	std::optional<int> ReadBlock(dsp::Block& block, uint64_t& position, const Control& control, bool hasJumped);
 	dsp::BlockInfo DescribeBlock(uint64_t position, bool hasJumped) const;

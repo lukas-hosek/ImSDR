@@ -130,9 +130,10 @@ void PlayerSource::BeginRun()
 	_isRestarting = false;
 	_runEnd = dsp::RunEnd::Stopped;
 	_status.state = SourceState::Running;
-	_thread = std::jthread([this, position = _stoppedPosition](std::stop_token stop)
+	// With the number of the last jump, so that the thread notices one that follows at once
+	_thread = std::jthread([this, position = _stoppedPosition, jumpId = _control.jumpId](std::stop_token stop)
 	{
-		Play(stop, position);
+		Play(stop, {.jumpId = jumpId, .position = position});
 	});
 }
 
@@ -162,15 +163,14 @@ void PlayerSource::Update()
 		_thread.join();
 		_progress.Fetch();
 		_stoppedPosition = PositionSample();
-		const bool hasRestartEnd = _runEnd == dsp::RunEnd::Restarting;
 		if (_progress.Get().hasFailed)
 			_status.error = "The file can't be read";
 		if (_isRestarting && !_progress.Get().hasFailed && _stoppedPosition < _reader->SampleCount())
 			BeginRun();
 		else
 		{
-			if (hasRestartEnd)
-				_pipeline.CancelRestart();
+			// Only matters to those that were told to expect another run
+			_pipeline.CancelRestart();
 			_status.state = SourceState::Stopped;
 		}
 	}
@@ -271,7 +271,7 @@ void PlayerSource::SendControl()
 	_controlToThread.Write(_control);
 }
 
-void PlayerSource::Play(std::stop_token stop, uint64_t position)
+void PlayerSource::Play(std::stop_token stop, Progress progress)
 {
 	base::SetUpCurrentThread("player", base::ThreadPriority::Raised);
 	using Clock = std::chrono::steady_clock;
@@ -285,19 +285,20 @@ void PlayerSource::Play(std::stop_token stop, uint64_t position)
 	std::condition_variable_any never;
 	std::unique_lock lock(mutex);
 
-	_controlToThread.Fetch();
-	Progress progress = {.jumpId = _controlToThread.Get().jumpId, .position = position};
 	_progress.Write(progress);
 	_sentSamples = 0;
+	bool hasJumped = false; // since the last block
 	dsp::RunEnd end = dsp::RunEnd::Stopped;
 	Clock::time_point due = Clock::now();
 	for (;;)
 	{
 		_controlToThread.Fetch();
 		const Control& control = _controlToThread.Get();
-		const bool hasJumped = control.jumpId != progress.jumpId;
-		if (hasJumped)
+		if (control.jumpId != progress.jumpId)
+		{
 			progress = {.jumpId = control.jumpId, .position = control.jumpTarget};
+			hasJumped = true;
+		}
 		if (control.loop && progress.position >= _reader->SampleCount())
 			progress.position = 0;
 
@@ -311,6 +312,14 @@ void PlayerSource::Play(std::stop_token stop, uint64_t position)
 			sampleCount = readCount.value_or(0);
 			if (sampleCount == 0)
 				break;
+			hasJumped = false;
+		}
+		else
+		{
+			// Somebody holds too many blocks. The signal goes on without them, as with a real receiver.
+			progress.position += static_cast<uint64_t>(sampleCount);
+			if (progress.position >= _reader->SampleCount())
+				progress.position = control.loop ? progress.position % _reader->SampleCount() : _reader->SampleCount();
 		}
 
 		// A block is complete when its last sample has been received, as with a real receiver

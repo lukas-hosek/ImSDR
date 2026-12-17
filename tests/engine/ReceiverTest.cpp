@@ -373,6 +373,18 @@ TEST(ReceiverOpensFiles)
 	CHECK(receiver.Source().GetStatus().state == SourceState::Stopped);
 	CHECK_EQUAL(receiver.Source().CenterFrequency(), 98e6);
 
+	// A start that still waits is meant for the old file
+	receiver.Start();
+	receiver.Stop();
+	receiver.Start();
+	CHECK(receiver.IsRunning());
+	receiver.OpenFile(kPlayer, file);
+	CHECK(!receiver.IsRunning());
+	while (receiver.Source().GetStatus().state != SourceState::Stopped)
+		receiver.Update();
+	receiver.Update();
+	CHECK(!receiver.IsRunning());
+
 	// Nothing else gets the file
 	receiver.OpenFile({"nothing", ""}, "other");
 	CHECK(receiver.Source().AsFileSource()->File() == file);

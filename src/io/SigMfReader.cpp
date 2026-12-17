@@ -2,7 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "io/SigMfReader.hpp"
 
-#include <iterator>
+#include <array>
 #include <system_error>
 #include <utility>
 
@@ -11,6 +11,27 @@ namespace io
 
 constexpr const char* kMetadataExtension = ".sigmf-meta";
 constexpr const char* kDataExtension = ".sigmf-data";
+// Room for 100,000 annotations
+constexpr size_t kMaxMetadataBytes = size_t{32} << 20;
+
+static std::expected<std::string, std::string> ReadMetadataText(const std::filesystem::path& path)
+{
+	std::ifstream file(path, std::ios::binary);
+	if (!file)
+		return std::unexpected("The metadata file can't be opened");
+	// With read(), because the iterators of a stream throw if the disk fails
+	std::string text;
+	std::array<char, 16384> part;
+	while (file.read(part.data(), part.size()) || file.gcount() > 0)
+	{
+		text.append(part.data(), static_cast<size_t>(file.gcount()));
+		if (text.size() > kMaxMetadataBytes)
+			return std::unexpected("The metadata file is too large");
+	}
+	if (file.bad())
+		return std::unexpected("The metadata file can't be read");
+	return text;
+}
 
 std::expected<SigMfReader, std::string> SigMfReader::Open(const std::filesystem::path& path)
 {
@@ -18,11 +39,9 @@ std::expected<SigMfReader, std::string> SigMfReader::Open(const std::filesystem:
 	if (extension != kMetadataExtension && extension != kDataExtension)
 		return std::unexpected("This isn't a SigMF recording");
 
-	std::ifstream metadataFile(std::filesystem::path(path).replace_extension(kMetadataExtension), std::ios::binary);
-	if (!metadataFile)
-		return std::unexpected("The metadata file can't be opened");
-	const std::string json(std::istreambuf_iterator<char>(metadataFile), {});
-	std::expected<SigMfMetadata, std::string> metadata = ParseSigMfMetadata(json);
+	std::expected<SigMfMetadata, std::string> metadata =
+		ReadMetadataText(std::filesystem::path(path).replace_extension(kMetadataExtension))
+			.and_then([](const std::string& json) { return ParseSigMfMetadata(json); });
 	if (!metadata)
 		return std::unexpected(metadata.error());
 
@@ -37,7 +56,8 @@ std::expected<SigMfReader, std::string> SigMfReader::Open(const std::filesystem:
 	const uint64_t sampleCount = usedSize / static_cast<uint64_t>(dsp::BytesPerSample(metadata->format));
 	if (sampleCount == 0)
 		return std::unexpected("The recording is empty");
-	std::erase_if(metadata->captures, [sampleCount](const auto& capture) { return capture.firstSample >= sampleCount; });
+	std::erase_if(metadata->captures,
+		[sampleCount](const SigMfCapture& capture) { return capture.firstSample >= sampleCount; });
 	return SigMfReader(std::move(*metadata), std::move(data), sampleCount);
 }
 

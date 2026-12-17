@@ -19,6 +19,9 @@ VkSemaphore CreateSemaphore(VkDevice device)
 	return semaphore;
 }
 
+// On Wayland, a hidden window may get no image at all, and the main loop has other things to do
+constexpr uint64_t kAcquireTimeout = 100'000'000; // ns
+
 constexpr VkImageSubresourceRange kColorImage{
 	.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
 	.levelCount = 1,
@@ -197,7 +200,9 @@ VkCommandBuffer Swapchain::BeginFrame(VkExtent2D windowSize, VkClearColorValue c
 	constexpr uint64_t kForever = std::numeric_limits<uint64_t>::max();
 	Check(vkWaitForFences(_device.Handle(), 1, &frame.finished, VK_TRUE, kForever), "Waiting for a frame");
 	const VkResult acquired = vkAcquireNextImageKHR(
-		_device.Handle(), _swapchain, kForever, frame.acquired, VK_NULL_HANDLE, &_imageIndex);
+		_device.Handle(), _swapchain, kAcquireTimeout, frame.acquired, VK_NULL_HANDLE, &_imageIndex);
+	if (acquired == VK_TIMEOUT)
+		return VK_NULL_HANDLE;
 	if (acquired == VK_ERROR_OUT_OF_DATE_KHR)
 	{
 		_needsRebuild = true;

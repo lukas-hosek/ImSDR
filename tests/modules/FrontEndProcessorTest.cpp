@@ -21,21 +21,22 @@ public:
 		if (decimation > 1)
 			_recordStream.BeginRun({.sampleRate = 1000, .maxBlockSamples = kBlockSamples}, _dspPool);
 		processor.PrepareRun(decimation, _dspPool);
-		processor.StreamStarted({.format = dsp::SampleFormat::Ci8, .sampleRate = 1000, .maxBlockSamples = kBlockSamples});
+		processor.StreamStarted(
+			{.format = dsp::SampleFormat::Ci8, .sampleRate = 1000, .maxBlockSamples = kBlockSamples});
 		_dspReader->Read();
 		if (decimation > 1)
 			_recordReader->Read();
 	}
 
-	// All samples are 0.5 + 0.25j
-	void Process(const dsp::BlockInfo& info, int sampleCount = kBlockSamples)
+	// All samples are the same
+	void Process(const dsp::BlockInfo& info, int sampleCount = kBlockSamples, std::complex<float> value = {0.5f, 0.25f})
 	{
 		const base::Ref<dsp::Block> block = _rawPool.TryAcquire();
 		block->Prepare(info, dsp::SampleFormat::Ci8, sampleCount);
 		for (size_t i = 0; i < block->WritableBytes().size(); i += 2)
 		{
-			block->WritableBytes()[i] = std::byte(64);
-			block->WritableBytes()[i + 1] = std::byte(32);
+			block->WritableBytes()[i] = static_cast<std::byte>(static_cast<int8_t>(value.real() * 128));
+			block->WritableBytes()[i + 1] = static_cast<std::byte>(static_cast<int8_t>(value.imag() * 128));
 		}
 		processor.Process(*block);
 	}
@@ -113,6 +114,14 @@ TEST(FrontEndRemovesDc)
 	const dsp::BlockRef block = fixture.NextBlock();
 	CHECK(block->Info().dcBlocked);
 	CHECK(std::abs(block->Samples()[0]) < 1e-6f);
+
+	// The signal may have another DC part once it is switched on again
+	fixture.processor.SetDcBlock(false);
+	fixture.Process({});
+	fixture.processor.SetDcBlock(true);
+	fixture.NextBlock();
+	fixture.Process({}, FrontEndFixture::kBlockSamples, {-0.5f, 0});
+	CHECK(std::abs(fixture.NextBlock()->Samples()[0]) < 1e-6f);
 }
 
 TEST(FrontEndCountsDecimatedSamples)
@@ -129,14 +138,54 @@ TEST(FrontEndCountsDecimatedSamples)
 	CHECK_EQUAL(fixture.NextBlock()->Info().firstSample, 192u);
 }
 
-TEST(FrontEndKeepsFlagsUntilThereIsABlock)
+// Somebody holds all blocks
+TEST(FrontEndCountsWhatItHasNoBlockFor)
 {
-	FrontEndFixture fixture(16);
-	fixture.Process({.jumped = true}, 8);
-	CHECK(!fixture.NextBlock());
-	fixture.Process({.retuned = true}, 8);
-	const dsp::BlockRef block = fixture.NextBlock();
-	CHECK_EQUAL(block->SampleCount(), 1);
-	CHECK(block->Info().jumped);
-	CHECK(block->Info().retuned);
+	for (const int decimation : {1, 4})
+	{
+		FrontEndFixture fixture(decimation);
+		std::vector<dsp::BlockRef> held;
+		do
+		{
+			fixture.Process({});
+			held.push_back(fixture.NextBlock());
+		}
+		while (held.back() && held.size() < 100);
+		fixture.Process({.jumped = true});
+		CHECK(!fixture.NextBlock());
+		fixture.Process({.retuned = true});
+		const size_t processedCount = held.size() + 2;
+		held.clear();
+		fixture.Process({.centerFrequency = 5e6});
+		const dsp::BlockRef block = fixture.NextBlock();
+		CHECK_EQUAL(block->Info().firstSample, processedCount * 64 / static_cast<size_t>(decimation));
+		// The flags wait for a block that can carry them
+		CHECK(block->Info().jumped);
+		CHECK(block->Info().retuned);
+		CHECK(!block->Info().samplesLost);
+		CHECK_EQUAL(block->Info().centerFrequency, 5e6);
+	}
+}
+
+TEST(FrontEndFiltersNeverMixTwoSignals)
+{
+	const auto levelAfter = [](const dsp::BlockInfo& info, uint64_t lostSamples)
+	{
+		FrontEndFixture fixture(4);
+		fixture.Process({});
+		fixture.NextBlock();
+		if (lostSamples > 0)
+			fixture.processor.SamplesLost(lostSamples);
+		fixture.Process(info, FrontEndFixture::kBlockSamples, 0);
+		float level = 0;
+		const dsp::BlockRef block = fixture.NextBlock();
+		for (const std::complex<float> sample : block->Samples())
+			level = std::max(level, std::abs(sample));
+		return level;
+	};
+	CHECK(levelAfter({}, 0) > 0.1f);
+	CHECK_EQUAL(levelAfter({}, 64), 0.0f);
+	CHECK_EQUAL(levelAfter({.retuned = true}, 0), 0.0f);
+	CHECK_EQUAL(levelAfter({.samplesLost = true}, 0), 0.0f);
+	CHECK_EQUAL(levelAfter({.jumped = true}, 0), 0.0f);
 }

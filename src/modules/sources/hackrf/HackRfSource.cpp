@@ -127,8 +127,8 @@ void HackRfSource::HandleRunEnd()
 		BeginRun();
 		return;
 	}
-	if (_session->Report().end == dsp::RunEnd::Restarting)
-		_pipeline.CancelRestart();
+	// Only matters to those that were told to expect another run
+	_pipeline.CancelRestart();
 	_isRestarting = false;
 	// Also after a failure, when nobody has asked for the end: this run isn't wanted any longer
 	RequestEnd(dsp::RunEnd::Stopped);

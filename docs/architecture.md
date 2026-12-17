@@ -34,6 +34,7 @@ hardware buffer -> cf32, un-mirror -> DC block -> half-band cascade ÷D -> DSP s
 ```
 
 - Decimation uses half-band FIRs, ÷2 each, with 78 dB of stopband. The inner 90% of the new span is free of folded signals. A plain sum-and-shift rejects aliases by only about 13 dB.
+- The filters start afresh after a gap, a jump or a retune, so that no sample mixes the signals from before and after.
 - The DC block follows the average with a time constant of 20 ms, so it only removes about 8 Hz on both sides of the centre.
 - With a converter whose LO is above the RF, the front-end swaps I and Q. This mirrors the spectrum and adds only a constant phase shift. Unlike flipping the sign of Q it is lossless in every integer format: `ci8` has −128 but no +128. Everything that reads the DSP stream gets an upright signal. The raw Record stream stays as received, and its blocks say that it is mirrored.
 - Run the HackRF at 8 MS/s or more and decimate in software: its analog filters are poor at low rates.
@@ -56,6 +57,7 @@ Main thread: UI, spectrum FFT, drawing
 | Thread | Work | Priority |
 |---|---|---|
 | USB (libhackrf's own) | Copies the transfer into a block and queues it, nothing else | Realtime |
+| Player, instead of the USB thread | Reads the file, and delivers the blocks at the rate at which they were received | Raised |
 | Front-end | Conversion, DC block, decimation; publishes the DSP stream | Raised |
 | One per demodulator | Its whole chain, up to the audio ring | Raised |
 | Recorder | Slice extraction and format conversion | Raised |

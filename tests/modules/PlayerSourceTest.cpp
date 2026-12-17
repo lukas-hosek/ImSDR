@@ -263,6 +263,123 @@ TEST(StopDuringARestartEndsTheRunForGood)
 	CHECK(dsp.Runs()[0].ends.back() == RunEnd::Stopped);
 }
 
+TEST(StopAfterTheOldRunHasEndedIsFinal)
+{
+	const test::TemporaryFolder folder;
+	PlayerSource player;
+	PlayerSettings settings = {.file = WriteNumberedFile(folder)};
+	player.SetSettings(settings);
+	StreamCollector dsp(player.DspStream());
+	player.Start();
+	UpdateUntil(player, [&dsp] { return dsp.TotalSamples() > 0; });
+	settings.decimation = 2;
+	player.SetSettings(settings);
+	while (dsp.Runs()[0].ends.empty())
+		std::this_thread::sleep_for(1ms);
+	player.Stop();
+	// Leaving the stream would end it for the consumer as well, so it stays until it has seen the end
+	UpdateUntil(player, [&dsp] { return dsp.Runs()[0].ends.back() == RunEnd::Stopped; });
+	CloseAndWait(player);
+	dsp.Close();
+	CHECK_EQUAL(dsp.Runs().size(), 1u);
+	CHECK(dsp.Runs()[0].ends == std::vector<RunEnd>({RunEnd::Restarting, RunEnd::Stopped}));
+}
+
+TEST(JumpRightAfterTheStartIsNotLost)
+{
+	const test::TemporaryFolder folder;
+	PlayerSource player;
+	player.SetSettings({.file = WriteNumberedFile(folder), .loop = false});
+	for (int round = 0; round < 10; ++round)
+	{
+		StreamCollector record(player.RecordStream());
+		player.Start();
+		player.Seek(0.125);
+		UpdateUntil(player, [&player] { return IsStopped(player); });
+		record.Close();
+		CHECK(std::ranges::contains(Numbers(record.Runs()[0]), 25'000));
+		CHECK(record.Runs()[0].SampleCount() < 10'000);
+		player.Seek(0);
+	}
+	CloseAndWait(player);
+}
+
+// Somebody keeps more blocks than it has reserved, until there are none left for the player
+TEST(PlayerGoesOnWithoutBlocks)
+{
+	const test::TemporaryFolder folder;
+	PlayerSource player;
+	player.SetSettings({.file = WriteNumberedFile(folder), .loop = true});
+	auto reader = base::MakeRef<dsp::StreamReader>(100ms);
+	player.RecordStream().Add(reader);
+	player.Start();
+
+	std::vector<dsp::BlockRef> blocks;
+	std::vector<std::pair<dsp::BlockInfo, int32_t>> received; // with the number of the first sample
+	const auto readBlocks = [&]
+	{
+		while (const dsp::BlockRef block = reader->TryRead().block)
+		{
+			int32_t number = 0;
+			std::memcpy(&number, block->Bytes().data(), sizeof(number));
+			received.emplace_back(block->Info(), number);
+			blocks.push_back(block);
+		}
+	};
+	const auto takeAllBlocks = [&]
+	{
+		UpdateUntil(player, [&]
+		{
+			const size_t countBefore = blocks.size();
+			std::this_thread::sleep_for(40ms);
+			readBlocks();
+			return !blocks.empty() && blocks.size() == countBefore;
+		});
+	};
+	const auto readOn = [&]
+	{
+		const size_t countBefore = received.size();
+		UpdateUntil(player, [&]
+		{
+			blocks.clear();
+			readBlocks();
+			return received.size() > countBefore + 10;
+		});
+	};
+	takeAllBlocks();
+	readOn();
+	takeAllBlocks();
+	player.Seek(0.05);
+	std::this_thread::sleep_for(30ms);
+	readOn();
+	blocks.clear();
+	player.RecordStream().Remove(*reader);
+	// Lets go of what is still queued
+	while (reader->TryRead().kind != dsp::StreamItem::Kind::Nothing)
+	{
+	}
+	CloseAndWait(player);
+
+	int jumpCount = 0;
+	int gapCount = 0;
+	int64_t offset = 0; // between the file and the stream
+	uint64_t nextSample = 0;
+	for (const auto& [info, number] : received)
+	{
+		gapCount += info.firstSample != nextSample ? 1 : 0;
+		nextSample = info.firstSample + 1600;
+		if (info.jumped)
+		{
+			++jumpCount;
+			offset = number - static_cast<int64_t>(info.firstSample);
+		}
+		// What was lost is missing in both
+		CHECK_EQUAL((static_cast<int64_t>(info.firstSample) + offset - number) % kFileSamples, 0);
+	}
+	CHECK_EQUAL(gapCount, 2);
+	CHECK_EQUAL(jumpCount, 1);
+}
+
 TEST(AnotherFileStopsTheFirst)
 {
 	const test::TemporaryFolder first;
@@ -343,6 +460,14 @@ TEST(PlayerStateSurvivesSaving)
 	for (const std::string_view damaged : {"", "{", "[]", R"({"decimation": "two"})", R"({"decimation": 2)"})
 		CHECK(!copy.LoadState(damaged, modules::StateUse::Session).has_value());
 	CHECK((copy.Settings() == PlayerSettings{.decimation = 2}));
+
+	// Linux allows every byte in a file's name
+	player.SetSettings({.file = "/line\nbreak\x01.sigmf-meta", .decimation = 4});
+	CHECK(copy.LoadState(player.SaveState(), modules::StateUse::Session).has_value());
+	CHECK(copy.Settings() == player.Settings());
+	player.SetSettings({.file = "/latin1-\xe9.sigmf-meta", .decimation = 8});
+	CHECK(copy.LoadState(player.SaveState(), modules::StateUse::Session).has_value());
+	CHECK((copy.Settings() == PlayerSettings{.decimation = 8}));
 	CloseAndWait(player);
 	CloseAndWait(copy);
 }

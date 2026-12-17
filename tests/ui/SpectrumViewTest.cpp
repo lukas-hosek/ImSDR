@@ -48,6 +48,15 @@ TEST(TraceCoversOnlyItsOwnRange)
 	CalculateTrace(line, FrequencyAxis({100e6, 102e6}, 0, 1000), 0, 1000, points);
 	CHECK_NEAR(points.front().x, 0.5, 1);
 	CHECK_NEAR(points.back().x, 500, 2);
+	// And downwards, with many bins for each pixel and with a few
+	for (const float width : {100.0f, 1000.0f})
+	{
+		CalculateTrace(line, FrequencyAxis({98e6, 100e6}, 0, width), 0, width, points);
+		CHECK_NEAR(points.front().x, width / 2, 2);
+		CHECK_NEAR(points.back().x, width, 2);
+		CalculateTrace(line, FrequencyAxis({90e6, 92e6}, 0, width), 0, width, points);
+		CHECK(points.empty());
+	}
 	CalculateTrace(line, FrequencyAxis({200e6, 202e6}, 0, 1000), 0, 1000, points);
 	CHECK(points.empty());
 	CalculateTrace({}, FrequencyAxis({100e6, 102e6}, 0, 1000), 0, 1000, points);

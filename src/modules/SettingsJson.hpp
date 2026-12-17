@@ -20,7 +20,11 @@ struct glz::to<glz::JSON, std::filesystem::path>
 	template <auto Options>
 	static void op(const std::filesystem::path& path, auto&&... arguments) noexcept
 	{
-		serialize<JSON>::op<Options>(base::ToUtf8(path), arguments...);
+		std::string text = base::ToUtf8(path);
+		// JSON can't hold a name in another encoding, and nothing could be read back. So only the file is forgotten.
+		if (!validate_utf8(text.data(), text.size()))
+			text.clear();
+		serialize<JSON>::op<Options>(text, arguments...);
 	}
 };
 
@@ -42,6 +46,7 @@ namespace modules
 struct SettingsJsonOptions : glz::opts
 {
 	bool reflect_enums = true; // by name, so their order may change
+	bool escape_control_characters = true;
 };
 
 template <class Settings>

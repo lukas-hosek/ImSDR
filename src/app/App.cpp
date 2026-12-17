@@ -50,7 +50,8 @@ App::App(const Options& options)
 {
 	_receiver.ConnectSpectrum(_spectrum.Reader());
 	if (!options.file.empty())
-		_receiver.OpenFile(kPlayer, options.file);
+		// Absolute, because the file dialog and the saved session use it too
+		_receiver.OpenFile(kPlayer, std::filesystem::absolute(options.file));
 }
 
 void App::Run()

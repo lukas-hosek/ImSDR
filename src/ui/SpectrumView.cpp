@@ -64,8 +64,9 @@ void CalculateTrace(const gpu::SpectrumLine& line, const FrequencyAxis& axis, fl
 	{
 		for (float x = left; x < right; ++x)
 		{
-			const int64_t first = std::max<int64_t>(binAt(x), 0);
-			const int64_t end = std::min(std::max(binAt(x + 1), first + 1), size);
+			const int64_t bin = binAt(x);
+			const int64_t first = std::max<int64_t>(bin, 0);
+			const int64_t end = std::min(std::max(binAt(x + 1), bin + 1), size);
 			if (first < end)
 				points.push_back({x + 0.5f, *std::max_element(&line.power[0] + first, &line.power[0] + end)});
 		}

@@ -13,6 +13,11 @@
 namespace io
 {
 
+// What a damaged file may say must neither exhaust the memory nor the precision of a double
+constexpr double kLowestSampleRate = 1;
+constexpr double kHighestSampleRate = 100e6;
+constexpr double kHighestFrequency = 1e12;
+
 // As in the file. What is missing there keeps these defaults, and what ImSDR doesn't use isn't listed.
 struct SigMfGlobalJson
 {
@@ -106,10 +111,13 @@ static std::optional<std::chrono::system_clock::time_point> ParseDateTime(std::s
 
 	using namespace std::chrono;
 	const year_month_day date(year(number(0, 4)), month(number(5, 2)), day(number(8, 2)));
-	if (!date.ok() || number(11, 2) > 23 || number(14, 2) > 59 || number(17, 2) > 60)
+	// system_clock can't hold years that are far away
+	if (!date.ok() || date.year() < 1900y || date.year() > 2200y)
+		return std::nullopt;
+	if (number(11, 2) > 23 || number(14, 2) > 59 || number(17, 2) > 60)
 		return std::nullopt;
 	return sys_days(date) + hours(number(11, 2)) + minutes(number(14, 2)) + seconds(number(17, 2))
-		+ duration_cast<system_clock::duration>(duration<double>(fraction));
+		+ round<system_clock::duration>(duration<double>(fraction));
 }
 
 std::expected<SigMfMetadata, std::string> ParseSigMfMetadata(std::string_view json)
@@ -132,6 +140,8 @@ std::expected<SigMfMetadata, std::string> ParseSigMfMetadata(std::string_view js
 	metadata.sampleRate = file.global.sampleRate.value_or(0);
 	if (!std::isfinite(metadata.sampleRate) || metadata.sampleRate <= 0)
 		return std::unexpected("The metadata has no sample rate");
+	if (metadata.sampleRate < kLowestSampleRate || metadata.sampleRate > kHighestSampleRate)
+		return std::unexpected(std::format("A sample rate of {} isn't supported", metadata.sampleRate));
 	if (file.global.channelCount.value_or(1) != 1)
 		return std::unexpected("Recordings with several channels aren't supported");
 	metadata.trailingBytes = file.global.trailingBytes.value_or(0);
@@ -142,6 +152,9 @@ std::expected<SigMfMetadata, std::string> ParseSigMfMetadata(std::string_view js
 	{
 		if (capture.headerBytes.value_or(0) != 0)
 			return std::unexpected("Recordings with headers between the samples aren't supported");
+		// Also if it isn't a number
+		if (!(std::abs(capture.frequency.value_or(0)) <= kHighestFrequency))
+			return std::unexpected("The metadata has an impossible frequency");
 		metadata.captures.push_back({
 			.firstSample = capture.sampleStart,
 			.frequency = capture.frequency.value_or(0),
@@ -150,8 +163,11 @@ std::expected<SigMfMetadata, std::string> ParseSigMfMetadata(std::string_view js
 		});
 	}
 	std::ranges::stable_sort(metadata.captures, {}, &SigMfCapture::firstSample);
-	if (metadata.captures.empty() || metadata.captures[0].firstSample != 0)
-		metadata.captures.insert(metadata.captures.begin(), SigMfCapture());
+	if (metadata.captures.empty())
+		metadata.captures.emplace_back();
+	else if (metadata.captures[0].firstSample != 0)
+		// The samples before it have no description. The same frequency is the best guess.
+		metadata.captures.insert(metadata.captures.begin(), {.frequency = metadata.captures[0].frequency});
 	return metadata;
 }
 

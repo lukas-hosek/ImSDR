@@ -24,7 +24,7 @@ RadioPanel --SetSettings()--> RadioModule ==TripleBuffer==> RadioProcessor <-- S
            <---Status()------             <=TripleBuffer===                 --> audio ring, RecordingWriter
 ```
 
-**The thread rule:** everything in this document is called on the main thread and returns at once, unless a comment says otherwise. Work that takes time is started by the call, and its result shows up in the status.
+**The thread rule:** everything in this document is called on the main thread and returns at once, unless a comment says otherwise. Work that takes time is started by the call, and its result shows up in the status. Starting a run allocates the memory for its blocks, which takes about 10 ms at 20 MS/s, and opening a file reads its metadata.
 
 **The frame rule:** the engine calls `Update()` on every module once per frame, before the UI is drawn. Only `Update()` fetches a new status. Everything else reads what it fetched, so all parts of the UI show the same values within a frame, and getters can be `const`.
 
@@ -284,7 +284,7 @@ public:
 // What a module gets from the app when it is created
 struct ModuleContext
 {
-	audio::Mixer& mixer;
+	audio::Mixer& mixer; // not there yet
 	std::filesystem::path recordingFolder; // the default, before the user picks another one
 };
 

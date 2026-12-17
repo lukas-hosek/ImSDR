@@ -44,6 +44,9 @@ void FrontEndProcessor::Process(const dsp::Block& block)
 		_dcBlock->Reset();
 	_wasDcBlockOn = isDcBlockOn;
 	MarkNextBlock(block.Info());
+	// Otherwise the filters would mix the signals from before and after
+	if (block.Info().jumped || block.Info().retuned || block.Info().samplesLost)
+		_cascade->Reset();
 
 	const base::Ref<dsp::Block> output = _pool->TryAcquire();
 	if (!output)

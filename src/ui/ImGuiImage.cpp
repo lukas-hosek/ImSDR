@@ -19,8 +19,8 @@ void ImGuiImage::Destroy()
 {
 	if (!_image)
 		return;
-	// Earlier frames may still show it
-	_device.WaitIdle();
+	// Earlier frames may still show it. Not WaitIdle(), which throws if the GPU is lost.
+	vkDeviceWaitIdle(_device.Handle());
 	ImGui_ImplVulkan_RemoveTexture(reinterpret_cast<VkDescriptorSet>(_texture));
 	_image.reset();
 }

@@ -55,10 +55,12 @@ TEST(MissingMetadataGetsDefaults)
 	CHECK_EQUAL(metadata->captures[0].frequency, 0.0);
 
 	// The file starts before its first capture
-	const auto late = io::ParseSigMfMetadata(
-		R"({"global": {"core:datatype": "cu8", "core:sample_rate": 1}, "captures": [{"core:sample_start": 10}]})");
+	const auto late = io::ParseSigMfMetadata(R"({"global": {"core:datatype": "cu8", "core:sample_rate": 1},
+		"captures": [{"core:sample_start": 10, "core:frequency": 98e6, "core:datetime": "2026-03-01T12:34:56Z"}]})");
 	CHECK_EQUAL(late->captures.size(), 2u);
 	CHECK_EQUAL(late->captures[0].firstSample, 0u);
+	CHECK_EQUAL(late->captures[0].frequency, 98e6);
+	CHECK(!late->captures[0].time);
 }
 
 TEST(BadMetadataIsRefused)
@@ -75,6 +77,29 @@ TEST(BadMetadataIsRefused)
 		"The metadata has no sample rate");
 	CHECK_EQUAL(ParseError(R"({"global": {"core:datatype": "ci8", "core:sample_rate": 1, "core:num_channels": 2}})"),
 		"Recordings with several channels aren't supported");
+	for (const std::string_view rate : {"1e11", "1e300", "0.5"})
+	{
+		CHECK(ParseError(std::format(R"({{"global": {{"core:datatype": "ci8", "core:sample_rate": {}}}}})", rate))
+			.starts_with("A sample rate of "));
+	}
+	for (const std::string_view frequency : {"1e25", "-1e25"})
+	{
+		CHECK_EQUAL(ParseError(std::format(R"({{"global": {{"core:datatype": "ci8", "core:sample_rate": 1}},
+			"captures": [{{"core:frequency": {}}}]}})", frequency)), "The metadata has an impossible frequency");
+	}
+}
+
+TEST(TimesAreExactToTheMicrosecond)
+{
+	for (int microsecond = 0; microsecond < 1'000'000; microsecond += 997)
+	{
+		const auto metadata = io::ParseSigMfMetadata(std::format(
+			R"({{"global": {{"core:datatype": "ci8", "core:sample_rate": 1}},
+				"captures": [{{"core:sample_start": 0, "core:datetime": "2026-03-01T00:00:00.{:06}Z"}}]}})",
+			microsecond));
+		const auto day = std::chrono::sys_days(std::chrono::March / 1 / 2026);
+		CHECK(metadata->captures[0].time == day + std::chrono::microseconds(microsecond));
+	}
 }
 
 TEST(CutOffMetadataIsRefused)
@@ -90,7 +115,7 @@ TEST(BadTimesAreIgnored)
 {
 	for (const std::string_view time : {"", "Z", "2026-03-01", "2026-03-01T12:34:56", "2026-13-01T12:34:56Z",
 		"2026-02-30T12:34:56Z", "2026-03-01T25:34:56Z", "2026-03-01T12:34:56.Z", "2026-03-01T12:34:56.1x2Z",
-		"2026-03-01T12:34:56,5Z", "2026-03-01 12:34:56Z"})
+		"2026-03-01T12:34:56,5Z", "2026-03-01 12:34:56Z", "0001-01-01T00:00:00Z", "9999-01-01T00:00:00Z"})
 	{
 		const auto metadata = io::ParseSigMfMetadata(std::format(
 			R"({{"global": {{"core:datatype": "ci8", "core:sample_rate": 1}},
@@ -133,6 +158,9 @@ TEST(FilesThatCannotBeRead)
 	CHECK_EQUAL(error(path), "The data file can't be opened");
 	folder.Write("a.sigmf-data", "0");
 	CHECK_EQUAL(error(path), "The recording is empty");
+	// Opening a folder works, but reading from it fails as it would with a broken disk
+	std::filesystem::create_directory(folder.Path() / "folder.sigmf-meta");
+	CHECK_EQUAL(error(folder.Path() / "folder.sigmf-meta"), "The metadata file can't be read");
 }
 
 TEST(CapturesBehindTheEndAreDropped)

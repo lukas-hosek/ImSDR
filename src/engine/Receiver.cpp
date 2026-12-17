@@ -67,8 +67,10 @@ void Receiver::OpenFile(const SourceId& id, const std::filesystem::path& file)
 {
 	SelectSource(id);
 	modules::IFileSource* const player = _source->AsFileSource();
-	if (player != nullptr && id == _sourceId && !_isClosing)
-		player->OpenFile(file);
+	if (player == nullptr || id != _sourceId || _isClosing)
+		return;
+	_isStartWaiting = false;
+	player->OpenFile(file);
 }
 
 void Receiver::Start()
