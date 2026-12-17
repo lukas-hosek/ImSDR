@@ -7,7 +7,6 @@
 #include <cstdio>
 #include <deque>
 #include <mutex>
-#include <stop_token>
 #include <string>
 #include <thread>
 
@@ -21,10 +20,16 @@ namespace platform
 
 // Only the system's rtkit service may raise priorities for a normal user. It is asked directly: SDL goes through the
 // desktop portal instead, which refuses on some systems.
+// It is never destroyed, and its thread ends with the process: nobody should wait for an answer when quitting.
 class RtKit final
 {
 public:
-	RtKit() : _thread([this](std::stop_token stop) { Run(stop); }) {}
+	RtKit()
+	{
+		std::thread([this] { Run(); }).detach();
+	}
+
+	~RtKit() = delete;
 
 	// A request goes through a thread of its own, because an answer can take long and the new thread has work to do
 	void Request(pid_t threadId, base::ThreadPriority priority)
@@ -50,19 +55,19 @@ private:
 	static constexpr rlim_t kMaxRealtimeMicroseconds = 200'000;
 	static constexpr int kTimeoutMilliseconds = 2000;
 
-	void Run(std::stop_token stop)
+	[[noreturn]] void Run()
 	{
 		SetUpThread("rtkit", base::ThreadPriority::Normal);
 		std::unique_lock lock(_mutex);
-		while (_hasRequest.wait(lock, stop, [this] { return !_requests.empty(); }))
+		for (;;)
 		{
+			_hasRequest.wait(lock, [this] { return !_requests.empty(); });
 			const PriorityRequest request = _requests.front();
 			_requests.pop_front();
 			lock.unlock();
 			Send(request);
 			lock.lock();
 		}
-		Disconnect();
 	}
 
 	void Send(const PriorityRequest& request)
@@ -70,7 +75,7 @@ private:
 		DBusError error = DBUS_ERROR_INIT;
 		if (_connection == nullptr)
 		{
-			// Private, so that closing it doesn't affect SDL's own connection
+			// Private, so that two threads never share SDL's own connection
 			_connection = dbus_bus_get_private(DBUS_BUS_SYSTEM, &error);
 			if (_connection == nullptr)
 			{
@@ -116,24 +121,13 @@ private:
 		dbus_error_free(&error);
 	}
 
-	void Disconnect()
-	{
-		if (_connection == nullptr)
-			return;
-		dbus_connection_close(_connection);
-		dbus_connection_unref(_connection);
-		_connection = nullptr;
-	}
-
 	std::mutex _mutex;
-	std::condition_variable_any _hasRequest;
+	std::condition_variable _hasRequest;
 	std::deque<PriorityRequest> _requests;
 
 	// Only its own thread uses these
 	DBusConnection* _connection = nullptr;
 	bool _hasReported = false;
-
-	std::jthread _thread;
 };
 
 void SetUpThread(std::string_view name, base::ThreadPriority priority)
@@ -142,7 +136,7 @@ void SetUpThread(std::string_view name, base::ThreadPriority priority)
 	pthread_setname_np(pthread_self(), std::string(name.substr(0, 15)).c_str());
 	if (priority == base::ThreadPriority::Normal)
 		return;
-	static RtKit rtKit;
+	static RtKit& rtKit = *new RtKit;
 	rtKit.Request(gettid(), priority);
 }
 

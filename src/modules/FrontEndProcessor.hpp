@@ -50,6 +50,7 @@ private:
 	std::optional<dsp::DcBlock> _dcBlock;
 	std::optional<dsp::HalfbandCascade> _cascade;
 	base::AlignedBuffer<std::complex<float>> _undecimated;
+	bool _isRunGoing = false;
 	bool _wasDcBlockOn = false;
 	uint64_t _nextSample = 0;
 	dsp::BlockInfo _nextInfo; // the flags stay until there is a block that carries them

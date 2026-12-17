@@ -10,6 +10,7 @@
 #include <new>
 #include <span>
 #include <type_traits>
+#include <utility>
 
 namespace base
 {
@@ -23,6 +24,15 @@ class AlignedBuffer final
 public:
 	AlignedBuffer() = default;
 	explicit AlignedBuffer(size_t size) { Reset(size); }
+	AlignedBuffer(AlignedBuffer&& other) noexcept
+		: _data(std::move(other._data)), _size(std::exchange(other._size, 0)) {}
+
+	AlignedBuffer& operator=(AlignedBuffer&& other) noexcept
+	{
+		_data = std::move(other._data);
+		_size = std::exchange(other._size, 0);
+		return *this;
+	}
 
 	// Everything is zero afterwards. Allocates if the size changes.
 	void Reset(size_t size)

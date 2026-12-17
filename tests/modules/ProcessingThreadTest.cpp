@@ -77,6 +77,37 @@ TEST(WakeAppliesSettingsWithoutAStream)
 	CHECK_EQUAL(processor.CallsWithoutSettings(), "");
 }
 
+// Keeps only the newest settings
+class SettingsProcessor final : public modules::IBlockProcessor
+{
+public:
+	void ApplySettings() override { appliedSettings = settings.load(); }
+	void StreamStarted(const dsp::StreamInfo&) override {}
+	void Process(const dsp::Block&) override {}
+	void SamplesLost(uint64_t) override {}
+	void StreamEnded(dsp::RunEnd) override {}
+
+	std::atomic<int> settings = 0;
+	std::atomic<int> appliedSettings = 0;
+};
+
+TEST(SettingsSurviveAChangeOfTheInput)
+{
+	TestProducer producer;
+	SettingsProcessor processor;
+	ProcessingThread thread(processor, "test");
+	for (int round = 1; round <= 500; ++round)
+	{
+		processor.settings = round;
+		thread.Wake();
+		// Nothing else comes from a source that isn't running
+		thread.SetInput(round % 2 == 0 ? nullptr : &producer.Stream(), kQueueDepth);
+		for (int i = 0; i < 2000 && processor.appliedSettings != round; ++i)
+			std::this_thread::sleep_for(100us);
+		CHECK_EQUAL(processor.appliedSettings.load(), round);
+	}
+}
+
 TEST(RestartKeepsTheOrder)
 {
 	TestProducer producer;
@@ -162,6 +193,7 @@ TEST(DestructorWaitsForTheQueue)
 		producer.Publish();
 	}
 	CHECK_EQUAL(processor.CallsWithoutSettings(), "start:64000 block:0 stopped ");
+	producer.Stream().EndRun(RunEnd::Stopped);
 	producer.Release();
 	CHECK(producer.IsIdle());
 }

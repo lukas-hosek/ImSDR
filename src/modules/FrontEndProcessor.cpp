@@ -4,6 +4,8 @@
 
 #include "dsp/SampleConversion.hpp"
 
+#include <utility>
+
 namespace modules
 {
 
@@ -20,6 +22,7 @@ void FrontEndProcessor::StreamStarted(const dsp::StreamInfo& stream)
 	_undecimated.Reset(_decimation > 1 ? static_cast<size_t>(stream.maxBlockSamples) : 0);
 	_nextSample = 0;
 	_nextInfo = {};
+	_isRunGoing = true;
 }
 
 void FrontEndProcessor::MarkNextBlock(const dsp::BlockInfo& info)
@@ -83,6 +86,9 @@ void FrontEndProcessor::SamplesLost(uint64_t count)
 
 void FrontEndProcessor::StreamEnded(dsp::RunEnd end)
 {
+	// The second end, after a cancelled restart. The source cancels it on the other streams by itself.
+	if (!std::exchange(_isRunGoing, false))
+		return;
 	_dspStream.EndRun(end);
 	if (_decimation > 1)
 		_recordStream.EndRun(end);

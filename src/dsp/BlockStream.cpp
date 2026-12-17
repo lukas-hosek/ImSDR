@@ -3,6 +3,7 @@
 #include "dsp/BlockStream.hpp"
 
 #include <algorithm>
+#include <cassert>
 
 namespace dsp
 {
@@ -73,6 +74,7 @@ void BlockStream::ReleaseRun()
 {
 	if (!_state.Get().run)
 		return;
+	assert(_state.Get().run->End());
 	auto next = std::make_unique<State>(_state.Get());
 	next->run = nullptr;
 	for (Consumer& consumer : next->consumers)

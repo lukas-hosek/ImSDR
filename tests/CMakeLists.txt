@@ -27,7 +27,8 @@ imsdr_add_test(base
 imsdr_add_test(dsp SOURCES dsp/ConverterTest.cpp dsp/BlockPoolTest.cpp dsp/BlockStreamTest.cpp LIBRARIES imsdr_dsp)
 imsdr_add_test(io SOURCES io/SigMfReaderTest.cpp LIBRARIES imsdr_io)
 imsdr_add_test(modules
-	SOURCES modules/FrontEndProcessorTest.cpp modules/PlayerSourceTest.cpp modules/ProcessingThreadTest.cpp
+	SOURCES modules/FrontEndProcessorTest.cpp modules/PlayerSourceTest.cpp modules/ProcessingThreadStressTest.cpp
+		modules/ProcessingThreadTest.cpp modules/SourcePipelineTest.cpp
 	LIBRARIES imsdr_modules imsdr_player)
 # ThreadSanitizer can't see into the GPU drivers, and reports false races between their threads
 if(NOT IMSDR_SANITIZER STREQUAL "thread")

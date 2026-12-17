@@ -40,7 +40,8 @@ public:
 	// Rounded to the nearest integer; what doesn't fit gets the highest or lowest value
 	void Store(int16_t* destination) const
 	{
-		const __m256i integers = _mm256_cvtps_epi32(_value);
+		// The conversion turns everything that doesn't fit into 32 bits into the lowest value
+		const __m256i integers = _mm256_cvtps_epi32(_mm256_min_ps(_value, _mm256_set1_ps(32767)));
 		const __m128i packed = _mm_packs_epi32(_mm256_castsi256_si128(integers), _mm256_extracti128_si256(integers, 1));
 		_mm_storeu_si128(reinterpret_cast<__m128i*>(destination), packed);
 	}

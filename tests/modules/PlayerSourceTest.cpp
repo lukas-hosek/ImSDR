@@ -341,7 +341,8 @@ TEST(PlayerClosesOnlyWhenAllBlocksAreBack)
 		std::this_thread::sleep_for(1ms);
 	}
 	CHECK(!player.IsClosed());
-	while (reader->TryRead().kind != dsp::StreamItem::Kind::Ended)
+	// The end comes first, and the read after it lets go of the run
+	while (reader->TryRead().kind != dsp::StreamItem::Kind::Nothing)
 	{
 	}
 	UpdateUntil(player, [&player] { return player.IsClosed(); });

@@ -8,12 +8,14 @@ namespace dsp
 BlockPool::Reservation BlockPool::Reserve(int blockCount)
 {
 	const int reservedCount = _reservedCount.fetch_add(blockCount, std::memory_order_acquire) + blockCount;
+	// Created first: it takes the count back if there is no memory for the blocks
+	Reservation reservation(*this, blockCount);
 	while (static_cast<int>(_blocks.size()) < reservedCount)
 	{
 		_blocks.push_back(std::make_unique<Block>(*this, _bytesPerBlock));
 		Return(*_blocks.back());
 	}
-	return Reservation(*this, blockCount);
+	return reservation;
 }
 
 base::Ref<Block> BlockPool::TryAcquire()

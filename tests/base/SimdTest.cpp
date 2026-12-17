@@ -42,6 +42,10 @@ TEST(FloatsStoreAsIntegersWithRoundingAndLimits)
 	std::array<int16_t, 8> integers;
 	Float8::Load(floats.data()).Store(integers.data());
 	CHECK((integers == std::array<int16_t, 8>{0, 1, -1, 32767, 32767, 32767, -32768, -32768}));
+	Float8(3e9f).Store(integers.data());
+	CHECK_EQUAL(integers[0], 32767);
+	Float8(-3e9f).Store(integers.data());
+	CHECK_EQUAL(integers[0], -32768);
 }
 
 TEST(ArithmeticWorksOnAllElements)

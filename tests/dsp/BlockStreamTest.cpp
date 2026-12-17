@@ -89,6 +89,11 @@ TEST(FullQueueLosesOnlyItsOwnBlocks)
 		++blockCount;
 	CHECK_EQUAL(blockCount, 10);
 	CHECK(item.kind == Kind::Ended);
+
+	producer.Begin();
+	CHECK_EQUAL(stuck->Health().gaps, 0u);
+	CHECK_EQUAL(stuck->Health().lostSeconds, 0.0);
+	CHECK_EQUAL(stuck->Health().longestGap, 0.0);
 }
 
 TEST(RemovedReaderKeepsItsBlocks)
@@ -138,6 +143,189 @@ TEST(CancelledRestartEndsOnceMore)
 	}
 	// It never saw a run
 	CHECK(late->TryRead().kind == Kind::Nothing);
+}
+
+// Nothing wakes the reader but the events themselves
+TEST(EveryEventWakesASleepingReader)
+{
+	TestProducer producer;
+	BlockStream& stream = producer.Stream();
+	const auto reader = base::MakeRef<StreamReader>(10ms);
+	stream.Add(reader);
+
+	std::atomic<int> readCount = 0;
+	std::atomic<Kind> lastKind = Kind::Nothing;
+	std::jthread consumer([&]
+	{
+		for (int i = 0; i < 4; ++i)
+		{
+			lastKind = reader->Read().kind;
+			++readCount;
+		}
+	});
+	const auto checkNextEvent = [&](int number, Kind kind)
+	{
+		for (int i = 0; i < 2000 && readCount < number; ++i)
+			std::this_thread::sleep_for(1ms);
+		CHECK_EQUAL(readCount.load(), number);
+		CHECK(lastKind == kind);
+		std::this_thread::sleep_for(5ms); // until it sleeps again
+	};
+	producer.Begin();
+	checkNextEvent(1, Kind::Started);
+	producer.Publish();
+	checkNextEvent(2, Kind::Block);
+	stream.EndRun(RunEnd::Restarting);
+	checkNextEvent(3, Kind::Ended);
+	stream.CancelRestart();
+	checkNextEvent(4, Kind::Ended);
+	for (int i = 0; i < 4; ++i)
+		reader->Wake(); // only for the case that an event is missing
+}
+
+// Every block comes just when the reader is about to fall asleep
+TEST(NoBlockIsForgottenWhileTheReaderFallsAsleep)
+{
+	constexpr int kBlockCount = 50'000;
+	TestProducer producer;
+	const auto reader = base::MakeRef<StreamReader>(10ms);
+	producer.Stream().Add(reader);
+	std::atomic<int> blockCount = 0;
+	std::atomic<bool> isStopping = false;
+	std::jthread consumer([&]
+	{
+		while (!isStopping)
+			blockCount += reader->Read().kind == Kind::Block ? 1 : 0;
+	});
+	producer.Begin();
+	for (int i = 1; i <= kBlockCount; ++i)
+	{
+		producer.Publish();
+		const auto deadline = std::chrono::steady_clock::now() + 2s;
+		while (blockCount < i && std::chrono::steady_clock::now() < deadline)
+			std::this_thread::yield();
+		if (blockCount < i)
+			break;
+	}
+	CHECK_EQUAL(blockCount.load(), kBlockCount);
+	isStopping = true;
+	reader->Wake();
+}
+
+// The reader must not take the end for real while there is still a block before it
+TEST(NoBlockIsForgottenBeforeTheEnd)
+{
+	constexpr int kRunCount = 20'000;
+	dsp::BlockPool pool(kBlockSamples * sizeof(std::complex<float>)); // first, because the reader keeps the last run
+	TestProducer producer;
+	const auto reader = base::MakeRef<StreamReader>(1ms);
+	producer.Stream().Add(reader);
+	std::atomic<int> endCount = 0;
+	int blockCount = 0;
+	std::jthread consumer([&]
+	{
+		while (endCount < kRunCount)
+		{
+			const StreamItem item = reader->TryRead();
+			blockCount += item.kind == Kind::Block ? 1 : 0;
+			endCount += item.kind == Kind::Ended ? 1 : 0;
+		}
+	});
+	const dsp::StreamInfo info = {.sampleRate = kSampleRate, .maxBlockSamples = kBlockSamples};
+	const dsp::BlockPool::Reservation reservation = pool.Reserve(1);
+	for (int run = 1; run <= kRunCount; ++run)
+	{
+		producer.Stream().BeginRun(info, pool);
+		{
+			const base::Ref<dsp::Block> block = pool.TryAcquire();
+			block->Prepare({}, dsp::SampleFormat::Cf32, kBlockSamples);
+			producer.Stream().Publish(block);
+		}
+		producer.Stream().EndRun(RunEnd::Stopped);
+		while (endCount < run)
+			std::this_thread::yield();
+		producer.Stream().ReleaseRun();
+	}
+	consumer.join();
+	CHECK_EQUAL(blockCount, kRunCount);
+}
+
+TEST(ReaderThatJoinsWhileTheRunEndsGetsTheEnd)
+{
+	for (int round = 0; round < 300; ++round)
+	{
+		TestProducer producer;
+		producer.Begin();
+		const auto reader = base::MakeRef<StreamReader>(10ms);
+		std::atomic<bool> isStarted = false;
+		std::atomic<bool> isEnded = false;
+		std::jthread consumer([&]
+		{
+			isStarted = reader->Read().kind == Kind::Started;
+			isEnded = isStarted && reader->Read().kind == Kind::Ended;
+		});
+		std::jthread ending([&producer] { producer.Stream().EndRun(RunEnd::Stopped); });
+		producer.Stream().Add(reader);
+		ending.join();
+		// If it joined too late, there is no run for it
+		std::this_thread::sleep_for(1ms);
+		const bool hasJoined = isStarted;
+		for (int i = 0; i < 2000 && hasJoined && !isEnded; ++i)
+			std::this_thread::sleep_for(1ms);
+		CHECK(isEnded || !hasJoined);
+		reader->Wake();
+	}
+}
+
+TEST(BlocksHeldAfterTheEndDontTakeThoseOfOthers)
+{
+	TestProducer producer;
+	BlockStream& stream = producer.Stream();
+	const auto leaving = base::MakeRef<StreamReader>(10ms);
+	stream.Add(leaving);
+	producer.Begin();
+	producer.Publish();
+	producer.Publish();
+	CHECK(leaving->Read().kind == Kind::Started);
+	StreamItem first = leaving->Read();
+	StreamItem second = leaving->Read();
+	stream.Remove(*leaving);
+	CHECK(leaving->Read().kind == Kind::Ended);
+
+	// Now with a full queue and two blocks in hand
+	const auto stuck = base::MakeRef<StreamReader>(10ms);
+	stream.Add(stuck);
+	CHECK(stuck->Read().kind == Kind::Started);
+	for (int i = 0; i < 2; ++i)
+		CHECK(producer.Publish());
+	const StreamItem third = stuck->Read();
+	const StreamItem fourth = stuck->Read();
+	for (int i = 0; i < 20; ++i)
+		CHECK(producer.Publish());
+	CHECK(first.block && second.block && third.block && fourth.block);
+}
+
+TEST(FillLevelIsThatOfTheNewestRun)
+{
+	TestProducer producer;
+	BlockStream& stream = producer.Stream();
+	const auto reader = base::MakeRef<StreamReader>(100ms);
+	stream.Add(reader);
+	producer.Begin();
+	for (int i = 0; i < 50; ++i)
+		producer.Publish();
+	CHECK_NEAR(reader->Health().fill, 0.5, 1e-6);
+	stream.EndRun(RunEnd::Restarting);
+	producer.Begin({.sampleRate = kSampleRate / 10, .maxBlockSamples = kBlockSamples});
+	CHECK_EQUAL(reader->Health().fill, 0.0f);
+	producer.Publish();
+	CHECK_NEAR(reader->Health().fill, 0.1, 1e-6);
+	// The start, the blocks and the end of the old run, and then the new one's start
+	for (int i = 0; i < 53; ++i)
+		reader->Read();
+	CHECK_NEAR(reader->Health().fill, 0.1, 1e-6);
+	CHECK(reader->Read().kind == Kind::Block);
+	CHECK_EQUAL(reader->Health().fill, 0.0f);
 }
 
 TEST(WakeInterruptsWaiting)

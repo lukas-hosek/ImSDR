@@ -3,6 +3,7 @@
 #include "dsp/StreamReader.hpp"
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <utility>
 
@@ -49,6 +50,7 @@ StreamItem StreamReader::Read()
 
 StreamItem StreamReader::TryRead()
 {
+	_finishedQueue = nullptr;
 	while (!_queue)
 	{
 		if (!_hasPending.load(std::memory_order_acquire))
@@ -65,12 +67,12 @@ StreamItem StreamReader::TryRead()
 	const std::optional<RunEnd> end = _queue->End();
 	if (std::optional<BlockRef> block = _queue->TryPop())
 	{
-		_queuedBlocks.fetch_sub(1, std::memory_order_relaxed);
+		_poppedBlocks.fetch_add(1, std::memory_order_relaxed);
 		return {.kind = StreamItem::Kind::Block, .block = std::move(*block)};
 	}
 	if (!end)
 		return {};
-	_queue = nullptr;
+	_finishedQueue = std::exchange(_queue, nullptr);
 	_isAwaitingRestart = *end == RunEnd::Restarting;
 	return {.kind = StreamItem::Kind::Ended, .end = *end};
 }
@@ -98,9 +100,14 @@ void StreamReader::Notify()
 QueueHealth StreamReader::Health() const
 {
 	const int capacity = _capacityBlocks.load(std::memory_order_relaxed);
-	const float queuedBlocks = static_cast<float>(_queuedBlocks.load(std::memory_order_relaxed));
+	// The blocks that are left from older runs aren't in the newest queue, and are read before its first one
+	const uint64_t popped = std::max(_poppedBlocks.load(std::memory_order_relaxed),
+		_pushedBeforeRun.load(std::memory_order_relaxed));
+	// The consumer may take a block before the producer has counted it
+	const uint64_t pushed = std::max(_pushedBlocks.load(std::memory_order_relaxed), popped);
+	const float queuedBlocks = static_cast<float>(pushed - popped);
 	return {
-		.fill = capacity == 0 ? 0 : std::clamp(queuedBlocks / static_cast<float>(capacity), 0.0f, 1.0f),
+		.fill = capacity == 0 ? 0 : std::min(queuedBlocks / static_cast<float>(capacity), 1.0f),
 		.gaps = _gaps.load(std::memory_order_relaxed),
 		.lostSeconds = _lostSeconds.load(std::memory_order_relaxed),
 		.longestGap = _longestGap.load(std::memory_order_relaxed),
@@ -110,12 +117,14 @@ QueueHealth StreamReader::Health() const
 base::Ref<StreamQueue> StreamReader::Connect(const base::Ref<StreamRun>& run, BlockPool& pool)
 {
 	const StreamInfo& stream = run->Info();
+	assert(stream.sampleRate > 0 && stream.maxBlockSamples > 0);
 	const double depthSeconds = std::chrono::duration<double>(_queueDepth).count();
 	const double blocks = std::ceil(depthSeconds * stream.sampleRate / stream.maxBlockSamples);
 	const int capacity = std::max(kMinQueueBlocks, static_cast<int>(blocks));
 	const auto queue = base::MakeRef<StreamQueue>(run, pool, capacity);
 
 	_capacityBlocks.store(capacity, std::memory_order_relaxed);
+	_pushedBeforeRun.store(_pushedBlocks.load(std::memory_order_relaxed), std::memory_order_relaxed);
 	_gaps.store(0, std::memory_order_relaxed);
 	_lostSeconds.store(0, std::memory_order_relaxed);
 	_longestGap.store(0, std::memory_order_relaxed);
@@ -141,15 +150,13 @@ void StreamReader::CancelRestart()
 
 void StreamReader::Push(StreamQueue& queue, const BlockRef& block)
 {
-	// Counted first: the consumer may take the block at once, and the count must not become negative
-	_queuedBlocks.fetch_add(1, std::memory_order_relaxed);
 	if (queue.TryPush(BlockRef(block)))
 	{
+		_pushedBlocks.fetch_add(1, std::memory_order_relaxed);
 		_currentGap = 0;
 		Notify();
 		return;
 	}
-	_queuedBlocks.fetch_sub(1, std::memory_order_relaxed);
 
 	if (_currentGap == 0)
 		_gaps.fetch_add(1, std::memory_order_relaxed);

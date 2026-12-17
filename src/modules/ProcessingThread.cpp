@@ -30,11 +30,11 @@ ProcessingThread::~ProcessingThread()
 void ProcessingThread::SetInput(dsp::BlockStream* stream, std::chrono::milliseconds queueDepth)
 {
 	Disconnect();
-	const base::Ref<dsp::StreamReader> previous = std::exchange(_reader,
-		base::MakeRef<dsp::StreamReader>(queueDepth));
+	const auto next = base::MakeRef<dsp::StreamReader>(queueDepth);
+	if (stream != nullptr)
+		stream->Add(next);
 	_stream = stream;
-	if (_stream != nullptr)
-		_stream->Add(_reader);
+	const base::Ref<dsp::StreamReader> previous = std::exchange(_reader, next);
 	{
 		const std::scoped_lock lock(_changeMutex);
 		_nextReaders.push_back(_reader);
@@ -79,6 +79,8 @@ void ProcessingThread::Run()
 {
 	while (const base::Ref<dsp::StreamReader> reader = NextReader())
 	{
+		// A call of Wake() that came just before the new input is forgotten together with the old reader
+		_processor.ApplySettings();
 		// A change of the input is announced after the reader was removed from its stream. So everything it will ever
 		// deliver is there by then, and is worked off below.
 		while (!_hasChange)

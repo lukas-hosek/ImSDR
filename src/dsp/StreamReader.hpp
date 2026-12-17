@@ -36,6 +36,7 @@ enum class RunEnd
 
 // What a consumer reads, in this order for every run: Started, any number of Blocks, Ended.
 // If the run that should follow Ended with Restarting can't start, a second Ended says Stopped.
+// A consumer may hold two blocks at once, and has to let go of those of a finished run before it reads on.
 struct StreamItem
 {
 	enum class Kind
@@ -137,13 +138,17 @@ private:
 
 	// Consumer's thread only
 	base::Ref<StreamQueue> _queue; // the run that it reads now
+	base::Ref<StreamQueue> _finishedQueue; // until the next call, because its reservation covers blocks still held
 	bool _isAwaitingRestart = false;
 
 	alignas(base::kCacheLineSize) std::atomic<uint32_t> _signal = 0; // changes with everything new, for Read() to wait on
 	std::atomic<bool> _isWakeRequested = false;
 
-	// Written by the producer's thread, except that the consumer counts down the queued blocks
-	alignas(base::kCacheLineSize) std::atomic<int> _queuedBlocks = 0;
+	std::atomic<uint64_t> _poppedBlocks = 0; // of all runs
+
+	// Written by the producer's thread, or by the main thread between two runs
+	alignas(base::kCacheLineSize) std::atomic<uint64_t> _pushedBlocks = 0; // of all runs
+	std::atomic<uint64_t> _pushedBeforeRun = 0;
 	std::atomic<int> _capacityBlocks = 0;
 	std::atomic<uint32_t> _gaps = 0;
 	std::atomic<double> _lostSeconds = 0;

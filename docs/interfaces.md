@@ -123,6 +123,7 @@ enum class RunEnd
 
 // What a consumer reads, in this order for every run: Started, any number of Blocks, Ended.
 // If the run that should follow Ended with Restarting can't start, a second Ended says Stopped.
+// A consumer may hold two blocks at once, and has to let go of those of a finished run before it reads on.
 struct StreamItem
 {
 	enum class Kind { Nothing, Started, Block, Ended };
@@ -209,7 +210,7 @@ class IBlockProcessor
 public:
 	virtual ~IBlockProcessor() = default;
 
-	// Before StreamStarted(), before each block, and after Wake()
+	// Before StreamStarted(), before each block, and after Wake() and SetInput()
 	virtual void ApplySettings() = 0;
 	// The only place that may allocate
 	virtual void StreamStarted(const dsp::StreamInfo& stream) = 0;
@@ -240,6 +241,7 @@ public:
 - `ProcessingThread` compares sample counts, so no module has to detect gaps itself.
 - Every thread calls `base::SetUpCurrentThread()` with its name and priority as it starts. `platform/` installs the function behind it; without one, as in tests, it does nothing.
 - `SetInput()` makes a new `StreamReader`. The thread finishes the old one first.
+- `SamplesLost()` comes with the next block. What is lost at the very end of a run, because the queue was full, is only in `Health()`.
 - `StreamStarted()` prepares everything any setting could need, such as filters of the greatest length, the chains of all radio modes and buffers for `maxBlockSamples`. Switching the mode later allocates nothing.
 - `ApplySettings()` can come while no run is going, for example when a label changes.
 

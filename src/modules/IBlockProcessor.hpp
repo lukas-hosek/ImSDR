@@ -16,7 +16,7 @@ class IBlockProcessor
 public:
 	virtual ~IBlockProcessor() = default;
 
-	// Before StreamStarted(), before each block, and after Wake()
+	// Before StreamStarted(), before each block, and after Wake() and SetInput()
 	virtual void ApplySettings() = 0;
 	// The only place that may allocate
 	virtual void StreamStarted(const dsp::StreamInfo& stream) = 0;

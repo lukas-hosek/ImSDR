@@ -29,4 +29,7 @@ TEST(BufferCanBeMoved)
 	first[3] = 7;
 	const base::AlignedBuffer<int> second = std::move(first);
 	CHECK_EQUAL(second[3], 7);
+	CHECK(first.Span().empty());
+	first.Reset(10);
+	CHECK_EQUAL(first[3], 0);
 }
