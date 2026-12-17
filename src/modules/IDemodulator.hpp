@@ -11,7 +11,7 @@ namespace modules
 class IDemodulator : public IModule
 {
 public:
-	virtual int Number() const = 0;                         // on the spectrum tag and the collapsed sidebar's icon
+	virtual int Number() const = 0; // on the spectrum tag and the collapsed sidebar's icon
 	virtual void SetInput(dsp::BlockStream* dspStream) = 0; // null: no source
 };
 

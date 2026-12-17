@@ -19,7 +19,7 @@ struct RadioControl
 {
 	RadioSettings settings;
 	double frequency = 100'000'000; // Hz, RF
-	dsp::Converter converter;       // that gave this frequency
+	dsp::Converter converter; // that gave this frequency
 };
 
 // The half of the radio that runs on its processing thread

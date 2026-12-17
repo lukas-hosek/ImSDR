@@ -37,7 +37,8 @@ public:
 	void SetHeight(float height) noexcept { _height = height; }
 
 	// Draws the trough and its keys at the cursor and advances it like one widget. Bit i of onMask latches key i on;
-	// bit i of disabledMask greys it out, so it can't be hovered or clicked. Returns the clicked key, or -1.
+	// bit i of disabledMask greys it out, so it can't be hovered or clicked; a greyed-out key that is on still looks
+	// pressed. Returns the clicked key, or -1.
 	int Render(uint32_t onMask, uint32_t disabledMask = 0);
 
 	// As of the last Render: the key under the mouse (-1 for none), for a tooltip, and where key index was drawn

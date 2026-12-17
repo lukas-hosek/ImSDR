@@ -3,59 +3,222 @@
 #include "modules/demods/radio/RadioChain.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 namespace modules
 {
 
 // Hz: how far the filter of an FM station needs to fall off
 constexpr double kWfmTransition = 30'000;
-constexpr double kWfmPassband = (kWfmFilterWidths.back() + kWfmTransition) / 2;
+// The widest filter, which may sit anywhere in the channel's passband
+constexpr double kWfmPassband = (250'000 + kWfmTransition) / 2;
+constexpr double kNarrowPassband = 20'000;
+constexpr double kNarrowTransition = 300;
+constexpr double kCwTransition = 100;
+// Longer than the longest filter, so that nothing of the signal before is left
+constexpr int kSettlingPieces = 12;
+// How long the signal may be too weak before the squelch closes. Speech has gaps, and in SSB and CW nothing is sent in
+// them.
+constexpr double kCarrierSquelchHold = 0.05;
+constexpr double kSidebandSquelchHold = 0.5;
 
-RadioChain::RadioChain(const dsp::StreamInfo& stream, const RadioSettings& settings)
+// Seconds: how fast the automatic gain recovers
+static double GetRecovery(AgcSpeed speed)
+{
+	switch (speed)
+	{
+	case AgcSpeed::Off:
+		break;
+	case AgcSpeed::Slow:
+		return 1;
+	case AgcSpeed::Fast:
+		return 0.2;
+	}
+	return 0;
+}
+
+static bool UsesAutomaticGain(RadioMode mode) { return mode != RadioMode::Wfm && mode != RadioMode::Nfm; }
+
+RadioChain::RadioChain(const dsp::StreamInfo& stream)
 	: _sampleRate(stream.sampleRate),
-	  _downConverter(stream.sampleRate, dsp::WfmDemodulator::kChannelRate, kWfmPassband, stream.maxBlockSamples),
-	  _filter(dsp::WfmDemodulator::kChannelRate, kWfmTransition, _downConverter.MaxOutputSamples()),
-	  _demodulator(_downConverter.MaxOutputSamples()),
-	  _channel(static_cast<size_t>(_downConverter.MaxOutputSamples())),
-	  _demodulated(static_cast<size_t>(_demodulator.MaxOutputSamples())),
-	  _audio(static_cast<size_t>(_demodulator.MaxOutputSamples()))
+	  _pieceSamples(static_cast<size_t>(std::max(1.0, std::round(kPieceSeconds * stream.sampleRate)))),
+	  _pieceLeft(_pieceSamples), _settlingPieces(kSettlingPieces),
+	  _wideConverter(
+		  stream.sampleRate, dsp::WfmDemodulator::kChannelRate, kWfmPassband, static_cast<int>(_pieceSamples)),
+	  _wideFilter(dsp::WfmDemodulator::kChannelRate, kWfmTransition, _wideConverter.MaxOutputSamples()),
+	  _wfm(_wideConverter.MaxOutputSamples()),
+	  _narrowConverter(stream.sampleRate, audio::kSampleRate, kNarrowPassband, static_cast<int>(_pieceSamples)),
+	  _narrowFilter(audio::kSampleRate, kNarrowTransition, _narrowConverter.MaxOutputSamples()),
+	  _cwFilter(audio::kSampleRate, kCwTransition, _narrowConverter.MaxOutputSamples()),
+	  _nfm(_narrowConverter.MaxOutputSamples()), _am(audio::kSampleRate), _cwTone(audio::kSampleRate),
+	  _gain(audio::kSampleRate), _fader(audio::kSampleRate),
+	  _channel(static_cast<size_t>(std::max(_wideConverter.MaxOutputSamples(), _narrowConverter.MaxOutputSamples()))),
+	  _mono(static_cast<size_t>(_narrowConverter.MaxOutputSamples())),
+	  _levels(static_cast<size_t>(_narrowConverter.MaxOutputSamples()))
 {
-	SetSettings(settings);
+	const size_t pieceCount = (static_cast<size_t>(stream.maxBlockSamples) + _pieceSamples - 1) / _pieceSamples;
+	_demodulated.Reset(
+		pieceCount * static_cast<size_t>(std::max(_wfm.MaxOutputSamples(), _narrowConverter.MaxOutputSamples())));
+	_audio.Reset(_demodulated.Size());
 }
 
-void RadioChain::SetSettings(const RadioSettings& settings)
+bool RadioChain::NeedsSwitch(const RadioSettings& settings) const
 {
-	_highEdge = settings.wfm.filterWidth / 2;
-	_lowEdge = -_highEdge;
-	_filter.SetEdges(_lowEdge, _highEdge);
-	_demodulator.SetDeEmphasis(settings.wfm.deEmphasis / 1e6);
+	return settings.mode != _mode || (_mode == RadioMode::Am && settings.am.detector != _amDetector);
 }
 
-bool RadioChain::IsInsideSpan() const
+void RadioChain::Switch(const RadioSettings& settings)
+{
+	_mode = settings.mode;
+	_amDetector = settings.am.detector;
+	_isSwitching = false;
+	_settlingPieces = kSettlingPieces;
+	Apply(settings);
+	_am.Reset();
+	_gain.Reset();
+	_squelch.Reset();
+}
+
+void RadioChain::Apply(const RadioSettings& settings)
+{
+	_isSwitching = NeedsSwitch(settings);
+	if (_isSwitching)
+		return; // once the audio has faded out
+	_edges = GetFilterEdges(settings);
+	const ModeSettings& modeSettings = CurrentModeSettings(settings);
+	_squelch.SetThreshold(modeSettings.squelch);
+	const bool isSideband = _mode == RadioMode::Usb || _mode == RadioMode::Lsb || _mode == RadioMode::Cw;
+	_squelch.SetHold(isSideband ? kSidebandSquelchHold : kCarrierSquelchHold);
+	_gain.SetRecovery(GetRecovery(modeSettings.agc));
+	switch (_mode)
+	{
+	case RadioMode::Wfm:
+		_wideFilter.SetEdges(_edges.low, _edges.high);
+		_wfm.SetDeEmphasis(settings.wfm.deEmphasis / 1e6);
+		break;
+	case RadioMode::Nfm:
+		_narrowFilter.SetEdges(_edges.low, _edges.high);
+		_nfm.SetChannelEdge(_edges.high);
+		_nfm.SetDeEmphasis(settings.nfm.deEmphasis);
+		_nfm.SetSubAudioCut(settings.nfm.cutSubAudio);
+		break;
+	case RadioMode::Am:
+		_narrowFilter.SetEdges(_edges.low, _edges.high);
+		_am.SetSynchronous(_amDetector == AmDetector::Sync);
+		break;
+	case RadioMode::Usb:
+	case RadioMode::Lsb:
+		_narrowFilter.SetEdges(_edges.low, _edges.high);
+		break;
+	case RadioMode::Cw:
+		_cwFilter.SetEdges(_edges.low, _edges.high);
+		_cwTone.SetShift(settings.cw.pitch);
+		break;
+	}
+}
+
+bool RadioChain::IsInsideSpan(double offset) const
 {
 	// The engine moves a band until it touches the end of the span, with a rounding error
 	constexpr double kTolerance = 1;
 	const double halfSpan = _sampleRate / 2 + kTolerance;
-	return _offset + _lowEdge >= -halfSpan && _offset + _highEdge <= halfSpan;
+	return offset + _edges.low >= -halfSpan && offset + _edges.high <= halfSpan;
 }
 
-std::span<const audio::StereoSample> RadioChain::Process(std::span<const std::complex<float>> samples)
+std::span<const audio::StereoSample> RadioChain::Process(
+	std::span<const std::complex<float>> samples, double offset, const RadioSettings& settings)
 {
-	_downConverter.SetCenter(_offset);
-	const int channelCount = _downConverter.Process(samples, _channel.Data());
-	const std::span<std::complex<float>> channel = _channel.Span().first(static_cast<size_t>(channelCount));
-	// The audio has to stay as long as the signal, also while it is silent
-	if (!IsInsideSpan())
-		std::ranges::fill(channel, 0.0f);
-	_filter.Process(channel);
+	Apply(settings);
+	size_t audioCount = 0;
+	while (!samples.empty())
+	{
+		if (_pieceLeft == _pieceSamples && _isSwitching && _fader.IsSilent())
+			Switch(settings);
+		const std::span<const std::complex<float>> part = samples.first(std::min(samples.size(), _pieceLeft));
+		audioCount += static_cast<size_t>(ProcessPart(part, offset, &_demodulated[audioCount]));
+		samples = samples.subspan(part.size());
+		_pieceLeft -= part.size();
+		if (_pieceLeft == 0)
+			FinishPiece();
+	}
 
-	const int audioCount = _demodulator.Process(channel, _demodulated.Data());
-	const std::span<const std::complex<float>> demodulated = _demodulated.Span().first(static_cast<size_t>(audioCount));
+	const std::span<const std::complex<float>> demodulated = _demodulated.Span().first(audioCount);
 	_audioLevel = dsp::MeasureLevel(demodulated);
 	_audioLevel.power /= 2;
 	std::ranges::transform(demodulated, _audio.Data(),
 		[](std::complex<float> sample) { return audio::StereoSample{sample.real(), sample.imag()}; });
-	return _audio.Span().first(demodulated.size());
+	return _audio.Span().first(audioCount);
+}
+
+int RadioChain::ProcessPart(std::span<const std::complex<float>> samples, double offset, std::complex<float>* audio)
+{
+	const std::span<std::complex<float>> channel = CutOutChannel(samples, offset);
+	_channelEnergy += dsp::MeasureLevel(channel).power * static_cast<double>(channel.size());
+	_channelSamples += channel.size();
+	const int count = Demodulate(channel, audio);
+	const bool isOn = _isSquelchOpen && _settlingPieces == 0 && !_isSwitching;
+	_fader.Process(std::span(audio, static_cast<size_t>(count)), isOn);
+	return count;
+}
+
+std::span<std::complex<float>> RadioChain::CutOutChannel(std::span<const std::complex<float>> samples, double offset)
+{
+	const bool isWide = _mode == RadioMode::Wfm;
+	dsp::DownConverter& converter = isWide ? _wideConverter : _narrowConverter;
+	converter.SetCenter(offset);
+	const int count = converter.Process(samples, _channel.Data());
+	const std::span<std::complex<float>> channel = _channel.Span().first(static_cast<size_t>(count));
+	// The audio has to stay as long as the signal, also while it is silent
+	if (!IsInsideSpan(offset))
+		std::ranges::fill(channel, 0.0f);
+	(isWide ? _wideFilter : _mode == RadioMode::Cw ? _cwFilter : _narrowFilter).Process(channel);
+	return channel;
+}
+
+int RadioChain::Demodulate(std::span<std::complex<float>> channel, std::complex<float>* audio)
+{
+	if (_mode == RadioMode::Wfm)
+		return _wfm.Process(channel, audio);
+
+	const std::span<float> mono = _mono.Span().first(channel.size());
+	const std::span<float> levels = _levels.Span().first(channel.size());
+	switch (_mode)
+	{
+	case RadioMode::Wfm:
+		break;
+	case RadioMode::Nfm:
+		_nfm.Process(channel, mono.data());
+		break;
+	case RadioMode::Am:
+		_am.Process(channel, mono.data(), levels.data());
+		break;
+	case RadioMode::Cw:
+		// The signal is at 0 Hz, which can't be heard
+		_cwTone.Process(channel, channel.data());
+		[[fallthrough]];
+	case RadioMode::Usb:
+	case RadioMode::Lsb:
+		// Only one sideband is left, so the real part is the whole signal
+		std::ranges::transform(channel, mono.begin(), [](std::complex<float> sample) { return sample.real(); });
+		std::ranges::transform(channel, levels.begin(), [](std::complex<float> sample) { return std::abs(sample); });
+		break;
+	}
+	if (UsesAutomaticGain(_mode))
+		_gain.Process(mono, levels);
+	std::ranges::transform(mono, audio, [](float sample) { return std::complex<float>(sample, sample); });
+	return static_cast<int>(channel.size());
+}
+
+void RadioChain::FinishPiece()
+{
+	_pieceLeft = _pieceSamples;
+	const double channelRate = _mode == RadioMode::Wfm ? dsp::WfmDemodulator::kChannelRate : audio::kSampleRate;
+	const double power = _channelSamples > 0 ? _channelEnergy / static_cast<double>(_channelSamples) : 0;
+	const double seconds = static_cast<double>(_channelSamples) / channelRate;
+	_isSquelchOpen = _squelch.Update(static_cast<float>(power), seconds);
+	_channelEnergy = 0;
+	_channelSamples = 0;
+	_settlingPieces = std::max(0, _settlingPieces - 1);
 }
 
 } // namespace modules

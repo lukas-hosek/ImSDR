@@ -9,11 +9,13 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <optional>
 #include <thread>
 
 using modules::RadioControl;
+using modules::RadioMode;
 using modules::RadioModule;
 using modules::RadioProcessor;
 using modules::RadioSettings;
@@ -195,8 +197,14 @@ TEST(RadioAllocatesNothingWhileItReceives)
 	for (int i = 0; i < 100; ++i)
 	{
 		RadioSettings& settings = tester.control.settings;
-		settings.wfm.filterWidth = modules::kWfmFilterWidths[static_cast<size_t>(i % 3)];
+		// Every mode with every filter, the squelch and the AGC on and off
+		settings.mode = modules::kRadioModes[static_cast<size_t>(i / 4 % modules::kRadioModes.size())];
+		const std::span<const double> widths = modules::FilterWidths(settings.mode);
+		modules::SetFilterWidth(settings, widths[static_cast<size_t>(i) % widths.size()]);
+		modules::CurrentModeSettings(settings).squelch = i % 2 == 0 ? std::optional(-60.0f) : std::nullopt;
+		modules::CurrentModeSettings(settings).agc = static_cast<modules::AgcSpeed>(i % 3);
 		settings.wfm.deEmphasis = modules::kWfmDeEmphases[static_cast<size_t>(i / 3 % 3)];
+		settings.am.detector = static_cast<modules::AmDetector>(i / 5 % 2);
 		settings.volume = static_cast<float>(i) / 100;
 		settings.label = std::string(static_cast<size_t>(i), 'x');
 		tester.control.frequency = kStationFrequency + 1000 * i;
@@ -336,13 +344,31 @@ TEST(RadioHasABand)
 	CHECK_EQUAL(radio.GetBand().Lowest(), 96.5e6);
 	CHECK_EQUAL(radio.GetBand().Highest(), 96.7e6);
 	RadioSettings settings = radio.Settings();
-	settings.wfm.filterWidth = 250'000;
+	modules::SetFilterWidth(settings, 250'000);
 	radio.SetSettings(settings);
 	CHECK_EQUAL(radio.GetBand().Width(), 250'000.0);
 	CHECK_EQUAL(radio.GetBand().center, 96.6e6);
 	CHECK_EQUAL(radio.ProposeBookmarkName(), "96.6 MHz WFM");
 	radio.SetCenter(10'489'550'123.0, {});
 	CHECK_EQUAL(radio.ProposeBookmarkName(), "10489.550123 MHz WFM");
+
+	// Each mode has its own filter. LSB has the edges of USB, mirrored.
+	settings.mode = modules::RadioMode::Usb;
+	radio.SetSettings(settings);
+	CHECK_EQUAL(radio.GetBand().lowEdge, 300.0);
+	CHECK_EQUAL(radio.GetBand().highEdge, 2'700.0);
+	settings.mode = modules::RadioMode::Lsb;
+	radio.SetSettings(settings);
+	CHECK_EQUAL(radio.GetBand().lowEdge, -2'700.0);
+	CHECK_EQUAL(radio.GetBand().highEdge, -300.0);
+	CHECK_EQUAL(radio.ProposeBookmarkName(), "10489.550123 MHz LSB");
+	settings.mode = modules::RadioMode::Nfm;
+	modules::SetFilterWidth(settings, 25'000);
+	radio.SetSettings(settings);
+	CHECK_EQUAL(radio.GetBand().Width(), 25'000.0);
+	settings.mode = modules::RadioMode::Wfm;
+	radio.SetSettings(settings);
+	CHECK_EQUAL(radio.GetBand().Width(), 250'000.0);
 }
 
 TEST(RadioStateIsSavedAndLoaded)
@@ -350,13 +376,21 @@ TEST(RadioStateIsSavedAndLoaded)
 	test::TestContext app;
 	RadioModule radio(app.context, 1);
 	const RadioSettings settings{
-		.wfm = {.filterWidth = 150'000, .deEmphasis = 75},
+		.mode = modules::RadioMode::Cw,
+		.wfm = {.common = {.lowEdge = -75'000, .highEdge = 75'000}, .deEmphasis = 75},
+		.nfm = {.common = {.lowEdge = -4'000, .highEdge = 4'000, .squelch = -80}, .cutSubAudio = false},
+		.am = {.common = {.lowEdge = -3'000, .highEdge = 3'000, .agc = modules::AgcSpeed::Fast},
+			.detector = modules::AmDetector::Sync},
+		.ssb = {.common = {.lowEdge = 100, .highEdge = 2'900, .agc = modules::AgcSpeed::Off}},
+		.cw = {.pitch = 500},
 		.label = "Kitchen \"1\"",
 		.volume = 0.25f,
 	};
 	radio.SetSettings(settings);
 	CHECK_EQUAL(radio.Label(), "Kitchen \"1\"");
 	const std::string state = radio.SaveState();
+	// By name, so that the order of the modes may change
+	CHECK(state.contains(R"("mode":"Cw")"));
 
 	RadioModule other(app.context, 2);
 	CHECK(other.LoadState(state, StateUse::Session).has_value());
@@ -369,6 +403,7 @@ TEST(RadioStateIsSavedAndLoaded)
 	CHECK_EQUAL(third.Label(), "Third");
 	CHECK_EQUAL(third.Settings().volume, 0.5f);
 	CHECK(third.Settings().wfm == settings.wfm);
+	CHECK(third.Settings().mode == settings.mode);
 
 	// What is missing gets its default, and what is broken changes nothing
 	CHECK(!other.LoadState(R"({"volume":)", StateUse::Session).has_value());
@@ -377,16 +412,76 @@ TEST(RadioStateIsSavedAndLoaded)
 	CHECK(other.Settings() == RadioSettings{.volume = 0.5f});
 }
 
+// USB and LSB share theirs
+TEST(RadioResetsOnlyTheCurrentMode)
+{
+	const auto isSideband = [](RadioMode mode) { return mode == RadioMode::Usb || mode == RadioMode::Lsb; };
+	for (const RadioMode mode : modules::kRadioModes)
+	{
+		RadioSettings settings{.mode = mode, .volume = 0.2f};
+		for (const RadioMode other : modules::kRadioModes)
+		{
+			settings.mode = other;
+			modules::CurrentModeSettings(settings).squelch = -50.0f;
+		}
+		settings.mode = mode;
+		modules::ResetCurrentMode(settings);
+		CHECK_EQUAL(settings.volume, 0.2f);
+		for (const RadioMode other : modules::kRadioModes)
+		{
+			settings.mode = other;
+			const bool isReset = other == mode || (isSideband(other) && isSideband(mode));
+			CHECK_EQUAL(modules::CurrentModeSettings(settings).squelch.has_value(), !isReset);
+		}
+	}
+}
+
 TEST(RadioTakesOnlyPossibleSettings)
 {
 	test::TestContext app;
 	RadioModule radio(app.context, 1);
-	CHECK(radio.LoadState(R"({"volume":-3,"wfm":{"filterWidth":1e9,"deEmphasis":60}})", StateUse::Session).has_value());
-	CHECK_EQUAL(radio.Settings().volume, 0.0f);
-	CHECK_EQUAL(radio.Settings().wfm.filterWidth, 250'000.0);
-	CHECK_EQUAL(radio.Settings().wfm.deEmphasis, 50.0);
-	CHECK(radio.LoadState(R"({"volume":7,"wfm":{"filterWidth":0,"deEmphasis":0}})", StateUse::Session).has_value());
-	CHECK_EQUAL(radio.Settings().volume, 1.0f);
-	CHECK_EQUAL(radio.Settings().wfm.filterWidth, 150'000.0);
-	CHECK_EQUAL(radio.Settings().wfm.deEmphasis, 0.0);
+	const auto load = [&radio](const char* json)
+	{
+		CHECK(radio.LoadState(json, StateUse::Session).has_value());
+		return radio.Settings();
+	};
+	const auto width = [](const modules::ModeSettings& mode) { return mode.highEdge - mode.lowEdge; };
+
+	RadioSettings settings = load(R"({"volume":-3,"wfm":{"common":{"lowEdge":-1e9,"highEdge":1e9},"deEmphasis":60}})");
+	CHECK_EQUAL(settings.volume, 0.0f);
+	CHECK_EQUAL(width(settings.wfm.common), 250'000.0);
+	CHECK_EQUAL(settings.wfm.deEmphasis, 50.0);
+	settings = load(R"({"volume":7,"wfm":{"common":{"lowEdge":0,"highEdge":1}},"cw":{"pitch":660}})");
+	CHECK_EQUAL(settings.volume, 1.0f);
+	CHECK_EQUAL(width(settings.wfm.common), 150'000.0);
+	CHECK_EQUAL(settings.cw.pitch, 700.0);
+
+	// The other modes may have any edges that their filters allow. All but SSB are the same on both sides.
+	settings = load(
+		R"({"nfm":{"common":{"lowEdge":-9e3,"highEdge":1}},"am":{"common":{"lowEdge":-1,"highEdge":3e3}}})");
+	CHECK_EQUAL(settings.nfm.common.lowEdge, -1'500.0);
+	CHECK_EQUAL(settings.nfm.common.highEdge, 1'500.0);
+	CHECK_EQUAL(settings.am.common.lowEdge, -3'000.0);
+	settings = load(R"({"ssb":{"common":{"lowEdge":-50,"highEdge":2e4}},"cw":{"common":{"highEdge":1e5}}})");
+	CHECK_EQUAL(settings.ssb.common.lowEdge, 0.0);
+	CHECK_EQUAL(settings.ssb.common.highEdge, 6'000.0);
+	CHECK_EQUAL(settings.cw.common.highEdge, 1'500.0);
+	settings = load(R"({"ssb":{"common":{"lowEdge":900,"highEdge":950}}})");
+	CHECK_EQUAL(settings.ssb.common.highEdge, 1'100.0);
+	settings = load(R"({"ssb":{"common":{"lowEdge":2e3,"highEdge":3e3}}})");
+	CHECK_EQUAL(settings.ssb.common.lowEdge, 1'000.0);
+	CHECK_EQUAL(settings.ssb.common.highEdge, 3'000.0);
+
+	// The squelch in whole dB
+	settings = load(R"({"am":{"common":{"squelch":-500}},"cw":{"common":{"squelch":-60.4}}})");
+	CHECK(settings.am.common.squelch == -130.0f);
+	CHECK(settings.cw.common.squelch == -60.0f);
+	CHECK(!settings.nfm.common.squelch.has_value());
+	settings.am.common.squelch = std::numeric_limits<float>::quiet_NaN();
+	settings.cw.common.squelch = std::numeric_limits<float>::infinity();
+	radio.SetSettings(settings);
+	CHECK(!radio.Settings().am.common.squelch.has_value());
+	CHECK(!radio.Settings().cw.common.squelch.has_value());
+	// A mode that doesn't exist changes nothing
+	CHECK(!radio.LoadState(R"({"mode":"Fm"})", StateUse::Session).has_value());
 }

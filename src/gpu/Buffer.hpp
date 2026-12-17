@@ -13,7 +13,7 @@ namespace gpu
 enum class BufferUse
 {
 	GpuOnly,
-	Upload,  // written by the CPU, read by the GPU
+	Upload, // written by the CPU, read by the GPU
 	ReadBack // written by the GPU, read by the CPU
 };
 

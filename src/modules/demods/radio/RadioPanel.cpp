@@ -16,38 +16,75 @@ namespace modules
 constexpr float kRadioSettingsControlColumn = 110.0f; // at 1x scale
 constexpr int kVolumeSteps = 100;
 constexpr float kAudioMeterRange = 50.0f; // dB
+constexpr int kSquelchStops = static_cast<int>(kHighestSquelch - kLowestSquelch) + 2; // and off
 
 constexpr const char* kWfmDeEmphasisHelp = "Broadcast FM standard: 50 µs in Europe and most of the world, 75 µs in the "
 	"Americas and South Korea.";
+constexpr const char* kNfmDeEmphasisHelp = "Two-way radio (amateur, PMR, marine) pre-emphasises voice at 6 dB per "
+	"octave across 300–3000 Hz: a 750 µs network. Turn it off when feeding a data decoder.";
 
-static std::vector<bevel::KeySpec> MakeFilterKeys()
+// "12.5k", "250"
+static std::string FormatFilterWidth(double width)
+{
+	return width >= 1'000 ? std::format("{:g}k", width / 1e3) : std::format("{:g}", width);
+}
+
+// The keys of the Filter row are those of the mode
+static std::array<bevel::KeyGroup, kRadioModes.size()> MakeFilterKeys()
+{
+	const auto make = [](RadioMode mode)
+	{
+		std::vector<bevel::KeySpec> keys;
+		for (const double width : FilterWidths(mode))
+			keys.push_back({FormatFilterWidth(width)});
+		return bevel::KeyGroup(std::format("filter {}", ModeName(mode)), std::move(keys));
+	};
+	return {make(RadioMode::Wfm), make(RadioMode::Nfm), make(RadioMode::Am), make(RadioMode::Usb),
+		make(RadioMode::Lsb), make(RadioMode::Cw)};
+}
+
+static std::vector<bevel::KeySpec> MakeKeys(std::initializer_list<const char*> labels)
 {
 	std::vector<bevel::KeySpec> keys;
-	for (const double width : kWfmFilterWidths)
-		keys.push_back({std::format("{:g}k", width / 1e3)});
+	for (const char* label : labels)
+		keys.push_back({label});
 	return keys;
 }
 
-static std::vector<bevel::KeySpec> MakeDeEmphasisKeys()
+static std::vector<bevel::KeySpec> MakeModeKeys()
 {
 	std::vector<bevel::KeySpec> keys;
-	for (const double timeConstant : kWfmDeEmphases)
-		keys.push_back({timeConstant > 0 ? std::format("{:g} µs", timeConstant) : "Off"});
+	for (const RadioMode mode : kRadioModes)
+		keys.push_back({ModeName(mode)});
+	return keys;
+}
+
+static std::vector<bevel::KeySpec> MakeNumberKeys(std::span<const double> values, const char* unit)
+{
+	std::vector<bevel::KeySpec> keys;
+	for (const double value : values)
+		keys.push_back({value > 0 ? std::format("{:g}{}", value, unit) : "Off"});
 	return keys;
 }
 
 // A row with one key for each of the values that a setting can have
-static void ChoiceRow(const char* label, bevel::KeyGroup& keys, std::span<const double> values, double& value,
-	float controlColumn)
+template <class Values, class Value>
+static void ChoiceRow(const char* label, bevel::KeyGroup& keys, const Values& values, Value& value,
+	float controlColumn, uint32_t disabledMask = 0)
 {
 	const auto current = std::ranges::find(values, value);
-	const int picked = bevel::Form::KeyRow(label, keys, 1u << (current - values.begin()), controlColumn);
+	const int picked = bevel::Form::KeyRow(label, keys, 1u << (current - values.begin()), controlColumn, disabledMask);
 	if (picked >= 0)
 		value = values[static_cast<size_t>(picked)];
 }
 
 RadioPanel::RadioPanel(RadioModule& radio)
-	: _radio(radio), _filterKeys("filter", MakeFilterKeys()), _deEmphasisKeys("de-emphasis", MakeDeEmphasisKeys())
+	: _radio(radio), _modeKeys("mode", MakeModeKeys()), _filterKeys(MakeFilterKeys()),
+	  _agcKeys("agc", MakeKeys({"Off", "Slow", "Fast"})),
+	  _wfmDeEmphasisKeys("wfm de-emphasis", MakeNumberKeys(kWfmDeEmphases, " µs")),
+	  _nfmDeEmphasisKeys("nfm de-emphasis", MakeKeys({"750 µs", "Off"})),
+	  _amDetectorKeys("am detector", MakeKeys({"Envelope", "Sync"})),
+	  _cwPitchKeys("cw pitch", MakeNumberKeys(kCwPitches, ""))
 {
 }
 
@@ -55,20 +92,60 @@ std::string RadioPanel::Title() const { return std::format("RADIO {}", _radio.Nu
 
 std::string RadioPanel::Summary() const
 {
-	const std::string summary = std::format("{:.3f} WFM", _radio.GetBand().center / 1e6);
+	const std::string summary =
+		std::format("{:.3f} {}", _radio.GetBand().center / 1e6, ModeName(_radio.Settings().mode));
 	return _radio.IsSpanTooNarrow() ? summary + " · span too narrow" : summary;
 }
 
 void RadioPanel::DrawBody()
 {
 	RadioSettings settings = _radio.Settings();
-	ChoiceRow("Filter", _filterKeys, kWfmFilterWidths, settings.wfm.filterWidth, kPanelControlColumn);
+	ChoiceRow("", _modeKeys, kRadioModes, settings.mode, kPanelControlColumn);
+	DrawFilter(settings);
+	DrawSquelch(settings);
+	DrawAutomaticGain(settings);
 	DrawVolume(settings);
 	DrawAudioLevel();
 	if (_radio.IsSpanTooNarrow())
 		bevel::Form::Caption("Silent: the filter is wider than the span");
 	if (settings != _radio.Settings())
 		_radio.SetSettings(settings);
+}
+
+void RadioPanel::DrawFilter(RadioSettings& settings)
+{
+	const std::span<const double> widths = FilterWidths(settings.mode);
+	const ModeSettings& mode = CurrentModeSettings(settings);
+	// After dragging an edge, no key may fit
+	const auto current = std::ranges::find_if(widths, [&](double width)
+	{
+		const FilterEdges preset = FilterPreset(settings.mode, width);
+		return preset.low == mode.lowEdge && preset.high == mode.highEdge;
+	});
+	bevel::KeyGroup& keys = _filterKeys[static_cast<size_t>(settings.mode)];
+	const int picked = bevel::Form::KeyRow("Filter", keys, 1u << (current - widths.begin()), kPanelControlColumn);
+	if (picked >= 0)
+		SetFilterWidth(settings, widths[static_cast<size_t>(picked)]);
+}
+
+void RadioPanel::DrawSquelch(RadioSettings& settings)
+{
+	std::optional<float>& squelch = CurrentModeSettings(settings).squelch;
+	bevel::Form::Row("Squelch", kPanelControlColumn);
+	// The first stop is off
+	int stop = squelch ? static_cast<int>(*squelch - kLowestSquelch) + 1 : 0;
+	const std::string text = squelch ? std::format("{:.0f} dB", *squelch) : "off";
+	if (_squelchSlider.Render(stop, kSquelchStops, text))
+		squelch = stop > 0 ? std::optional(kLowestSquelch + static_cast<float>(stop - 1)) : std::nullopt;
+}
+
+void RadioPanel::DrawAutomaticGain(RadioSettings& settings)
+{
+	// The audio of FM doesn't depend on the strength of the signal
+	const bool isFm = settings.mode == RadioMode::Wfm || settings.mode == RadioMode::Nfm;
+	constexpr std::array<AgcSpeed, 3> kSpeeds = {AgcSpeed::Off, AgcSpeed::Slow, AgcSpeed::Fast};
+	ChoiceRow("AGC", _agcKeys, kSpeeds, CurrentModeSettings(settings).agc, kPanelControlColumn,
+		isFm ? 0b111u : 0);
 }
 
 void RadioPanel::DrawVolume(RadioSettings& settings)
@@ -91,16 +168,54 @@ void RadioPanel::DrawAudioLevel()
 void RadioPanel::DrawSettings()
 {
 	RadioSettings settings = _radio.Settings();
-	bevel::Form::Section("WFM");
-	ChoiceRow("De-emphasis", _deEmphasisKeys, kWfmDeEmphases, settings.wfm.deEmphasis, kRadioSettingsControlColumn);
-	bevel::Form::Info(kWfmDeEmphasisHelp);
+	DrawModeSettings(settings);
 	bevel::Form::Rule();
 	if (bevel::Form::ButtonRow("Kept per mode", _resetButton))
-		settings.wfm = {};
+		ResetCurrentMode(settings);
 	if (ImGui::IsItemHovered())
-		ImGui::SetTooltip("All settings of WFM back to their defaults");
+		ImGui::SetTooltip("All settings of %s back to their defaults", ModeName(settings.mode));
 	if (settings != _radio.Settings())
 		_radio.SetSettings(settings);
+}
+
+void RadioPanel::DrawModeSettings(RadioSettings& settings)
+{
+	constexpr float kColumn = kRadioSettingsControlColumn;
+	switch (settings.mode)
+	{
+	case RadioMode::Wfm:
+		bevel::Form::Section("WFM");
+		ChoiceRow("De-emphasis", _wfmDeEmphasisKeys, kWfmDeEmphases, settings.wfm.deEmphasis, kColumn);
+		bevel::Form::Info(kWfmDeEmphasisHelp);
+		break;
+	case RadioMode::Nfm:
+	{
+		bevel::Form::Section("NFM");
+		constexpr std::array<bool, 2> kDeEmphasis = {true, false};
+		ChoiceRow("De-emphasis", _nfmDeEmphasisKeys, kDeEmphasis, settings.nfm.deEmphasis, kColumn);
+		bevel::Form::Info(kNfmDeEmphasisHelp);
+		bevel::Form::Row("Sub-audio", kColumn);
+		_subAudioBox.Render(settings.nfm.cutSubAudio, "cut below 300 Hz");
+		break;
+	}
+	case RadioMode::Am:
+	{
+		bevel::Form::Section("AM");
+		constexpr std::array<AmDetector, 2> kDetectors = {AmDetector::Envelope, AmDetector::Sync};
+		ChoiceRow("Detector", _amDetectorKeys, kDetectors, settings.am.detector, kColumn);
+		break;
+	}
+	case RadioMode::Usb:
+	case RadioMode::Lsb:
+		bevel::Form::Section("USB / LSB");
+		break;
+	case RadioMode::Cw:
+		bevel::Form::Section("CW");
+		ChoiceRow("Pitch", _cwPitchKeys, kCwPitches, settings.cw.pitch, kColumn);
+		ImGui::SameLine();
+		bevel::Form::Caption("Hz");
+		break;
+	}
 }
 
 void RegisterRadio(ModuleRegistry& modules, PanelRegistry& panels)

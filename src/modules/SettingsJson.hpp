@@ -12,6 +12,8 @@
 #include <glaze/glaze.hpp>
 
 // Turns a module's settings into JSON and back. Only for .cpp files: Glaze compiles slowly.
+// An enum is written as a number, unless a glz::meta gives its values names. Stored ones need names, so that their
+// order may change.
 
 // Glaze doesn't know paths
 template <>
@@ -45,7 +47,6 @@ namespace modules
 
 struct SettingsJsonOptions : glz::opts
 {
-	bool reflect_enums = true; // by name, so their order may change
 	bool escape_control_characters = true;
 };
 

@@ -41,7 +41,7 @@ struct LiveSpectrumSettings
 {
 	gpu::SpectrumSettings transform;
 	int averagedLines = 4; // in the trace; 1 is off
-	int linesPerRow = 1;   // of the waterfall
+	int linesPerRow = 1; // of the waterfall
 
 	bool operator==(const LiveSpectrumSettings&) const = default;
 };
@@ -88,7 +88,7 @@ private:
 	double _sampleRate = 0;
 	dsp::BlockRef _block;
 	std::span<const std::complex<float>> _rest; // of _block, not yet transformed
-	uint64_t _nextSample = 0;                   // if none is lost
+	uint64_t _nextSample = 0; // if none is lost
 
 	// From here on, the frequencies are without the LO's share. So they stay true when the user changes the converter.
 	std::optional<gpu::SpectrumAnalyzer> _analyzer;

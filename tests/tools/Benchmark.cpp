@@ -14,6 +14,7 @@
 #include <chrono>
 #include <complex>
 #include <cstdio>
+#include <format>
 #include <random>
 
 namespace tools
@@ -89,9 +90,13 @@ static void MeasureRadio()
 	Measure("radio: cutting out its channel", kSampleRate, kBlockSamples,
 		[&] { downConverter.Process(samples.Span(), channel.Data()); });
 
-	modules::RadioChain radio({.sampleRate = kSampleRate, .maxBlockSamples = kBlockSamples}, {});
-	radio.SetOffset(1e6);
-	Measure("radio: WFM, all together", kSampleRate, kBlockSamples, [&] { radio.Process(samples.Span()); });
+	for (const modules::RadioMode mode : modules::kRadioModes)
+	{
+		modules::RadioChain radio({.sampleRate = kSampleRate, .maxBlockSamples = kBlockSamples});
+		const modules::RadioSettings settings = {.mode = mode};
+		Measure(std::format("radio: {}, all together", modules::ModeName(mode)).c_str(), kSampleRate, kBlockSamples,
+			[&] { radio.Process(samples.Span(), 1e6, settings); });
+	}
 }
 
 } // namespace tools

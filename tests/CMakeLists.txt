@@ -59,7 +59,7 @@ imsdr_add_test(platform SOURCES platform/ProcessTest.cpp platform/ThreadsTest.cp
 
 # Runs one DSP routine over a file, so that pytest can compare it with the numpy reference
 add_executable(imsdr_dsp_tool tools/DspTool.cpp)
-target_link_libraries(imsdr_dsp_tool PRIVATE imsdr_test_support imsdr_io imsdr_radio)
+target_link_libraries(imsdr_dsp_tool PRIVATE imsdr_test_support imsdr_io imsdr_radio glaze)
 imsdr_set_compile_options(imsdr_dsp_tool)
 
 # The same for what runs on the GPU

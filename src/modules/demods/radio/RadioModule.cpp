@@ -3,7 +3,7 @@
 #include "modules/demods/radio/RadioModule.hpp"
 
 #include "base/FrequencyText.hpp"
-#include "modules/SettingsJson.hpp"
+#include "modules/demods/radio/RadioSettingsJson.hpp"
 
 #include <chrono>
 #include <format>
@@ -63,7 +63,7 @@ std::expected<void, std::string> RadioModule::LoadState(std::string_view json, S
 
 std::string RadioModule::ProposeBookmarkName() const
 {
-	return base::MegahertzText(_control.frequency) + " WFM";
+	return std::format("{} {}", base::MegahertzText(_control.frequency), ModeName(Settings().mode));
 }
 
 void RadioModule::Close()
@@ -77,8 +77,8 @@ void RadioModule::SetInput(dsp::BlockStream* dspStream) { _thread.SetInput(dspSt
 
 Band RadioModule::GetBand() const
 {
-	const double halfWidth = Settings().wfm.filterWidth / 2;
-	return {_control.frequency, -halfWidth, halfWidth};
+	const FilterEdges edges = GetFilterEdges(Settings());
+	return {_control.frequency, edges.low, edges.high};
 }
 
 void RadioModule::SetCenter(double hz, const dsp::Converter& converter)

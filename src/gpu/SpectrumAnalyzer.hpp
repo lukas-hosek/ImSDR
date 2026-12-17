@@ -31,7 +31,7 @@ struct SpectrumSettings
 struct SpectrumRange
 {
 	double centerFrequency = 0; // Hz
-	double sampleRate = 0;      // Hz
+	double sampleRate = 0; // Hz
 
 	bool operator==(const SpectrumRange&) const = default;
 };

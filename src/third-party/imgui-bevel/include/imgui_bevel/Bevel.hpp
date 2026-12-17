@@ -18,6 +18,8 @@ enum class KeyLook
 	On,
 	OnHovered,
 	Disabled,
+	// Greyed out, but still showing that it is on, such as a setting that can't be changed at the moment
+	DisabledOn,
 };
 
 // What a well holds: keys (a trough), or a value (slider, combo box, checkbox)

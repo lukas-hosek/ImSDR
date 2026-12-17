@@ -4,7 +4,7 @@ How sources, demodulators and the baseband recorder connect to the rest of ImSDR
 
 This file describes the current state, not its history. When an interface changes during implementation, change it here too.
 
-Status: "Building blocks", `IModule`, "Audio output", "Sources", "Demodulators", "Panels" and "Registration" are implemented, and so are the Radio with WFM and `engine::Receiver` with the active source, the demodulators and the span rules. Recording, the baseband recorder, the SDR lock, sessions, bookmarks and what is marked as "later" are a draft.
+Status: "Building blocks", `IModule`, "Audio output", "Sources", "Demodulators", "Panels" and "Registration" are implemented, and so are the Radio with its six modes and `engine::Receiver` with the active source, the demodulators and the span rules. Recording, the baseband recorder, the SDR lock, sessions, bookmarks and what is marked as "later" are a draft.
 
 ## Overview
 
@@ -757,20 +757,38 @@ Shortened, to show the pattern every module follows.
 namespace modules
 {
 
-// Kept per mode, so that switching modes brings back the settings used there last
+enum class RadioMode { Wfm, Nfm, Am, Usb, Lsb, Cw };
+enum class AgcSpeed { Off, Slow, Fast };
+
+// What every mode has
+struct ModeSettings
+{
+	double lowEdge = 0; // Hz, from the radio's frequency. In LSB those of USB, mirrored.
+	double highEdge = 0;
+	std::optional<float> squelch; // dB of the full scale, empty = off
+	AgcSpeed agc = AgcSpeed::Slow; // not in WFM and NFM
+};
+
+// Kept per mode, so that switching modes brings back the settings used there last. NFM, AM, SSB (for USB and LSB)
+// and CW look the same, with the options of their mode.
 struct WfmSettings
 {
-	double filterWidth = 200'000; // Hz
-	double deEmphasis = 50;       // µs, 0 = off
+	ModeSettings common{.lowEdge = -100'000, .highEdge = 100'000};
+	double deEmphasis = 50; // µs, 0 = off
 };
 
 struct RadioSettings
 {
 	int version = 1;
+	RadioMode mode = RadioMode::Wfm;
 	WfmSettings wfm;
+	NfmSettings nfm;
+	AmSettings am;
+	SsbSettings ssb;
+	CwSettings cw;
 
 	// Left alone by bookmarks
-	std::string label;   // empty: "Radio" and its number
+	std::string label; // empty: "Radio" and its number
 	float volume = 0.7f; // 0 to 1, 0 = muted
 };
 
@@ -779,18 +797,18 @@ struct RadioControl
 {
 	RadioSettings settings;
 	double frequency = 100'000'000; // Hz, RF
-	dsp::Converter converter;       // that gave this frequency
+	dsp::Converter converter; // that gave this frequency
 };
 
 // All the DSP of one radio, from the samples of the DSP stream to the audio. Tests call it directly.
 class RadioChain final
 {
 public:
-	RadioChain(const dsp::StreamInfo& stream, const RadioSettings& settings); // the only place that allocates
+	explicit RadioChain(const dsp::StreamInfo& stream); // the only place that allocates, for every mode
 
-	void SetSettings(const RadioSettings& settings);
-	void SetOffset(double hz); // from the middle of the span
-	std::span<const audio::StereoSample> Process(std::span<const std::complex<float>> samples);
+	// offset: the radio's frequency, from the middle of the span. The settings may change from one call to the next.
+	std::span<const audio::StereoSample> Process(
+		std::span<const std::complex<float>> samples, double offset, const RadioSettings& settings);
 };
 
 // Connects the chain to the stream, the settings and the mixer
@@ -798,8 +816,8 @@ class RadioProcessor final : public IBlockProcessor
 {
 public:
 	void SetControl(const RadioControl& control); // main thread
-	dsp::SignalLevel TakeAudioLevel();            // main thread
-	double SpanWidth() const;                     // main thread: Hz, 0 while no run is going
+	dsp::SignalLevel TakeAudioLevel(); // main thread
+	double SpanWidth() const; // main thread: Hz, 0 while no run is going
 
 	// ... IBlockProcessor
 };
@@ -811,8 +829,8 @@ public:
 
 	const RadioSettings& Settings() const;
 	void SetSettings(const RadioSettings& settings); // keeps the copy, hands it to the processor, wakes the thread
-	const dsp::SignalLevel& AudioLevel() const;      // as of the last Update()
-	bool IsSpanTooNarrow() const;                    // then it is silent
+	const dsp::SignalLevel& AudioLevel() const; // as of the last Update()
+	bool IsSpanTooNarrow() const; // then it is silent
 
 	// ... IDemodulator and ITunable
 
@@ -825,21 +843,14 @@ private:
 }
 ```
 
+- `RadioSettings.hpp` also has what the panel and the chain share: `GetFilterEdges` (in LSB negative), the widths of the Filter keys and the edges that each sets, `ResetCurrentMode` and `LimitRadioSettings`, which brings every value read from JSON within the radio's limits.
+- `RadioSettingsJson.hpp` names the enums for Glaze. Only .cpp files include it.
+
 Still to come, in the same pattern:
 
 ```cpp
-enum class RadioMode { Wfm, Nfm, Am, Usb, Lsb, Cw };
-enum class Agc { Off, Slow, Fast };
-
-// For each of the other modes, besides what only that mode has. LSB mirrors the edges of USB.
-struct RadioModeSettings
-{
-	double lowEdge = -6'250;
-	double highEdge = 6'250;
-	double snapHz = 12'500;
-	std::optional<float> squelchDb; // empty = off
-	Agc agc = Agc::Slow;
-};
+// In ModeSettings
+double snapHz = 12'500;
 
 // In RadioSettings, left alone by bookmarks
 std::filesystem::path recordingFolder;
@@ -864,7 +875,8 @@ The panel edits a copy and hands it back:
 void RadioPanel::DrawBody()
 {
 	RadioSettings settings = _radio.Settings();
-	bool changed = FilterKeys(settings.wfm.filterWidth);
+	bool changed = ModeKeys(settings.mode);
+	changed |= FilterKeys(settings);
 	changed |= VolumeSlider(settings.volume);
 	// ...
 	if (changed)

@@ -19,7 +19,7 @@ namespace io
 struct SigMfCapture
 {
 	uint64_t firstSample = 0; // in the file
-	double frequency = 0;     // Hz, RF
+	double frequency = 0; // Hz, RF
 	std::optional<std::chrono::system_clock::time_point> time; // when the first sample was received
 	std::optional<uint64_t> globalIndex; // of the first sample in the original signal, so a jump in it shows a gap
 };

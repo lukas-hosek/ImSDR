@@ -27,7 +27,7 @@ $G stop                           # closes the window, then waits until the app 
 
 Coordinates are relative to the window's content, the same pixels as a full `shot`. They depend on the window size and DPI scale, so find them in a fresh shot.
 
-From left to right, the top bar has the Play key, the source picker, the dial of the SDR, the converter's key and the dial of the radio. Below it is the sidebar with the windows of the active source and of the radio. Their chevrons fold them, and their cogs open more settings. The theme key is in the bottom right corner.
+From left to right, the top bar has the Play key, the source picker, the dial of the SDR, the converter's key and the dial of the radio. Below it is the sidebar with the windows of the active source and of the radio. Their chevrons fold them, and their cogs open more settings. The radio's window starts with a row of mode keys, WFM to CW; the cog's popover has the options of the current mode. The theme key is in the bottom right corner.
 
 ## Rules
 - **An instance the user opened is theirs.** `start` refuses to run beside one, as it may hold the HackRF. Ask the user to close it; never kill it or click in it.

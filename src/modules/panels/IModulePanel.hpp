@@ -14,11 +14,11 @@ class IModulePanel
 public:
 	virtual ~IModulePanel() = default;
 
-	virtual std::string Title() const = 0;   // "RADIO 1"
+	virtual std::string Title() const = 0; // "RADIO 1"
 	virtual std::string Summary() const = 0; // shown while collapsed
 	virtual void DrawBody() = 0;
 	virtual bool HasSettings() const { return false; } // whether the header has a cog
-	virtual void DrawSettings() {}                     // the content of the cog's popover
+	virtual void DrawSettings() {} // the content of the cog's popover
 };
 
 // Where the controls of a panel begin, right of their labels. At 1x scale.

@@ -30,7 +30,7 @@ public:
 	virtual ~IModule() = default;
 
 	virtual std::string_view TypeId() const = 0; // "radio", "hackrf": stored in files, so it never changes
-	virtual std::string Label() const = 0;       // "Radio 2", "HackRF One"
+	virtual std::string Label() const = 0; // "Radio 2", "HackRF One"
 
 	virtual void Update() = 0; // once per frame, also while closing: fetches the latest status
 

@@ -5,6 +5,9 @@
 #include "support/Test.hpp"
 #include "support/TestContext.hpp"
 
+#include <format>
+#include <imgui_bevel/Style.hpp>
+
 struct RadioPanelTester
 {
 	test::TestContext app;
@@ -29,29 +32,144 @@ TEST(RadioPanelNamesTheRadio)
 	CHECK_EQUAL(tester.panel.Summary(), "98.700 WFM");
 }
 
-TEST(RadioPanelSetsFilterAndVolume)
+// The rows of the window: mode, filter, squelch, AGC and volume. The meter isn't a control, and neither are keys that
+// are greyed out, as those of the AGC in FM.
+static std::vector<ImVec2> FindRows(RadioPanelTester& tester)
+{
+	const modules::RadioMode mode = tester.radio.Settings().mode;
+	const bool isFm = mode == modules::RadioMode::Wfm || mode == modules::RadioMode::Nfm;
+	const std::vector<ImVec2> rows = tester.gui.FindControls({100, 0}, {100, 300});
+	CHECK_EQUAL(rows.size(), isFm ? 4u : 5u);
+	return rows;
+}
+
+static std::vector<ImVec2> FindKeys(RadioPanelTester& tester, ImVec2 row)
+{
+	return tester.gui.FindControls({0, row.y}, {600, row.y});
+}
+
+TEST(RadioPanelSwitchesModes)
 {
 	RadioPanelTester tester;
-	const std::vector<ImVec2> rows = tester.gui.FindControls({100, 0}, {100, 200});
-	CHECK_EQUAL(rows.size(), 2u);
-	const std::vector<ImVec2> keys = tester.gui.FindControls({84, rows[0].y}, {400, rows[0].y});
-	CHECK_EQUAL(keys.size(), modules::kWfmFilterWidths.size());
+	tester.radio.SetCenter(145.5e6, {});
+	const std::vector<ImVec2> keys = FindKeys(tester, FindRows(tester)[0]);
+	CHECK_EQUAL(keys.size(), modules::kRadioModes.size());
 	for (size_t i = 0; i < keys.size(); ++i)
 	{
 		tester.gui.Click(keys[i]);
-		CHECK_EQUAL(tester.radio.Settings().wfm.filterWidth, modules::kWfmFilterWidths[i]);
+		CHECK(tester.radio.Settings().mode == modules::kRadioModes[i]);
+		CHECK_EQUAL(tester.panel.Summary(), std::format("145.500 {}", modules::ModeName(modules::kRadioModes[i])));
 	}
+}
 
-	// From one end of the slider to the other
-	const ImVec2 left(90, rows[1].y);
-	const ImVec2 right(ImGui::GetIO().DisplaySize.x - 12, rows[1].y);
+// The mode keys are the only row without a label, and begin at the left edge
+TEST(RadioPanelHasTheModeKeysAcrossTheWindow)
+{
+	RadioPanelTester tester;
+	const std::vector<ImVec2> rows = FindRows(tester);
+	CHECK(FindKeys(tester, rows[0])[0].x < FindKeys(tester, rows[1])[0].x - 50);
+}
+
+// Whether a key looks pressed, after the mouse has left it. Next to its text, which is in the middle.
+static bool LooksOn(RadioPanelTester& tester, const std::vector<ImVec2>& keys, size_t index)
+{
+	tester.gui.MoveTo({0, 0});
+	const float spacing = keys[1].x - keys[0].x;
+	return tester.gui.ColorAt({keys[index].x - 0.4f * spacing, keys[index].y}) == bevel::GetStyle().colors.keyFaceOn;
+}
+
+TEST(RadioPanelShowsWhichKeysAreOn)
+{
+	RadioPanelTester tester;
+	tester.radio.SetSettings({.mode = modules::RadioMode::Am});
+	tester.gui.Frame();
+	const std::vector<ImVec2> rows = FindRows(tester);
+	const std::vector<ImVec2> filterKeys = FindKeys(tester, rows[1]);
+	tester.gui.Click(filterKeys[1]);
+	CHECK(!LooksOn(tester, filterKeys, 0));
+	CHECK(LooksOn(tester, filterKeys, 1));
+
+	// The AGC keys of FM are greyed out, but still show the setting kept for the mode
+	const std::vector<ImVec2> agcKeys = FindKeys(tester, rows[3]);
+	modules::RadioSettings settings = tester.radio.Settings();
+	settings.mode = modules::RadioMode::Nfm;
+	settings.nfm.common.agc = modules::AgcSpeed::Fast;
+	tester.radio.SetSettings(settings);
+	tester.gui.Frame();
+	CHECK(!LooksOn(tester, agcKeys, 1));
+	CHECK(LooksOn(tester, agcKeys, 2));
+}
+
+TEST(RadioPanelSetsTheFilterOfEachMode)
+{
+	RadioPanelTester tester;
+	for (const modules::RadioMode mode : modules::kRadioModes)
+	{
+		tester.radio.SetSettings({.mode = mode});
+		tester.gui.Frame();
+		const std::vector<ImVec2> keys = FindKeys(tester, FindRows(tester)[1]);
+		const std::span<const double> widths = modules::FilterWidths(mode);
+		CHECK_EQUAL(keys.size(), widths.size());
+		for (size_t i = 0; i < widths.size(); ++i)
+		{
+			tester.gui.Click(keys[i]);
+			CHECK_EQUAL(tester.radio.GetBand().Width(), widths[i]);
+		}
+	}
+	// SSB keeps the low tones out
+	tester.radio.SetSettings({.mode = modules::RadioMode::Lsb});
+	tester.gui.Frame();
+	tester.gui.Click(FindKeys(tester, FindRows(tester)[1])[0]);
+	CHECK_EQUAL(tester.radio.GetBand().lowEdge, -2'100.0);
+	CHECK_EQUAL(tester.radio.GetBand().highEdge, -300.0);
+}
+
+TEST(RadioPanelSetsSquelchAndVolume)
+{
+	RadioPanelTester tester;
+	tester.radio.SetSettings({.mode = modules::RadioMode::Am});
+	tester.gui.Frame();
+	const std::vector<ImVec2> rows = FindRows(tester);
+	// From one end of the sliders to the other
+	const auto ends = [](ImVec2 row)
+	{
+		return std::pair(ImVec2(90, row.y), ImVec2(ImGui::GetIO().DisplaySize.x - 12, row.y));
+	};
+	const auto [squelchOff, squelchHighest] = ends(rows[2]);
+	tester.gui.Click(squelchHighest);
+	CHECK(modules::CurrentModeSettings(tester.radio.Settings()).squelch == modules::kHighestSquelch);
+	tester.gui.Click((squelchOff + squelchHighest) * 0.5f);
+	CHECK_NEAR(*modules::CurrentModeSettings(tester.radio.Settings()).squelch, -65, 2);
+	tester.gui.Click(squelchOff);
+	CHECK(!modules::CurrentModeSettings(tester.radio.Settings()).squelch.has_value());
+
+	const auto [left, right] = ends(rows[4]);
 	tester.gui.Click(left);
 	CHECK_EQUAL(tester.radio.Settings().volume, 0.0f);
 	tester.gui.Click(right);
 	CHECK_EQUAL(tester.radio.Settings().volume, 1.0f);
 	tester.gui.Click((left + right) * 0.5f);
 	CHECK_NEAR(tester.radio.Settings().volume, 0.5, 0.02);
-	CHECK_EQUAL(tester.radio.Settings().wfm.filterWidth, 250'000.0);
+}
+
+// FM sounds the same however strong the signal is
+TEST(RadioPanelHasAutomaticGainOnlyForAmplitudeModes)
+{
+	RadioPanelTester tester;
+	for (const modules::RadioMode mode : modules::kRadioModes)
+	{
+		tester.radio.SetSettings({.mode = mode});
+		tester.gui.Frame();
+		const std::vector<ImVec2> rows = FindRows(tester);
+		if (rows.size() < 5)
+			continue;
+		const std::vector<ImVec2> keys = FindKeys(tester, rows[3]);
+		CHECK_EQUAL(keys.size(), 3u);
+		tester.gui.Click(keys[0]);
+		CHECK(modules::CurrentModeSettings(tester.radio.Settings()).agc == modules::AgcSpeed::Off);
+		tester.gui.Click(keys[2]);
+		CHECK(modules::CurrentModeSettings(tester.radio.Settings()).agc == modules::AgcSpeed::Fast);
+	}
 }
 
 TEST(RadioSettingsChangeDeEmphasis)
@@ -75,11 +193,53 @@ TEST(RadioSettingsChangeDeEmphasis)
 		tester.gui.Frame();
 	CHECK(tester.gui.ReadText().contains("South Korea"));
 
-	tester.radio.SetSettings({.wfm = {.filterWidth = 150'000, .deEmphasis = 75}, .label = "Kitchen", .volume = 0.2f});
+	tester.radio.SetSettings({.wfm = {.deEmphasis = 75}, .label = "Kitchen", .volume = 0.2f});
 	const float buttonX = ImGui::GetIO().DisplaySize.x - 20;
 	const std::vector<ImVec2> buttons = tester.gui.FindControls({buttonX, 0}, {buttonX, 200});
 	CHECK_EQUAL(buttons.size(), 1u);
 	tester.gui.Click(buttons[0]);
 	// Only what belongs to the mode
 	CHECK(tester.radio.Settings() == (modules::RadioSettings{.label = "Kitchen", .volume = 0.2f}));
+}
+
+TEST(RadioSettingsHaveTheOptionsOfTheMode)
+{
+	RadioPanelTester tester;
+	tester.showsSettings = true;
+	const auto rows = [&tester]
+	{
+		tester.gui.Frame();
+		return tester.gui.FindControls({120, 0}, {120, 200});
+	};
+
+	tester.radio.SetSettings({.mode = modules::RadioMode::Nfm});
+	std::vector<ImVec2> found = rows();
+	CHECK_EQUAL(found.size(), 2u);
+	tester.gui.Click(FindKeys(tester, found[0]).back());
+	CHECK(!tester.radio.Settings().nfm.deEmphasis);
+	tester.gui.Click(found[1]);
+	CHECK(!tester.radio.Settings().nfm.cutSubAudio);
+
+	tester.radio.SetSettings({.mode = modules::RadioMode::Am});
+	found = rows();
+	CHECK_EQUAL(found.size(), 1u);
+	tester.gui.Click(FindKeys(tester, found[0]).back());
+	CHECK(tester.radio.Settings().am.detector == modules::AmDetector::Sync);
+
+	tester.radio.SetSettings({.mode = modules::RadioMode::Cw});
+	found = rows();
+	CHECK_EQUAL(found.size(), 1u);
+	const std::vector<ImVec2> pitches = FindKeys(tester, found[0]);
+	CHECK_EQUAL(pitches.size(), modules::kCwPitches.size());
+	tester.gui.Click(pitches[0]);
+	CHECK_EQUAL(tester.radio.Settings().cw.pitch, modules::kCwPitches[0]);
+
+	// USB and LSB have none yet, but they can be reset
+	tester.radio.SetSettings({.mode = modules::RadioMode::Usb, .ssb = {.common = {.agc = modules::AgcSpeed::Fast}}});
+	CHECK(rows().empty());
+	CHECK(tester.gui.ReadText().contains("USB / LSB"));
+	const float buttonX = ImGui::GetIO().DisplaySize.x - 20;
+	tester.gui.Click(tester.gui.FindControls({buttonX, 0}, {buttonX, 200}).at(0));
+	CHECK(tester.radio.Settings().ssb == modules::SsbSettings{});
+	CHECK(tester.radio.Settings().mode == modules::RadioMode::Usb);
 }

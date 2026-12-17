@@ -19,14 +19,14 @@ namespace gpu
 // Which part of the waterfall's history to draw, and how. Colours are stored as ImGui's are: red is the lowest byte.
 struct WaterfallView
 {
-	uint32_t width = 0;  // pixels
+	uint32_t width = 0; // pixels
 	uint32_t height = 0; // pixels: one for each row
-	double lowestFrequency = 0;  // Hz, at the left edge
+	double lowestFrequency = 0; // Hz, at the left edge
 	double highestFrequency = 0; // Hz, at the right edge
 	float minDb = -120;
 	float maxDb = -20;
 	std::array<uint32_t, 256> colors{}; // from minDb to maxDb
-	uint32_t background = 0;            // where there is no signal
+	uint32_t background = 0; // where there is no signal
 
 	bool operator==(const WaterfallView&) const = default;
 };
@@ -59,7 +59,7 @@ private:
 	struct Row
 	{
 		uint64_t begin = 0; // in all the words ever written
-		uint32_t size = 0;  // bins
+		uint32_t size = 0; // bins
 		SpectrumRange range;
 	};
 
@@ -72,13 +72,13 @@ private:
 	ComputePipeline _addToRow;
 	ComputePipeline _drawWaterfall;
 
-	Buffer _levels;                // a ring of rows
-	Buffer _uploads;               // one part for each submission
+	Buffer _levels; // a ring of rows
+	Buffer _uploads; // one part for each submission
 	std::optional<Buffer> _pixels; // of the last picture
 	VkDeviceSize _pixelsBytes = 0;
 
 	std::deque<Row> _rows; // the newest is the last
-	uint64_t _end = 0;     // of the newest row
+	uint64_t _end = 0; // of the newest row
 	double _frequencyOffset = 0;
 	int _linesPerRow = 1;
 	int _linesInRow = 0;

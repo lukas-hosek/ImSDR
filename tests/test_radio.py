@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: MIT
 # ImSDR - copyright (c) 2026 Lukas Hosek
 """Compares the parts of a radio with their references, and checks what the whole radio promises"""
+import functools
+import json
+
 import numpy as np
 import pytest
 
@@ -155,10 +158,17 @@ def test_de_emphasis_is_like_the_analog_network(run_dsp, time_constant):
 	assert np.abs(db(gain / radio.de_emphasis_gain(frequency, time_constant))).max() < 0.1
 
 
+def receive_with(run_dsp, samples, rate, offset, *settings, every=1, block=16_000):
+	"""The audio, as two columns. The radio's settings are those of its JSON, and several take turns after every so many
+	blocks."""
+	return run_dsp("receive", samples.astype(np.complex64), np.float32, rate=rate, offset=offset,
+		settings="|".join(json.dumps(each) for each in settings), every=every, block=block).reshape(-1, 2)
+
+
 def receive(run_dsp, samples, rate, offset, filter=200_000, de_emphasis=50, block=16_000):
-	"""The audio, as two columns"""
-	return run_dsp("receive", samples.astype(np.complex64), np.float32, rate=rate, offset=offset, filter=filter,
-		de_emphasis=de_emphasis, block=block).reshape(-1, 2)
+	"""In WFM"""
+	settings = {"wfm": {"common": {"lowEdge": -filter / 2, "highEdge": filter / 2}, "deEmphasis": de_emphasis}}
+	return receive_with(run_dsp, samples, rate, offset, settings, block=block)
 
 
 def split_tone(audio, frequency):
@@ -209,7 +219,8 @@ def test_wfm_is_as_good_as_the_reference(run_dsp, carrier_to_noise, time_constan
 	expected = radio.receive_wfm(signal.astype(np.complex64), rate, offset, time_constant=time_constant / 1e6)
 	count = min(len(audio), len(expected))
 	assert abs(len(audio) - len(expected)) <= 1
-	assert np.abs(audio[:count] - expected[:count]).max() < 1e-5
+	# It fades in at the start
+	assert np.abs(audio[4800:count] - expected[4800:count]).max() < 1e-5
 
 	level, rest = measure_tone(audio[4800:], 1000)
 	# The theory for FM with this deviation and filter. That is without the de-emphasis, which helps by almost 10 dB.
@@ -225,7 +236,9 @@ def test_radio_works_with_blocks_of_any_length(run_dsp, block):
 	assert abs(len(whole) - 4800) <= 1
 	result = receive(run_dsp, signal, 2_000_000, -600_000, block=block)
 	assert abs(len(result) - 4800) <= 1
-	assert np.abs(result[:4799] - whole[:4799]).max() < 1e-5
+	# A filter may deliver a sample with the next call, so the fade-in at the start may come one sample later
+	assert np.abs(result[:4799] - whole[:4799]).max() < 0.01
+	assert np.abs(result[3200:4799] - whole[3200:4799]).max() < 1e-5
 
 
 @pytest.mark.parametrize("case", [(190_000, 200_000, 250_000), (170_000, 150_000, 200_000)], ids=str)
@@ -272,3 +285,327 @@ def test_radio_receives_the_generated_station(run_dsp, band_file):
 		assert db(amplitude / expected) == pytest.approx(0, abs=0.1)
 	# The pilot tone, the stereo signal and the RDS are gone
 	assert db(np.sqrt(np.mean(rest ** 2)) / expected) < -50
+
+
+# NFM, AM, SSB and CW
+
+@pytest.mark.parametrize("recovery", [0, 0.2, 1])
+@pytest.mark.parametrize("reset", [0, 1])
+def test_automatic_gain_is_like_the_reference(run_dsp, recovery, reset):
+	random = np.random.default_rng(2)
+	count = AUDIO_RATE
+	# Weak, then a strong burst, then weak again
+	strength = np.where((np.arange(count) > 10_000) & (np.arange(count) < 12_000), 0.5, 0.002)
+	levels = strength * (1 + 0.5 * random.random(count))
+	audio = levels * random.uniform(-1, 1, count)
+	samples = (audio + 1j * levels).astype(np.complex64)
+	result = run_dsp("automatic_gain", samples, np.float32, rate=AUDIO_RATE, recovery=recovery, reset=reset, block=777)
+	start = 0 if reset and recovery else radio.AGC_TARGET / 100
+	expected = radio.automatic_gain(audio.astype(np.float32), levels.astype(np.float32), recovery, start)
+	assert np.abs(result - expected).max() < 1e-4 * np.abs(expected).max()
+	if recovery:
+		# Audio that isn't higher than its level never exceeds the target, not even when the burst begins
+		assert np.abs(result).max() <= radio.AGC_TARGET * 1.0001
+	if recovery and reset:
+		# The weak part before the burst is as loud as the burst
+		before, burst = np.abs(result[5000:10_000]).max(), np.abs(result[10_500:11_500]).max()
+		assert db(before / burst) == pytest.approx(0, abs=1)
+
+
+def am_signal(rate, seconds, offset=0, modulation=0.5, tone_frequency=1000, carrier_to_noise=None, phase=1.0):
+	time = np.arange(round(seconds * rate)) / rate
+	carrier = np.exp(1j * (2 * np.pi * offset * time + phase))
+	signal = (1 + modulation * np.cos(2 * np.pi * tone_frequency * time)) * carrier
+	if carrier_to_noise is not None:
+		# In 9 kHz
+		signal = signal + noise(len(signal), 3) / np.sqrt(2) * 10 ** (-carrier_to_noise / 20) * np.sqrt(rate / 9_000)
+	return signal.astype(np.complex64)
+
+
+@pytest.mark.parametrize("sync", [0, 1])
+def test_am_demodulator_is_like_the_reference(run_dsp, sync):
+	signal = radio.filter_band(am_signal(AUDIO_RATE, 1, offset=300, carrier_to_noise=15), AUDIO_RATE, 300, -4500, 4500)
+	signal = signal.astype(np.complex64)
+	result = run_dsp("demodulate_am", signal, np.float32, rate=AUDIO_RATE, sync=sync, reset_after=0, block=1000)
+	result = result.reshape(-1, 2)
+	audio, levels = radio.demodulate_am(signal, sync)
+	assert np.abs(result[:, 0] - audio).max() < 1e-4
+	assert np.abs(result[:, 1] - levels).max() < 1e-4
+
+
+@pytest.mark.parametrize("sync", [0, 1])
+def test_am_demodulator_starts_again_for_another_signal(run_dsp, sync):
+	"""After a reset, nothing is left of the signal before: neither the carrier's level nor its frequency"""
+	first = am_signal(AUDIO_RATE, 0.5, offset=300, carrier_to_noise=30)
+	second = 0.1 * am_signal(AUDIO_RATE, 0.5, offset=-2000, carrier_to_noise=30, phase=2.0)
+	both = np.concatenate([first, second]).astype(np.complex64)
+	arguments = {"rate": AUDIO_RATE, "sync": sync, "block": 1000}
+	result = run_dsp("demodulate_am", both, np.float32, reset_after=len(first) // 1000, **arguments).reshape(-1, 2)
+	fresh = run_dsp("demodulate_am", second.astype(np.complex64), np.float32, reset_after=0, **arguments)
+	assert np.array_equal(result[len(first):], fresh.reshape(-1, 2))
+
+
+@pytest.mark.parametrize("offset", [0, 300, 3000])
+@pytest.mark.parametrize("carrier_to_noise", [40, 10])
+def test_sync_am_finds_the_carrier(run_dsp, offset, carrier_to_noise):
+	"""Even a carrier further away than the loop's bandwidth, and in noise"""
+	signal = am_signal(2_000_000, 1, offset=200_000 + offset, carrier_to_noise=carrier_to_noise)
+	settings = {"mode": "Am", "am": {"detector": "Sync"}}
+	audio = receive_with(run_dsp, signal, 2_000_000, 200_000, settings)[:, 0]
+	level, rest = measure_tone(audio[AUDIO_RATE // 5:], 1000)
+	# The carrier becomes the target, so the tone is half of it
+	assert db(level / (radio.AGC_TARGET * 0.5)) == pytest.approx(0, abs=0.5)
+	# As good as the envelope with a strong signal, and better with a weak one
+	envelope = receive_with(run_dsp, signal, 2_000_000, 200_000, {"mode": "Am"})[:, 0]
+	_, envelope_rest = measure_tone(envelope[AUDIO_RATE // 5:], 1000)
+	assert db(rest / envelope_rest) < 0.5
+
+
+@pytest.mark.parametrize("de_emphasis", [0, 1])
+@pytest.mark.parametrize("cut", [0, 1])
+def test_nfm_demodulator_is_like_the_reference(run_dsp, de_emphasis, cut):
+	audio = modulation.tone(800, 1, AUDIO_RATE, 0.6) + modulation.tone(88.5, 1, AUDIO_RATE, 0.1)
+	signal = modulation.frequency_modulate(audio, AUDIO_RATE, 2_500) + 0.05 * noise(AUDIO_RATE)
+	signal = radio.filter_band(signal, AUDIO_RATE, 300, -6_250, 6_250).astype(np.complex64)
+	result = run_dsp("demodulate_nfm", signal, np.float32, edge=6_250, de_emphasis=de_emphasis, cut=cut, block=1000)
+	expected = radio.demodulate_nfm(signal, 6_250, de_emphasis, cut)
+	assert np.abs(result - expected).max() < 1e-4
+
+
+@functools.cache
+def band_samples():
+	"""Long enough for the CW's text"""
+	return band.generate(4).astype(np.complex64)
+
+
+NARROW = {
+	"Nfm": (band.NFM, {}),
+	"Am": (band.AM, {}),
+	"Usb": (band.USB, {}),
+	"Lsb": (band.LSB, {}),
+	"Cw": (band.CW, {}),
+	"Am, sync": (band.AM, {"am": {"detector": "Sync"}}),
+	"Usb, AGC off": (band.USB, {"ssb": {"common": {"lowEdge": 300, "highEdge": 2700, "agc": "Off"}}}),
+	"Cw, fast": (band.CW, {"cw": {"common": {"lowEdge": -250, "highEdge": 250, "agc": "Fast"}, "pitch": 500}}),
+	"Nfm, flat": (band.NFM, {"nfm": {"deEmphasis": False, "cutSubAudio": False}}),
+}
+
+
+@pytest.mark.parametrize("case", NARROW.keys())
+def test_narrow_modes_are_like_the_reference(run_dsp, case):
+	signal, settings = NARROW[case]
+	mode = case.split(",")[0]
+	samples = band_samples()
+	audio = receive_with(run_dsp, samples, band.SAMPLE_RATE, signal.offset, {"mode": mode, **settings})[:, 0]
+
+	common = next(iter(settings.values()), {}).get("common", {})
+	defaults = {"Nfm": (-6250, 6250), "Am": (-4500, 4500), "Usb": (300, 2700), "Lsb": (-2700, -300), "Cw": (-250, 250)}
+	low, high = defaults[mode]
+	agc = common.get("agc", "Slow")
+	options = next(iter(settings.values()), {})
+	expected = radio.receive_narrow(samples, band.SAMPLE_RATE, signal.offset, mode.lower(), low, high,
+		recovery={"Off": 0, "Slow": 1, "Fast": 0.2}[agc], de_emphasis_on=options.get("deEmphasis", True),
+		cut_sub_audio=options.get("cutSubAudio", True), synchronous=options.get("detector") == "Sync",
+		pitch=options.get("pitch", 700))
+	# After the radio has faded in
+	start = AUDIO_RATE // 10
+	count = min(len(audio), len(expected))
+	assert abs(len(audio) - len(expected)) <= 1
+	assert np.abs(audio[start:count] - expected[start:count]).max() < 1e-4 * max(1, np.abs(expected).max())
+
+
+def receive_band(run_dsp, signal, settings):
+	return receive_with(run_dsp, band_samples(), band.SAMPLE_RATE, signal.offset, settings)[AUDIO_RATE // 5:, 0]
+
+
+def test_nfm_gives_the_tone_of_the_band(run_dsp):
+	audio = receive_band(run_dsp, band.NFM, {"mode": "Nfm"})
+	# 5 kHz of deviation is the full scale. The de-emphasis is the same as none at 1 kHz.
+	de_emphasis = np.hypot(1, 2 * np.pi * 1000 * 750e-6) / np.hypot(1, 2 * np.pi * band.NFM.tones["tone"] * 750e-6)
+	expected = band.NFM.tones["amplitude"] * 2_500 / 5_000 * de_emphasis
+	level, rest = measure_tone(audio, band.NFM.tones["tone"])
+	assert db(level / expected) == pytest.approx(0, abs=0.2)
+	# The tone of the tone squelch is cut
+	ctcss, _ = measure_tone(audio, band.NFM.tones["ctcss"])
+	assert db(ctcss / level) < -60
+	assert db(rest / level) < -25
+	# Without the cut it is there
+	flat = receive_band(run_dsp, band.NFM, {"mode": "Nfm", "nfm": {"deEmphasis": False, "cutSubAudio": False}})
+	ctcss, _ = measure_tone(flat, band.NFM.tones["ctcss"])
+	assert db(ctcss / (0.12 * 2_500 / 5_000)) == pytest.approx(0, abs=0.2)
+
+
+def test_nfm_without_de_emphasis_keeps_the_audio_up_to_the_filter(run_dsp):
+	"""Data signals reach higher than voice. The audio ends where the filter does."""
+	rate, offset = 2_000_000, -250_000
+	high = modulation.tone(9_000, 1, rate, 0.4)
+	signal = modulation.frequency_modulate(high, rate, 2_500) * tone(offset, rate, rate)
+	common = {"lowEdge": -12_500, "highEdge": 12_500}
+	settings = {"mode": "Nfm", "nfm": {"common": common, "deEmphasis": False, "cutSubAudio": False}}
+	audio = receive_with(run_dsp, signal, rate, offset, settings)[AUDIO_RATE // 5:, 0]
+	level, _ = measure_tone(audio, 9_000)
+	# Less the droop of the FM demodulator, which takes the difference from one sample to the next
+	assert db(level / (0.4 * 2_500 / 5_000 * np.sinc(9_000 / AUDIO_RATE))) == pytest.approx(0, abs=0.1)
+	# With a narrower filter it is gone
+	common = {"lowEdge": -6_250, "highEdge": 6_250}
+	settings = {"mode": "Nfm", "nfm": {"common": common, "deEmphasis": False, "cutSubAudio": False}}
+	audio = receive_with(run_dsp, signal, rate, offset, settings)[AUDIO_RATE // 5:, 0]
+	assert db(measure_tone(audio, 9_000)[0] / (0.4 * 2_500 / 5_000)) < -40
+
+
+def test_am_detector_changes_while_it_receives(run_dsp):
+	"""Overmodulated, the envelope distorts the tone and sync doesn't"""
+	rate, offset = 2_000_000, -250_000
+	signal = am_signal(rate, 1.6, offset=offset, modulation=1.5)
+	envelope, sync = {"mode": "Am"}, {"mode": "Am", "am": {"detector": "Sync"}}
+	audio = receive_with(run_dsp, signal, rate, offset, envelope, sync, every=100)[:, 0]
+	before = measure_tone(audio[int(0.3 * AUDIO_RATE):int(0.8 * AUDIO_RATE)], 1000)
+	after = measure_tone(audio[int(1.1 * AUDIO_RATE):], 1000)
+	assert db(before[1] / before[0]) > -20
+	assert db(after[1] / after[0]) < -40
+
+
+@pytest.mark.parametrize("detector", ["Envelope", "Sync"])
+def test_am_gives_the_tone_of_the_band(run_dsp, detector):
+	audio = receive_band(run_dsp, band.AM, {"mode": "Am", "am": {"detector": detector}})
+	level, rest = measure_tone(audio, band.AM.tones["tone"])
+	# The carrier is at the target
+	assert db(level / (radio.AGC_TARGET * band.AM.tones["amplitude"])) == pytest.approx(0, abs=0.2)
+	assert db(rest / level) < -25
+
+
+@pytest.mark.parametrize("signal", [band.USB, band.LSB], ids=["USB", "LSB"])
+def test_ssb_gives_the_tones_of_the_band(run_dsp, signal):
+	audio = receive_band(run_dsp, signal, {"mode": signal.name.capitalize()})
+	rest = audio
+	# The peaks of the two tones together are at the target
+	for name in ("low", "high"):
+		level, rest = split_tone(rest, signal.tones[name])
+		assert db(np.abs(level) / (radio.AGC_TARGET / 2)) == pytest.approx(0, abs=0.3)
+	assert db(np.sqrt(np.mean(rest ** 2)) / (radio.AGC_TARGET / 2)) < -25
+
+
+def test_cw_gives_the_keyed_tone_of_the_band(run_dsp):
+	for pitch in (500, 800):
+		audio = receive_band(run_dsp, band.CW, {"mode": "Cw", "cw": {"pitch": pitch}})
+		spectrum = np.abs(np.fft.rfft(audio))
+		assert np.argmax(spectrum) / len(audio) * AUDIO_RATE == pytest.approx(pitch, abs=5)
+		# The key is down at full level, up in silence
+		at_zero = radio.shift(audio.astype(complex), AUDIO_RATE, -pitch)
+		envelope = np.abs(np.convolve(at_zero, np.ones(240) / 240, "same"))
+		assert np.max(envelope) == pytest.approx(radio.AGC_TARGET / 2, rel=0.05)
+		assert np.min(envelope) < 0.01 * radio.AGC_TARGET
+
+
+@pytest.mark.parametrize("mode", ["Usb", "Lsb"])
+def test_the_other_sideband_is_suppressed(run_dsp, mode):
+	"""A tone in the wrong sideband, compared with one in the right one, with the same gain"""
+	rate, offset = 2_000_000, 300_000
+	sign = 1 if mode == "Usb" else -1
+	settings = {"mode": mode, "ssb": {"common": {"lowEdge": 300, "highEdge": 2700, "agc": "Off"}}}
+	levels = []
+	for side in (sign, -sign):
+		for frequency in (400, 1000, 2600):
+			signal = 0.01 * tone(offset + side * frequency, rate, rate)
+			audio = receive_with(run_dsp, signal, rate, offset, settings)[AUDIO_RATE // 5:, 0]
+			levels.append(np.sqrt(np.mean(audio ** 2)))
+	right, wrong = np.array(levels[:3]), np.array(levels[3:])
+	assert np.all(right > 0.1)
+	assert db(wrong.max() / right.min()) < -60
+
+
+def test_switching_modes_does_not_click(run_dsp):
+	"""A tone that USB makes audible, and some of the other modes too. A click is a jump from one sample to the next."""
+	rate, offset = 2_000_000, 500_000
+	signal = 0.1 * am_signal(rate, 3, offset=offset + 1000, modulation=0.3, tone_frequency=400)
+	modes = ["Wfm", "Usb", "Nfm", "Lsb", "Am", "Usb", "Cw", "Am", "Wfm", "Usb"]
+	settings = [{"mode": mode, "am": {"detector": "Sync"}} for mode in modes]
+	# 5 ms blocks, 0.25 s each
+	audio = receive_with(run_dsp, signal, rate, offset, *settings, every=50, block=10_000)[:, 0]
+	jumps = np.abs(np.diff(audio))
+	# The steepest that the strongest tone can be: that of USB at 1 kHz, with the sidebands at 600 and 1400 Hz
+	steepest = radio.AGC_TARGET * 2 * np.pi * 1400 / AUDIO_RATE
+	assert jumps.max() < steepest
+	# Every mode was heard
+	parts = audio[:len(audio) // 12_000 * 12_000].reshape(-1, 12_000)
+	assert np.count_nonzero(np.abs(parts).max(axis=1) > 0.05) >= 5
+
+
+@pytest.mark.parametrize("mode", ["Nfm", "Am", "Usb"])
+def test_squelch_opens_only_for_the_signal(run_dsp, mode):
+	"""The signal comes and goes every half second, in noise far below it"""
+	rate, offset = 2_000_000, -250_000
+	time = np.arange(3 * rate) / rate
+	keyed = (np.floor(time * 2) % 2 == 1).astype(np.complex64)
+	if mode == "Nfm":
+		voice = modulation.tone(1000, 3, rate)
+		signal = modulation.frequency_modulate(voice, rate, 2_500) * tone(offset, rate, len(time))
+	else:
+		signal = am_signal(rate, 3, offset=offset)
+	signal = keyed * 0.03 * signal + 1e-4 * noise(len(time))
+	common = {"lowEdge": 300, "highEdge": 2700} if mode == "Usb" else {}
+	settings = {"mode": mode, mode.lower() if mode != "Usb" else "ssb": {"common": {**common, "squelch": -50}}}
+	audio = receive_with(run_dsp, signal, rate, offset, settings)[:, 0]
+	hold = 0.5 if mode == "Usb" else 0.05
+	for start in np.arange(0.5, 3, 0.5):
+		half = audio[int(start * AUDIO_RATE):int((start + 0.5) * AUDIO_RATE)]
+		is_on = round(start * 2) % 2 == 1
+		closed = half[int((hold + 0.05) * AUDIO_RATE):]
+		if is_on:
+			assert np.abs(half[AUDIO_RATE // 20:]).max() > 0.01
+		elif mode != "Usb":
+			# Closed after its hold, also without the signal's last sound
+			assert np.all(closed == 0)
+	# Without it, the noise is heard
+	settings = {"mode": mode}
+	audio = receive_with(run_dsp, signal, rate, offset, settings)[:, 0]
+	assert np.abs(audio[int(0.2 * AUDIO_RATE):int(0.45 * AUDIO_RATE)]).max() > 0.01
+
+
+def comes_and_goes(mode, offset, rate, pattern):
+	"""A signal whose level changes: pattern has the seconds and the level in dB of the full scale of each part, None
+	for no signal at all. In NFM it carries a tone, in USB it is one."""
+	lengths = [round(seconds * rate) for seconds, _ in pattern]
+	levels = [0 if level is None else 10 ** (level / 20) for _, level in pattern]
+	envelope = np.repeat(levels, lengths)
+	if mode == "Nfm":
+		voice = modulation.tone(1000, len(envelope) / rate, rate)
+		signal = modulation.frequency_modulate(voice, rate, 2_500) * tone(offset, rate, len(envelope))
+	else:
+		signal = tone(offset + 1000, rate, len(envelope))
+	return envelope * signal + 1e-4 * noise(len(envelope))
+
+
+def silences(audio, after):
+	"""Where the audio is exactly 0, in seconds, from the first sound after the given second on"""
+	silent = np.concatenate([[False], audio == 0, [False]])
+	edges = np.flatnonzero(silent[1:] != silent[:-1]) / AUDIO_RATE
+	return [(start, end) for start, end in zip(edges[::2], edges[1::2]) if start > after]
+
+
+@pytest.mark.parametrize("mode", ["Nfm", "Usb"])
+def test_squelch_holds_through_gaps(run_dsp, mode):
+	"""It stays open while the signal is gone for less than its hold, and closes soon after that"""
+	rate, offset = 2_000_000, -250_000
+	hold = 0.5 if mode == "Usb" else 0.05
+	gap = 0.6 * hold
+	signal = comes_and_goes(mode, offset, rate, [(0.3, -30), (gap, None), (0.3, -30), (1.0, None)])
+	common = {"lowEdge": 300, "highEdge": 2700} if mode == "Usb" else {}
+	settings = {"mode": mode, "nfm" if mode == "Nfm" else "ssb": {"common": {**common, "squelch": -50}}}
+	audio = receive_with(run_dsp, signal, rate, offset, settings)[:, 0]
+	found = silences(audio, 0.1)
+	assert len(found) == 1
+	# Measured from where the signal ends
+	closed = found[0][0] - (0.6 + gap)
+	assert hold < closed < hold + 0.03
+
+
+def test_squelch_closes_3_db_below_where_it_opens(run_dsp):
+	"""So that a signal near the threshold doesn't make it open and close all the time"""
+	rate, offset = 2_000_000, -250_000
+	signal = comes_and_goes("Nfm", offset, rate, [(0.4, -39), (0.4, -42), (0.4, -45)])
+	settings = {"mode": "Nfm", "nfm": {"common": {"squelch": -40}}}
+	audio = receive_with(run_dsp, signal, rate, offset, settings)[:, 0]
+	found = silences(audio, 0.1)
+	assert len(found) == 1
+	assert 0.8 < found[0][0] < 0.9

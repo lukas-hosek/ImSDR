@@ -18,7 +18,7 @@ struct HackRfSettings
 
 	// These interrupt the samples, so they can't change while the source is locked
 	double sampleRate = 8'000'000; // of the hardware, before the decimation
-	double filterWidth = 0;        // Hz, 0 = automatic: three quarters of the sample rate
+	double filterWidth = 0; // Hz, 0 = automatic: three quarters of the sample rate
 	int decimation = 1;
 	double ppm = 0; // how much too fast the device's clock runs
 

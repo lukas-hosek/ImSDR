@@ -210,21 +210,60 @@ One chain for each radio, on its own thread. All rates are exact, whatever the s
 1. `dsp::DownConverter` moves the radio's frequency to the middle, divides the rate by a power of two and brings it to that of the channel with a resampler. It does this in short pieces that stay in the CPU's fast caches.
 2. `dsp::BandFilter` keeps what is between the two edges of the band. It can change them while it runs.
 3. The demodulator makes audio of it, at exactly 48 kHz by the clock of the signal.
+4. In AM, SSB and CW the automatic gain brings it to the same loudness, and the squelch fades it in and out.
 
-| | WFM |
-|---|---|
-| Channel rate | 384 kHz |
-| Filter | 150, 200 or 250 kHz, measured where it halves the signal. It falls off within 30 kHz |
-| Demodulator | The phase from one sample to the next. 75 kHz of deviation is the full scale |
-| Audio | Up to 15 kHz; the pilot tone at 19 kHz is gone |
-| De-emphasis | 50 µs, 75 µs or off, within 0.1 dB of the analog network |
+| | WFM | NFM | AM | USB, LSB | CW |
+|---|---|---|---|---|---|
+| Channel rate | 384 kHz | 48 kHz | 48 kHz | 48 kHz | 48 kHz |
+| Filter keys | 150, 200, 250 kHz | 8, 12.5, 16, 25 kHz | 6, 9, 12 kHz | 1.8, 2.4, 2.7, 3.0 kHz | 100, 250, 500 Hz, 1 kHz |
+| Filter falls off within | 30 kHz | 300 Hz | 300 Hz | 300 Hz | 100 Hz |
+| Demodulator | The phase from one sample to the next. 75 kHz of deviation is the full scale | The same, with 5 kHz | The envelope, or the part in phase with the carrier (sync) | The real part | The real part, after moving the carrier up by the pitch |
+| Audio | Up to 15 kHz; the pilot tone at 19 kHz is gone | 300 Hz to 3 kHz. Without de-emphasis up to the filter's edge, and without the sub-audio cut from 0 Hz | The carrier's average is taken away | What the filter keeps | A tone at the pitch, 500 to 800 Hz |
+| De-emphasis | 50 µs, 75 µs or off, within 0.1 dB of the analog network | 750 µs or off, the same at 1 kHz | | | |
+| Automatic gain | | | Off, slow or fast | Off, slow or fast | Off, slow or fast |
 
+- The filter's width is measured where it halves the signal. NFM, AM and CW are symmetric around the carrier: NFM is 3 to 30 kHz wide, AM 2 to 30 kHz, CW 50 Hz to 3 kHz. The edges of SSB lie between 0 and 6 kHz, at least 200 Hz apart, the lower one below 1 kHz. WFM takes the nearest key. The keys of SSB put the lower edge at 300 Hz and the upper one at 300 Hz plus the width.
+- LSB is USB mirrored: its edges are below the carrier.
+- Each mode keeps its own filter, squelch, automatic gain and options, so a switch back to a mode brings them back. The popover's Reset sets those of the current mode to their defaults.
 - The offset of the oscillator is calculated for each block, from the block's frequency and the radio's. The phase is a 64-bit integer, so it never jumps and never loses precision.
-- Without noise, everything that the receiver adds to a tone is at least 85 dB below it. With noise it is as good as the reference in numpy.
+- Without noise, everything that the receiver adds to a tone is at least 85 dB below it. With noise it is as good as the reference in numpy. The other sideband is at least 60 dB down.
 - While a band isn't entirely inside the span of a block, the radio gives silence of the same length.
 - A gap in the samples isn't filled. It makes a short pop.
 - The volume is squared, because the ear hears half the amplitude as only a little quieter. At 0 the radio is muted.
 - A new radio begins in the middle of the span.
+
+### Pieces
+
+The chain decides things after each piece of 5 ms: whether the squelch opens and whether a switch can begin. The pieces are counted from the start of the stream, not from the start of a block, so the audio doesn't depend on the lengths of the blocks.
+
+- Changing the mode, or AM's detector, fades out over 5 ms first. Then the chain resets the filters and the demodulator, and stays silent for 60 ms while they fill with the signal, so that nothing is left of the old mode. Then it fades in. Other settings change at once, between two blocks.
+- `dsp::Fader` fades in and out linearly over 5 ms, so neither the squelch nor a switch clicks.
+
+### Squelch
+
+`dsp::Squelch` compares the power in the filter, in dBFS, with the threshold, which goes from −130 to 0 dB or is off.
+
+- It smooths the power over 10 ms, in dB, so a short dip in a strong signal doesn't close it, and it closes within about 75 ms.
+- It opens at the threshold and closes 3 dB below it, so that a signal close to the threshold doesn't chatter.
+- It stays open for 50 ms after the signal falls below, so that gaps in speech don't close it. In SSB and CW nothing is sent in such gaps, so it stays open for 500 ms there.
+
+### Automatic gain
+
+`dsp::AutomaticGain` brings every signal to half the full scale. It works on pieces of 1 ms:
+
+- The level is the highest peak of the piece. The gain falls at once to the level of a stronger piece and rises again with a time constant: 1 s when slow, 0.2 s when fast.
+- The audio is delayed by 2 ms, so the gain has already fallen when a strong signal begins. Between the pieces, the gain changes along a line, so it doesn't click.
+- Off holds the gain that it has. A new chain starts with a gain of 100, 40 dB.
+- In AM the level is the carrier, so the modulation doesn't pump the gain. Only while the carrier's average catches up with a stronger signal is it half the detected signal. In SSB and CW it is the signal's magnitude.
+- WFM and NFM have none. Their audio is as loud as the deviation, whatever the signal's strength, so the keys are greyed out there.
+
+### AM
+
+The carrier is the average of the detected signal over about 30 ms, through two one-pole filters at 5 Hz. It is taken from the audio, so that only the modulation is heard. Every 20 ms, if the carrier is more than twice or less than half of the average of those 20 ms, it jumps to that average, so that a fading signal doesn't wait for the filters.
+
+- The envelope is `|x|`. It is simple and never loses the carrier, but where the carrier fades below the sidebands it distorts.
+- Sync locks a PLL to the carrier and takes the part of the signal in phase with it. This keeps the audio clean through fades. The loop has a bandwidth of 30 Hz and its error is measured against the carrier's level, so that noise in a fade barely moves it.
+- The loop finds a carrier up to 3 kHz away by itself: if the part in phase is less than half of the signal over 20 ms, it isn't locked, and it jumps to the average frequency of the signal near the carrier, below 500 Hz.
 
 ## Audio
 

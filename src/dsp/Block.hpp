@@ -32,17 +32,17 @@ std::string_view NameOf(SampleFormat format); // "ci8"
 
 struct BlockInfo
 {
-	uint64_t firstSample = 0;   // running count since the run started
+	uint64_t firstSample = 0; // running count since the run started
 	double centerFrequency = 0; // Hz, RF at the antenna
 	std::chrono::system_clock::time_point time; // when the first sample was received, not when a file is played
-	bool retuned = false;       // the first block after the tuner got another frequency
-	bool samplesLost = false;   // the hardware lost samples around here; how many is unknown
-	bool jumped = false;        // the user moved the player to another position before this block
+	bool retuned = false; // the first block after the tuner got another frequency
+	bool samplesLost = false; // the hardware lost samples around here; how many is unknown
+	bool jumped = false; // the user moved the player to another position before this block
 
 	// What the recorder needs for its metadata
 	bool dcBlocked = false;
 	bool mirrored = false; // raw blocks only: the recorder swaps I and Q as it writes them
-	Converter converter;   // already applied to centerFrequency; only for the file's description
+	Converter converter; // already applied to centerFrequency; only for the file's description
 };
 
 // IQ samples, shared by all consumers of a stream. Never changes after it is published.

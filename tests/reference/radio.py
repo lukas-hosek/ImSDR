@@ -81,3 +81,108 @@ def receive_wfm(samples, rate, offset, filter_width=200_000, time_constant=50e-6
 	levels = demodulate_fm(channel, channel_rate, 75_000)
 	audio = resampler.resample(levels, channel_rate, 48_000, 15_000, stopband=19_000)
 	return de_emphasis(audio, 48_000, time_constant).real
+
+
+AUDIO_RATE = 48_000
+NARROW_PASSBAND = 20_000
+NFM_DEVIATION = 5_000
+NFM_DE_EMPHASIS = 750e-6
+AGC_TARGET = 0.5
+AGC_PIECE = 48
+AGC_MAX_GAIN = 1e5
+AM_AVERAGE_CUTOFF = 5
+AM_WINDOW = 960
+AM_LOOP_BANDWIDTH = 30
+AM_SEARCH_BANDWIDTH = 500
+
+
+def automatic_gain(audio, levels, recovery, level=AGC_TARGET / 100):
+	"""recovery: a time constant in seconds, 0 keeps the gain. level: that of the signal before, 0 after a reset"""
+	decay = np.exp(-AGC_PIECE / (recovery * AUDIO_RATE)) if recovery else 1
+	peaks = levels[:len(levels) // AGC_PIECE * AGC_PIECE].reshape(-1, AGC_PIECE).max(axis=1)
+	# 2 ms later
+	delayed = np.concatenate([np.zeros(2 * AGC_PIECE), audio])[:len(audio)]
+	gains = np.full(len(audio), AGC_TARGET / (AGC_TARGET / 100))
+	gain = gains[0]
+	for k, peak in enumerate(peaks):
+		last = level
+		if recovery:
+			level = max(peak, level * decay, AGC_TARGET / AGC_MAX_GAIN)
+		wanted = AGC_TARGET / max(last, level)
+		start = (k + 1) * AGC_PIECE
+		ramp = gain + (wanted - gain) / AGC_PIECE * np.arange(AGC_PIECE)
+		gains[start:start + AGC_PIECE] = ramp[:len(gains[start:start + AGC_PIECE])]
+		gain = wanted
+	return delayed * gains
+
+
+def share(cutoff):
+	return 1 - np.exp(-2 * np.pi * cutoff / AUDIO_RATE)
+
+
+def demodulate_am(samples, synchronous):
+	"""The audio without the carrier, and the level of the carrier at each sample"""
+	average_share, smoothing_share = share(AM_AVERAGE_CUTOFF), share(AM_SEARCH_BANDWIDTH)
+	natural = 2 * np.pi * AM_LOOP_BANDWIDTH / AUDIO_RATE
+	phase_gain, frequency_gain = np.sqrt(2) * natural, natural ** 2
+	phase = frequency = 0.0
+	first = carrier = 0.0
+	smoothed = 0j
+	detected_sum = strength_sum = 0.0
+	turn_sum = 0j
+	audio, levels = np.empty(len(samples)), np.empty(len(samples))
+	for i, sample in enumerate(samples.astype(complex)):
+		strength = abs(sample)
+		if synchronous:
+			turned = sample * np.exp(-1j * phase)
+			error = np.clip(turned.imag / carrier, -1, 1) if carrier > 0 else 0
+			frequency += frequency_gain * error
+			phase += frequency + phase_gain * error
+			last = smoothed
+			smoothed += smoothing_share * (turned - smoothed)
+			turn_sum += smoothed * np.conj(last)
+			detected = turned.real
+		else:
+			detected = strength
+		first += average_share * (detected - first)
+		carrier += average_share * (first - carrier)
+		audio[i] = detected - carrier
+		levels[i] = max(carrier, abs(detected) / 2)
+		detected_sum += detected
+		strength_sum += strength
+		if (i + 1) % AM_WINDOW == 0:
+			if synchronous and detected_sum < strength_sum / 2:
+				frequency += np.angle(turn_sum)
+			average = strength_sum / AM_WINDOW
+			if average > 2 * carrier or average < carrier / 2:
+				first = carrier = average
+			detected_sum = strength_sum = 0.0
+			turn_sum = 0j
+	return audio, levels
+
+
+def demodulate_nfm(channel, edge, de_emphasis_on, cut_sub_audio):
+	audio = demodulate_fm(channel, AUDIO_RATE, NFM_DEVIATION).astype(complex)
+	gain = 1
+	highest = edge
+	if de_emphasis_on:
+		audio = de_emphasis(audio, AUDIO_RATE, NFM_DE_EMPHASIS)
+		gain = np.hypot(1, 2 * np.pi * 1000 * NFM_DE_EMPHASIS)
+		highest = min(3000, edge)
+	audio = filter_band(audio, AUDIO_RATE, 100, 300 if cut_sub_audio else -highest, highest)
+	return (2 * gain if cut_sub_audio else gain) * audio.real
+
+
+def receive_narrow(samples, rate, offset, mode, low, high, recovery=1.0, de_emphasis_on=True, cut_sub_audio=True,
+	synchronous=False, pitch=700):
+	"""A whole radio in one of the modes besides WFM, without its squelch"""
+	channel = down_convert(samples, rate, AUDIO_RATE, NARROW_PASSBAND, offset)
+	channel = filter_band(channel, AUDIO_RATE, 100 if mode == "cw" else 300, low, high)
+	if mode == "nfm":
+		return demodulate_nfm(channel, high, de_emphasis_on, cut_sub_audio)
+	if mode == "am":
+		audio, levels = demodulate_am(channel, synchronous)
+		return automatic_gain(audio, levels, recovery, 0 if recovery else AGC_TARGET / 100)
+	if mode == "cw":
+		channel = shift(channel, AUDIO_RATE, pitch)
+	return automatic_gain(channel.real, np.abs(channel), recovery, 0 if recovery else AGC_TARGET / 100)

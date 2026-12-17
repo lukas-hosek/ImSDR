@@ -16,12 +16,12 @@ class BlockStream final
 {
 public:
 	void Add(base::Ref<StreamReader> reader); // joins a run that is already going
-	void Remove(const StreamReader& reader);  // it can still read the blocks it has, then Ended
+	void Remove(const StreamReader& reader); // it can still read the blocks it has, then Ended
 
 	// Before the producer starts: allocates the queues and their blocks. The pool has to outlive the run's blocks.
 	void BeginRun(const StreamInfo& stream, BlockPool& pool);
 	void Publish(const BlockRef& block); // producer's thread: never waits
-	void EndRun(RunEnd end);             // producer's thread, after its last Publish()
+	void EndRun(RunEnd end); // producer's thread, after its last Publish()
 
 	// Once the producer is finished with the run: lets go of its queues, so that the pool can become idle
 	void ReleaseRun();
@@ -42,7 +42,7 @@ private:
 	};
 
 	base::Snapshot<State> _state; // the main thread writes it, the producer's thread reads it
-	BlockPool* _pool = nullptr;   // of the current run
+	BlockPool* _pool = nullptr; // of the current run
 };
 
 } // namespace dsp

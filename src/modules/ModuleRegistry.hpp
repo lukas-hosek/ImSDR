@@ -16,8 +16,8 @@ namespace modules
 struct DemodulatorType
 {
 	std::string_view typeId; // "radio"
-	std::string_view name;   // "Radio"
-	std::string_view hint;   // "FM AM SSB CW", in the add menu
+	std::string_view name; // "Radio"
+	std::string_view hint; // "FM AM SSB CW", in the add menu
 	std::unique_ptr<IDemodulator> (*create)(ModuleContext& context, int number);
 };
 

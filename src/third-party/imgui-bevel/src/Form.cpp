@@ -64,14 +64,17 @@ void Form::Section(const char* title)
 
 void Form::Row(const char* label, float controlColumn, float controlHeight)
 {
-	// Level with the middle of the control
 	float top = ImGui::GetCursorPosY();
-	float extraHeight = ImMax(0.0f, std::round(controlHeight * DpiScale()) - Bevel::FieldHeight());
-	ImGui::SetCursorPosY(top + std::floor(extraHeight * 0.5f));
-	ImGui::AlignTextToFramePadding();
-	DrawLabel(label);
-	ImGui::SameLine(std::round(controlColumn * DpiScale()));
-	ImGui::SetCursorPosY(top);
+	if (*label != '\0')
+	{
+		// Level with the middle of the control
+		float extraHeight = ImMax(0.0f, std::round(controlHeight * DpiScale()) - Bevel::FieldHeight());
+		ImGui::SetCursorPosY(top + std::floor(extraHeight * 0.5f));
+		ImGui::AlignTextToFramePadding();
+		DrawLabel(label);
+		ImGui::SameLine(std::round(controlColumn * DpiScale()));
+		ImGui::SetCursorPosY(top);
+	}
 	ImGui::SetNextItemWidth(-FLT_MIN);
 }
 

@@ -22,7 +22,7 @@ namespace dsp
 struct StreamInfo
 {
 	SampleFormat format = SampleFormat::Cf32;
-	double sampleRate = 0;   // Hz
+	double sampleRate = 0; // Hz
 	int maxBlockSamples = 0; // no block of the run is longer
 	int decimation = 1;
 	float effectiveBits = 8;
@@ -30,7 +30,7 @@ struct StreamInfo
 
 enum class RunEnd
 {
-	Stopped,   // the source stopped, failed or was disconnected
+	Stopped, // the source stopped, failed or was disconnected
 	Restarting // only the sample rate or decimation changes: another run follows
 };
 
@@ -48,18 +48,18 @@ struct StreamItem
 	};
 
 	Kind kind = Kind::Nothing;
-	StreamInfo stream;            // Started
-	BlockRef block;               // Block
+	StreamInfo stream; // Started
+	BlockRef block; // Block
 	RunEnd end = RunEnd::Stopped; // Ended
 };
 
 // Counts only what was lost because this queue was full
 struct QueueHealth
 {
-	float fill = 0;         // 0 to 1
-	uint32_t gaps = 0;      // since the run started
+	float fill = 0; // 0 to 1
+	uint32_t gaps = 0; // since the run started
 	double lostSeconds = 0; // in all gaps together
-	double longestGap = 0;  // seconds
+	double longestGap = 0; // seconds
 };
 
 // What all the queues of one run have in common. The end is a flag, so that a full queue can't lose it.
@@ -109,9 +109,9 @@ class StreamReader final : public base::RefCounted
 public:
 	explicit StreamReader(std::chrono::milliseconds queueDepth); // but always at least four blocks
 
-	StreamItem Read();          // consumer's thread: waits; Nothing after Wake()
-	StreamItem TryRead();       // consumer's thread: never waits; Nothing if there is nothing to read
-	void Wake();                // any thread
+	StreamItem Read(); // consumer's thread: waits; Nothing after Wake()
+	StreamItem TryRead(); // consumer's thread: never waits; Nothing if there is nothing to read
+	void Wake(); // any thread
 	QueueHealth Health() const; // any thread
 
 private:
@@ -141,7 +141,8 @@ private:
 	base::Ref<StreamQueue> _finishedQueue; // until the next call, because its reservation covers blocks still held
 	bool _isAwaitingRestart = false;
 
-	alignas(base::kCacheLineSize) std::atomic<uint32_t> _signal = 0; // changes with everything new, for Read() to wait on
+	// Changes with everything new, for Read() to wait on
+	alignas(base::kCacheLineSize) std::atomic<uint32_t> _signal = 0;
 	std::atomic<bool> _isWakeRequested = false;
 
 	std::atomic<uint64_t> _poppedBlocks = 0; // of all runs

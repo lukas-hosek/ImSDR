@@ -28,7 +28,7 @@ private:
 	double _sampleRate;
 	// A whole turn is 2^64. So it wraps around by itself, and never loses precision.
 	uint64_t _phase = 0; // of the next sample
-	uint64_t _step = 0;  // from one sample to the next
+	uint64_t _step = 0; // from one sample to the next
 	// How far each sample of a piece is turned against the first one. Only that one is calculated anew for each piece,
 	// in double precision, so errors don't add up.
 	std::array<std::complex<float>, kPieceSamples> _rotations;

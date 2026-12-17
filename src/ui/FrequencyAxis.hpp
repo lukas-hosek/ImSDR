@@ -14,7 +14,7 @@ namespace ui
 struct FrequencyTick
 {
 	double frequency = 0; // Hz
-	std::string label;    // in MHz
+	std::string label; // in MHz
 };
 
 // A range of frequencies across a part of the screen
@@ -51,7 +51,7 @@ public:
 	static constexpr double kMinWidth = 50'000; // Hz
 
 private:
-	double _width = 0;  // Hz; 0 is the whole span, whatever its width
+	double _width = 0; // Hz; 0 is the whole span, whatever its width
 	double _offset = 0; // Hz, from the span's centre to the centre of the visible part
 };
 

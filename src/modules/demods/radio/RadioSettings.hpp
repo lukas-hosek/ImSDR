@@ -3,33 +3,118 @@
 #pragma once
 
 #include <array>
+#include <optional>
+#include <span>
 #include <string>
 
 namespace modules
 {
 
+enum class RadioMode { Wfm, Nfm, Am, Usb, Lsb, Cw };
+// How fast the automatic gain recovers after a strong signal
+enum class AgcSpeed { Off, Slow, Fast };
+enum class AmDetector { Envelope, Sync };
+
+// What every mode has
+struct ModeSettings
+{
+	// Hz, from the radio's frequency. In LSB those of USB, mirrored.
+	double lowEdge = 0;
+	double highEdge = 0;
+	std::optional<float> squelch; // dB of the full scale, empty = off
+	// Not in WFM and NFM: the audio of FM doesn't depend on the strength of the signal
+	AgcSpeed agc = AgcSpeed::Slow;
+
+	bool operator==(const ModeSettings&) const = default;
+};
+
+// Each mode keeps its own, so that switching modes brings back what was used there last
 struct WfmSettings
 {
-	double filterWidth = 200'000; // Hz
-	double deEmphasis = 50;       // µs, 0 = off
+	ModeSettings common{.lowEdge = -100'000, .highEdge = 100'000};
+	double deEmphasis = 50; // µs, 0 = off
 
 	bool operator==(const WfmSettings&) const = default;
+};
+
+struct NfmSettings
+{
+	ModeSettings common{.lowEdge = -6'250, .highEdge = 6'250};
+	bool deEmphasis = true; // 750 µs
+	bool cutSubAudio = true; // below 300 Hz
+
+	bool operator==(const NfmSettings&) const = default;
+};
+
+struct AmSettings
+{
+	ModeSettings common{.lowEdge = -4'500, .highEdge = 4'500};
+	AmDetector detector = AmDetector::Envelope;
+
+	bool operator==(const AmSettings&) const = default;
+};
+
+// For USB and LSB
+struct SsbSettings
+{
+	ModeSettings common{.lowEdge = 300, .highEdge = 2'700};
+
+	bool operator==(const SsbSettings&) const = default;
+};
+
+struct CwSettings
+{
+	ModeSettings common{.lowEdge = -250, .highEdge = 250};
+	double pitch = 700; // Hz: the tone that a signal at the radio's frequency gives
+
+	bool operator==(const CwSettings&) const = default;
 };
 
 struct RadioSettings
 {
 	int version = 1;
+	RadioMode mode = RadioMode::Wfm;
 	WfmSettings wfm;
+	NfmSettings nfm;
+	AmSettings am;
+	SsbSettings ssb;
+	CwSettings cw;
 
 	// Left alone by bookmarks
-	std::string label;   // empty: "Radio" and its number
+	std::string label; // empty: "Radio" and its number
 	float volume = 0.7f; // 0 to 1, 0 = muted
 
 	bool operator==(const RadioSettings&) const = default;
 };
 
-constexpr std::array<double, 3> kWfmFilterWidths = {150'000, 200'000, 250'000};
+constexpr std::array<RadioMode, 6> kRadioModes = {
+	RadioMode::Wfm, RadioMode::Nfm, RadioMode::Am, RadioMode::Usb, RadioMode::Lsb, RadioMode::Cw};
 constexpr std::array<double, 3> kWfmDeEmphases = {50, 75, 0};
+constexpr std::array<double, 4> kCwPitches = {500, 600, 700, 800};
+constexpr float kLowestSquelch = -130; // dB
+constexpr float kHighestSquelch = 0;
+
+const char* ModeName(RadioMode mode); // "WFM"
+// Those of the current mode
+const ModeSettings& CurrentModeSettings(const RadioSettings& settings);
+ModeSettings& CurrentModeSettings(RadioSettings& settings);
+// Back to their defaults; USB and LSB share theirs
+void ResetCurrentMode(RadioSettings& settings);
+
+// From the radio's frequency, as the filter has them: in LSB they are negative
+struct FilterEdges
+{
+	double low = 0;
+	double high = 0;
+};
+
+FilterEdges GetFilterEdges(const RadioSettings& settings);
+
+// The widths that the Filter keys offer
+std::span<const double> FilterWidths(RadioMode mode);
+// The edges that a Filter key sets
+FilterEdges FilterPreset(RadioMode mode, double width);
+void SetFilterWidth(RadioSettings& settings, double width);
 
 // With every value at one of those that the radio has
 RadioSettings LimitRadioSettings(RadioSettings settings);

@@ -25,10 +25,10 @@ enum class SourceState
 struct SourceStatus
 {
 	SourceState state = SourceState::Stopped;
-	uint32_t hardwareGaps = 0;     // since the run started
+	uint32_t hardwareGaps = 0; // since the run started
 	double longestHardwareGap = 0; // seconds
-	base::FixedString<96> device;  // "HackRF One · fw 2024.02.1"
-	base::FixedString<128> error;  // why it stopped or can't start
+	base::FixedString<96> device; // "HackRF One · fw 2024.02.1"
+	base::FixedString<128> error; // why it stopped or can't start
 };
 
 struct FrequencyRange
@@ -77,7 +77,7 @@ public:
 
 	// The span, known even while no blocks arrive
 	virtual double CenterFrequency() const = 0; // Hz, RF: as tuned, or as stored in the file
-	virtual double SampleRate() const = 0;      // of the DSP stream, as set
+	virtual double SampleRate() const = 0; // of the DSP stream, as set
 
 	// While a module records that needs it, refuses every setting that would interrupt the samples
 	virtual void SetLock(std::string_view holder) = 0; // the label of that module, empty = not locked
@@ -95,7 +95,7 @@ public:
 
 struct SourceDevice
 {
-	std::string id;    // serial number
+	std::string id; // serial number
 	std::string label; // "HackRF One · 2b5a"
 };
 

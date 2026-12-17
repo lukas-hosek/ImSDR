@@ -85,7 +85,7 @@ private:
 	// From the playing thread
 	struct Progress
 	{
-		uint32_t jumpId = 0;   // the last jump that is done
+		uint32_t jumpId = 0; // the last jump that is done
 		uint64_t position = 0; // the next sample
 		bool hasFailed = false;
 	};
@@ -106,10 +106,10 @@ private:
 	std::string _lockHolder;
 	SourceStatus _status;
 	bool _isClosing = false;
-	bool _isRestarting = false;         // the run ends only to begin again with another decimation
-	bool _hasNewFile = false;           // to be opened once the old one is no longer played
-	uint64_t _stoppedPosition = 0;      // while nothing is played
-	Control _control;                   // the main thread's copy
+	bool _isRestarting = false; // the run ends only to begin again with another decimation
+	bool _hasNewFile = false; // to be opened once the old one is no longer played
+	uint64_t _stoppedPosition = 0; // while nothing is played
+	Control _control; // the main thread's copy
 
 	// While a run is going, only the playing thread reads the samples. The rest of it never changes.
 	std::optional<io::SigMfReader> _reader;

@@ -48,7 +48,7 @@ float Bevel::PopoverAnchorGap() { return std::round(kPopoverAnchorGap * DpiScale
 KeyLook Bevel::LookOf(bool on, bool hovered, bool held, bool disabled)
 {
 	if (disabled)
-		return KeyLook::Disabled;
+		return on ? KeyLook::DisabledOn : KeyLook::Disabled;
 	if (on)
 		return hovered ? KeyLook::OnHovered : KeyLook::On;
 	if (held)
@@ -69,6 +69,8 @@ ImU32 Bevel::KeyTextColor(KeyLook look)
 		return colors.accentTextHover;
 	case KeyLook::Disabled:
 		return WithAlpha(colors.mutedText, 0.35f);
+	case KeyLook::DisabledOn:
+		return WithAlpha(colors.accentText, 0.35f);
 	case KeyLook::Idle:
 	case KeyLook::Held:
 		break;
@@ -78,7 +80,8 @@ ImU32 Bevel::KeyTextColor(KeyLook look)
 
 ImVec2 Bevel::ContentOffset(KeyLook look)
 {
-	bool sunk = look == KeyLook::Held || look == KeyLook::On || look == KeyLook::OnHovered;
+	bool sunk =
+		look == KeyLook::Held || look == KeyLook::On || look == KeyLook::OnHovered || look == KeyLook::DisabledOn;
 	float edge = EdgeWidth();
 	return sunk ? ImVec2(edge, edge) : ImVec2(0.0f, 0.0f);
 }
@@ -104,8 +107,9 @@ void Bevel::DrawKey(ImDrawList* draw, const ImRect& rect, KeyLook look, bool sta
 		break;
 	case KeyLook::On:
 	case KeyLook::OnHovered:
+	case KeyLook::DisabledOn:
 	{
-		ImU32 face = look == KeyLook::On ? colors.keyFaceOn : colors.keyFaceOnHover;
+		ImU32 face = look == KeyLook::OnHovered ? colors.keyFaceOnHover : colors.keyFaceOn;
 		DrawBevelRect(draw, key, face, colors.wellShadow, colors.keyOnHighlight, rounding);
 		// A second, softer line inside the dark edge, so a key latched on reads deeper than one held
 		StrokeHalf(draw, Expanded(key, -edge), Half::TopLeft, colors.onInnerShadow, std::max(0.0f, rounding - edge));

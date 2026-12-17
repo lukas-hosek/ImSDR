@@ -21,7 +21,7 @@ namespace engine
 // Which source: its kind, and which device of that kind
 struct SourceId
 {
-	std::string typeId;   // of the ISourceProvider
+	std::string typeId; // of the ISourceProvider
 	std::string deviceId; // of the SourceDevice
 
 	auto operator<=>(const SourceId&) const = default;
@@ -57,9 +57,9 @@ public:
 	double CenterFrequency() const { return _source->CenterFrequency(); } // Hz, RF
 	double TunerFrequency() const { return Converter().ToTuner(CenterFrequency()); }
 	modules::FrequencyRange CenterRange() const; // where the centre frequency can be
-	bool CanTune() const;                        // neither with a file nor while the SDR is locked
-	void TuneSdr(double centerHz);               // or as near as the SDR gets
-	const dsp::Converter& Converter() const;     // the one in use
+	bool CanTune() const; // neither with a file nor while the SDR is locked
+	void TuneSdr(double centerHz); // or as near as the SDR gets
+	const dsp::Converter& Converter() const; // the one in use
 	// The tuner stays where it is, only the RF changes: that of the SDR and of everything tuned inside its span
 	void SetConverter(const dsp::Converter& converter);
 
@@ -78,7 +78,7 @@ public:
 	void TuneBand(modules::ITunable& tunable, double centerHz);
 
 	// For the status bar, since the source started
-	float BufferFill() const;        // of the fullest queue, 0 to 1
+	float BufferFill() const; // of the fullest queue, 0 to 1
 	uint32_t DroppedCount() const; // how many times samples were lost, not how many samples
 
 	// Once per frame, before the UI is drawn

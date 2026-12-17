@@ -15,7 +15,8 @@ class Form
 {
 public:
 	// The label in the left column, then the cursor at the control column with the rest of the width for the control.
-	// In px at 1x scale: where that column starts, and the height of a control that isn't as tall as a field.
+	// In px at 1x scale: where that column starts, and the height of a control that isn't as tall as a field. With an
+	// empty label, the control has the whole width.
 	static void Row(const char* label, float controlColumn, float controlHeight = 0.0f);
 	// A row with keys, which are a little smaller than in a toolbar. The masks and the result are those of
 	// KeyGroup::Render.

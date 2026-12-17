@@ -6,6 +6,8 @@
 #include "modules/demods/radio/RadioModule.hpp"
 #include "modules/panels/PanelRegistry.hpp"
 
+#include <array>
+#include <imgui_bevel/Checkbox.hpp>
 #include <imgui_bevel/KeyGroup.hpp>
 #include <imgui_bevel/LevelMeter.hpp>
 #include <imgui_bevel/PushButton.hpp>
@@ -26,14 +28,27 @@ public:
 	void DrawSettings() override;
 
 private:
+	void DrawFilter(RadioSettings& settings);
+	void DrawSquelch(RadioSettings& settings);
+	void DrawAutomaticGain(RadioSettings& settings);
 	void DrawVolume(RadioSettings& settings);
 	void DrawAudioLevel();
+	void DrawModeSettings(RadioSettings& settings);
 
 	RadioModule& _radio;
-	bevel::KeyGroup _filterKeys;
+	bevel::KeyGroup _modeKeys;
+	std::array<bevel::KeyGroup, kRadioModes.size()> _filterKeys;
+	bevel::StopSlider _squelchSlider{"squelch"};
+	bevel::KeyGroup _agcKeys;
 	bevel::StopSlider _volumeSlider{"volume"};
 	bevel::LevelMeter _audioMeter;
-	bevel::KeyGroup _deEmphasisKeys;
+
+	// Popover
+	bevel::KeyGroup _wfmDeEmphasisKeys;
+	bevel::KeyGroup _nfmDeEmphasisKeys;
+	bevel::Checkbox _subAudioBox{"sub-audio"};
+	bevel::KeyGroup _amDetectorKeys;
+	bevel::KeyGroup _cwPitchKeys;
 	bevel::PushButton _resetButton{"Reset"};
 };
 

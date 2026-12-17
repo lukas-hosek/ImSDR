@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** 15 of 36 steps done. Next step: 4.3.
+**Progress:** 16 of 36 steps done. Next step: 4.4.
 
 ## Rules for the work
 
@@ -84,7 +84,7 @@ At the end, a file plays with a live spectrum and waterfall.
   *Check:* with a fake output whose clock is off by ±200 ppm for an hour of simulated time: no gaps, steady level.
 - [x] **4.2 Channel and WFM mono.** Double-precision oscillator, decimating channel filters, FM demodulation, de-emphasis, `RadioModule`, `RadioPanel`.
   *Check:* tone distortion and noise against the numpy reference; no allocation while processing, checked by a test hook. The first audible station.
-- [ ] **4.3 NFM, AM, USB, LSB, CW.** Filters with movable edges, AGC, squelch, sub-audio cut, sync AM.
+- [x] **4.3 NFM, AM, USB, LSB, CW.** Filters with movable edges, AGC, squelch, sub-audio cut, sync AM.
   *Check:* each signal of the generated band gives its known audio; wrong sideband suppressed by 60 dB or more; switching modes doesn't click loudly or allocate.
 - [ ] **4.4 WFM stereo and RDS.** Pilot PLL, stereo decoding, RDS station name and radio text.
   *Check:* channel separation of 35 dB or more on the generated signal; exact RDS text, also with noise.
@@ -165,6 +165,11 @@ Made while planning, where the canvas leaves something open:
 | The ADC meter holds the highest peak for 1.5 s, and takes the warning colour while that is at full scale | The canvas shows both looks, but no times. Clipping lasts for moments too short to see |
 | The radio's Volume at its left end is "muted"; there is no other mute setting | That is how plate H shows it |
 | A new radio begins in the middle of the span | The canvas doesn't say |
+| The AGC keys are greyed out in WFM and NFM, and show the setting kept for the mode | Plate H shows AGC on Slow in WFM. The audio of FM is as loud as the deviation, whatever the signal's strength, so AGC would do nothing there |
+| AGC Off keeps the gain that it has | The canvas doesn't say. A fixed gain would make weak signals silent and strong ones clip |
+| The Filter keys of NFM are 8, 12.5, 16 and 25 kHz, those of CW 100, 250, 500 Hz and 1 kHz | The plates show keys only for WFM, AM and SSB. These are the usual channel widths |
+| The keys of SSB put the lower edge at 300 Hz and change only the upper one | The plate shows 300–2700 Hz, and voice has nothing below 300 Hz |
+| The squelch is the power in the filter in dB of the full scale, from −130 to 0 dB | The plates show values such as −112 dB without saying of what |
 | The radio's Label and "Snap to" follow in step 4.6 | Nothing uses them before that |
 | The second dial tunes the radio since step 4.2, and not only since 4.6 | Without it no station can be tuned in |
 | The app opens with one radio until step 5.1 | That step brings the keys to add and remove them |

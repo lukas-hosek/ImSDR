@@ -132,8 +132,9 @@ def owned_pid():
 	"""The PID `start` launched, if it still runs"""
 	try:
 		pid = int(PID_FILE.read_text())
-		# The PID may have been reused by some other program since
-		return pid if Path(f"/proc/{pid}/exe").resolve() == BINARY else None
+		# The PID may have been reused by some other program since. After a rebuild, the kernel adds " (deleted)" to
+		# the path of the old binary.
+		return pid if Path(os.readlink(f"/proc/{pid}/exe").removesuffix(" (deleted)")) == BINARY else None
 	except (OSError, ValueError):
 		return None
 
