@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
+#include "modules/demods/radio/RadioPanel.hpp"
 #include "support/FakeSource.hpp"
 #include "support/ImGuiTester.hpp"
 #include "support/Test.hpp"
+#include "support/TestContext.hpp"
 #include "ui/Sidebar.hpp"
 
 static const engine::SourceId kFirst = {"fake", "1"};
@@ -31,7 +33,18 @@ static modules::PanelRegistry MakeSidebarPanels()
 	{
 		return std::make_unique<FakePanel>(dynamic_cast<test::FakeSource&>(module));
 	});
+	panels.Add(modules::RadioModule::kTypeId, [](modules::IModule& module) -> std::unique_ptr<modules::IModulePanel>
+	{
+		return std::make_unique<modules::RadioPanel>(static_cast<modules::RadioModule&>(module));
+	});
 	return panels;
+}
+
+static modules::ModuleRegistry MakeSidebarModules(std::set<test::FakeSource*>& fakes)
+{
+	modules::ModuleRegistry registry = test::MakeSources(fakes);
+	registry.Add(modules::RadioModule::Type());
+	return registry;
 }
 
 struct SidebarTester
@@ -42,9 +55,10 @@ struct SidebarTester
 	static constexpr float kTop = 50;
 
 	std::set<test::FakeSource*> fakes;
-	modules::ModuleRegistry registry = test::MakeSources(fakes);
+	const modules::ModuleRegistry registry = MakeSidebarModules(fakes);
 	const modules::PanelRegistry panels = MakeSidebarPanels();
-	engine::Receiver receiver{registry, {}, kFirst};
+	test::TestContext app;
+	engine::Receiver receiver{registry, app.context, kFirst};
 	ui::Sidebar sidebar{panels, receiver};
 	test::ImGuiTester gui{[this]
 	{
@@ -85,4 +99,28 @@ TEST(SidebarOpensTheSettingsOfTheSource)
 	tester.gui.Key(ImGuiKey_Escape);
 	CHECK(!tester.gui.ReadText().contains("settings"));
 	CHECK(tester.gui.ReadText().contains("body 2"));
+}
+
+TEST(SidebarShowsTheRadiosBelowTheSource)
+{
+	SidebarTester tester;
+	engine::Receiver& receiver = tester.receiver;
+	CHECK(!tester.gui.ReadText().contains("Volume"));
+	receiver.AddDemodulator(modules::RadioModule::kTypeId);
+	modules::IDemodulator* const second = receiver.AddDemodulator(modules::RadioModule::kTypeId);
+	const auto countWindows = [&tester]
+	{
+		const std::string text = tester.gui.ReadText();
+		int count = 0;
+		for (size_t i = text.find("Volume"); i != std::string::npos; i = text.find("Volume", i + 1))
+			++count;
+		CHECK(text.find("body") < text.find("Volume"));
+		return count;
+	};
+	CHECK_EQUAL(countWindows(), 2);
+	// Another source changes nothing about them
+	receiver.SelectSource(kSecond);
+	CHECK_EQUAL(countWindows(), 2);
+	receiver.RemoveDemodulator(*second);
+	CHECK_EQUAL(countWindows(), 1);
 }

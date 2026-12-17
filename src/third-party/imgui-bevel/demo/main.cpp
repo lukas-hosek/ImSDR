@@ -380,6 +380,7 @@ void Demo::RenderSettings()
 	Popover::Row("Dial");
 	if (_dialLock.Render(_dialLocked, _dialLocked ? "locked" : "unlocked"))
 		Log(_dialLocked ? "Dial locked" : "Dial unlocked");
+	bevel::Form::Info("A locked dial can't be changed for the moment. It shows a padlock.");
 	Popover::Rule();
 
 	if (bevel::Form::ButtonRow("Changes apply live", _reset))

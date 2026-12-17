@@ -17,6 +17,10 @@ namespace
 constexpr float kFramePaddingX = 8.0f;
 constexpr ImVec2 kItemSpacing{8.0f, 6.0f};
 
+constexpr float kInfoDiameter = 16.0f;
+constexpr float kInfoGap = 8.0f;
+constexpr float kInfoTextWidth = 240.0f;
+
 constexpr int kStyleVarCount = 2;
 constexpr int kStyleColorCount = 1;
 
@@ -88,6 +92,44 @@ void Form::TextRow(const char* label, const char* text, float controlColumn)
 	Row(label, controlColumn);
 	ImGui::AlignTextToFramePadding();
 	DrawLabel(text);
+}
+
+void Form::Info(const char* text)
+{
+	float scale = DpiScale();
+	ImRect control(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+	ImGui::SameLine(0.0f, std::round(kInfoGap * scale));
+	// As tall as the control, so that the row stays as it is
+	float diameter = std::round(kInfoDiameter * scale);
+	ImVec2 origin(ImGui::GetCursorScreenPos().x, control.Min.y);
+	ImGui::SetCursorScreenPos(origin);
+	ImGui::Dummy(ImVec2(diameter, control.GetHeight()));
+	bool isHovered = ImGui::IsItemHovered();
+
+	const Palette& colors = GetStyle().colors;
+	ImDrawList* draw = ImGui::GetWindowDrawList();
+	float top = origin.y + std::floor((control.GetHeight() - diameter) * 0.5f);
+	ImVec2 center = ImVec2(origin.x, top) + ImVec2(diameter, diameter) * 0.5f;
+	float radius = (diameter - 1.0f) * 0.5f;
+	draw->AddCircleFilled(center, radius, colors.wellFill);
+	// Sunk like a well: the half towards the light lies in the shadow of its edge
+	draw->PathArcTo(center, radius, IM_PI * 0.75f, IM_PI * 1.75f);
+	draw->PathStroke(colors.wellShadow);
+	draw->PathArcTo(center, radius, IM_PI * -0.25f, IM_PI * 0.75f);
+	draw->PathStroke(colors.wellHighlight);
+
+	{
+		detail::ScopedFont font(detail::TextRole::Note);
+		ImVec2 letterSize = ImGui::CalcTextSize("i");
+		draw->AddText(ImFloor(center - letterSize * 0.5f), isHovered ? colors.accentText : colors.mutedText, "i");
+	}
+	if (ImGui::BeginItemTooltip())
+	{
+		ImGui::PushTextWrapPos(kInfoTextWidth * scale);
+		ImGui::TextUnformatted(text);
+		ImGui::PopTextWrapPos();
+		ImGui::EndTooltip();
+	}
 }
 
 bool Form::ButtonRow(const char* note, PushButton& button)

@@ -2,7 +2,7 @@
 
 Software-defined radio receiver for Linux, in C++23 with Dear ImGui. The binary is `imsdr`. The first supported hardware is the HackRF; a baseband file player is the second source.
 
-Status: the app plays SigMF recordings or receives with the HackRF, can be tuned, also through a converter, and shows the spectrum and waterfall. The sidebar has the settings of the HackRF or the player. There are no demodulators and no saved settings yet. Keep this file up to date as that changes.
+Status: the app plays SigMF recordings or receives with the HackRF, can be tuned, also through a converter, and shows the spectrum and waterfall. The sidebar has the settings of the HackRF or the player, and those of one radio, which receives WFM in mono. There are no other modes and no saved settings yet. Keep this file up to date as that changes.
 
 The first version is being built on the branch `impl`, following `docs/plan.md`: the order of the steps, their checks, the rules for working through them, and the progress. Read it before continuing the implementation.
 
@@ -57,6 +57,7 @@ The first version is being built on the branch `impl`, following `docs/plan.md`:
 - DSP routines have no scalar C++ version. Their reference is a Python/numpy implementation in `tests/`, which the tests compare with the C++ output. `imsdr_dsp_tool` runs one routine over a file for them (`tests/tools/DspTool.cpp`, fixture `run_dsp`). The references are in `tests/reference/`
 - `imsdr_gpu_tool` and `run_gpu` do the same for the GPU's compute shaders. Every such test runs on the real GPU and on `llvmpipe`, with Vulkan's validation on. The preset `thread` leaves them out
 - `build/tests/imsdr_hackrf_tool <seconds>` receives with the real HackRF and reports every lost sample. `tests/support/FakeHackRf.hpp` stands in for it in the tests
+- `tests/support/AllocationCounter.hpp` counts the allocations of a thread. Use it to check that a processing thread doesn't allocate while it works
 - `tests/support/ImGuiTester.hpp` runs ImGui without a window, for tests that click, drag and type. It finds the controls along a line, reads the text and tells the colour at a point. imgui-bevel has no tests of its own, so its controls are tested here too
 - `build/tests/imsdr_benchmark` measures how much of a CPU core each DSP routine needs. Add new routines to it
 - `tests/signals/` generates SigMF files with known signals. `tests/signals/band.py` holds a band with one signal of every kind, and says what each contains
@@ -86,7 +87,7 @@ src/
   third-party/
 ```
 - Folders are lowercase and match their namespace: `dsp/` is `namespace dsp`
-- Dependencies point one way: `base` <- `dsp` <- `modules` <- `engine` <- `ui` <- `app`. The helpers `gpu`, `audio`, `io` and `platform` never include anything from `modules` or above
+- Dependencies point one way: `base` <- `dsp` <- `audio` <- `modules` <- `engine` <- `ui` <- `app`. The helpers `gpu`, `audio`, `io` and `platform` never include anything from `modules` or above
 - `base`, `dsp` and `io` never include ImGui, SDL or Vulkan, so the signal path runs and is tested without a window
 - Each folder is its own CMake library target, so that a wrong include fails the build where possible
 - A module owns its UI, in separate files and libraries: `HackRfSource.cpp` (`imsdr_hackrf`) talks to the hardware, `HackRfPanel.cpp` (`imsdr_hackrf_panel`) draws the settings

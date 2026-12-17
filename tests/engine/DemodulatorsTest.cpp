@@ -1,0 +1,256 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+#include "engine/Receiver.hpp"
+#include "support/FakeDemodulator.hpp"
+#include "support/FakeSource.hpp"
+#include "support/Test.hpp"
+#include "support/TestContext.hpp"
+
+using engine::Receiver;
+using engine::SourceId;
+using test::FakeDemodulator;
+using test::FakeSource;
+using Mixing = dsp::Converter::Mixing;
+
+static const SourceId kSdr = {"fake", "1"};
+static const SourceId kPlayer = {std::string(modules::PlayerSource::kTypeId), ""};
+constexpr double kHalfSpan = 4e6;
+
+static modules::ModuleRegistry MakeKinds(std::set<FakeSource*>& sources)
+{
+	modules::ModuleRegistry registry = test::MakeSources(sources);
+	registry.Add(FakeDemodulator::Type());
+	return registry;
+}
+
+// With an SDR at 100 MHz whose span is 8 MHz
+struct DemodulatorsTester
+{
+	FakeSource& Sdr() { return dynamic_cast<FakeSource&>(receiver.Source()); }
+	FakeDemodulator& Add() { return dynamic_cast<FakeDemodulator&>(*receiver.AddDemodulator("demodulator")); }
+
+	std::set<FakeSource*> sources;
+	const modules::ModuleRegistry registry = MakeKinds(sources);
+	test::TestContext app;
+	Receiver receiver{registry, app.context, kSdr};
+};
+
+TEST(DemodulatorsGetTheLowestFreeNumber)
+{
+	DemodulatorsTester tester;
+	CHECK(tester.receiver.SelectedDemodulator() == nullptr);
+	FakeDemodulator& first = tester.Add();
+	FakeDemodulator& second = tester.Add();
+	FakeDemodulator& third = tester.Add();
+	CHECK_EQUAL(first.Number(), 1);
+	CHECK_EQUAL(second.Number(), 2);
+	CHECK_EQUAL(third.Number(), 3);
+	CHECK(tester.receiver.SelectedDemodulator() == &third);
+
+	tester.receiver.RemoveDemodulator(second);
+	CHECK(second.isClosing);
+	CHECK(tester.receiver.SelectedDemodulator() == &third);
+	// Its number is free at once, even if it takes its time
+	FakeDemodulator& fourth = tester.Add();
+	CHECK_EQUAL(fourth.Number(), 2);
+	CHECK_EQUAL(tester.receiver.Demodulators().size(), 3u);
+	CHECK(tester.receiver.AddDemodulator("nothing") == nullptr);
+	CHECK_EQUAL(tester.receiver.Demodulators().size(), 3u);
+
+	CHECK_EQUAL(FakeDemodulator::instanceCount, 4);
+	tester.receiver.Update();
+	CHECK_EQUAL(second.updateCount, 1);
+	second.canClose = true;
+	tester.receiver.Update();
+	CHECK_EQUAL(FakeDemodulator::instanceCount, 3);
+
+	tester.receiver.RemoveDemodulator(fourth);
+	CHECK(tester.receiver.SelectedDemodulator() == &third);
+	tester.receiver.RemoveDemodulator(third);
+	tester.receiver.RemoveDemodulator(first);
+	CHECK(tester.receiver.SelectedDemodulator() == nullptr);
+}
+
+TEST(DemodulatorsStartInTheMiddleOfTheSpan)
+{
+	DemodulatorsTester tester;
+	tester.receiver.TuneSdr(433e6);
+	tester.receiver.SetConverter({Mixing::SdrPlusLo, 1e9});
+	const FakeDemodulator& demodulator = tester.Add();
+	CHECK_EQUAL(demodulator.band.center, 1433e6);
+	CHECK(demodulator.converter == tester.receiver.Converter());
+	CHECK(demodulator.input == &tester.Sdr().DspStream());
+
+	// Without a file there is no span, and nothing that could move them
+	tester.receiver.SelectSource(kPlayer);
+	const FakeDemodulator& other = tester.Add();
+	tester.receiver.Update();
+	CHECK_EQUAL(other.band.center, 50e6);
+	CHECK_EQUAL(demodulator.band.center, 1433e6);
+	tester.receiver.TuneBand(*tester.receiver.SelectedDemodulator()->AsTunable(), 60e6);
+	CHECK_EQUAL(other.band.center, 50e6);
+}
+
+TEST(DemodulatorsFollowTheActiveSource)
+{
+	DemodulatorsTester tester;
+	const dsp::Converter converter = {Mixing::SdrPlusLo, 50e6};
+	tester.receiver.SetConverter(converter);
+	const FakeDemodulator& demodulator = tester.Add();
+	tester.receiver.SelectSource(kPlayer);
+	CHECK(demodulator.input == &tester.receiver.Source().DspStream());
+	// A file stores the RF
+	CHECK_EQUAL(demodulator.band.center, 150e6);
+	CHECK(demodulator.converter == dsp::Converter());
+	tester.receiver.SelectSource(kSdr);
+	CHECK(demodulator.input == &tester.receiver.Source().DspStream());
+	CHECK_EQUAL(demodulator.band.center, 150e6);
+	CHECK(demodulator.converter == converter);
+}
+
+TEST(BandsStayInsideTheSpan)
+{
+	DemodulatorsTester tester;
+	FakeDemodulator& demodulator = tester.Add();
+	tester.receiver.Update();
+	CHECK_EQUAL(demodulator.band.center, 100e6);
+	CHECK_EQUAL(demodulator.tuneCount, 1);
+
+	// Another frequency of the SDR pushes them along
+	tester.receiver.TuneSdr(110e6);
+	tester.receiver.Update();
+	CHECK_EQUAL(demodulator.band.center, 106.1e6);
+	CHECK(demodulator.band.Lowest() == 110e6 - kHalfSpan);
+	tester.receiver.TuneSdr(90e6);
+	tester.receiver.Update();
+	CHECK_EQUAL(demodulator.band.Highest(), 90e6 + kHalfSpan);
+	CHECK_EQUAL(tester.Sdr().tunerFrequency, 90e6);
+	const int tuneCount = demodulator.tuneCount;
+	tester.receiver.Update();
+	CHECK_EQUAL(demodulator.tuneCount, tuneCount);
+
+	// A wider filter moves them inwards
+	demodulator.band.lowEdge = -300;
+	demodulator.band.highEdge = 1e6;
+	tester.receiver.Update();
+	CHECK_EQUAL(demodulator.band.center, 93e6);
+
+	// If it can't fit, only its centre stays inside
+	demodulator.band.lowEdge = -5e6;
+	demodulator.band.highEdge = 5e6;
+	tester.receiver.Update();
+	CHECK_EQUAL(demodulator.band.center, 93e6);
+	tester.receiver.TuneSdr(80e6);
+	tester.receiver.Update();
+	CHECK_EQUAL(demodulator.band.center, 84e6);
+
+	// Not every demodulator can be tuned
+	demodulator.isTunable = false;
+	tester.receiver.TuneSdr(200e6);
+	tester.receiver.Update();
+	CHECK_EQUAL(demodulator.band.center, 84e6);
+}
+
+TEST(TuningABandMovesTheSdrJustEnough)
+{
+	DemodulatorsTester tester;
+	FakeDemodulator& demodulator = tester.Add();
+	// Inside the span it stays where it is
+	tester.receiver.TuneBand(demodulator, 103.9e6);
+	CHECK_EQUAL(demodulator.band.center, 103.9e6);
+	CHECK_EQUAL(tester.Sdr().tuneCount, 1);
+
+	tester.receiver.TuneBand(demodulator, 104.5e6);
+	CHECK_EQUAL(demodulator.band.center, 104.5e6);
+	CHECK_EQUAL(tester.Sdr().tunerFrequency, 100.6e6);
+	tester.receiver.TuneBand(demodulator, 90e6);
+	CHECK_EQUAL(demodulator.band.center, 90e6);
+	CHECK_EQUAL(tester.Sdr().tunerFrequency, 93.9e6);
+	// There is nothing left for the rule to correct
+	const int tuneCount = demodulator.tuneCount;
+	tester.receiver.Update();
+	CHECK_EQUAL(demodulator.tuneCount, tuneCount);
+
+	// At the ends of what the SDR can receive
+	CHECK_EQUAL(tester.receiver.CenterRange(demodulator).lowest, -3e6 + 0.1e6);
+	CHECK_EQUAL(tester.receiver.CenterRange(demodulator).highest, 6004e6 - 0.1e6);
+	tester.receiver.TuneBand(demodulator, 7e9);
+	CHECK_EQUAL(demodulator.band.center, 6003.9e6);
+	CHECK_EQUAL(tester.Sdr().tunerFrequency, 6000e6);
+
+	// Too wide for the span: the SDR follows its centre
+	demodulator.band.lowEdge = -5e6;
+	demodulator.band.highEdge = 5e6;
+	tester.receiver.TuneBand(demodulator, 500e6);
+	CHECK_EQUAL(demodulator.band.center, 500e6);
+	CHECK_EQUAL(tester.Sdr().tunerFrequency, 504e6);
+}
+
+TEST(TuningABandStopsAtTheSpanWhileTheSdrIsLocked)
+{
+	DemodulatorsTester tester;
+	FakeDemodulator& demodulator = tester.Add();
+	tester.Sdr().isLocked = true;
+	tester.receiver.TuneBand(demodulator, 110e6);
+	CHECK_EQUAL(demodulator.band.center, 103.9e6);
+	CHECK_EQUAL(tester.Sdr().tunerFrequency, 100e6);
+	CHECK_EQUAL(tester.receiver.CenterRange(demodulator).lowest, 96.1e6);
+	CHECK_EQUAL(tester.receiver.CenterRange(demodulator).highest, 103.9e6);
+}
+
+TEST(AnotherConverterRelabelsTheBands)
+{
+	DemodulatorsTester tester;
+	const FakeDemodulator& demodulator = tester.Add();
+	tester.receiver.TuneBand(*tester.receiver.SelectedDemodulator()->AsTunable(), 101e6);
+	const auto check = [&](const dsp::Converter& converter, double expected)
+	{
+		tester.receiver.SetConverter(converter);
+		CHECK_EQUAL(demodulator.band.center, expected);
+		CHECK(demodulator.converter == converter);
+		// It receives the same signal as before, so nothing has to move
+		const int tuneCount = demodulator.tuneCount;
+		tester.receiver.Update();
+		CHECK_EQUAL(demodulator.tuneCount, tuneCount);
+	};
+	check({Mixing::SdrPlusLo, 9750e6}, 9851e6);
+	check({Mixing::LoMinusSdr, 5150e6}, 5049e6);
+	check({Mixing::SdrMinusLo, 50e6}, 51e6);
+	check({}, 101e6);
+}
+
+TEST(ReceiverCountsTheLossesOfItsDemodulators)
+{
+	DemodulatorsTester tester;
+	FakeDemodulator& first = tester.Add();
+	FakeDemodulator& second = tester.Add();
+	tester.Sdr().health = {.fill = 0.2f, .gaps = 1};
+	first.health = {.fill = 0.1f, .gaps = 2};
+	second.health = {.fill = 0.4f, .gaps = 3};
+	CHECK_EQUAL(tester.receiver.BufferFill(), 0.4f);
+	CHECK_EQUAL(tester.receiver.DroppedCount(), 6u);
+	tester.Sdr().health.fill = 0.7f;
+	CHECK_EQUAL(tester.receiver.BufferFill(), 0.7f);
+}
+
+TEST(ReceiverClosesItsDemodulators)
+{
+	DemodulatorsTester tester;
+	FakeDemodulator& kept = tester.Add();
+	FakeDemodulator& removed = tester.Add();
+	tester.receiver.RemoveDemodulator(removed);
+	tester.Sdr().canClose = true;
+	tester.receiver.Close();
+	CHECK(kept.isClosing);
+	CHECK(tester.receiver.AddDemodulator("demodulator") == nullptr);
+	tester.receiver.RemoveDemodulator(kept);
+	CHECK_EQUAL(tester.receiver.Demodulators().size(), 1u);
+	tester.receiver.Update();
+	CHECK(!tester.receiver.IsClosed());
+	kept.canClose = true;
+	tester.receiver.Update();
+	CHECK(!tester.receiver.IsClosed());
+	removed.canClose = true;
+	tester.receiver.Update();
+	CHECK(tester.receiver.IsClosed());
+}

@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #pragma once
 
+#include "modules/ITunable.hpp"
 #include "modules/ModuleRegistry.hpp"
 
 #include <compare>
@@ -9,7 +10,9 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace engine
@@ -57,8 +60,22 @@ public:
 	bool CanTune() const;                        // neither with a file nor while the SDR is locked
 	void TuneSdr(double centerHz);               // or as near as the SDR gets
 	const dsp::Converter& Converter() const;     // the one in use
-	// The tuner stays where it is, only the RF changes
+	// The tuner stays where it is, only the RF changes: that of the SDR and of everything tuned inside its span
 	void SetConverter(const dsp::Converter& converter);
+
+	// Adds one of the given kind in the middle of the span and selects it. It gets the lowest number that no other one
+	// of its kind has. Null if the registry doesn't know the kind.
+	modules::IDemodulator* AddDemodulator(std::string_view typeId);
+	// What it has begun is finished in the background
+	void RemoveDemodulator(modules::IDemodulator& demodulator);
+	std::span<const std::unique_ptr<modules::IDemodulator>> Demodulators() const { return _demodulators; }
+	modules::IDemodulator* SelectedDemodulator() { return _selectedDemodulator; } // null only if there is none
+
+	bool HasSpan() const { return _source->SampleRate() > 0; } // not without a file
+	// Where the centre of a module's band can be, with the SDR following it
+	modules::FrequencyRange CenterRange(const modules::ITunable& tunable) const;
+	// If the band doesn't fit into the span there, the SDR is tuned just as far as it takes
+	void TuneBand(modules::ITunable& tunable, double centerHz);
 
 	// For the status bar, since the source started
 	float BufferFill() const;        // of the fullest queue, 0 to 1
@@ -75,6 +92,8 @@ private:
 	std::unique_ptr<modules::IIqSource> CreateSource(const SourceId& id);
 	bool IsSdr() const { return _source->AsFileSource() == nullptr; }
 	void Tune(double tunerHz);
+	modules::FrequencyRange Span() const;
+	void KeepBandsInsideSpan();
 
 	const modules::ModuleRegistry& _registry;
 	modules::ModuleContext _context;
@@ -86,10 +105,14 @@ private:
 	double _tunerFrequency = 100e6;
 	dsp::Converter _converter;
 	bool _isStartWaiting = false; // until the source has stopped
-	std::vector<std::unique_ptr<modules::IModule>> _closingModules;
+	std::vector<std::unique_ptr<modules::IIqSource>> _closingSources;
 	bool _isClosing = false;
 
-	base::Ref<dsp::StreamReader> _spectrumReader; // below the sources, as it may hold their blocks
+	// Below the sources, as they may hold their blocks
+	base::Ref<dsp::StreamReader> _spectrumReader;
+	std::vector<std::unique_ptr<modules::IDemodulator>> _demodulators;
+	std::vector<std::unique_ptr<modules::IDemodulator>> _closingDemodulators;
+	modules::IDemodulator* _selectedDemodulator = nullptr;
 };
 
 } // namespace engine

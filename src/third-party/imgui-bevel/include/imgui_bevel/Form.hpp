@@ -24,6 +24,9 @@ public:
 	// A row with text in place of a control
 	static void TextRow(const char* label, const char* text, float controlColumn);
 
+	// Behind the last control of a row: a small round mark that explains the row in a tooltip
+	static void Info(const char* text);
+
 	// A note in italics at the left and a button at the right end, such as Reset. Returns true when it is clicked.
 	static bool ButtonRow(const char* note, PushButton& button);
 

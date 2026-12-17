@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "modules/sources/hackrf/HackRfSource.hpp"
 
+#include "base/FrequencyText.hpp"
 #include "modules/SettingsJson.hpp"
 
 #include <algorithm>
@@ -187,7 +188,7 @@ std::expected<void, std::string> HackRfSource::LoadState(std::string_view json, 
 
 std::string HackRfSource::ProposeBookmarkName() const
 {
-	return std::format("{:.6g} MHz Baseband", CenterFrequency() / 1e6);
+	return base::MegahertzText(CenterFrequency()) + " Baseband";
 }
 
 FrequencyRange HackRfSource::GetTunableRange() const

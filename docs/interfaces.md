@@ -4,7 +4,7 @@ How sources, demodulators and the baseband recorder connect to the rest of ImSDR
 
 This file describes the current state, not its history. When an interface changes during implementation, change it here too.
 
-Status: "Building blocks", `IModule`, "Sources", the player, and the active source in `engine::Receiver` are implemented. The rest is a draft.
+Status: "Building blocks", `IModule`, "Audio output", "Sources", "Demodulators", "Panels" and "Registration" are implemented, and so are the Radio with WFM and `engine::Receiver` with the active source, the demodulators and the span rules. Recording, the baseband recorder, the SDR lock, sessions, bookmarks and what is marked as "later" are a draft.
 
 ## Overview
 
@@ -284,7 +284,7 @@ public:
 // What a module gets from the app when it is created
 struct ModuleContext
 {
-	audio::Mixer& mixer; // not there yet
+	audio::Mixer& mixer;
 	std::filesystem::path recordingFolder; // the default, before the user picks another one
 };
 
@@ -293,7 +293,7 @@ struct ModuleContext
 
 - `Label()` names the module where its panel can't: in the status bar's tooltip, in file names, and in the list of unfinished recordings while quitting, when the panel is already gone.
 - `LoadState()` reads into a fresh settings struct and takes it over only if all of it is valid. A missing field therefore gets its default and not the current value, and a failed load changes nothing.
-- `LoadState()` with `StateUse::Bookmark` leaves alone what belongs to the instance rather than to the signal: label, volume, mute and the recording settings. Otherwise a click on a bookmark could change the volume or the recording folder.
+- `LoadState()` with `StateUse::Bookmark` leaves alone what belongs to the instance rather than to the signal: label, volume and the recording settings. Otherwise a click on a bookmark could change the volume or the recording folder.
 - Frequencies are stored by the engine, next to the module's JSON, and nowhere else. A bookmark stores the whole `Band`: the list needs it without creating a module, to grey out what is out of reach.
 - Whether a module is recording isn't part of its state. ImSDR never starts recording by itself after a restart.
 
@@ -321,9 +321,10 @@ public:
 	virtual ~ITunable() = default;
 
 	virtual Band GetBand() const = 0;
-	virtual bool CanTune() const { return true; } // false while tuning would damage a recording, as for the slice
 	virtual void SetCenter(double hz, const dsp::Converter& converter) = 0; // ignored while CanTune() is false
 
+	// Later
+	virtual bool CanTune() const { return true; } // false while tuning would damage a recording, as for the slice
 	virtual double SnapStep() const = 0;                     // grid for dragging, 0 = none
 	virtual bool CanSetEdges() const = 0;                    // false for WFM and the slice
 	virtual void SetEdge(BandEdge edge, double offset) = 0;  // limited to what the mode allows
@@ -338,7 +339,8 @@ public:
 - A block's centre frequency and the module's own give the offset to mix with, so a module needs no notice of a retune.
 - Both come with the converter they were calculated with, and the module compares them at the tuner. Changing the converter relabels everything at once, but blocks from before the change are still in the queues: without this, the offset would be wrong until they are used up.
 - A module whose `CanTune()` is false also holds the SDR lock. The converter can't change then, so ignoring `SetCenter()` never leaves a module with an old one.
-- While a band isn't entirely inside the span of a block, a radio outputs silence.
+- While a band isn't entirely inside the span of a block, a radio outputs silence. `RadioProcessor::SpanWidth()` tells the module the width of the running span, so that the panel can say why.
+- The level that a meter shows goes through `modules::LevelRelay`: the latest power, and the highest peak since the last frame.
 - **Retunes are not exact.** The HackRF doesn't say which sample is the first on the new frequency. The source marks the first block that arrives after the change with the new frequency and `retuned`. Samples near it may still belong to the old one, for about one USB transfer: 6.5 ms at 20 MS/s, 65 ms at 2 MS/s.
 
 ### Recording
@@ -721,7 +723,7 @@ public:
 }
 ```
 
-The sidebar draws what all modules share: header, REC key, cog, close key, popover frame and the icon in the collapsed sidebar. This is in `ui::ModuleWindow`, around a `bevel::DockWindow`. A panel only draws its own controls, laid out with `bevel::Form`. Rows that several panels have are classes in `modules/panels/`, such as `DecimationKeys`. The spectrum draws the bands from `ITunable`, so no module draws on it.
+The sidebar draws what all modules share: header, REC key, cog, close key, popover frame and the icon in the collapsed sidebar. This is in `ui::ModuleWindow`, around a `bevel::DockWindow`. A panel only draws its own controls, laid out with `bevel::Form`. Rows that several panels have are classes in `modules/panels/`, such as `DecimationKeys`. `ToMeter()` in `LevelScale.hpp` gives all meters the same scale. A short explanation goes behind a row's control with `Form::Info()`. The spectrum draws the bands from `ITunable`, so no module draws on it.
 
 ## Registration
 
@@ -755,45 +757,21 @@ Shortened, to show the pattern every module follows.
 namespace modules
 {
 
-enum class RadioMode { Wfm, Nfm, Am, Usb, Lsb, Cw };
-enum class Agc { Off, Slow, Fast };
-
 // Kept per mode, so that switching modes brings back the settings used there last
-struct RadioModeSettings
+struct WfmSettings
 {
-	double lowEdge = -100'000;
-	double highEdge = 100'000;
-	double snapHz = 100'000;
-	std::optional<float> squelchDb; // empty = off
-	Agc agc = Agc::Slow;
+	double filterWidth = 200'000; // Hz
+	double deEmphasis = 50;       // µs, 0 = off
 };
 
 struct RadioSettings
 {
 	int version = 1;
-	RadioMode mode = RadioMode::Wfm;
-	RadioModeSettings wfm;
-	RadioModeSettings nfm{.lowEdge = -6'250, .highEdge = 6'250, .snapHz = 12'500};
-	RadioModeSettings ssb{.lowEdge = 300, .highEdge = 2'700, .snapHz = 10}; // as for USB, LSB mirrors the edges
-	// ... am, cw, and what only one mode has, such as stereo and de-emphasis
+	WfmSettings wfm;
 
 	// Left alone by bookmarks
-	std::string label; // empty: "Radio" and its number
-	float volume = 0.7f;
-	bool muted = false;
-	std::filesystem::path recordingFolder;
-	std::string recordingName = "{date}_{label}_{freq}";
-	bool recordOnlyWhenOpen = true; // leaves out everything while the squelch is closed, in one file
-};
-
-struct RadioStatus
-{
-	float signalDb = -120;
-	float audioLevel = 0;
-	bool squelchOpen = false;
-	bool spanTooNarrow = false; // silent, because the band doesn't fit; the summary says so
-	base::FixedString<8> stationName;
-	base::FixedString<64> radioText;
+	std::string label;   // empty: "Radio" and its number
+	float volume = 0.7f; // 0 to 1, 0 = muted
 };
 
 // What the main thread sends to the processor. Only the settings are part of SaveState().
@@ -802,31 +780,83 @@ struct RadioControl
 	RadioSettings settings;
 	double frequency = 100'000'000; // Hz, RF
 	dsp::Converter converter;       // that gave this frequency
-	RecordingRequest recording;
 };
 
-class RadioModule final : public IDemodulator, public ITunable, public IRecordable
+// All the DSP of one radio, from the samples of the DSP stream to the audio. Tests call it directly.
+class RadioChain final
+{
+public:
+	RadioChain(const dsp::StreamInfo& stream, const RadioSettings& settings); // the only place that allocates
+
+	void SetSettings(const RadioSettings& settings);
+	void SetOffset(double hz); // from the middle of the span
+	std::span<const audio::StereoSample> Process(std::span<const std::complex<float>> samples);
+};
+
+// Connects the chain to the stream, the settings and the mixer
+class RadioProcessor final : public IBlockProcessor
+{
+public:
+	void SetControl(const RadioControl& control); // main thread
+	dsp::SignalLevel TakeAudioLevel();            // main thread
+	double SpanWidth() const;                     // main thread: Hz, 0 while no run is going
+
+	// ... IBlockProcessor
+};
+
+class RadioModule final : public IDemodulator, public ITunable
 {
 public:
 	RadioModule(ModuleContext& context, int number);
 
 	const RadioSettings& Settings() const;
-	void SetSettings(const RadioSettings& settings); // keeps the copy, writes _control, wakes the thread
-	const RadioStatus& Status() const;               // as of the last Update()
+	void SetSettings(const RadioSettings& settings); // keeps the copy, hands it to the processor, wakes the thread
+	const dsp::SignalLevel& AudioLevel() const;      // as of the last Update()
+	bool IsSpanTooNarrow() const;                    // then it is silent
 
-	// ... IDemodulator, ITunable and IRecordable
+	// ... IDemodulator and ITunable
 
 private:
-	RadioControl _current; // the main thread's master copy
-	base::TripleBuffer<RadioControl> _control;
-	base::TripleBuffer<RadioStatus> _status;
-	RecordingWriter _writer;
-	std::unique_ptr<IBlockProcessor> _processor;
-	std::unique_ptr<ProcessingThread> _thread; // last, so that it ends before anything it uses
+	RadioControl _control; // the main thread's copy
+	RadioProcessor _processor;
+	ProcessingThread _thread; // last, so that it ends before anything it uses
 };
 
 }
 ```
+
+Still to come, in the same pattern:
+
+```cpp
+enum class RadioMode { Wfm, Nfm, Am, Usb, Lsb, Cw };
+enum class Agc { Off, Slow, Fast };
+
+// For each of the other modes, besides what only that mode has. LSB mirrors the edges of USB.
+struct RadioModeSettings
+{
+	double lowEdge = -6'250;
+	double highEdge = 6'250;
+	double snapHz = 12'500;
+	std::optional<float> squelchDb; // empty = off
+	Agc agc = Agc::Slow;
+};
+
+// In RadioSettings, left alone by bookmarks
+std::filesystem::path recordingFolder;
+std::string recordingName = "{date}_{label}_{freq}";
+bool recordOnlyWhenOpen = true; // leaves out everything while the squelch is closed, in one file
+
+// From the processor, through a TripleBuffer
+struct RadioStatus
+{
+	float signalDb = -120;
+	bool squelchOpen = false;
+	base::FixedString<8> stationName;
+	base::FixedString<64> radioText;
+};
+```
+
+`RadioControl` also gets a `RecordingRequest`, and the module a `RecordingWriter` and `IRecordable`.
 
 The panel edits a copy and hands it back:
 
@@ -834,7 +864,7 @@ The panel edits a copy and hands it back:
 void RadioPanel::DrawBody()
 {
 	RadioSettings settings = _radio.Settings();
-	bool changed = ModeKeys(settings.mode);
+	bool changed = FilterKeys(settings.wfm.filterWidth);
 	changed |= VolumeSlider(settings.volume);
 	// ...
 	if (changed)
@@ -848,6 +878,7 @@ void RadioPanel::DrawBody()
 
 - **Active source:** creates it, starts and stops it, and connects the spectrum, the demodulators and the recorder to its streams. There is always one: without any device it is the player. Play pressed while the source is still stopping is remembered, and the source starts as soon as it has stopped.
 - **Frequencies:** owns the SDR's tuner frequency, in whole Hz, and the converter, and calls `Tune()`. A new converter leaves the tuner where it is and changes the RF. With the player, it takes the centre frequency from the source instead, and passes an empty converter to all modules: a file already stores the RF. The converter key is greyed out, and the user's choice comes back with the next SDR.
+- **Demodulators:** adds them by their `TypeId()` in the middle of the span, knows which one is selected, gives them the new stream when the source changes, and removes them. `TuneBand()` tunes one of them, and the SDR with it as far as it takes.
 - **Span rules:** keeps every band inside the span, through `ITunable`.
 - **SDR lock:** holds it as long as a module needs it, see below.
 - **Session and bookmarks:** stores each module as its `TypeId()`, its frequency and the JSON from `SaveState()`. A bookmark has the band in place of the frequency. A demodulator's number and a source's device id are stored with the session.
@@ -915,7 +946,7 @@ When the source stops or is unplugged, the run ends. Open recordings are finishe
 | `dsp/` | `Block`, `BlockPool`, `StreamReader`, `BlockStream`, `Converter`, front-end |
 | `audio/` | `Mixer`, `MixerInput`, `IAudioOut`, `SdlAudioOut` |
 | `io/` | The file formats: SigMF, later FLAC and WAV |
-| `modules/` | The interfaces, `ModuleRegistry`, `ProcessingThread`, `RecordingWriter`, `SourcePipeline` |
-| `modules/panels/` | `IModulePanel`, `PanelRegistry`, `DecimationKeys` |
+| `modules/` | The interfaces, `ModuleRegistry`, `ProcessingThread`, `LevelRelay`, `SourcePipeline`, later `RecordingWriter` |
+| `modules/panels/` | `IModulePanel`, `PanelRegistry`, `DecimationKeys`, `ToMeter()` |
 | `modules/sources/hackrf/`, `modules/sources/player/`, `modules/demods/radio/` | Two libraries each: `imsdr_hackrf` without ImGui, `imsdr_hackrf_panel` with it |
 | `engine/` | `Receiver`. Uses the modules, never the panels |

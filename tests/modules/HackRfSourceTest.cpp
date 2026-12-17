@@ -4,6 +4,7 @@
 #include "support/FakeHackRf.hpp"
 #include "support/StreamCollector.hpp"
 #include "support/Test.hpp"
+#include "support/TestContext.hpp"
 
 #include <functional>
 #include <random>
@@ -74,8 +75,8 @@ TEST(HackRfProviderListsItsDevices)
 	CHECK_EQUAL(devices[0].id, kSerial);
 	CHECK_EQUAL(devices[0].label, "HackRF One · 2b5a");
 	CHECK_EQUAL(devices[1].label, "HackRF One · 1");
-	modules::ModuleContext context;
-	const std::unique_ptr<modules::IIqSource> source = provider.Create(context, kSerial);
+	test::TestContext app;
+	const std::unique_ptr<modules::IIqSource> source = provider.Create(app.context, kSerial);
 	CHECK_EQUAL(source->TypeId(), "hackrf");
 	CHECK(source->GetStatus().state == SourceState::Stopped);
 }

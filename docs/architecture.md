@@ -89,7 +89,7 @@ Measured on the development PC (Ryzen 9 9950X3D), with a timer in place of a rea
 | USB thread wake-up with all cores overloaded | Up to 11 ms; 0.01 ms with realtime priority |
 | DSP thread wake-up, same load | Up to 37 ms; 3 ms with raised priority |
 | One `write()` during a large file copy | Up to 166 ms |
-| Mixing and decimating one radio at 20 MS/s | About 2.5% of a core |
+| One WFM radio at 20 MS/s, from the DSP stream to the audio | 4.2% of a core, of which 3.5% cut out its channel |
 | Front-end at 20 MS/s: conversion, level, DC block, decimation | 0.1%, 0.4%, 0.5% and up to 3.7% of a core |
 | Fitting one radio's audio to the clock of the sound card | Less than 0.1% of a core |
 
@@ -159,7 +159,7 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 - The source reports its tunable range: normally everything the hardware can receive through the current converter, but only the current span while the SDR is locked or a file is played. Dials stop at its ends, and bookmarks that don't fit into it are greyed out. While the SDR is locked, bookmarks of slices and Baseband bookmarks are always greyed out. With a file, Baseband bookmarks are too.
 - A band can be wider than the whole span: 2 MS/s decimated by 16 leaves 125 kHz, less than any WFM filter. The radio is then silent and its summary says why. A slice that doesn't fit can't be recorded.
 - The HackRF doesn't say which sample is the first on a new frequency. Around a retune, up to one USB transfer of samples may be marked with the wrong one: 6.5 ms at 20 MS/s, 65 ms at 2 MS/s.
-- Bookmarks store the band in absolute RF and the module's state, and nothing about the converter. Applying one to a radio changes only what belongs to the signal; label, volume, mute and recording settings stay.
+- Bookmarks store the band in absolute RF and the module's state, and nothing about the converter. Applying one to a radio changes only what belongs to the signal; label, volume and recording settings stay.
 
 ## Recording
 
@@ -202,6 +202,29 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 - Each thread keeps its own atomic counters and the UI only reads them.
 - **CPU**: what all threads of ImSDR together need, in percent of one core, as in `top`. So it can be over 100 %.
 - The text at the left end describes the source's hardware or file. If the source can't start or has stopped by itself, the reason takes its place.
+
+## Radio
+
+One chain for each radio, on its own thread. All rates are exact, whatever the source's rate is:
+
+1. `dsp::DownConverter` moves the radio's frequency to the middle, divides the rate by a power of two and brings it to that of the channel with a resampler. It does this in short pieces that stay in the CPU's fast caches.
+2. `dsp::BandFilter` keeps what is between the two edges of the band. It can change them while it runs.
+3. The demodulator makes audio of it, at exactly 48 kHz by the clock of the signal.
+
+| | WFM |
+|---|---|
+| Channel rate | 384 kHz |
+| Filter | 150, 200 or 250 kHz, measured where it halves the signal. It falls off within 30 kHz |
+| Demodulator | The phase from one sample to the next. 75 kHz of deviation is the full scale |
+| Audio | Up to 15 kHz; the pilot tone at 19 kHz is gone |
+| De-emphasis | 50 µs, 75 µs or off, within 0.1 dB of the analog network |
+
+- The offset of the oscillator is calculated for each block, from the block's frequency and the radio's. The phase is a 64-bit integer, so it never jumps and never loses precision.
+- Without noise, everything that the receiver adds to a tone is at least 85 dB below it. With noise it is as good as the reference in numpy.
+- While a band isn't entirely inside the span of a block, the radio gives silence of the same length.
+- A gap in the samples isn't filled. It makes a short pop.
+- The volume is squared, because the ear hears half the amplitude as only a little quieter. At 0 the radio is muted.
+- A new radio begins in the middle of the span.
 
 ## Audio
 

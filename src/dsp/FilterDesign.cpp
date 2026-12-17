@@ -13,11 +13,26 @@ int KaiserLength(double stopbandDb, double transition)
 	return static_cast<int>(std::ceil((stopbandDb - 7.95) / (2.285 * 2 * std::numbers::pi * transition))) + 1;
 }
 
+// The modified Bessel function of the first kind and of order 0. std::cyl_bessel_i would do, but it sets a global
+// variable, so two threads can't use it at once.
+static double BesselI0(double x)
+{
+	double sum = 1;
+	double term = 1;
+	for (int k = 1; term > sum * 1e-17; ++k)
+	{
+		const double factor = x / (2 * k);
+		term *= factor * factor;
+		sum += term;
+	}
+	return sum;
+}
+
 double KaiserWindow(double position, double stopbandDb)
 {
 	// Kaiser's formula for more than 50 dB
 	const double beta = 0.1102 * (stopbandDb - 8.7);
-	return std::cyl_bessel_i(0, beta * std::sqrt(1 - position * position)) / std::cyl_bessel_i(0, beta);
+	return BesselI0(beta * std::sqrt(1 - position * position)) / BesselI0(beta);
 }
 
 std::vector<float> DesignHalfband(double passband, double stopbandDb)

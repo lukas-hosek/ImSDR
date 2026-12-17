@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #pragma once
 
+#include "audio/Mixer.hpp"
 #include "dsp/StreamReader.hpp"
 
 #include <expected>
@@ -54,7 +55,8 @@ public:
 // What a module gets from the app when it is created
 struct ModuleContext
 {
-	std::filesystem::path recordingFolder; // the default, before the user picks another one
+	audio::Mixer& mixer;
+	std::filesystem::path recordingFolder = {}; // the default, before the user picks another one
 };
 
 } // namespace modules

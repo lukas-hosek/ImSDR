@@ -153,7 +153,8 @@ def cmd_start(args):
 	CONFIG_DIR.mkdir(parents=True, exist_ok=True)
 	with open(LOG_FILE, "w") as log:
 		process = subprocess.Popen([str(BINARY), *args.extra], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
-			env={**os.environ, "DISPLAY": DISPLAY, "XDG_CONFIG_HOME": str(CONFIG_DIR)}, start_new_session=True)
+			env={"SDL_AUDIO_DRIVER": "dummy", **os.environ, "DISPLAY": DISPLAY, "XDG_CONFIG_HOME": str(CONFIG_DIR)},
+			start_new_session=True)
 	PID_FILE.write_text(str(process.pid))
 	window = Window()
 	deadline = time.time() + 15

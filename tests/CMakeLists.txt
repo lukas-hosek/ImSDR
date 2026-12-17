@@ -31,12 +31,15 @@ imsdr_add_test(audio
 imsdr_add_test(io SOURCES io/SigMfReaderTest.cpp LIBRARIES imsdr_io)
 imsdr_add_test(modules
 	SOURCES modules/FrontEndProcessorTest.cpp modules/HackRfSourceTest.cpp modules/PlayerSourceTest.cpp
-		modules/ProcessingThreadStressTest.cpp modules/ProcessingThreadTest.cpp modules/SourcePipelineTest.cpp
-	LIBRARIES imsdr_modules imsdr_hackrf imsdr_player)
+		modules/ProcessingThreadStressTest.cpp modules/ProcessingThreadTest.cpp modules/RadioTest.cpp
+		modules/SourcePipelineTest.cpp support/AllocationCounter.cpp
+	LIBRARIES imsdr_modules imsdr_hackrf imsdr_player imsdr_radio)
 imsdr_add_test(panels
-	SOURCES modules/HackRfPanelTest.cpp modules/PlayerPanelTest.cpp
-	LIBRARIES imsdr_hackrf_panel imsdr_player_panel)
-imsdr_add_test(engine SOURCES engine/ReceiverTest.cpp LIBRARIES imsdr_engine imsdr_player)
+	SOURCES modules/HackRfPanelTest.cpp modules/PlayerPanelTest.cpp modules/RadioPanelTest.cpp
+	LIBRARIES imsdr_hackrf_panel imsdr_player_panel imsdr_radio_panel)
+imsdr_add_test(engine
+	SOURCES engine/DemodulatorsTest.cpp engine/ReceiverTest.cpp
+	LIBRARIES imsdr_engine imsdr_player imsdr_radio)
 # ThreadSanitizer can't see into the GPU drivers, and reports false races between their threads
 if(NOT IMSDR_SANITIZER STREQUAL "thread")
 	imsdr_add_test(gpu SOURCES gpu/SpectrumAnalyzerTest.cpp LIBRARIES imsdr_gpu)
@@ -44,7 +47,7 @@ if(NOT IMSDR_SANITIZER STREQUAL "thread")
 		SOURCES ui/ConverterPickerTest.cpp ui/DockWindowTest.cpp ui/FrequencyAxisTest.cpp ui/FrequencyDialTest.cpp
 			ui/LevelMeterTest.cpp ui/LiveSpectrumTest.cpp ui/NumberFieldTest.cpp ui/PopoverTest.cpp ui/SidebarTest.cpp
 			ui/SpectrumViewTest.cpp
-		LIBRARIES imsdr_ui imsdr_player)
+		LIBRARIES imsdr_ui imsdr_player imsdr_radio_panel)
 	set(gpu_test_environment "LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/support/gpu-driver-leaks.txt:print_suppressions=0")
 	set_tests_properties(gpu ui PROPERTIES
 		ENVIRONMENT "${gpu_test_environment}"
@@ -56,7 +59,7 @@ imsdr_add_test(platform SOURCES platform/ProcessTest.cpp platform/ThreadsTest.cp
 
 # Runs one DSP routine over a file, so that pytest can compare it with the numpy reference
 add_executable(imsdr_dsp_tool tools/DspTool.cpp)
-target_link_libraries(imsdr_dsp_tool PRIVATE imsdr_test_support imsdr_io)
+target_link_libraries(imsdr_dsp_tool PRIVATE imsdr_test_support imsdr_io imsdr_radio)
 imsdr_set_compile_options(imsdr_dsp_tool)
 
 # The same for what runs on the GPU
@@ -76,7 +79,7 @@ else()
 endif()
 
 add_executable(imsdr_benchmark tools/Benchmark.cpp)
-target_link_libraries(imsdr_benchmark PRIVATE imsdr_dsp)
+target_link_libraries(imsdr_benchmark PRIVATE imsdr_dsp imsdr_radio)
 imsdr_set_compile_options(imsdr_benchmark)
 
 # Receives with the HackRF that is plugged in. Not a test: it needs the hardware

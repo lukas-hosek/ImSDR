@@ -29,6 +29,9 @@ public:
 	// id must be unique within the window. The label stands in front of the digits and says what they tune.
 	explicit FrequencyDial(std::string id, std::string label = "") : _id(std::move(id)), _label(std::move(label)) {}
 
+	// For a dial that tunes one of several things
+	void SetLabel(std::string label) { _label = std::move(label); }
+
 	// The well's height and the size of the digits, in px at 1x scale. By default they fit a KeyGroup in a 15 px font.
 	void SetSize(float height, float digitSize) noexcept;
 

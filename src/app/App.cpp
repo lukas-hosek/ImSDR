@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "app/App.hpp"
 
+#include "modules/demods/radio/RadioPanel.hpp"
 #include "modules/sources/hackrf/HackRfPanel.hpp"
 #include "modules/sources/player/PlayerPanel.hpp"
 
@@ -24,6 +25,7 @@ static ModuleKinds RegisterModules()
 	ModuleKinds modules;
 	RegisterHackRf(modules.registry, modules.panels);
 	RegisterPlayer(modules.registry, modules.panels);
+	RegisterRadio(modules.registry, modules.panels);
 	return modules;
 }
 
@@ -44,10 +46,12 @@ App::App(const Options& options)
 	  _instance(_window.RequiredVulkanExtensions(), options.vulkanValidation),
 	  _surface(_instance, _window.CreateVulkanSurface(_instance.Handle())), _device(_instance, _surface),
 	  _swapchain(_device, _surface), _imgui(_window, _instance, _device, _swapchain), _modules(RegisterModules()),
-	  _receiver(_modules.registry, {}, FindFirstSource(_modules.registry)), _spectrum(_device),
+	  _mixer(_audioOut), _receiver(_modules.registry, {.mixer = _mixer}, FindFirstSource(_modules.registry)),
+	  _spectrum(_device),
 	  _mainView(_window, _device, _modules.registry, _modules.panels, _receiver, _spectrum)
 {
 	_receiver.ConnectSpectrum(_spectrum.Reader());
+	_receiver.AddDemodulator(modules::RadioModule::kTypeId);
 	if (!options.file.empty())
 		// Absolute, because the file dialog and the saved session use it too
 		_receiver.OpenFile(kPlayer, std::filesystem::absolute(options.file));

@@ -3,6 +3,7 @@
 #include "support/FakeSource.hpp"
 #include "support/ImGuiTester.hpp"
 #include "support/Test.hpp"
+#include "support/TestContext.hpp"
 #include "ui/ConverterPicker.hpp"
 
 using Mixing = dsp::Converter::Mixing;
@@ -32,7 +33,8 @@ struct ConverterPickerTester
 
 	std::set<test::FakeSource*> fakes;
 	modules::ModuleRegistry registry = test::MakeSources(fakes);
-	engine::Receiver receiver{registry, {}, kSdr};
+	test::TestContext app;
+	engine::Receiver receiver{registry, app.context, kSdr};
 	ui::ConverterPicker picker{receiver};
 	test::ImGuiTester gui{[this]
 	{

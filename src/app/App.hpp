@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #pragma once
 
+#include "audio/SdlAudioOut.hpp"
 #include "engine/Receiver.hpp"
 #include "gpu/Device.hpp"
 #include "gpu/Instance.hpp"
@@ -52,6 +53,8 @@ private:
 	gpu::Swapchain _swapchain;
 	ui::ImGuiLayer _imgui;
 	const ModuleKinds _modules;
+	audio::SdlAudioOut _audioOut;
+	audio::Mixer _mixer;
 	engine::Receiver _receiver;
 	ui::LiveSpectrum _spectrum;
 	ui::MainView _mainView;

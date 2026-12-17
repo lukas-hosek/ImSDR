@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "engine/Receiver.hpp"
+#include "modules/demods/radio/RadioModule.hpp"
 #include "support/FakeSource.hpp"
 #include "support/TemporaryFolder.hpp"
 #include "support/Test.hpp"
+#include "support/TestContext.hpp"
 
 #include <chrono>
 #include <functional>
@@ -27,12 +29,15 @@ struct ReceiverTester
 
 	std::set<FakeSource*> fakes; // all that exist
 	modules::ModuleRegistry registry = test::MakeSources(fakes);
+	test::TestContext app;
+
+	ReceiverTester() { registry.Add(modules::RadioModule::Type()); }
 };
 
 TEST(ReceiverStartsWithTheGivenSource)
 {
 	ReceiverTester tester;
-	Receiver receiver(tester.registry, {}, kSecond);
+	Receiver receiver(tester.registry, tester.app.context, kSecond);
 	CHECK(receiver.ActiveSource() == kSecond);
 	CHECK_EQUAL(tester.Active(receiver).deviceId, "2");
 	CHECK(!receiver.IsRunning());
@@ -44,7 +49,7 @@ TEST(ReceiverRefusesAnUnknownSource)
 	bool hasThrown = false;
 	try
 	{
-		Receiver receiver(tester.registry, {}, {"nothing", ""});
+		Receiver receiver(tester.registry, tester.app.context, {"nothing", ""});
 	}
 	catch (const std::invalid_argument&)
 	{
@@ -52,7 +57,7 @@ TEST(ReceiverRefusesAnUnknownSource)
 	}
 	CHECK(hasThrown);
 
-	Receiver receiver(tester.registry, {}, kFirst);
+	Receiver receiver(tester.registry, tester.app.context, kFirst);
 	FakeSource& first = tester.Active(receiver);
 	receiver.SelectSource({"nothing", ""});
 	CHECK(receiver.ActiveSource() == kFirst);
@@ -62,7 +67,7 @@ TEST(ReceiverRefusesAnUnknownSource)
 TEST(ReceiverSwitchesTheSource)
 {
 	ReceiverTester tester;
-	Receiver receiver(tester.registry, {}, kFirst);
+	Receiver receiver(tester.registry, tester.app.context, kFirst);
 	FakeSource& first = tester.Active(receiver);
 	receiver.Start();
 	CHECK(receiver.IsRunning());
@@ -86,7 +91,7 @@ TEST(ReceiverSwitchesTheSource)
 TEST(ReceiverDoesNothingIfTheSourceIsAlreadyActive)
 {
 	ReceiverTester tester;
-	Receiver receiver(tester.registry, {}, kFirst);
+	Receiver receiver(tester.registry, tester.app.context, kFirst);
 	receiver.Start();
 	receiver.SelectSource(kFirst);
 	CHECK(receiver.IsRunning());
@@ -96,7 +101,7 @@ TEST(ReceiverDoesNothingIfTheSourceIsAlreadyActive)
 TEST(ReceiverKeepsTheSettingsOfEveryDevice)
 {
 	ReceiverTester tester;
-	Receiver receiver(tester.registry, {}, kFirst);
+	Receiver receiver(tester.registry, tester.app.context, kFirst);
 	tester.Active(receiver).state = "first";
 	receiver.SelectSource(kSecond);
 	CHECK_EQUAL(tester.Active(receiver).state, "default");
@@ -113,7 +118,7 @@ TEST(ReceiverKeepsTheSettingsOfEveryDevice)
 TEST(ReceiverStartsAfterTheSourceHasStopped)
 {
 	ReceiverTester tester;
-	Receiver receiver(tester.registry, {}, kFirst);
+	Receiver receiver(tester.registry, tester.app.context, kFirst);
 	FakeSource& source = tester.Active(receiver);
 	receiver.Start();
 	receiver.Stop();
@@ -157,7 +162,7 @@ TEST(ReceiverStartsAfterTheSourceHasStopped)
 TEST(ReceiverSumsUpTheHealth)
 {
 	ReceiverTester tester;
-	Receiver receiver(tester.registry, {}, kFirst);
+	Receiver receiver(tester.registry, tester.app.context, kFirst);
 	tester.Active(receiver).health = {.fill = 0.25f, .gaps = 3};
 	tester.Active(receiver).status.hardwareGaps = 4;
 	CHECK_EQUAL(receiver.BufferFill(), 0.25f);
@@ -181,7 +186,7 @@ static std::vector<double> ReadBlocks(dsp::StreamReader& reader)
 TEST(ReceiverShowsTheActiveSourceInTheSpectrum)
 {
 	ReceiverTester tester;
-	Receiver receiver(tester.registry, {}, kFirst);
+	Receiver receiver(tester.registry, tester.app.context, kFirst);
 	const auto reader = base::MakeRef<dsp::StreamReader>(100ms);
 	receiver.ConnectSpectrum(reader);
 	FakeSource& first = tester.Active(receiver);
@@ -204,7 +209,7 @@ TEST(ReceiverShowsTheActiveSourceInTheSpectrum)
 TEST(ReceiverClosesAllSources)
 {
 	ReceiverTester tester;
-	Receiver receiver(tester.registry, {}, kFirst);
+	Receiver receiver(tester.registry, tester.app.context, kFirst);
 	FakeSource& first = tester.Active(receiver);
 	receiver.SelectSource(kSecond);
 	FakeSource& second = tester.Active(receiver);
@@ -232,7 +237,7 @@ TEST(ReceiverClosesAllSources)
 TEST(ReceiverWaitsForTheSourcesThatWereActiveBefore)
 {
 	ReceiverTester tester;
-	Receiver receiver(tester.registry, {}, kFirst);
+	Receiver receiver(tester.registry, tester.app.context, kFirst);
 	FakeSource& first = tester.Active(receiver);
 	receiver.SelectSource(kSecond);
 	tester.Active(receiver).canClose = true;
@@ -269,7 +274,7 @@ TEST(ReceiverOpensFiles)
 	const test::TemporaryFolder folder;
 	const std::filesystem::path file = WriteRecording(folder, "a");
 	ReceiverTester tester;
-	Receiver receiver(tester.registry, {}, kFirst);
+	Receiver receiver(tester.registry, tester.app.context, kFirst);
 	receiver.OpenFile(kPlayer, file);
 	CHECK(receiver.ActiveSource() == kPlayer);
 	CHECK(receiver.Source().AsFileSource()->File() == file);
@@ -305,7 +310,7 @@ using Mixing = dsp::Converter::Mixing;
 TEST(ReceiverTunesWithinTheRangeOfTheSdr)
 {
 	ReceiverTester tester;
-	Receiver receiver(tester.registry, {}, kFirst);
+	Receiver receiver(tester.registry, tester.app.context, kFirst);
 	const FakeSource& source = tester.Active(receiver);
 	CHECK_EQUAL(source.tunerFrequency, 100e6);
 	CHECK(receiver.CanTune());
@@ -344,7 +349,7 @@ TEST(ReceiverTunesThroughEveryKindOfConverter)
 	ReceiverTester tester;
 	for (const Case& expected : cases)
 	{
-		Receiver receiver(tester.registry, {}, kFirst);
+		Receiver receiver(tester.registry, tester.app.context, kFirst);
 		const FakeSource& source = tester.Active(receiver);
 		// The tuner stays where it is
 		receiver.SetConverter(expected.converter);
@@ -371,7 +376,7 @@ TEST(ReceiverTunesThroughEveryKindOfConverter)
 TEST(ReceiverKeepsTheTunerStillWhileTheLoChanges)
 {
 	ReceiverTester tester;
-	Receiver receiver(tester.registry, {}, kFirst);
+	Receiver receiver(tester.registry, tester.app.context, kFirst);
 	const FakeSource& source = tester.Active(receiver);
 	receiver.SetConverter({Mixing::SdrPlusLo, 10'368'000'123.4});
 	receiver.TuneSdr(10'500'000'001);
@@ -386,7 +391,7 @@ TEST(ReceiverKeepsTheTunerStillWhileTheLoChanges)
 TEST(LockedReceiverKeepsItsTuning)
 {
 	ReceiverTester tester;
-	Receiver receiver(tester.registry, {}, kFirst);
+	Receiver receiver(tester.registry, tester.app.context, kFirst);
 	const dsp::Converter converter = {Mixing::LoMinusSdr, 10e9};
 	receiver.SetConverter(converter);
 	receiver.TuneSdr(9e9);
@@ -419,7 +424,7 @@ TEST(ReceiverKeepsTheTuningForTheNextSdr)
 {
 	const test::TemporaryFolder folder;
 	ReceiverTester tester;
-	Receiver receiver(tester.registry, {}, kFirst);
+	Receiver receiver(tester.registry, tester.app.context, kFirst);
 	const dsp::Converter converter = {Mixing::SdrPlusLo, 1e9};
 	receiver.SetConverter(converter);
 	receiver.TuneSdr(1.2e9);
@@ -454,7 +459,7 @@ TEST(ReceiverSurvivesQuickChanges)
 	std::mt19937 random(1);
 	for (int round = 0; round < 40; ++round)
 	{
-		Receiver receiver(tester.registry, {}, kPlayer);
+		Receiver receiver(tester.registry, tester.app.context, kPlayer);
 		const auto reader = base::MakeRef<dsp::StreamReader>(50ms);
 		receiver.ConnectSpectrum(reader);
 		const auto updateAll = [&]
@@ -468,7 +473,7 @@ TEST(ReceiverSurvivesQuickChanges)
 		receiver.OpenFile(kPlayer, files[0]);
 		for (int step = 0; step < 30; ++step)
 		{
-			switch (random() % 6)
+			switch (random() % 8)
 			{
 			case 0:
 			case 1:
@@ -486,6 +491,11 @@ TEST(ReceiverSurvivesQuickChanges)
 			case 5:
 				std::this_thread::sleep_for(std::chrono::microseconds(random() % 5000));
 				break;
+			case 6: receiver.AddDemodulator(modules::RadioModule::kTypeId); break;
+			case 7:
+				if (!receiver.Demodulators().empty())
+					receiver.RemoveDemodulator(*receiver.Demodulators()[random() % receiver.Demodulators().size()]);
+				break;
 			}
 			updateAll();
 		}
@@ -497,6 +507,8 @@ TEST(ReceiverSurvivesQuickChanges)
 		}));
 	}
 	CHECK(tester.fakes.empty());
+	// Nothing is left in the mix
+	CHECK_EQUAL(tester.app.audioOut.Play(1)[0].left, 0.0f);
 }
 
 // As after an error in the main loop
@@ -505,10 +517,13 @@ TEST(ReceiverMayBeDestroyedWhileItRuns)
 	const test::TemporaryFolder folder;
 	const std::filesystem::path file = WriteRecording(folder, "a");
 	ReceiverTester tester;
-	Receiver receiver(tester.registry, {}, kPlayer);
+	Receiver receiver(tester.registry, tester.app.context, kPlayer);
 	receiver.OpenFile(kPlayer, file);
 	receiver.Start();
 	const auto reader = base::MakeRef<dsp::StreamReader>(100ms);
 	receiver.ConnectSpectrum(reader);
+	modules::IDemodulator* const radio = receiver.AddDemodulator(modules::RadioModule::kTypeId);
+	receiver.AddDemodulator(modules::RadioModule::kTypeId);
 	CHECK(UpdateUntil(receiver, [&] { return reader->Health().fill > 0; }));
+	receiver.RemoveDemodulator(*radio);
 }

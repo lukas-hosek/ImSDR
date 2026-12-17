@@ -5,6 +5,7 @@
 #include <complex>
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
 #include <utility>
 
 #include <immintrin.h>
@@ -32,6 +33,13 @@ public:
 	static Float8 Load(const int16_t* source)
 	{
 		return FromIntegers(_mm256_cvtepi16_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(source))));
+	}
+
+	// The same complex number four times
+	static Float8 Repeat(std::complex<float> value)
+	{
+		return Float8(_mm256_setr_ps(value.real(), value.imag(), value.real(), value.imag(), value.real(), value.imag(),
+			value.real(), value.imag()));
 	}
 
 	// Four floats, each of them twice in a row: the factors for four complex numbers
@@ -63,8 +71,16 @@ public:
 
 	// Of each pair of elements the higher one
 	friend Float8 Max(Float8 a, Float8 b) { return Float8(_mm256_max_ps(a._value, b._value)); }
+	// Of each pair of elements the lower one
+	friend Float8 Min(Float8 a, Float8 b) { return Float8(_mm256_min_ps(a._value, b._value)); }
 	// Without the sign
 	friend Float8 Abs(Float8 value) { return Float8(_mm256_andnot_ps(_mm256_set1_ps(-0.0f), value._value)); }
+
+	// Puts 0 in place of elements that are further than limit from 0, or no numbers at all
+	friend Float8 DropBeyond(Float8 value, Float8 limit)
+	{
+		return Float8(_mm256_and_ps(value._value, _mm256_cmp_ps(Abs(value)._value, limit._value, _CMP_LE_OQ)));
+	}
 
 	float HighestElement() const
 	{
@@ -108,6 +124,12 @@ inline Float8 ComplexMultiply(Float8 a, Float8 b)
 	return Float8(_mm256_fmaddsub_ps(a.Value(), _mm256_moveldup_ps(b.Value()), crossed));
 }
 
+// a + i * b, for four pairs of complex numbers
+inline Float8 AddTimesI(Float8 a, Float8 b)
+{
+	return Float8(_mm256_addsub_ps(a.Value(), _mm256_permute_ps(b.Value(), 0b10110001)));
+}
+
 // Exchanges the real and imaginary parts
 inline Float8 SwapRealImaginary(Float8 value)
 {
@@ -123,6 +145,45 @@ inline std::pair<Float8, Float8> SplitEvenOdd(Float8 first, Float8 second)
 	const __m256d even = _mm256_permute4x64_pd(_mm256_unpacklo_pd(a, b), 0b11011000);
 	const __m256d odd = _mm256_permute4x64_pd(_mm256_unpackhi_pd(a, b), 0b11011000);
 	return {Float8(_mm256_castpd_ps(even)), Float8(_mm256_castpd_ps(odd))};
+}
+
+// Eight complex numbers in two vectors: splits them into their real and their imaginary parts
+inline std::pair<Float8, Float8> SplitRealImaginary(Float8 first, Float8 second)
+{
+	const auto inOrder = [](__m256 value)
+	{
+		return Float8(_mm256_castpd_ps(_mm256_permute4x64_pd(_mm256_castps_pd(value), 0b11011000)));
+	};
+	return {inOrder(_mm256_shuffle_ps(first.Value(), second.Value(), 0b10001000)),
+		inOrder(_mm256_shuffle_ps(first.Value(), second.Value(), 0b11011101))};
+}
+
+// The angle of eight complex numbers, from -pi to pi. Exact to 4e-7, and 0 for a number that is 0.
+inline Float8 Angle(Float8 real, Float8 imaginary)
+{
+	const __m256 signBit = _mm256_set1_ps(-0.0f);
+	const Float8 absoluteReal = Abs(real);
+	const Float8 absoluteImaginary = Abs(imaginary);
+	const Float8 larger = Max(absoluteReal, absoluteImaginary);
+	constexpr float kSmallestNumber = 1.1754944e-38f;
+	const Float8 ratio = Min(absoluteReal, absoluteImaginary) / Max(larger, Float8(kSmallestNumber));
+
+	// The arctangent from 0 to 1 as a polynomial, fitted for the lowest error
+	const Float8 square = ratio * ratio;
+	Float8 polynomial(-0.004054567119f);
+	for (const float coefficient : {0.02186295773f, -0.05591232695f, 0.09642197381f, -0.1390862959f, 0.1994656567f,
+			-0.3332986079f, 0.9999993356f})
+		polynomial = MultiplyAdd(polynomial, square, Float8(coefficient));
+	const Float8 angle = polynomial * ratio;
+
+	// So far it is the angle to the nearest axis, as if both parts were positive
+	const __m256 isSteep = _mm256_cmp_ps(absoluteImaginary.Value(), absoluteReal.Value(), _CMP_GT_OQ);
+	const __m256 isLeft = _mm256_cmp_ps(real.Value(), _mm256_setzero_ps(), _CMP_LT_OQ);
+	const Float8 fromRight(
+		_mm256_blendv_ps(angle.Value(), (Float8(std::numbers::pi_v<float> / 2) - angle).Value(), isSteep));
+	const Float8 upper(
+		_mm256_blendv_ps(fromRight.Value(), (Float8(std::numbers::pi_v<float>) - fromRight).Value(), isLeft));
+	return Float8(_mm256_or_ps(upper.Value(), _mm256_and_ps(imaginary.Value(), signBit)));
 }
 
 // For the calling thread: numbers too small for the normal format become zero. Filters produce them as they fade out

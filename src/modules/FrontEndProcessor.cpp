@@ -15,21 +15,6 @@ void FrontEndProcessor::PrepareRun(int decimation, dsp::BlockPool& pool)
 	_pool = &pool;
 }
 
-dsp::SignalLevel FrontEndProcessor::TakeRawLevel()
-{
-	const float power = _rawPower.load(std::memory_order_relaxed);
-	return {.power = power, .peak = _rawPeak.exchange(0, std::memory_order_relaxed)};
-}
-
-void FrontEndProcessor::ReportLevel(const dsp::SignalLevel& level)
-{
-	_rawPower.store(level.power, std::memory_order_relaxed);
-	// The main thread may set it back to zero at the same time
-	float highest = _rawPeak.load(std::memory_order_relaxed);
-	while (level.peak > highest && !_rawPeak.compare_exchange_weak(highest, level.peak, std::memory_order_relaxed))
-		;
-}
-
 void FrontEndProcessor::StreamStarted(const dsp::StreamInfo& stream)
 {
 	_dcBlock.emplace(stream.sampleRate);
@@ -76,7 +61,7 @@ void FrontEndProcessor::Process(const dsp::Block& block)
 	const std::span<std::complex<float>> samples = _decimation == 1 ? output->WritableSamples()
 		: _undecimated.Span().first(static_cast<size_t>(block.SampleCount()));
 	dsp::ConvertToFloat(block.Bytes(), block.Format(), block.Info().mirrored, samples);
-	ReportLevel(dsp::MeasureLevel(samples));
+	_rawLevel.Report(dsp::MeasureLevel(samples));
 	if (isDcBlockOn)
 		_dcBlock->Process(samples);
 
@@ -111,8 +96,7 @@ void FrontEndProcessor::StreamEnded(dsp::RunEnd end)
 	_dspStream.EndRun(end);
 	if (_decimation > 1)
 		_recordStream.EndRun(end);
-	_rawPower.store(0, std::memory_order_relaxed);
-	_rawPeak.store(0, std::memory_order_relaxed);
+	_rawLevel.Clear();
 	_finishedRunCount.fetch_add(1, std::memory_order_release);
 }
 

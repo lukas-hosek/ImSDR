@@ -20,14 +20,16 @@ constexpr double kResamplerStopbandDb = 86;
 constexpr double kMaxCorrection = 0.01;
 
 Resampler::Resampler(double inputRate, double outputRate, double passband, int maxInputSamples)
+	: Resampler(inputRate, outputRate, passband, std::min(inputRate, outputRate) - passband, maxInputSamples)
+{
+}
+
+Resampler::Resampler(double inputRate, double outputRate, double passband, double stopband, int maxInputSamples)
 	: _step(inputRate / outputRate), _correctedStep(_step),
 	  _maxOutputSamples(static_cast<int>(std::ceil(maxInputSamples / _step * (1 + kMaxCorrection))) + 1)
 {
-	const double lowerRate = std::min(inputRate, outputRate);
-	assert(passband < lowerRate / 2);
-	// From here on, everything would be folded onto the passband
-	const double stopband = lowerRate - passband;
-	const double cutoff = lowerRate / 2 / inputRate;
+	assert(passband < stopband && stopband <= std::min(inputRate, outputRate) - passband);
+	const double cutoff = (passband + stopband) / 2 / inputRate;
 	const size_t length = static_cast<size_t>(KaiserLength(kResamplerStopbandDb, (stopband - passband) / inputRate));
 	_length = (length + kComplexPerVector - 1) / kComplexPerVector * kComplexPerVector;
 

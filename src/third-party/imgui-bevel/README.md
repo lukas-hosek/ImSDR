@@ -29,7 +29,7 @@ Colour themes switch at runtime. **Navy** is the default; **Crimson** (dark), **
 | `LevelMeter` | A well that fills up with the level, and a mark that holds the peak. At full scale it takes the palette's warning colour. |
 | `Popover` | A raised panel with a notch that points at the key that opened it, holding a form or a list of `ListRow`s. Give it an area to stay in, the edge it sits on and the way it extends, or just the key it hangs from. |
 | `DockWindow` | A small raised window for a sidebar, holding a form. The chevron in its header folds it away, and the header then shows a summary. Keys, such as a cog, can stand in the header. |
-| `Form` | The layout inside a popover or a docked window: headings, labelled rows of controls, keys or text, small print and etched rules. |
+| `Form` | The layout inside a popover or a docked window: headings, labelled rows of controls, keys or text, small print and etched rules. A row can end with a small mark that explains it in a tooltip. |
 | `EtchedPanel` | A child window framed by an etched groove. |
 | `Splitter` | The gap between two regions, with an etched grip. Dragging it moves the boundary, and a double click restores the default. |
 | `ThemePicker` | A key with a contrast icon that opens a list of the registered themes, each beside a sample key in its colours. |

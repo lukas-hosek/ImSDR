@@ -32,6 +32,13 @@ def test_conversion(run_dsp, data_type, swap):
 	assert np.array_equal(result, expected)
 
 
+def test_broken_floats_are_dropped(run_dsp):
+	"""They would stay in some of the filters forever"""
+	samples = np.array([1, np.nan, 2j, complex(np.inf, 1), 3, complex(1, -np.inf), 1e30, 4], np.complex64)
+	result = run_dsp("convert", samples, np.complex64, format=3, swap=0, block=64)
+	assert np.array_equal(result, np.array([1, 0, 2j, 1j, 3, 1, 0, 4], np.complex64))
+
+
 def test_swapping_turns_the_spectrum_around(run_dsp):
 	"""A tone above the centre ends up at the same distance below it"""
 	tone = np.exp(2j * np.pi * 0.1 * np.arange(1000)).astype(np.complex64)

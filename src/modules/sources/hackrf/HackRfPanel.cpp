@@ -2,6 +2,8 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "modules/sources/hackrf/HackRfPanel.hpp"
 
+#include "base/FrequencyText.hpp"
+#include "modules/panels/LevelScale.hpp"
 #include "modules/sources/hackrf/HackRfLibrary.hpp"
 
 #include <algorithm>
@@ -33,23 +35,17 @@ enum HackRfSwitch
 	kDcBlockSwitch
 };
 
-static std::string FormatMegahertz(double hz) { return std::format("{:g} MHz", hz / 1e6); }
-
 // "Span 500 kHz · 500 kS/s to the DSP"
 static std::string DescribeSpan(const HackRfSettings& settings)
 {
 	const double span = settings.sampleRate / settings.decimation;
-	const std::string text = span < 1e6 ? std::format("Span {:g} kHz", span / 1e3) : "Span " + FormatMegahertz(span);
+	const std::string width = span < 1e6 ? std::format("{:g} kHz", span / 1e3) : base::MegahertzText(span);
 	if (settings.decimation == 1)
-		return text + ", no decimation";
-	return std::format("{} · {:g} kS/s to the DSP", text, span / 1e3);
+		return std::format("Span {}, no decimation", width);
+	return std::format("Span {} · {:g} kS/s to the DSP", width, span / 1e3);
 }
 
-// From a level where 1 is the full scale to a part of the meter's width
-static float ToAdcMeter(float amplitude)
-{
-	return amplitude > 0 ? std::max(0.0f, 1 + 20 * std::log10(amplitude / kHighestAdcValue) / kAdcMeterRange) : 0;
-}
+static float ToAdcMeter(float amplitude) { return ToMeter(amplitude / kHighestAdcValue, kAdcMeterRange); }
 
 HackRfPanel::HackRfPanel(HackRfSource& source)
 	: _source(source), _switches("switches", {{"Preamp"}, {"Bias-T"}, {"DC block"}}),
@@ -57,7 +53,7 @@ HackRfPanel::HackRfPanel(HackRfSource& source)
 {
 	_filterOptions.push_back({.label = kAutomaticFilter});
 	for (const double width : kHackRfFilterWidths)
-		_filterOptions.push_back({.label = FormatMegahertz(width)});
+		_filterOptions.push_back({.label = base::MegahertzText(width)});
 }
 
 std::string HackRfPanel::Summary() const
@@ -133,7 +129,7 @@ void HackRfPanel::DrawFilter(HackRfSettings& settings)
 	bevel::Form::Row("Filter", kPanelControlColumn);
 	HackRfSettings automatic = settings;
 	automatic.filterWidth = 0;
-	_filterOptions.front().note = FormatMegahertz(HackRfFilterWidth(automatic));
+	_filterOptions.front().note = base::MegahertzText(HackRfFilterWidth(automatic));
 
 	// 0, so the automatic one, isn't found
 	const auto current = std::ranges::find(kHackRfFilterWidths, settings.filterWidth);

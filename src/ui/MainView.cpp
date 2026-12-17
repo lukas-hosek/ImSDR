@@ -2,8 +2,10 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "ui/MainView.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <format>
 #include <imgui_bevel/Bevel.hpp>
 #include <imgui_bevel/Icons.hpp>
 #include <imgui_bevel/Splitter.hpp>
@@ -15,6 +17,17 @@ namespace ui
 
 // At 1x scale
 constexpr float kToolbarFontSize = 15.0f;
+
+// "RADIO 1", as in the title of the module's window
+static std::string DialLabel(const modules::IDemodulator& demodulator)
+{
+	std::string label = std::format("{} {}", demodulator.TypeId(), demodulator.Number());
+	std::ranges::transform(label, label.begin(), [](char letter)
+	{
+		return letter >= 'a' && letter <= 'z' ? static_cast<char>(letter - 'a' + 'A') : letter;
+	});
+	return label;
+}
 
 MainView::MainView(const platform::Window& window, const gpu::Device& device, const modules::ModuleRegistry& registry,
 	const modules::PanelRegistry& panels, engine::Receiver& receiver, LiveSpectrum& spectrum)
@@ -79,6 +92,8 @@ void MainView::RenderTopBar(const ImRect& mainArea)
 	RenderSdrDial();
 	placeNext(0);
 	_converterPicker.Render(mainArea);
+	placeNext(0);
+	RenderDemodulatorDial();
 	ImGui::PopFont();
 }
 
@@ -107,6 +122,20 @@ void MainView::RenderSdrDial()
 	int64_t frequency = std::llround(_receiver.CenterFrequency());
 	if (_sdrDial.Render(frequency, std::llround(range.lowest), std::llround(range.highest), state))
 		_receiver.TuneSdr(static_cast<double>(frequency));
+}
+
+void MainView::RenderDemodulatorDial()
+{
+	modules::IDemodulator* const demodulator = _receiver.SelectedDemodulator();
+	modules::ITunable* const tunable = demodulator != nullptr ? demodulator->AsTunable() : nullptr;
+	_demodulatorDial.SetLabel(tunable != nullptr ? DialLabel(*demodulator) : "DEMOD");
+	const bool isTunable = tunable != nullptr && _receiver.HasSpan();
+	const modules::FrequencyRange range =
+		isTunable ? _receiver.CenterRange(*tunable) : modules::FrequencyRange{};
+	int64_t frequency = tunable != nullptr ? std::llround(tunable->GetBand().center) : 0;
+	if (_demodulatorDial.Render(frequency, std::llround(range.lowest), std::llround(range.highest),
+			isTunable ? bevel::DialState::Normal : bevel::DialState::Disabled))
+		_receiver.TuneBand(*tunable, static_cast<double>(frequency));
 }
 
 } // namespace ui

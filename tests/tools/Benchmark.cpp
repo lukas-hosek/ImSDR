@@ -9,6 +9,7 @@
 #include "dsp/Resampler.hpp"
 #include "dsp/SampleConversion.hpp"
 #include "dsp/SignalLevel.hpp"
+#include "modules/demods/radio/RadioChain.hpp"
 
 #include <chrono>
 #include <complex>
@@ -38,7 +39,7 @@ void Measure(const char* name, double sampleRate, int samplesPerCall, Process&& 
 	}
 	const double seconds = std::chrono::duration<double>(Clock::now() - start).count();
 	const double samplesPerSecond = static_cast<double>(callCount) * samplesPerCall / seconds;
-	std::printf("%-28s %8.0f MS/s %8.2f %% of a core\n", name, samplesPerSecond / 1e6,
+	std::printf("%-32s %8.0f MS/s %8.2f %% of a core\n", name, samplesPerSecond / 1e6,
 		100 * sampleRate / samplesPerSecond);
 }
 
@@ -75,10 +76,29 @@ static void MeasureAudio()
 	Measure("audio resampler", 48'000, kAudioSamples, [&] { resampler.Process(samples.Span(), output.Data()); });
 }
 
+// Everything from the DSP stream to the audio
+static void MeasureRadio()
+{
+	base::AlignedBuffer<Complex> samples(kBlockSamples);
+	std::minstd_rand random;
+	for (Complex& sample : samples.Span())
+		sample = {static_cast<float>(random()) / 4e9f, static_cast<float>(random()) / 4e9f};
+	dsp::DownConverter downConverter(kSampleRate, dsp::WfmDemodulator::kChannelRate, 140'000, kBlockSamples);
+	downConverter.SetCenter(1e6);
+	base::AlignedBuffer<Complex> channel(static_cast<size_t>(downConverter.MaxOutputSamples()));
+	Measure("radio: cutting out its channel", kSampleRate, kBlockSamples,
+		[&] { downConverter.Process(samples.Span(), channel.Data()); });
+
+	modules::RadioChain radio({.sampleRate = kSampleRate, .maxBlockSamples = kBlockSamples}, {});
+	radio.SetOffset(1e6);
+	Measure("radio: WFM, all together", kSampleRate, kBlockSamples, [&] { radio.Process(samples.Span()); });
+}
+
 } // namespace tools
 
 int main()
 {
 	tools::MeasureFrontEnd();
+	tools::MeasureRadio();
 	tools::MeasureAudio();
 }

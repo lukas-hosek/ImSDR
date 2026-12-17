@@ -6,6 +6,7 @@
 #include <cmath>
 #include <format>
 #include <stdexcept>
+#include <utility>
 
 namespace engine
 {
@@ -13,6 +14,23 @@ namespace engine
 using modules::SourceState;
 
 static constexpr dsp::Converter kNoConverter;
+
+// The nearest frequency to the wanted one at which the band lies inside the range. If it is too wide for that, only its
+// centre does.
+static double PlaceBand(const modules::Band& band, double center, const modules::FrequencyRange& range)
+{
+	if (band.Width() > range.Width())
+		return std::clamp(center, range.lowest, range.highest);
+	return std::clamp(center, range.lowest - band.lowEdge, range.highest - band.highEdge);
+}
+
+template <class Module>
+static void UpdateClosing(std::vector<std::unique_ptr<Module>>& modules)
+{
+	for (const std::unique_ptr<Module>& module : modules)
+		module->Update();
+	std::erase_if(modules, [](const auto& module) { return module->IsClosed(); });
+}
 
 Receiver::Receiver(const modules::ModuleRegistry& registry, modules::ModuleContext context, SourceId source)
 	: _registry(registry), _context(std::move(context)), _sourceId(std::move(source)), _source(CreateSource(_sourceId))
@@ -61,13 +79,21 @@ void Receiver::SelectSource(const SourceId& id)
 		_source->DspStream().Remove(*_spectrumReader);
 		next->DspStream().Add(_spectrumReader);
 	}
+	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _demodulators)
+		demodulator->SetInput(&next->DspStream());
 	_source->Close();
-	_closingModules.push_back(std::move(_source));
+	_closingSources.push_back(std::move(_source));
 	_source = std::move(next);
 	_sourceId = id;
 	_isStartWaiting = false;
 	if (IsSdr())
 		Tune(_tunerFrequency);
+	// They stay on their stations. Only the converter may be another one now.
+	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _demodulators)
+	{
+		if (modules::ITunable* const tunable = demodulator->AsTunable())
+			tunable->SetCenter(tunable->GetBand().center, Converter());
+	}
 }
 
 void Receiver::OpenFile(const SourceId& id, const std::filesystem::path& file)
@@ -130,8 +156,13 @@ void Receiver::SetConverter(const dsp::Converter& converter)
 {
 	if (!CanTune())
 		return;
-	_converter = converter;
+	const dsp::Converter previous = std::exchange(_converter, converter);
 	Tune(_tunerFrequency);
+	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _demodulators)
+	{
+		if (modules::ITunable* const tunable = demodulator->AsTunable())
+			tunable->SetCenter(converter.ToRf(previous.ToTuner(tunable->GetBand().center)), converter);
+	}
 }
 
 void Receiver::Tune(double tunerHz)
@@ -142,9 +173,103 @@ void Receiver::Tune(double tunerHz)
 	_tunerFrequency = TunerFrequency();
 }
 
-float Receiver::BufferFill() const { return _source->Health().fill; }
+modules::FrequencyRange Receiver::Span() const
+{
+	const double halfSpan = _source->SampleRate() / 2;
+	return {CenterFrequency() - halfSpan, CenterFrequency() + halfSpan};
+}
 
-uint32_t Receiver::DroppedCount() const { return _source->GetStatus().hardwareGaps + _source->Health().gaps; }
+modules::IDemodulator* Receiver::AddDemodulator(std::string_view typeId)
+{
+	const std::span<const modules::DemodulatorType> types = _registry.Demodulators();
+	const auto type = std::ranges::find(types, typeId, &modules::DemodulatorType::typeId);
+	if (type == types.end() || _isClosing)
+		return nullptr;
+	const auto isTaken = [this, typeId](int number)
+	{
+		return std::ranges::any_of(_demodulators, [typeId, number](const auto& demodulator)
+		{
+			return demodulator->TypeId() == typeId && demodulator->Number() == number;
+		});
+	};
+	int number = 1;
+	while (isTaken(number))
+		++number;
+
+	_demodulators.push_back(type->create(_context, number));
+	modules::IDemodulator& demodulator = *_demodulators.back();
+	if (modules::ITunable* const tunable = demodulator.AsTunable())
+	{
+		const double center = HasSpan() ? CenterFrequency() : tunable->GetBand().center;
+		tunable->SetCenter(center, Converter());
+	}
+	demodulator.SetInput(&_source->DspStream());
+	_selectedDemodulator = &demodulator;
+	return &demodulator;
+}
+
+void Receiver::RemoveDemodulator(modules::IDemodulator& demodulator)
+{
+	const auto found = std::ranges::find(_demodulators, &demodulator, &std::unique_ptr<modules::IDemodulator>::get);
+	if (found == _demodulators.end() || _isClosing)
+		return;
+	demodulator.Close();
+	_closingDemodulators.push_back(std::move(*found));
+	_demodulators.erase(found);
+	if (_selectedDemodulator == &demodulator)
+		_selectedDemodulator = _demodulators.empty() ? nullptr : _demodulators.back().get();
+}
+
+modules::FrequencyRange Receiver::CenterRange(const modules::ITunable& tunable) const
+{
+	const modules::FrequencyRange range = _source->GetTunableRange();
+	const modules::Band band = tunable.GetBand();
+	return {PlaceBand(band, range.lowest, range), PlaceBand(band, range.highest, range)};
+}
+
+void Receiver::TuneBand(modules::ITunable& tunable, double centerHz)
+{
+	if (!HasSpan())
+		return;
+	const modules::Band band = tunable.GetBand();
+	// Where it would have to be if the SDR stayed
+	const double nearest = PlaceBand(band, centerHz, Span());
+	if (nearest != centerHz)
+		TuneSdr(CenterFrequency() + centerHz - nearest);
+	// The SDR may not have got that far
+	tunable.SetCenter(PlaceBand(band, centerHz, Span()), Converter());
+}
+
+void Receiver::KeepBandsInsideSpan()
+{
+	if (!HasSpan())
+		return;
+	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _demodulators)
+	{
+		modules::ITunable* const tunable = demodulator->AsTunable();
+		if (tunable == nullptr)
+			continue;
+		const modules::Band band = tunable->GetBand();
+		if (const double center = PlaceBand(band, band.center, Span()); center != band.center)
+			tunable->SetCenter(center, Converter());
+	}
+}
+
+float Receiver::BufferFill() const
+{
+	float highest = _source->Health().fill;
+	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _demodulators)
+		highest = std::max(highest, demodulator->Health().fill);
+	return highest;
+}
+
+uint32_t Receiver::DroppedCount() const
+{
+	uint32_t count = _source->GetStatus().hardwareGaps + _source->Health().gaps;
+	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _demodulators)
+		count += demodulator->Health().gaps;
+	return count;
+}
 
 void Receiver::Update()
 {
@@ -155,9 +280,12 @@ void Receiver::Update()
 		_source->Start();
 	}
 
-	for (const std::unique_ptr<modules::IModule>& module : _closingModules)
-		module->Update();
-	std::erase_if(_closingModules, [](const auto& module) { return module->IsClosed(); });
+	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _demodulators)
+		demodulator->Update();
+	KeepBandsInsideSpan();
+
+	UpdateClosing(_closingSources);
+	UpdateClosing(_closingDemodulators);
 }
 
 void Receiver::Close()
@@ -167,8 +295,15 @@ void Receiver::Close()
 	_isClosing = true;
 	_isStartWaiting = false;
 	_source->Close();
+	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _demodulators)
+		demodulator->Close();
 }
 
-bool Receiver::IsClosed() const { return _isClosing && _source->IsClosed() && _closingModules.empty(); }
+bool Receiver::IsClosed() const
+{
+	const auto isClosed = [](const auto& module) { return module->IsClosed(); };
+	return _isClosing && _source->IsClosed() && std::ranges::all_of(_demodulators, isClosed) &&
+		_closingSources.empty() && _closingDemodulators.empty();
+}
 
 } // namespace engine

@@ -34,6 +34,7 @@ private:
 	void RenderTopBar(const ImRect& mainArea);
 	void RenderPlayKey();
 	void RenderSdrDial();
+	void RenderDemodulatorDial();
 
 	engine::Receiver& _receiver;
 	LiveSpectrum& _spectrum;
@@ -41,6 +42,7 @@ private:
 	SourcePicker _sourcePicker;
 	bevel::FrequencyDial _sdrDial;
 	ConverterPicker _converterPicker;
+	bevel::FrequencyDial _demodulatorDial{"demodulator"};
 	Sidebar _sidebar;
 	SpectrumView _spectrumView;
 	StatusBar _statusBar;

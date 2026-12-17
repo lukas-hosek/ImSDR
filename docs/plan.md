@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** 14 of 36 steps done. Next step: 4.2.
+**Progress:** 15 of 36 steps done. Next step: 4.3.
 
 ## Rules for the work
 
@@ -82,7 +82,7 @@ At the end, a file plays with a live spectrum and waterfall.
 
 - [x] **4.1 Audio.** `IAudioOut`, `SdlAudioOut`, `Mixer`, resampler that follows the ring's level.
   *Check:* with a fake output whose clock is off by ±200 ppm for an hour of simulated time: no gaps, steady level.
-- [ ] **4.2 Channel and WFM mono.** Double-precision oscillator, decimating channel filters, FM demodulation, de-emphasis, `RadioModule`, `RadioPanel`.
+- [x] **4.2 Channel and WFM mono.** Double-precision oscillator, decimating channel filters, FM demodulation, de-emphasis, `RadioModule`, `RadioPanel`.
   *Check:* tone distortion and noise against the numpy reference; no allocation while processing, checked by a test hook. The first audible station.
 - [ ] **4.3 NFM, AM, USB, LSB, CW.** Filters with movable edges, AGC, squelch, sub-audio cut, sync AM.
   *Check:* each signal of the generated band gives its known audio; wrong sideband suppressed by 60 dB or more; switching modes doesn't click loudly or allocate.
@@ -163,7 +163,12 @@ Made while planning, where the canvas leaves something open:
 | The converter's popover gets "Save as preset…" in step 7.3 | Before that, nothing is saved |
 | "Reset" in the HackRF's popover resets all its settings, not only PPM | Plate I doesn't say which. A tooltip tells what it does |
 | The ADC meter holds the highest peak for 1.5 s, and takes the warning colour while that is at full scale | The canvas shows both looks, but no times. Clipping lasts for moments too short to see |
-| The sidebar has a fixed width and only the source's window until step 5.1 | That step brings the splitter, the radios and the collapsed mode |
+| The radio's Volume at its left end is "muted"; there is no other mute setting | That is how plate H shows it |
+| A new radio begins in the middle of the span | The canvas doesn't say |
+| The radio's Label and "Snap to" follow in step 4.6 | Nothing uses them before that |
+| The second dial tunes the radio since step 4.2, and not only since 4.6 | Without it no station can be tuned in |
+| The app opens with one radio until step 5.1 | That step brings the keys to add and remove them |
+| The sidebar has a fixed width, and only the windows of the source and of the one radio, until step 5.1 | That step brings the splitter, the keys for the radios and the collapsed mode |
 
 ## Checks for the user
 

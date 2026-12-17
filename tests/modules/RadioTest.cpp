@@ -1,0 +1,392 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+#include "dsp/BlockPool.hpp"
+#include "modules/demods/radio/RadioModule.hpp"
+#include "support/AllocationCounter.hpp"
+#include "support/Test.hpp"
+#include "support/TestContext.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <numbers>
+#include <optional>
+#include <thread>
+
+using modules::RadioControl;
+using modules::RadioModule;
+using modules::RadioProcessor;
+using modules::RadioSettings;
+using modules::StateUse;
+
+constexpr double kStationRate = 1e6;
+constexpr int kStationBlockSamples = 10'000; // 10 ms
+constexpr int kAudioPerBlock = 480;
+constexpr double kStationFrequency = 98.7e6;
+constexpr double kStationTone = 1000;
+
+// One FM station with a tone at full deviation, in the span of an SDR
+class Station final
+{
+public:
+	explicit Station(double sdrFrequency = 98.5e6) : sdrFrequency(sdrFrequency) {}
+
+	dsp::StreamInfo Info() const { return {.sampleRate = kStationRate, .maxBlockSamples = kStationBlockSamples}; }
+
+	base::Ref<dsp::Block> NextBlock()
+	{
+		const base::Ref<dsp::Block> block = _pool.TryAcquire();
+		block->Prepare({
+			.firstSample = _sampleCount,
+			.centerFrequency = converter.ToRf(converter.ToTuner(sdrFrequency)),
+			.converter = converter,
+		}, dsp::SampleFormat::Cf32, kStationBlockSamples);
+		for (std::complex<float>& sample : block->WritableSamples())
+		{
+			const double time = static_cast<double>(_sampleCount++) / kStationRate;
+			const double angle = 2 * std::numbers::pi * (kStationFrequency - sdrFrequency) * time +
+				75'000 / kStationTone * std::sin(2 * std::numbers::pi * kStationTone * time);
+			sample = {static_cast<float>(std::cos(angle)), static_cast<float>(std::sin(angle))};
+		}
+		return block;
+	}
+
+	// As a source does
+	void Begin() { stream.BeginRun(Info(), _pool); }
+	void End()
+	{
+		stream.EndRun(dsp::RunEnd::Stopped);
+		stream.ReleaseRun();
+	}
+
+	const double sdrFrequency;
+	dsp::Converter converter;
+	dsp::BlockStream stream;
+
+private:
+	dsp::BlockPool _pool{kStationBlockSamples * sizeof(std::complex<float>)};
+	const dsp::BlockPool::Reservation _reservation = _pool.Reserve(1);
+	uint64_t _sampleCount = 0;
+};
+
+// The amplitude of the station's tone in the left channel
+static double MeasureTone(std::span<const audio::StereoSample> audio)
+{
+	std::complex<double> sum;
+	for (size_t i = 0; i < audio.size(); ++i)
+	{
+		const double angle = 2 * std::numbers::pi * kStationTone * static_cast<double>(i) / audio::kSampleRate;
+		sum += static_cast<double>(audio[i].left) * std::polar(1.0, -angle);
+	}
+	return 2 * std::abs(sum) / static_cast<double>(audio.size());
+}
+
+// The processing half of a radio without its thread
+struct ProcessorTester
+{
+	explicit ProcessorTester(Station& station) : station(station)
+	{
+		control.frequency = kStationFrequency;
+		processor.SetControl(control);
+		processor.ApplySettings();
+		processor.StreamStarted(station.Info());
+	}
+
+	// Receives for a while and returns the last blocks of what is heard
+	std::vector<audio::StereoSample> Listen(int blockCount = 60)
+	{
+		std::vector<audio::StereoSample> heard;
+		for (int i = 0; i < blockCount; ++i)
+		{
+			processor.ApplySettings();
+			processor.Process(*station.NextBlock());
+			const std::span<const audio::StereoSample> audio = app.audioOut.Play(kAudioPerBlock);
+			if (i >= blockCount - 10)
+				heard.insert(heard.end(), audio.begin(), audio.end());
+		}
+		return heard;
+	}
+
+	Station& station;
+	test::TestContext app;
+	RadioControl control;
+	RadioProcessor processor{app.mixer.AddInput()};
+};
+
+// How loud the station's tone is at this volume, after the de-emphasis
+static double ExpectedLevel(double volume)
+{
+	return volume * volume / std::hypot(1, 2 * std::numbers::pi * kStationTone * 50e-6);
+}
+
+TEST(RadioPlaysTheStation)
+{
+	Station station;
+	ProcessorTester tester(station);
+	CHECK_NEAR(MeasureTone(tester.Listen()), ExpectedLevel(0.7), 0.01);
+	// The beginning is a little louder
+	tester.processor.TakeAudioLevel();
+	tester.Listen(1);
+	const dsp::SignalLevel level = tester.processor.TakeAudioLevel();
+	CHECK_NEAR(level.peak, ExpectedLevel(1), 0.01);
+	CHECK_NEAR(std::sqrt(2 * level.power), ExpectedLevel(1), 0.01);
+	CHECK_EQUAL(tester.processor.SpanWidth(), kStationRate);
+
+	tester.control.settings.volume = 1;
+	tester.processor.SetControl(tester.control);
+	CHECK_NEAR(MeasureTone(tester.Listen()), ExpectedLevel(1), 0.01);
+	tester.control.settings.volume = 0;
+	tester.processor.SetControl(tester.control);
+	CHECK_EQUAL(MeasureTone(tester.Listen()), 0.0);
+
+	tester.processor.StreamEnded(dsp::RunEnd::Stopped);
+	CHECK_EQUAL(tester.processor.TakeAudioLevel().power, 0.0f);
+	CHECK_EQUAL(tester.processor.SpanWidth(), 0.0);
+}
+
+TEST(RadioSettingsChangeWhileItReceives)
+{
+	Station station;
+	ProcessorTester tester(station);
+	tester.control.settings.volume = 1;
+	tester.processor.SetControl(tester.control);
+	CHECK_NEAR(MeasureTone(tester.Listen()), ExpectedLevel(1), 0.002);
+	tester.control.settings.wfm.deEmphasis = 0;
+	tester.processor.SetControl(tester.control);
+	CHECK_NEAR(MeasureTone(tester.Listen()), 1, 0.002);
+}
+
+TEST(RadioIsSilentBesideTheSpan)
+{
+	Station station;
+	ProcessorTester tester(station);
+	for (const double frequency : {98.91e6, 98.09e6, 433e6})
+	{
+		tester.control.frequency = frequency;
+		tester.processor.SetControl(tester.control);
+		CHECK_EQUAL(MeasureTone(tester.Listen()), 0.0);
+	}
+	tester.control.frequency = kStationFrequency;
+	tester.processor.SetControl(tester.control);
+	CHECK_NEAR(MeasureTone(tester.Listen()), ExpectedLevel(0.7), 0.01);
+}
+
+// Blocks that wait in the queue still have the converter that was used when they were received
+TEST(RadioStaysOnItsStationWhileTheConverterChanges)
+{
+	using Mixing = dsp::Converter::Mixing;
+	for (const dsp::Converter& converter :
+		{dsp::Converter{Mixing::SdrPlusLo, 9750e6}, dsp::Converter{Mixing::SdrMinusLo, 50e6}})
+	{
+		Station station;
+		ProcessorTester tester(station);
+		tester.control.frequency = converter.ToRf(kStationFrequency);
+		tester.control.converter = converter;
+		tester.processor.SetControl(tester.control);
+		CHECK_NEAR(MeasureTone(tester.Listen()), ExpectedLevel(0.7), 0.01);
+	}
+}
+
+TEST(RadioAllocatesNothingWhileItReceives)
+{
+	Station station;
+	ProcessorTester tester(station);
+	uint64_t allocations = 0;
+	for (int i = 0; i < 100; ++i)
+	{
+		RadioSettings& settings = tester.control.settings;
+		settings.wfm.filterWidth = modules::kWfmFilterWidths[static_cast<size_t>(i % 3)];
+		settings.wfm.deEmphasis = modules::kWfmDeEmphases[static_cast<size_t>(i / 3 % 3)];
+		settings.volume = static_cast<float>(i) / 100;
+		settings.label = std::string(static_cast<size_t>(i), 'x');
+		tester.control.frequency = kStationFrequency + 1000 * i;
+		tester.processor.SetControl(tester.control);
+		const base::Ref<dsp::Block> block = station.NextBlock();
+
+		const uint64_t before = test::AllocationCount();
+		tester.processor.ApplySettings();
+		tester.processor.Process(*block);
+		allocations += test::AllocationCount() - before;
+		tester.app.audioOut.Play(kAudioPerBlock);
+	}
+	CHECK_EQUAL(allocations, 0u);
+	// The counter works
+	const uint64_t before = test::AllocationCount();
+	const base::AlignedBuffer<float> buffer(100);
+	const std::vector<int> numbers(100);
+	CHECK_EQUAL(test::AllocationCount() - before, 2u);
+}
+
+TEST(RadioModuleReceivesOnItsOwnThread)
+{
+	Station station;
+	test::TestContext app;
+	RadioModule radio(app.context, 2);
+	CHECK_EQUAL(radio.Label(), "Radio 2");
+	radio.SetInput(&station.stream);
+	radio.SetCenter(kStationFrequency, {});
+	station.Begin();
+	std::vector<audio::StereoSample> heard;
+	for (int i = 0; i < 60; ++i)
+	{
+		station.stream.Publish(station.NextBlock());
+		while (radio.Health().fill > 0)
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		radio.Update();
+		const std::span<const audio::StereoSample> audio = app.audioOut.Play(kAudioPerBlock);
+		if (i >= 50)
+			heard.insert(heard.end(), audio.begin(), audio.end());
+	}
+	CHECK_NEAR(MeasureTone(heard), ExpectedLevel(0.7), 0.05);
+	CHECK(radio.AudioLevel().power > 0.1f);
+	CHECK(!radio.IsSpanTooNarrow());
+	CHECK_EQUAL(radio.Health().gaps, 0u);
+
+	// The audio fades out
+	radio.Close();
+	while (!radio.IsClosed())
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	const std::span<const audio::StereoSample> end = app.audioOut.Play(kAudioPerBlock);
+	CHECK(std::abs(end.back().left) == 0);
+	station.End();
+}
+
+// The same frequency means another one at the tuner
+TEST(RadioTakesAnotherConverterWithoutAnotherFrequency)
+{
+	Station station;
+	test::TestContext app;
+	RadioModule radio(app.context, 1);
+	radio.SetInput(&station.stream);
+	radio.SetCenter(kStationFrequency, {});
+	radio.SetCenter(kStationFrequency, {dsp::Converter::Mixing::SdrMinusLo, 50e6});
+	station.Begin();
+	for (int i = 0; i < 20; ++i)
+	{
+		station.stream.Publish(station.NextBlock());
+		while (radio.Health().fill > 0)
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+	station.End();
+	radio.Update();
+	CHECK_EQUAL(radio.AudioLevel().peak, 0.0f);
+}
+
+TEST(RadioLeavesTheMixAtOnceWhenItIsDestroyed)
+{
+	Station station;
+	test::TestContext app;
+	std::optional<RadioModule> radio(std::in_place, app.context, 1);
+	radio->SetInput(&station.stream);
+	radio->SetCenter(kStationFrequency, {});
+	station.Begin();
+	const auto receive = [&]
+	{
+		station.stream.Publish(station.NextBlock());
+		while (radio->Health().fill > 0)
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	};
+	const auto isSilent = [&]
+	{
+		return std::ranges::all_of(app.audioOut.Play(kAudioPerBlock), [](audio::StereoSample sample)
+		{
+			return sample.left == 0 && sample.right == 0;
+		});
+	};
+	for (int i = 0; i < 30; ++i)
+	{
+		receive();
+		isSilent();
+	}
+	CHECK(!isSilent());
+	receive();
+	receive();
+	radio.reset();
+	CHECK(isSilent());
+	station.End();
+}
+
+TEST(RadioSaysThatTheSpanIsTooNarrow)
+{
+	dsp::BlockPool pool(100 * sizeof(std::complex<float>));
+	dsp::BlockStream stream;
+	test::TestContext app;
+	RadioModule radio(app.context, 1);
+	radio.SetInput(&stream);
+	CHECK(!radio.IsSpanTooNarrow());
+	stream.BeginRun({.sampleRate = 125'000, .maxBlockSamples = 100}, pool);
+	const auto waitFor = [&radio](bool expected)
+	{
+		for (int i = 0; i < 2000 && radio.IsSpanTooNarrow() != expected; ++i)
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		return radio.IsSpanTooNarrow() == expected;
+	};
+	CHECK(waitFor(true));
+	stream.EndRun(dsp::RunEnd::Stopped);
+	stream.ReleaseRun();
+	CHECK(waitFor(false));
+}
+
+TEST(RadioHasABand)
+{
+	test::TestContext app;
+	RadioModule radio(app.context, 1);
+	CHECK(radio.AsTunable() == &radio);
+	radio.SetCenter(96.6e6, {});
+	CHECK_EQUAL(radio.GetBand().Lowest(), 96.5e6);
+	CHECK_EQUAL(radio.GetBand().Highest(), 96.7e6);
+	RadioSettings settings = radio.Settings();
+	settings.wfm.filterWidth = 250'000;
+	radio.SetSettings(settings);
+	CHECK_EQUAL(radio.GetBand().Width(), 250'000.0);
+	CHECK_EQUAL(radio.GetBand().center, 96.6e6);
+	CHECK_EQUAL(radio.ProposeBookmarkName(), "96.6 MHz WFM");
+	radio.SetCenter(10'489'550'123.0, {});
+	CHECK_EQUAL(radio.ProposeBookmarkName(), "10489.550123 MHz WFM");
+}
+
+TEST(RadioStateIsSavedAndLoaded)
+{
+	test::TestContext app;
+	RadioModule radio(app.context, 1);
+	const RadioSettings settings{
+		.wfm = {.filterWidth = 150'000, .deEmphasis = 75},
+		.label = "Kitchen \"1\"",
+		.volume = 0.25f,
+	};
+	radio.SetSettings(settings);
+	CHECK_EQUAL(radio.Label(), "Kitchen \"1\"");
+	const std::string state = radio.SaveState();
+
+	RadioModule other(app.context, 2);
+	CHECK(other.LoadState(state, StateUse::Session).has_value());
+	CHECK(other.Settings() == settings);
+
+	// A bookmark changes only what belongs to the signal
+	RadioModule third(app.context, 3);
+	third.SetSettings({.label = "Third", .volume = 0.5f});
+	CHECK(third.LoadState(state, StateUse::Bookmark).has_value());
+	CHECK_EQUAL(third.Label(), "Third");
+	CHECK_EQUAL(third.Settings().volume, 0.5f);
+	CHECK(third.Settings().wfm == settings.wfm);
+
+	// What is missing gets its default, and what is broken changes nothing
+	CHECK(!other.LoadState(R"({"volume":)", StateUse::Session).has_value());
+	CHECK(other.Settings() == settings);
+	CHECK(other.LoadState(R"({"volume":0.5})", StateUse::Session).has_value());
+	CHECK(other.Settings() == RadioSettings{.volume = 0.5f});
+}
+
+TEST(RadioTakesOnlyPossibleSettings)
+{
+	test::TestContext app;
+	RadioModule radio(app.context, 1);
+	CHECK(radio.LoadState(R"({"volume":-3,"wfm":{"filterWidth":1e9,"deEmphasis":60}})", StateUse::Session).has_value());
+	CHECK_EQUAL(radio.Settings().volume, 0.0f);
+	CHECK_EQUAL(radio.Settings().wfm.filterWidth, 250'000.0);
+	CHECK_EQUAL(radio.Settings().wfm.deEmphasis, 50.0);
+	CHECK(radio.LoadState(R"({"volume":7,"wfm":{"filterWidth":0,"deEmphasis":0}})", StateUse::Session).has_value());
+	CHECK_EQUAL(radio.Settings().volume, 1.0f);
+	CHECK_EQUAL(radio.Settings().wfm.filterWidth, 150'000.0);
+	CHECK_EQUAL(radio.Settings().wfm.deEmphasis, 0.0);
+}

@@ -8,20 +8,26 @@
 #include <array>
 #include <cassert>
 #include <cstdint>
+#include <type_traits>
 
 namespace dsp
 {
 
 constexpr size_t kComplexPerVector = base::Float8::kSize / 2;
+// A file with floats can contain anything. Some of the radio's filters would never get rid of an infinite value.
+constexpr float kHighestValue = 1e6f;
 
 template <bool SwapIq, class Component>
-static void ConvertComponents(const Component* source, float scale, float offset, std::span<std::complex<float>> samples)
+static void ConvertComponents(const Component* source, float scale, float offset,
+	std::span<std::complex<float>> samples)
 {
 	const base::Float8 scales(scale);
 	const base::Float8 offsets(offset);
 	const auto convert = [&](const Component* from, std::complex<float>* to)
 	{
-		const base::Float8 value = MultiplyAdd(base::Float8::Load(from), scales, offsets);
+		base::Float8 value = MultiplyAdd(base::Float8::Load(from), scales, offsets);
+		if constexpr (std::is_floating_point_v<Component>)
+			value = DropBeyond(value, base::Float8(kHighestValue));
 		(SwapIq ? SwapRealImaginary(value) : value).Store(to);
 	};
 

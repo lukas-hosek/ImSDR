@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+#pragma once
+
+#include "modules/ITunable.hpp"
+#include "modules/ModuleRegistry.hpp"
+
+#include <memory>
+#include <string>
+
+namespace test
+{
+
+// A demodulator that does nothing but remember. The test decides when it has closed.
+class FakeDemodulator final : public modules::IDemodulator, public modules::ITunable
+{
+public:
+	explicit FakeDemodulator(int number) : _number(number) { ++instanceCount; }
+	~FakeDemodulator() override { --instanceCount; }
+
+	static constexpr modules::DemodulatorType Type(std::string_view typeId = "demodulator")
+	{
+		return {
+			.typeId = typeId,
+			.name = "Demodulator",
+			.create = [](modules::ModuleContext&, int number) -> std::unique_ptr<modules::IDemodulator>
+			{
+				return std::make_unique<FakeDemodulator>(number);
+			},
+		};
+	}
+
+	std::string_view TypeId() const override { return "demodulator"; }
+	std::string Label() const override { return "Demodulator"; }
+	void Update() override { ++updateCount; }
+	std::string SaveState() const override { return ""; }
+	std::expected<void, std::string> LoadState(std::string_view, modules::StateUse) override { return {}; }
+	std::string ProposeBookmarkName() const override { return ""; }
+	modules::ITunable* AsTunable() override { return isTunable ? this : nullptr; }
+	dsp::QueueHealth Health() const override { return health; }
+	void Close() override { isClosing = true; }
+	bool IsClosed() const override { return isClosing && canClose; }
+	int Number() const override { return _number; }
+	void SetInput(dsp::BlockStream* dspStream) override { input = dspStream; }
+	modules::Band GetBand() const override { return band; }
+	void SetCenter(double hz, const dsp::Converter& newConverter) override
+	{
+		++tuneCount;
+		band.center = hz;
+		converter = newConverter;
+	}
+
+	static inline int instanceCount = 0;
+
+	modules::Band band = {.center = 50e6, .lowEdge = -100e3, .highEdge = 100e3};
+	dsp::Converter converter;
+	dsp::BlockStream* input = nullptr;
+	dsp::QueueHealth health;
+	bool isTunable = true;
+	int tuneCount = 0;
+	int updateCount = 0;
+	bool isClosing = false;
+	bool canClose = false;
+
+private:
+	const int _number;
+};
+
+} // namespace test

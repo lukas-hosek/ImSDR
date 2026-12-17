@@ -6,12 +6,13 @@
 #include "ui/ModuleWindow.hpp"
 
 #include <imgui.h>
-#include <optional>
+#include <memory>
+#include <vector>
 
 namespace ui
 {
 
-// The column of windows with the settings of the modules. For now there is only that of the active source.
+// The column of windows with the settings of the modules: first the active source, then the demodulators
 class Sidebar final
 {
 public:
@@ -22,11 +23,11 @@ public:
 	void Render(float height, const ImRect& popoverArea);
 
 private:
-	void FollowSource();
+	void FollowModules();
 
 	const modules::PanelRegistry& _panels;
 	engine::Receiver& _receiver;
-	std::optional<ModuleWindow> _sourceWindow;
+	std::vector<std::unique_ptr<ModuleWindow>> _windows; // in the order of the modules
 };
 
 } // namespace ui

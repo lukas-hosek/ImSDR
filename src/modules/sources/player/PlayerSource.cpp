@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "modules/sources/player/PlayerSource.hpp"
 
+#include "base/FrequencyText.hpp"
 #include "base/Paths.hpp"
 #include "base/Thread.hpp"
 #include "modules/SettingsJson.hpp"
@@ -208,7 +209,7 @@ std::expected<void, std::string> PlayerSource::LoadState(std::string_view json, 
 
 std::string PlayerSource::ProposeBookmarkName() const
 {
-	return std::format("{:.6g} MHz Baseband", CenterFrequency() / 1e6);
+	return base::MegahertzText(CenterFrequency()) + " Baseband";
 }
 
 FrequencyRange PlayerSource::GetTunableRange() const
