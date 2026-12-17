@@ -2,7 +2,7 @@
 
 A software-defined radio receiver for Linux, written in C++23 with [Dear ImGui](https://github.com/ocornut/imgui), Vulkan and [SDL3](https://github.com/libsdl-org/SDL).
 
-ImSDR is at an early stage: it opens its window, but doesn't receive anything yet. The HackRF and a baseband file player will be the first signal sources.
+ImSDR is at an early stage: it plays baseband recordings in the SigMF format and shows their spectrum and waterfall. It can't receive or demodulate anything yet. The HackRF will be the first supported receiver.
 
 ## Requirements
 
@@ -56,6 +56,8 @@ If you cloned without the submodules, fetch them with `git submodule update --in
 ```sh
 ./build/imsdr
 ```
+
+The source list in the top bar opens a recording, and so does its path as an argument: `./build/imsdr recording.sigmf-meta`.
 
 `--vulkan-validation` checks every Vulkan call and reports mistakes in the terminal. It needs `vulkan-validationlayers`.
 

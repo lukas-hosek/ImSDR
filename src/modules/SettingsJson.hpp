@@ -2,6 +2,8 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #pragma once
 
+#include "base/Paths.hpp"
+
 #include <expected>
 #include <filesystem>
 #include <string>
@@ -11,15 +13,14 @@
 
 // Turns a module's settings into JSON and back. Only for .cpp files: Glaze compiles slowly.
 
-// Glaze doesn't know paths. They are stored as UTF-8 with forward slashes.
+// Glaze doesn't know paths
 template <>
 struct glz::to<glz::JSON, std::filesystem::path>
 {
 	template <auto Options>
 	static void op(const std::filesystem::path& path, auto&&... arguments) noexcept
 	{
-		const std::u8string text = path.generic_u8string();
-		serialize<JSON>::op<Options>(std::string(text.begin(), text.end()), arguments...);
+		serialize<JSON>::op<Options>(base::ToUtf8(path), arguments...);
 	}
 };
 
@@ -31,7 +32,7 @@ struct glz::from<glz::JSON, std::filesystem::path>
 	{
 		std::string text;
 		parse<JSON>::op<Options>(text, arguments...);
-		path = std::filesystem::path(std::u8string(text.begin(), text.end()));
+		path = base::PathFromUtf8(text);
 	}
 };
 

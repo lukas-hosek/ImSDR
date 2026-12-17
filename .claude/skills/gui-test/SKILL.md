@@ -10,7 +10,7 @@ description: Launch ImSDR on the X display, drive it with the mouse and keys, an
 ```sh
 G=".venv/bin/python .claude/skills/gui-test/gui.py"   # from the repository root
 $G start                          # launches the app, waits for its window
-$G start -- --some-option         # the app's own arguments go after --
+$G start -- --vulkan-validation <file>.sigmf-meta   # the app's own arguments go after --
 $G shot <scratchpad>/a.png        # the whole window, 1:1 pixels
 $G shot <scratchpad>/z.png 0 0 800 120   # crop x y w h, to read small text
 $G diff <scratchpad>/a.png <scratchpad>/b.png   # the area that changed, or "identical"
@@ -39,6 +39,10 @@ Coordinates are relative to the window's content, the same pixels as a full `sho
 - Keep its state in `$XDG_CONFIG_HOME/imsdr`, falling back to `~/.config/imsdr`
 - Quit cleanly when the window is closed
 
+## A signal to look at
+`.venv/bin/python -m tests.signals.band <scratchpad>/band` writes a recording with one signal of every kind at 100 MHz. Pass its `.sigmf-meta` file to `start`, then click the Play key in the top left corner.
+
 ## Known quirks
+- The file dialog is a window of the desktop, not of the app. `shot` can't show it, and every command of `gui.py` takes the focus away from it. Open files with the argument instead.
 - The first click after the pointer enters the window can be lost. Click an empty spot first.
 - If `start` fails, read `build/gui-test/app.log`.

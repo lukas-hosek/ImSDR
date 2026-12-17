@@ -2,7 +2,7 @@
 
 Software-defined radio receiver for Linux, in C++23 with Dear ImGui. The binary is `imsdr`. The first supported hardware is the HackRF; a baseband file player is the second source.
 
-Status: the app opens its window with the spectrum view, but no source is connected to it yet. Keep this file up to date as that changes.
+Status: the app plays SigMF recordings and shows their spectrum and waterfall. There are no demodulators, no HackRF and no saved settings yet. Keep this file up to date as that changes.
 
 The first version is being built on the branch `impl`, following `docs/plan.md`: the order of the steps, their checks, the rules for working through them, and the progress. Read it before continuing the implementation.
 

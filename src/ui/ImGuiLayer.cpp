@@ -23,6 +23,8 @@ ImGuiLayer::ImGuiLayer(const platform::Window& window, const gpu::Instance& inst
 	ImGui::GetIO().IniFilename = nullptr;
 	bevel::LoadDefaultFonts();
 	ImGuiStyle& style = ImGui::GetStyle();
+	// Lines the options of a combo box up with the text in its field
+	style.FramePadding.x = 8.0f;
 	style.ScaleAllSizes(window.UiScale());
 	style.FontSizeBase = bevel::GetStyle().fonts.bodySize;
 	style.FontScaleDpi = window.UiScale();

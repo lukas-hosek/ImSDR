@@ -2,6 +2,8 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "app/App.hpp"
 
+#include "modules/sources/player/PlayerSource.hpp"
+
 #include <SDL3/SDL_events.h>
 #include <imgui.h>
 #include <imgui_bevel/Style.hpp>
@@ -14,24 +16,40 @@ constexpr int kWindowWidth = 1440;
 constexpr int kWindowHeight = 900;
 constexpr int kMinimizedPollMilliseconds = 100;
 
+static const engine::SourceId kPlayer = {std::string(modules::PlayerSource::kTypeId), ""};
+
+static modules::ModuleRegistry CreateRegistry()
+{
+	modules::ModuleRegistry registry;
+	registry.Add(std::make_unique<modules::PlayerProvider>());
+	return registry;
+}
+
 App::App(const Options& options)
 	: _window("ImSDR", kWindowWidth, kWindowHeight),
 	  _instance(_window.RequiredVulkanExtensions(), options.vulkanValidation),
 	  _surface(_instance, _window.CreateVulkanSurface(_instance.Handle())), _device(_instance, _surface),
-	  _swapchain(_device, _surface), _imgui(_window, _instance, _device, _swapchain), _spectrum(_device),
-	  _mainView(_device, _spectrum)
+	  _swapchain(_device, _surface), _imgui(_window, _instance, _device, _swapchain), _registry(CreateRegistry()),
+	  _receiver(_registry, {}, kPlayer), _spectrum(_device),
+	  _mainView(_window, _device, _registry, _receiver, _spectrum)
 {
+	_receiver.ConnectSpectrum(_spectrum.Reader());
+	if (!options.file.empty())
+		_receiver.OpenFile(kPlayer, options.file);
 }
 
 void App::Run()
 {
 	_window.Show();
-	while (!_window.IsCloseRequested())
+	while (!_receiver.IsClosed())
 	{
 		SDL_Event event;
 		while (_window.PollEvent(event))
 			_imgui.ProcessEvent(event);
+		if (_window.IsCloseRequested())
+			_receiver.Close();
 
+		_receiver.Update();
 		_spectrum.Update();
 		// Nothing is presented while minimised, so vsync wouldn't slow the loop down
 		if (_window.IsMinimized())

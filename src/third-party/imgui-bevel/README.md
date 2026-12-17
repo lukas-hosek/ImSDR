@@ -23,7 +23,7 @@ Colour themes switch at runtime. **Navy** is the default; **Crimson** (dark), **
 | `PushButton` | A raised key standing on its own. |
 | `Checkbox` | A sunken box with a check mark, then a caption. |
 | `StopSlider` | A slider over a fixed number of stops that shows your text, with optional tick marks. |
-| `ComboBox` | A drop-down list in a sunken well. |
+| `ComboBox` | A drop-down list in a sunken well. Its options can have a note and be greyed out. |
 | `Popover` | A raised panel hanging from the key that opened it, holding a form: `Section` headings, `Row` labels, etched `Rule`s. |
 | `EtchedPanel` | A child window framed by an etched groove. |
 | `Splitter` | The gap between two regions, with an etched grip. Dragging it moves the boundary, and a double click restores the default. |
@@ -174,7 +174,7 @@ A light theme spells every field. Keep its surface off white so the lit edge has
   - Values in fields push `regular` at `smallSize` (12).
   - Popover section headings push `semiBold` at `captionSize` (11).
   - A popover's content is set in `regular` at `bodySize` (13).
-  - No control uses `italic`. It is there for your own emphasized text, such as a placeholder or a hint, as the demo sets its popover's note: push it at the size of the text around it.
+  - `italic` sets the notes of a `ComboBox`'s options. It is also there for your own emphasized text, such as a placeholder or a hint, as the demo sets its popover's note: push it at the size of the text around it.
 
     ```cpp
     ImGui::PushFont(bevel::GetStyle().fonts.italic, 0.0f);  // 0: keep the current size

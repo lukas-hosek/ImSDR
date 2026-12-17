@@ -2,9 +2,9 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "ui/MainView.hpp"
 
-#include <format>
+#include <cmath>
+#include <imgui_bevel/Bevel.hpp>
 #include <imgui_bevel/Style.hpp>
-#include <imgui_bevel/ThemeRegistry.hpp>
 
 namespace ui
 {
@@ -21,10 +21,11 @@ void DrawPlayIcon(ImDrawList* draw, const ImRect& key, ImU32 color)
 		centre + ImVec2(-3.5f, 4.5f) * scale, color);
 }
 
-MainView::MainView(const gpu::Device& device, LiveSpectrum& spectrum)
-	: _device(device), _spectrum(spectrum), _spectrumView(device), _runKey("run", {{"run", DrawPlayIcon}})
+MainView::MainView(const platform::Window& window, const gpu::Device& device, const modules::ModuleRegistry& registry,
+	engine::Receiver& receiver, LiveSpectrum& spectrum)
+	: _receiver(receiver), _spectrum(spectrum), _playKey("play", {{"play", DrawPlayIcon}}),
+	  _sourcePicker(window, registry, receiver), _spectrumView(device)
 {
-	bevel::ApplyTheme(bevel::Themes()[_themeIndex]);
 }
 
 void MainView::Render(ImVec2 position, ImVec2 size)
@@ -36,41 +37,44 @@ void MainView::Render(ImVec2 position, ImVec2 size)
 	if (ImGui::Begin("##main", nullptr, kFlags))
 	{
 		RenderTopBar();
-		const float statusBarHeight = ImGui::GetTextLineHeight() + ImGui::GetStyle().ItemSpacing.y;
-		const ImVec2 available = ImGui::GetContentRegionAvail();
-		_spectrumView.Render(ImVec2(available.x, available.y - statusBarHeight), _spectrum.Trace().range,
-			_spectrum.Trace(), _spectrum.Waterfall());
-		RenderStatusBar();
+		const ImVec2 statusBarPosition = position + ImVec2(0, size.y - StatusBar::Height());
+		const ImVec2 available(ImGui::GetContentRegionAvail().x,
+			statusBarPosition.y - ImGui::GetStyle().WindowPadding.y - ImGui::GetCursorScreenPos().y);
+		const gpu::SpectrumRange span{_receiver.Source().CenterFrequency(), _receiver.Source().SampleRate()};
+		_spectrumView.Render(available, span, _spectrum.Trace(), _spectrum.Waterfall());
+		_statusBar.Render(statusBarPosition, size.x, _receiver, _sourcePicker.Error());
 	}
 	ImGui::End();
 }
 
 void MainView::RenderTopBar()
 {
+	const ImVec2 origin = ImGui::GetCursorScreenPos();
 	ImGui::PushFont(nullptr, kToolbarFontSize);
-	if (_runKey.Render(_running ? 1u : 0u) == 0)
-		_running = !_running;
+	const float barHeight = bevel::KeyGroup::Height();
+	RenderPlayKey();
 	ImGui::PopFont();
-	if (_runKey.HoveredKey() == 0)
-		ImGui::SetTooltip("%s", _running ? "Stop" : "Run");
+	ImGui::SameLine();
+	// The fields are lower than the keys
+	ImGui::SetCursorScreenPos(ImVec2(
+		ImGui::GetCursorScreenPos().x, origin.y + std::floor((barHeight - bevel::Bevel::FieldHeight()) / 2)));
+	_sourcePicker.Render();
+	ImGui::SetCursorScreenPos(origin + ImVec2(0, barHeight + ImGui::GetStyle().WindowPadding.y));
 }
 
-void MainView::RenderStatusBar()
+void MainView::RenderPlayKey()
 {
-	ImGui::PushStyleColor(ImGuiCol_Text, bevel::GetStyle().colors.mutedText);
-	const std::string status = std::format(
-		"{} · {} · {:.0f} fps", _running ? "Running" : "Stopped", _device.Name(), ImGui::GetIO().Framerate);
-	ImGui::TextUnformatted(status.c_str());
-	ImGui::PopStyleColor();
-
-	_themePicker.SetHeight(ImGui::GetTextLineHeight());
-	ImGui::SameLine(ImGui::GetContentRegionMax().x - _themePicker.Width());
-	const int picked = _themePicker.Render(_themeIndex);
-	if (picked >= 0)
+	const bool isRunning = _receiver.IsRunning();
+	const bool isAvailable = _receiver.Source().GetStatus().state != modules::SourceState::Unavailable;
+	if (_playKey.Render(isRunning ? 1u : 0u, isAvailable ? 0u : 1u) == 0)
 	{
-		_themeIndex = static_cast<size_t>(picked);
-		bevel::ApplyTheme(bevel::Themes()[_themeIndex]);
+		if (isRunning)
+			_receiver.Stop();
+		else
+			_receiver.Start();
 	}
+	if (_playKey.HoveredKey() == 0)
+		ImGui::SetTooltip("%s", isRunning ? "Stop" : "Run");
 }
 
 } // namespace ui

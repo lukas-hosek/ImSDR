@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #pragma once
 
+#include "engine/Receiver.hpp"
 #include "gpu/Device.hpp"
 #include "gpu/Instance.hpp"
 #include "gpu/Surface.hpp"
@@ -11,6 +12,8 @@
 #include "ui/LiveSpectrum.hpp"
 #include "ui/MainView.hpp"
 
+#include <filesystem>
+
 namespace app
 {
 
@@ -18,6 +21,7 @@ struct Options
 {
 	// Check every Vulkan call and report mistakes on stderr. Slow; for development.
 	bool vulkanValidation = false;
+	std::filesystem::path file; // a recording to open in the player; empty: none
 };
 
 // Owns everything and runs the main loop
@@ -26,7 +30,7 @@ class App final
 public:
 	explicit App(const Options& options);
 
-	// Returns when the user closes the window
+	// Returns when the user has closed the window and everything is finished
 	void Run();
 
 private:
@@ -39,6 +43,8 @@ private:
 	gpu::Device _device;
 	gpu::Swapchain _swapchain;
 	ui::ImGuiLayer _imgui;
+	modules::ModuleRegistry _registry;
+	engine::Receiver _receiver;
 	ui::LiveSpectrum _spectrum;
 	ui::MainView _mainView;
 };

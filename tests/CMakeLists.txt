@@ -30,6 +30,7 @@ imsdr_add_test(modules
 	SOURCES modules/FrontEndProcessorTest.cpp modules/PlayerSourceTest.cpp modules/ProcessingThreadStressTest.cpp
 		modules/ProcessingThreadTest.cpp modules/SourcePipelineTest.cpp
 	LIBRARIES imsdr_modules imsdr_player)
+imsdr_add_test(engine SOURCES engine/ReceiverTest.cpp LIBRARIES imsdr_engine imsdr_player)
 # ThreadSanitizer can't see into the GPU drivers, and reports false races between their threads
 if(NOT IMSDR_SANITIZER STREQUAL "thread")
 	imsdr_add_test(gpu SOURCES gpu/SpectrumAnalyzerTest.cpp LIBRARIES imsdr_gpu)
@@ -43,7 +44,7 @@ if(NOT IMSDR_SANITIZER STREQUAL "thread")
 		FAIL_REGULAR_EXPRESSION "vulkan (error|warning)")
 	set(gpu_tool $<TARGET_FILE:imsdr_gpu_tool>)
 endif()
-imsdr_add_test(platform SOURCES platform/ThreadsTest.cpp LIBRARIES imsdr_platform)
+imsdr_add_test(platform SOURCES platform/ProcessTest.cpp platform/ThreadsTest.cpp LIBRARIES imsdr_platform)
 
 # Runs one DSP routine over a file, so that pytest can compare it with the numpy reference
 add_executable(imsdr_dsp_tool tools/DspTool.cpp)

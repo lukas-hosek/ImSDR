@@ -287,6 +287,26 @@ TEST(AnotherFileStopsTheFirst)
 	CloseAndWait(player);
 }
 
+TEST(PlayerOpensTheSameFileAgain)
+{
+	const test::TemporaryFolder folder;
+	const std::filesystem::path path = folder.Path() / "numbers.sigmf-meta";
+	PlayerSource player;
+	player.OpenFile(path);
+	CHECK(player.GetStatus().state == SourceState::Unavailable);
+	CHECK_EQUAL(player.GetStatus().device.View(), "No file");
+
+	WriteNumberedFile(folder);
+	player.OpenFile(path);
+	CHECK(player.File() == path);
+	CHECK(player.GetStatus().state == SourceState::Stopped);
+	CHECK(player.GetStatus().error.IsEmpty());
+	// The time zone decides about the rest: it is midnight in UTC
+	CHECK(player.GetStatus().device.View().starts_with("File · recorded 202"));
+	CHECK(player.GetStatus().device.View().ends_with(":00") || player.GetStatus().device.View().ends_with("0 UTC"));
+	CloseAndWait(player);
+}
+
 TEST(LockedPlayerKeepsItsStream)
 {
 	const test::TemporaryFolder folder;
@@ -298,6 +318,8 @@ TEST(LockedPlayerKeepsItsStream)
 	CHECK(player.Settings().file == path);
 	CHECK_EQUAL(player.Settings().decimation, 2);
 	CHECK(!player.Settings().loop);
+	player.OpenFile("other.sigmf-meta");
+	CHECK(player.File() == path);
 	player.SetLock("");
 	player.SetSettings({.file = path, .decimation = 7});
 	CHECK_EQUAL(player.Settings().decimation, 4);

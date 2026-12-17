@@ -50,6 +50,17 @@ public:
 	virtual void Seek(double seconds) = 0;
 };
 
+// A source that plays files. Which one is part of its settings.
+class IFileSource
+{
+public:
+	virtual ~IFileSource() = default;
+
+	virtual const std::filesystem::path& File() const = 0; // empty: none
+	// Stops what is playing. If the file can't be played, the status says why.
+	virtual void OpenFile(const std::filesystem::path& file) = 0;
+};
+
 // An SDR or a played file. Delivers the DSP stream and the Record stream.
 class IIqSource : public IModule
 {
@@ -76,6 +87,8 @@ public:
 	virtual dsp::BlockStream& DspStream() = 0;
 	virtual dsp::BlockStream& RecordStream() = 0;
 
+	// Optional abilities, null when the source doesn't have them at the moment
+	virtual IFileSource* AsFileSource() { return nullptr; }
 	virtual ITransport* Transport() { return nullptr; }
 };
 
@@ -93,6 +106,7 @@ public:
 
 	virtual std::string_view TypeId() const = 0;
 	virtual std::string_view Name() const = 0;
+	virtual bool PlaysFiles() const { return false; } // then its sources have AsFileSource(), and the user picks a file
 	virtual std::vector<SourceDevice> Devices() const = 0; // the last known list, refreshed in the background
 	virtual std::unique_ptr<IIqSource> Create(ModuleContext& context, std::string_view deviceId) = 0;
 };

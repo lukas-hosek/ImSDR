@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** 9 of 36 steps done. Next step: 2.6.
+**Progress:** 10 of 36 steps done. Next step: 3.1.
 
 ## Rules for the work
 
@@ -66,7 +66,7 @@ At the end, a file plays with a live spectrum and waterfall.
   *Check:* equal to numpy for every size on the GPU, and on `llvmpipe` as a second driver; validation stays silent.
 - [x] **2.5 Spectrum and waterfall view.** Plates L, M. Trace, dB axis, frequency axis, waterfall history with the range of each row, palettes, zoom, level dragging.
   *Check:* tones appear at the right frequency and level; after a retune the old rows move with the axis; a level change recolours the history.
-- [ ] **2.6 Minimal engine and app.** `Receiver` with a source, `ModuleRegistry`, the Play key, source picker, file dialog. The status bar shows real values.
+- [x] **2.6 Minimal engine and app.** `Receiver` with a source, `ModuleRegistry`, the Play key, source picker, file dialog. The status bar shows real values.
   *Check:* the generated file plays from the GUI; start, stop and quit at any moment, also under AddressSanitizer.
 
 ## Part 3: HackRF
@@ -149,6 +149,10 @@ Made while planning, where the canvas leaves something open:
 | Thread priorities don't use `SDL_SetCurrentThreadPriority()` | SDL asks the desktop portal, which fails here ("pidns required but no pidfd provided"), and SDL then doesn't try `rtkit` itself. Asking `rtkit` directly works |
 | libhackrf gets a thin interface | Unplugging and errors can't be tested repeatably with the real device |
 | The steps of the frequency axis follow the space: labels are at least 80 px apart | The plate has fixed steps for its one width. They would overlap in a narrow window or with a wide span |
+| The status bar's CPU is in percent of one core | The canvas doesn't define it. `top` shows it the same way |
+| `imsdr <recording>` opens a file in the player | Tests and file managers can't use the file dialog |
+| The status bar shows why a source can't start | The plates show it only in the player's window, which the sidebar can hide |
+| Switching the source or file doesn't start the new one | Plugging a device back in doesn't either |
 | The pointer over the spectrum is the normal arrow, not a crosshair | ImGui has no crosshair |
 
 ## Checks for the user

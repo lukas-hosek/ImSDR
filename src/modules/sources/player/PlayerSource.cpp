@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "modules/sources/player/PlayerSource.hpp"
 
+#include "base/Paths.hpp"
 #include "base/Thread.hpp"
 #include "modules/SettingsJson.hpp"
 
@@ -12,23 +13,42 @@
 #include <condition_variable>
 #include <format>
 #include <mutex>
+#include <stdexcept>
 
 namespace modules
 {
 
+constexpr const char* kNoFile = "No file";
 constexpr double kBlockSeconds = 0.008;
 // If the disk or the computer stalls for longer, playing goes on from there. Catching up would flood the queues.
 constexpr auto kMaxLag = std::chrono::milliseconds(50);
 
+static std::string DescribeFile(const io::SigMfMetadata& metadata)
+{
+	const std::optional<std::chrono::system_clock::time_point>& time = metadata.captures[0].time;
+	if (!time)
+		return "File";
+	const auto minute = std::chrono::floor<std::chrono::minutes>(*time);
+	try
+	{
+		return std::format("File · recorded {:%F %H:%M}", std::chrono::zoned_time(std::chrono::current_zone(), minute));
+	}
+	catch (const std::runtime_error&) // the system has no time zones
+	{
+		return std::format("File · recorded {:%F %H:%M} UTC", minute);
+	}
+}
+
 PlayerSource::PlayerSource() : _pipeline("player front-end")
 {
-	_status.state = SourceState::Unavailable;
+	_status = {.state = SourceState::Unavailable, .device = kNoFile};
 }
 
 void PlayerSource::SetSettings(const PlayerSettings& settings)
 {
 	PlayerSettings next = settings;
-	next.decimation = static_cast<int>(std::bit_floor(static_cast<unsigned>(std::clamp(next.decimation, 1, kMaxDecimation))));
+	const int decimation = std::clamp(next.decimation, 1, kMaxDecimation);
+	next.decimation = static_cast<int>(std::bit_floor(static_cast<unsigned>(decimation)));
 	if (!_lockHolder.empty())
 	{
 		next.file = _settings.file;
@@ -41,12 +61,7 @@ void PlayerSource::SetSettings(const PlayerSettings& settings)
 	SendControl();
 
 	if (isNewFile)
-	{
-		_hasNewFile = true;
-		Stop();
-		if (_status.state == SourceState::Stopped || _status.state == SourceState::Unavailable)
-			OpenFile();
-	}
+		ChangeFile();
 	else if (isNewDecimation && _status.state == SourceState::Running)
 	{
 		_isRestarting = true;
@@ -54,13 +69,29 @@ void PlayerSource::SetSettings(const PlayerSettings& settings)
 	}
 }
 
-void PlayerSource::OpenFile()
+void PlayerSource::OpenFile(const std::filesystem::path& file)
+{
+	if (!_lockHolder.empty())
+		return;
+	// Also if it is the same file again: it may have changed on the disk, or couldn't be read before
+	_settings.file = file;
+	ChangeFile();
+}
+
+void PlayerSource::ChangeFile()
+{
+	_hasNewFile = true;
+	Stop();
+	if (_status.state == SourceState::Stopped || _status.state == SourceState::Unavailable)
+		ReadFile();
+}
+
+void PlayerSource::ReadFile()
 {
 	_hasNewFile = false;
 	_reader.reset();
 	_stoppedPosition = 0;
-	_status.state = SourceState::Unavailable;
-	_status.error = {};
+	_status = {.state = SourceState::Unavailable, .device = kNoFile};
 	if (_settings.file.empty())
 		return;
 	std::expected<io::SigMfReader, std::string> reader = io::SigMfReader::Open(_settings.file);
@@ -71,6 +102,7 @@ void PlayerSource::OpenFile()
 	}
 	_reader = std::move(*reader);
 	_status.state = SourceState::Stopped;
+	_status.device = std::string_view(DescribeFile(_reader->Metadata()));
 	// All decimations divide it, so that every block gives a whole number of samples
 	const int samples = static_cast<int>(_reader->Metadata().sampleRate * kBlockSeconds);
 	_blockSamples = std::max(1, samples / kMaxDecimation) * kMaxDecimation;
@@ -145,7 +177,7 @@ void PlayerSource::Update()
 	if (_status.state == SourceState::Stopped)
 	{
 		if (_hasNewFile)
-			OpenFile();
+			ReadFile();
 		if (_isClosing)
 			_pipeline.Close();
 	}
@@ -197,7 +229,7 @@ double PlayerSource::SampleRate() const
 
 std::string PlayerSource::DescribeHardware() const
 {
-	const std::string name = _settings.file.filename().string();
+	const std::string name = base::ToUtf8(_settings.file.filename());
 	if (!_reader || _reader->Metadata().description.empty())
 		return std::format("Copied from {}", name);
 	return std::format("Copied from {}: {}", name, _reader->Metadata().description);
@@ -303,7 +335,8 @@ void PlayerSource::Play(std::stop_token stop, uint64_t position)
 	_pipeline.EndRun(end);
 }
 
-std::optional<int> PlayerSource::ReadBlock(dsp::Block& block, uint64_t& position, const Control& control, bool hasJumped)
+std::optional<int> PlayerSource::ReadBlock(
+	dsp::Block& block, uint64_t& position, const Control& control, bool hasJumped)
 {
 	const io::SigMfMetadata& metadata = _reader->Metadata();
 	const size_t sampleBytes = static_cast<size_t>(dsp::BytesPerSample(metadata.format));
@@ -311,10 +344,11 @@ std::optional<int> PlayerSource::ReadBlock(dsp::Block& block, uint64_t& position
 	block.Prepare(info, metadata.format, _blockSamples);
 	const std::span<std::byte> bytes = block.WritableBytes();
 
+	const uint64_t blockSamples = static_cast<uint64_t>(_blockSamples);
 	uint64_t filled = 0;
-	while (filled < static_cast<uint64_t>(_blockSamples))
+	while (filled < blockSamples)
 	{
-		const uint64_t count = std::min(static_cast<uint64_t>(_blockSamples) - filled, _reader->SampleCount() - position);
+		const uint64_t count = std::min(blockSamples - filled, _reader->SampleCount() - position);
 		if (!_reader->Read(position, bytes.subspan(filled * sampleBytes, count * sampleBytes)))
 			return std::nullopt;
 		filled += count;

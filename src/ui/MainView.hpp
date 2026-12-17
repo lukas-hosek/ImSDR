@@ -2,14 +2,14 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #pragma once
 
+#include "engine/Receiver.hpp"
 #include "ui/LiveSpectrum.hpp"
+#include "ui/SourcePicker.hpp"
 #include "ui/SpectrumView.hpp"
+#include "ui/StatusBar.hpp"
 
-#include <cstddef>
 #include <imgui.h>
 #include <imgui_bevel/KeyGroup.hpp>
-#include <imgui_bevel/ThemePicker.hpp>
-#include <string>
 
 namespace ui
 {
@@ -18,7 +18,8 @@ namespace ui
 class MainView final
 {
 public:
-	MainView(const gpu::Device& device, LiveSpectrum& spectrum);
+	MainView(const platform::Window& window, const gpu::Device& device, const modules::ModuleRegistry& registry,
+		engine::Receiver& receiver, LiveSpectrum& spectrum);
 
 	// Lays the view out in the given part of the window. It must not assume that this starts at 0, 0: a custom title
 	// bar may come above it later.
@@ -26,15 +27,14 @@ public:
 
 private:
 	void RenderTopBar();
-	void RenderStatusBar();
+	void RenderPlayKey();
 
-	const gpu::Device& _device;
+	engine::Receiver& _receiver;
 	LiveSpectrum& _spectrum;
+	bevel::KeyGroup _playKey;
+	SourcePicker _sourcePicker;
 	SpectrumView _spectrumView;
-	bevel::KeyGroup _runKey;
-	bevel::ThemePicker _themePicker{"theme"};
-	size_t _themeIndex = 0;
-	bool _running = false;
+	StatusBar _statusBar;
 };
 
 } // namespace ui

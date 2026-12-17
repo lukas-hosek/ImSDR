@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "app/App.hpp"
+#include "base/Thread.hpp"
+#include "platform/Threads.hpp"
 
 #include <cstdio>
 #include <exception>
@@ -14,13 +16,16 @@ int main(int argc, char** argv)
 	{
 		if (argument == "--vulkan-validation")
 			options.vulkanValidation = true;
+		else if (!argument.starts_with("-") && options.file.empty())
+			options.file = argument;
 		else
 		{
-			std::fprintf(stderr, "usage: %s [--vulkan-validation]\n", argv[0]);
+			std::fprintf(stderr, "usage: %s [--vulkan-validation] [recording]\n", argv[0]);
 			return 2;
 		}
 	}
 
+	base::InstallThreadSetup(platform::SetUpThread);
 	try
 	{
 		app::App(options).Run();

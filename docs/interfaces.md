@@ -4,7 +4,7 @@ How sources, demodulators and the baseband recorder connect to the rest of ImSDR
 
 This file describes the current state, not its history. When an interface changes during implementation, change it here too.
 
-Status: "Building blocks", `IModule`, "Sources" and the player are implemented. The rest is a draft.
+Status: "Building blocks", `IModule`, "Sources", the player, and the active source in `engine::Receiver` are implemented. The rest is a draft.
 
 ## Overview
 
@@ -531,6 +531,17 @@ public:
 	virtual void Seek(double seconds) = 0;
 };
 
+// A source that plays files. Which one is part of its settings.
+class IFileSource
+{
+public:
+	virtual ~IFileSource() = default;
+
+	virtual const std::filesystem::path& File() const = 0; // empty: none
+	// Stops what is playing. If the file can't be played, the status says why.
+	virtual void OpenFile(const std::filesystem::path& file) = 0;
+};
+
 class IIqSource : public IModule
 {
 public:
@@ -555,6 +566,8 @@ public:
 	virtual dsp::BlockStream& DspStream() = 0;
 	virtual dsp::BlockStream& RecordStream() = 0;
 
+	// Optional abilities, null when the source doesn't have them at the moment
+	virtual IFileSource* AsFileSource() { return nullptr; }
 	virtual ITransport* Transport() { return nullptr; }
 };
 
@@ -572,6 +585,7 @@ public:
 
 	virtual std::string_view TypeId() const = 0;
 	virtual std::string_view Name() const = 0;
+	virtual bool PlaysFiles() const { return false; } // then its sources have AsFileSource(), and the user picks a file
 	virtual std::vector<SourceDevice> Devices() const = 0; // the last known list, refreshed in the background
 	virtual std::unique_ptr<IIqSource> Create(ModuleContext& context, std::string_view deviceId) = 0;
 };
@@ -591,6 +605,8 @@ public:
 - The centre frequency and the converter belong to the engine, so a source's saved state contains neither.
 - Every device keeps its own settings: the engine stores a source's state by `TypeId()` and device id. The PPM correction, for example, is right for one HackRF only.
 - The source picker is the only place to switch devices. A source's panel just shows the serial number.
+- Choosing a source that plays files opens the file dialog first, also when that source is already active. The source only changes once a file is picked. Opening the file that is already open reads it again.
+- A new source or a new file is stopped until the user presses Play.
 - A source's `Health()` is that of the raw queue in front of its front-end. Samples lost there are missing for everyone, but are counted only there. The source's row in the tooltip adds them to the hardware's gaps.
 - **While it is locked**, the HackRF refuses changes to the sample rate, decimation, baseband filter, clock source and PPM correction. Its panel greys them out and names the module that holds the lock. Gains, Preamp, Bias-T and DC block stay usable. The player refuses changes to the decimation and to its file's rate and centre, but can still jump: a file can be played again.
 - All libhackrf calls run on one device control thread, owned by the HackRF's provider. It opens and sets up the device, looks for devices once a second, and polls the loss counter.
@@ -802,7 +818,7 @@ void RadioPanel::DrawBody()
 
 `engine::Receiver` lives on the main thread and is the only owner of modules. It does everything that involves more than one of them:
 
-- **Active source:** creates it, starts and stops it, and connects the demodulators and the recorder to its streams.
+- **Active source:** creates it, starts and stops it, and connects the spectrum, the demodulators and the recorder to its streams. There is always one: without any device it is the player. Play pressed while the source is still stopping is remembered, and the source starts as soon as it has stopped.
 - **Frequencies:** owns the SDR's centre frequency and the converter, and calls `Tune()`. With the player, it takes the centre frequency from the source instead, and passes an empty converter to all modules: a file already stores the RF. The converter key is greyed out, and the user's choice comes back with the next SDR.
 - **Span rules:** keeps every band inside the span, through `ITunable`.
 - **SDR lock:** holds it as long as a module needs it, see below.

@@ -14,10 +14,12 @@ enum class TextRole
 	SectionHeading,
 	// The label of a small sample key, such as a theme picker's "Aa"
 	KeySample,
+	// Set apart from the text beside it, such as the note of a combo box's option
+	Note,
 };
 
-// Pushes the role's face and size. A face the app didn't set falls back: semiBold to regular, regular to the current
-// font. Pop it with ImGui::PopFont().
+// Pushes the role's face and size. A face the app didn't set falls back: semiBold and italic to regular, regular
+// to the current font. Pop it with ImGui::PopFont().
 void PushTextFont(TextRole role);
 
 // Pushes the role's font for the lifetime of the object

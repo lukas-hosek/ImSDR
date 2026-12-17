@@ -192,6 +192,8 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 - A gap counts only where it happened. Samples lost in the raw queue in front of the front-end are missing for every radio, but count once, for the HackRF.
 - A tooltip breaks both down per module (plate P on the canvas). The HackRF's row shows the raw queue in front of the front-end.
 - Each thread keeps its own atomic counters and the UI only reads them.
+- **CPU**: what all threads of ImSDR together need, in percent of one core, as in `top`. So it can be over 100 %.
+- The text at the left end describes the source's hardware or file. If the source can't start or has stopped by itself, the reason takes its place.
 
 ## Audio
 

@@ -9,6 +9,15 @@
 namespace bevel
 {
 
+// One row of a ComboBox's list
+struct ComboOption
+{
+	std::string label;
+	// Small and italic at the row's right end, such as why the option can't be picked
+	std::string note;
+	bool enabled = true;
+};
+
 // A drop-down list: a sunken well showing the current option and an arrow; a click opens the options in a raised
 // list under it. Takes the next item width (ImGui::SetNextItemWidth) and a form field's height. The caller owns the
 // selection and maps its index to a value.
@@ -22,11 +31,20 @@ public:
 	// another option.
 	bool Render(int& selectedIndex, std::span<const std::string> options);
 
+	// For options that do more than choose a value, such as one that opens a dialog. The field shows any text as its
+	// preview, and the caller decides what a click means. Returns the index of the option clicked this frame, also if
+	// it is the selected one, or -1.
+	int Render(const std::string& preview, int selectedIndex, std::span<const ComboOption> options);
+
 private:
+	// The field at the cursor; returns the list's popup if it is open, or 0
+	ImGuiID RenderField(const char* preview, ImRect& field) const;
 	static void DrawField(ImDrawList* draw, const ImRect& field, const char* preview, bool hovered);
-	// The open list; returns true when an option other than selectedIndex was picked
-	static bool RenderOptions(
-		ImGuiID popupId, const ImRect& field, int& selectedIndex, std::span<const std::string> options);
+	// The open list; returns the option clicked, or -1
+	static int RenderList(
+		ImGuiID popupId, const ImRect& field, int selectedIndex, std::span<const ComboOption> options);
+	// Returns true when it was clicked
+	static bool RenderOption(const ComboOption& option, bool selected);
 
 	std::string _id;
 };

@@ -27,7 +27,7 @@ struct PlayerSettings
 };
 
 // Plays a SigMF recording as if it was being received now. It can't be tuned: the file says what its RF is.
-class PlayerSource final : public IIqSource, public ITransport
+class PlayerSource final : public IIqSource, public IFileSource, public ITransport
 {
 public:
 	static constexpr std::string_view kTypeId = "player";
@@ -64,6 +64,10 @@ public:
 	dsp::BlockStream& DspStream() override { return _pipeline.DspStream(); }
 	dsp::BlockStream& RecordStream() override { return _pipeline.RecordStream(); }
 
+	IFileSource* AsFileSource() override { return this; }
+	const std::filesystem::path& File() const override { return _settings.file; }
+	void OpenFile(const std::filesystem::path& file) override; // ignored while the source is locked
+
 	ITransport* Transport() override { return _reader ? this : nullptr; }
 	double Duration() const override;
 	double Position() const override;
@@ -88,7 +92,8 @@ private:
 
 	uint64_t PositionSample() const;
 	void SendControl();
-	void OpenFile();
+	void ChangeFile();
+	void ReadFile();
 	void BeginRun();
 	void RequestEnd(dsp::RunEnd end);
 
@@ -124,6 +129,7 @@ class PlayerProvider final : public ISourceProvider
 public:
 	std::string_view TypeId() const override { return PlayerSource::kTypeId; }
 	std::string_view Name() const override { return "Baseband player"; }
+	bool PlaysFiles() const override { return true; }
 	std::vector<SourceDevice> Devices() const override { return {{.id = "", .label = "Baseband player"}}; }
 	std::unique_ptr<IIqSource> Create(ModuleContext&, std::string_view) override;
 };

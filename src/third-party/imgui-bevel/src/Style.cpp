@@ -106,6 +106,9 @@ void PushTextFont(TextRole role)
 	case TextRole::SectionHeading:
 		ImGui::PushFont(fonts.semiBold != nullptr ? fonts.semiBold : fonts.regular, fonts.captionSize);
 		return;
+	case TextRole::Note:
+		ImGui::PushFont(fonts.italic != nullptr ? fonts.italic : fonts.regular, fonts.captionSize);
+		return;
 	}
 }
 
