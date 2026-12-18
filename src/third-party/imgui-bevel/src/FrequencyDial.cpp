@@ -5,6 +5,7 @@
 #include "imgui_bevel/Style.hpp"
 #include <algorithm>
 #include <cctype>
+#include <cfloat>
 #include <charconv>
 #include <cmath>
 #include <cstdio>
@@ -61,6 +62,9 @@ void PushLabelFont()
 	ImGui::PushFont(fonts.semiBold != nullptr ? fonts.semiBold : fonts.regular, kLabelSize);
 }
 
+// In the current font. CalcTextSize() rounds up, which would add up over the places.
+float DigitWidth() { return ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize(), FLT_MAX, 0.0f, "0").x; }
+
 // The top of something in the middle of the well
 float CentredTop(const ImRect& well, float height) { return std::floor(well.GetCenter().y - height * 0.5f); }
 
@@ -90,7 +94,7 @@ FrequencyDial::Layout FrequencyDial::CalculateLayout(ImVec2 origin, DialState st
 	}
 	layout.digitsLeft = x;
 	ImGui::PushFont(fonts.regular, _digitSize);
-	layout.placeWidth = std::round(ImGui::CalcTextSize("0").x + 2.0f * kDigitPadding * DpiScale());
+	layout.placeWidth = std::round(DigitWidth() + 2.0f * kDigitPadding * DpiScale());
 	ImGui::PopFont();
 	layout.digitsRight = x + layout.placeWidth * static_cast<float>(kPlaceCount);
 	ImGui::PushFont(fonts.regular, kUnitSize);
@@ -292,7 +296,7 @@ void FrequencyDial::DrawDigits(ImDrawList* draw, const Layout& layout, int64_t h
 		++firstLit;
 
 	ImGui::PushFont(GetStyle().fonts.regular, _digitSize);
-	float padding = std::round((layout.placeWidth - ImGui::CalcTextSize("0").x) * 0.5f);
+	float padding = std::round((layout.placeWidth - DigitWidth()) * 0.5f);
 	for (int index = 0; index < kDigitCount; ++index)
 	{
 		ImRect digit = DigitRect(layout, index);

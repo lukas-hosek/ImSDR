@@ -33,6 +33,8 @@ endif()
 # call LoadDefaultFonts() only because a static archive pulls in object files on demand.
 add_library(imgui_bevel STATIC
 	src/Style.cpp
+	src/EmSquare.cpp
+	src/Paragraph.cpp
 	src/Bevel.cpp
 	src/KeyGroup.cpp
 	src/SegmentedControl.cpp

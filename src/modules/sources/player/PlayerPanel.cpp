@@ -7,10 +7,13 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <format>
 #include <imgui.h>
 #include <imgui_bevel/Form.hpp>
 #include <imgui_bevel/GreyedOut.hpp>
+#include <imgui_bevel/Paragraph.hpp>
+#include <imgui_bevel/Style.hpp>
 
 namespace modules
 {
@@ -18,6 +21,9 @@ namespace modules
 // What the user can choose in place of the file's own format
 constexpr std::array kChosenFormats = {
 	dsp::SampleFormat::Ci8, dsp::SampleFormat::Cu8, dsp::SampleFormat::Ci16, dsp::SampleFormat::Cf32};
+
+// At 1x scale, between the file's name and what it holds
+constexpr float kFileNameGap = 3.0f;
 
 PlayerPanel::PlayerPanel(PlayerSource& source, IPanelHost& host) : _source(source), _host(host)
 {
@@ -47,9 +53,12 @@ void PlayerPanel::DrawFile() const
 {
 	if (!_source.File().empty())
 	{
-		ImGui::PushTextWrapPos(0);
-		ImGui::TextUnformatted(base::ToUtf8(_source.File().filename()).c_str());
-		ImGui::PopTextWrapPos();
+		// Closer to the line below it than the rows of the form are to each other
+		ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, std::round(kFileNameGap * bevel::DpiScale()));
+		ImGui::PushFont(nullptr, bevel::GetStyle().fonts.smallSize);
+		bevel::Paragraph(base::ToUtf8(_source.File().filename()).c_str(), ImGui::GetContentRegionAvail().x);
+		ImGui::PopFont();
+		ImGui::PopStyleVar();
 	}
 	if (const io::SigMfMetadata* const metadata = _source.PlayedMetadata())
 	{
@@ -81,13 +90,13 @@ void PlayerPanel::DrawSettings()
 		if (_centerField.Render(center, 0, 1e5))
 			overrides.centerFrequency = center * 1e6;
 	}
-	bevel::Form::Rule();
+	bevel::Form::Rule(kSettingsRuleMargin);
 
 	const bool isChanged = !overrides.IsEmpty();
 	if (bevel::Form::ButtonRow(isChanged ? "Changed here" : "Read from .sigmf-meta", _openButton))
 		_host.AskForFile(_source);
 	if (ImGui::IsItemHovered())
-		ImGui::SetTooltip("Another file, or this one again as it is");
+		bevel::Tooltip("Another file, or this one again as it is");
 	if (settings != _source.Settings())
 		_source.SetSettings(settings);
 }

@@ -15,9 +15,10 @@ namespace ui
 
 // Sizes in px at 1x scale
 constexpr float kTagFontSize = 11.0f;
-constexpr ImVec2 kTagPadding(7, 3);
+// Between a tag's outer edge and its text: the border and the line height of the plates count too
+constexpr ImVec2 kTagPadding(8, 5);
 constexpr float kTagTop = 8;
-constexpr ImVec2 kEdgeTagPadding(6, 3);
+constexpr ImVec2 kEdgeTagPadding(7, 4.5f);
 constexpr float kEdgeTagGap = 8;
 constexpr float kEdgeTagRise = 22; // its top above the grips
 constexpr float kCenterZoneWidth = 12;
@@ -253,6 +254,7 @@ void BandOverlay::DrawEdgeTag(const ImRect& spectrum, const FrequencyAxis& axis,
 	draw->PushClipRect(spectrum.Min, spectrum.Max, true);
 
 	const std::string text = std::format("{} {:.0f} Hz", isLow ? "low" : "high", std::abs(offset));
+	ImGui::PushFont(nullptr, kTagFontSize);
 	const ImVec2 padding(Scaled(kEdgeTagPadding.x), Scaled(kEdgeTagPadding.y));
 	const ImVec2 size = ImGui::CalcTextSize(text.c_str()) + padding * 2;
 	const float gap = Scaled(kEdgeTagGap);
@@ -261,6 +263,7 @@ void BandOverlay::DrawEdgeTag(const ImRect& spectrum, const FrequencyAxis& axis,
 	const ImVec2 min(left, std::round(spectrum.Min.y + spectrum.GetHeight() * kEdgeTagLevel) - Scaled(kEdgeTagRise));
 	bevel::Bevel::DrawTag(draw, ImRect(min, min + size));
 	draw->AddText(min + padding, color, text.c_str());
+	ImGui::PopFont();
 	draw->PopClipRect();
 }
 

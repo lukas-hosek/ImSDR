@@ -11,7 +11,7 @@ The first version is being built on the branch `impl`, following `docs/plan.md`:
 - Read it with the claude-artifacts tools `list_files` and `read_file` (`read_artifact` doesn't show its content). `project/canvas.json` has the pages, plate titles and all the notes; each plate is `project/<Name>.dc.html`
 - Pages that show what is implemented, with a ✓ in front of each title: "Current state" (`hybrid`: main window plates A to S, popovers, and the decisions and behaviour notes), "Popover behaviour" (`popovers`), "imgui-bevel controls" (`controls`)
 - Page "Not implemented yet" (`window`): the title bar with tabs, and sources, decoders and formats for later. When one is built, its plates and notes move to the other pages
-- Letters in the app are about a quarter smaller than on the plates at the same font size, because ImGui counts a font's size as the height of its line. Compare positions and sizes of controls, not of text
+- The app has the sizes of the plates, also of the text: a font size means the same in both. Use the `design-sync` skill (`.claude/skills/design-sync`) when you implement a plate, and when you update the canvas to the app. It builds on the one of imgui-bevel, which says how CSS sizes become those in the code, and measures plates
 - Most Hybrid* plates are thin variants that mount `Hybrid.dc.html`; `Spectrum.dc.html` is the shared spectrum + waterfall
 - The controls are designed in the Design System "imgui-bevel": https://claude.ai/artifact/N2LaX7UvqztMoBiP9RSoWe (slug `aa3fb890-278e-4d7f-968a-ef03dbdc9d97`)
 - `docs/architecture.md` has the non-UI side of the design: streams, threads, modules, DSP, recording formats. Read it before working on sources, demodulators or the recorder
@@ -113,7 +113,7 @@ The user's own library of bevelled ImGui controls (github.com/lukas-hosek/imgui-
 - Change it freely whenever ImSDR needs a new control, a fix or a new look, and commit it like any ImSDR file. Read its own `.claude/CLAUDE.md` first
 - New generic controls belong in the library, not in ImSDR. The canvas's `controls` page shows those that were made for ImSDR: FrequencyDial, Splitter, ScrollBar, LevelMeter, SidePanel with its sections, Rail, ScrubBar, EditableList, and DockWindow with Form for a module's window
 - Keep it free of ImSDR: no ImSDR names, includes or examples
-- wifiscan also uses and develops it, on the `wifiscan` branch. The branches meet in `main`, so don't break the existing controls or the look of Navy
+- wifiscan also uses and develops it, on the `wifiscan` branch. The branches meet in `main`, so don't break the existing controls. Its look may change: the user brings wifiscan in line when it gets the change
 - Publish only when the user asks: `git subtree push --prefix=src/third-party/imgui-bevel git@github.com:lukas-hosek/imgui-bevel.git imsdr`. Merging `imsdr` into `main` is a separate step, as the user says
 - Bring in changes made elsewhere: `git subtree pull --prefix=src/third-party/imgui-bevel git@github.com:lukas-hosek/imgui-bevel.git main`
 - Never use `--squash` on this prefix: `subtree split` and `push` rely on the full history

@@ -24,7 +24,9 @@ constexpr float kGrabInsetY = 2.0f;
 constexpr ImVec2 kMarkerSize(2.0f, 7.0f);
 // A marker stands a little over the well's top edge, so that it shows even where the envelope is high
 constexpr float kMarkerRise = 1.0f;
-constexpr ImVec2 kTagPadding(6.0f, 3.0f);
+constexpr float kTagFontSize = 10.0f;
+// Between the outer edge and the text, so with the border
+constexpr ImVec2 kTagPadding(7.0f, 4.0f);
 // Between the tag and the well under it
 constexpr float kTagGap = 6.0f;
 // The envelope is only a backdrop: it must not drown the tint of the played part
@@ -145,7 +147,7 @@ void ScrubBar::DrawEnvelope(ImDrawList* draw, const ImRect& track, std::span<con
 
 void ScrubBar::DrawHoveredTime(ImDrawList* draw, const ImRect& well, float x, double time)
 {
-	detail::ScopedFont font(detail::TextRole::Caption);
+	ImGui::PushFont(GetStyle().fonts.regular, kTagFontSize);
 	std::string text = FormatTime(time);
 	ImVec2 padding(Scaled(kTagPadding.x), Scaled(kTagPadding.y));
 	ImVec2 size = ImGui::CalcTextSize(text.c_str()) + padding * 2.0f;
@@ -153,6 +155,7 @@ void ScrubBar::DrawHoveredTime(ImDrawList* draw, const ImRect& well, float x, do
 	ImVec2 min(left, well.Min.y - Scaled(kTagGap) - size.y);
 	Bevel::DrawTag(draw, ImRect(min, min + size));
 	draw->AddText(min + padding, GetStyle().colors.accentText, text.c_str());
+	ImGui::PopFont();
 }
 
 } // namespace bevel

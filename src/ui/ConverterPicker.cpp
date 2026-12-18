@@ -10,6 +10,7 @@
 #include <format>
 #include <imgui_bevel/Bevel.hpp>
 #include <imgui_bevel/GreyedOut.hpp>
+#include <imgui_bevel/Paragraph.hpp>
 #include <imgui_bevel/Style.hpp>
 #include <span>
 #include <string>
@@ -23,7 +24,8 @@ using Mixing = dsp::Converter::Mixing;
 // At 1x scale
 constexpr float kPopoverWidth = 410.0f;
 constexpr bevel::EditableListColumns kPresetColumns = {.value = 112.0f, .note = 76.0f};
-constexpr float kControlColumn = 84.0f;
+constexpr float kControlColumn = 14.0f + 84.0f; // the popover's padding, then the labels
+constexpr float kRuleMargin = 1.0f;
 constexpr float kLoDialHeight = 28.0f;
 constexpr float kLoDigitSize = 16.0f;
 
@@ -123,7 +125,7 @@ void ConverterPicker::Render(const ImRect& popoverArea)
 		const bevel::GreyedOut greyedOut(!lockHolder.empty());
 		RenderPresets();
 	}
-	bevel::Form::Rule();
+	bevel::Form::Rule(kRuleMargin);
 	bevel::Form::Section("MANUAL");
 	RenderManual(!lockHolder.empty());
 	if (!lockHolder.empty())
@@ -141,7 +143,7 @@ void ConverterPicker::RenderKey()
 		_popover.Open();
 	// The key is the last item, and greyed out it can still explain itself
 	if (ImGui::IsItemHovered())
-		ImGui::SetTooltip("%s", isFile ? "Not used with a file: it already stores the RF" : "Converter");
+		bevel::Tooltip(isFile ? "Not used with a file: it already stores the RF" : "Converter");
 }
 
 void ConverterPicker::RenderPresets()

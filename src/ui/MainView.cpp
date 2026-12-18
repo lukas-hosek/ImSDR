@@ -11,6 +11,7 @@
 #include <format>
 #include <imgui_bevel/Bevel.hpp>
 #include <imgui_bevel/Icons.hpp>
+#include <imgui_bevel/Paragraph.hpp>
 #include <imgui_bevel/Splitter.hpp>
 #include <imgui_bevel/Style.hpp>
 #include <optional>
@@ -141,7 +142,7 @@ void MainView::RenderPlayKey()
 			_receiver.Start();
 	}
 	if (_playKey.HoveredKey() == 0)
-		ImGui::SetTooltip("%s", isRunning ? "Stop" : "Run");
+		bevel::Tooltip(isRunning ? "Stop" : "Run");
 }
 
 void MainView::RenderSdrDial()
@@ -178,7 +179,7 @@ void MainView::RenderDemodulatorDial()
 void MainView::ExplainLock(const bevel::FrequencyDial& dial, bevel::DialState state) const
 {
 	if (state == bevel::DialState::Locked && dial.IsHovered())
-		ImGui::SetTooltip("%s", modules::LockText(_receiver.LockHolder()).c_str());
+		bevel::Tooltip(modules::LockText(_receiver.LockHolder()).c_str());
 }
 
 void MainView::RenderDisplayPopover(const ImRect& popoverArea)

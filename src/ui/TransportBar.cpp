@@ -9,6 +9,7 @@
 #include <cmath>
 #include <imgui_bevel/Bevel.hpp>
 #include <imgui_bevel/Icons.hpp>
+#include <imgui_bevel/Paragraph.hpp>
 #include <imgui_bevel/Style.hpp>
 
 namespace ui
@@ -114,7 +115,7 @@ void TransportBar::RenderPlayKeys(modules::ITransport* transport)
 	}
 	static constexpr std::array<const char*, 3> kTooltips = {"To the start", "Play", "Stop"};
 	if (const int hovered = _playKeys.HoveredKey(); hovered >= 0)
-		ImGui::SetTooltip("%s", kTooltips[static_cast<size_t>(hovered)]);
+		bevel::Tooltip(kTooltips[static_cast<size_t>(hovered)]);
 }
 
 void TransportBar::RenderEjectKey(const std::optional<engine::SourceId>& sdr)
@@ -122,7 +123,7 @@ void TransportBar::RenderEjectKey(const std::optional<engine::SourceId>& sdr)
 	if (_ejectKey.Render(0, sdr ? 0u : 1u) == 0 && sdr)
 		_receiver.SelectSource(*sdr);
 	if (_ejectKey.HoveredKey() == 0)
-		ImGui::SetTooltip("Close the file, back to the SDR");
+		bevel::Tooltip("Close the file, back to the SDR");
 }
 
 } // namespace ui

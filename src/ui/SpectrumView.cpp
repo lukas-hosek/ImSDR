@@ -214,10 +214,10 @@ void SpectrumView::DrawLevelGrid(ImDrawList* draw, const ImRect& area) const
 float SpectrumView::RenderLevelLimit(const char* id, const ImRect& area, bool isTop, float level)
 {
 	const std::string text = std::format("{:.0f} dB", level);
-	const ImVec2 padding(Scaled(5), Scaled(2));
+	const ImVec2 padding(Scaled(5), Scaled(3));
 	const ImVec2 size = ImGui::CalcTextSize(text.c_str()) + padding * 2;
-	const float margin = Scaled(2);
-	const ImVec2 min(area.Min.x + margin, isTop ? area.Min.y + margin : area.Max.y - margin - size.y);
+	const ImVec2 margin(Scaled(3), Scaled(2));
+	const ImVec2 min(area.Min.x + margin.x, isTop ? area.Min.y + margin.y : area.Max.y - margin.y - size.y);
 	ImGui::SetCursorScreenPos(min);
 	ImGui::InvisibleButton(id, size);
 	const bool isDragged = ImGui::IsItemActive();

@@ -33,7 +33,7 @@ struct EditableRow
 	std::string tooltip{};
 };
 
-// How wide the other columns are, in px at 1x scale. One of no width isn't drawn.
+// How wide the other columns are, in px at 1x scale, without the gaps between them. One of no width isn't drawn.
 struct EditableListColumns
 {
 	float key = 0.0f;

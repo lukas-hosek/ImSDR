@@ -26,13 +26,13 @@ struct HackRfPanelTester
 	};
 
 	// Of the sliders' tracks
-	static constexpr float kLeftEnd = 94;
+	static constexpr float kLeftEnd = modules::kPanelControlColumn + 10;
 	static constexpr float kRightEnd = 336;
 
 	const HackRfSettings& Settings() const { return source.Settings(); }
 
-	std::vector<ImVec2> ControlsFromTheTop() { return gui.FindControls({130, 0}, {130, 400}); }
-	std::vector<ImVec2> KeysBeside(ImVec2 first) { return gui.FindControls({84, first.y}, {400, first.y}); }
+	std::vector<ImVec2> ControlsFromTheTop() { return gui.FindControls({140, 0}, {140, 400}); }
+	std::vector<ImVec2> KeysBeside(ImVec2 first) { return gui.FindControls({modules::kPanelControlColumn, first.y}, {400, first.y}); }
 
 	test::HackRfDesk desk{{kSerial}};
 	modules::HackRfControl control{std::make_unique<test::FakeHackRfLibrary>(desk), 20ms};
@@ -126,7 +126,7 @@ TEST(HackRfPanelSetsTheFilter)
 	const auto pick = [&tester, field](int row)
 	{
 		tester.gui.Click(field);
-		const std::vector<ImVec2> rows = tester.gui.FindControls({130, field.y + 14}, {130, field.y + 110});
+		const std::vector<ImVec2> rows = tester.gui.FindControls({140, field.y + 14}, {140, field.y + 110});
 		tester.gui.Click(rows[static_cast<size_t>(row)]);
 		CHECK(!ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup));
 	};
@@ -160,7 +160,7 @@ TEST(HackRfPanelSetsPpmAndResetsEverything)
 {
 	HackRfPanelTester tester;
 	tester.isSettings = true;
-	const std::vector<ImVec2> fields = tester.gui.FindControls({130, 0}, {130, 400});
+	const std::vector<ImVec2> fields = tester.gui.FindControls({140, 0}, {140, 400});
 	CHECK_EQUAL(fields.size(), 1u);
 	tester.gui.Click(fields[0]);
 	tester.gui.Type("-12.5");
@@ -206,7 +206,7 @@ TEST(HackRfPanelGreysOutWhatIsLocked)
 
 	tester.isSettings = true;
 	tester.source.SetLock("");
-	const ImVec2 ppm = tester.gui.FindControls({130, 0}, {130, 400}).at(0);
+	const ImVec2 ppm = tester.gui.FindControls({140, 0}, {140, 400}).at(0);
 	const ImVec2 reset = tester.gui.FindControls({310, 0}, {310, 400}).at(1);
 	CHECK(tester.gui.CanUse(ppm));
 	CHECK(tester.gui.CanUse(reset));

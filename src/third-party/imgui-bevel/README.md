@@ -35,6 +35,7 @@ Colour themes switch at runtime. **Navy** is the default; **Crimson** (dark), **
 | `SidePanel` | A column of docked windows under a heading with a key that folds it. Headings with keys, such as one that adds a window, can stand between the windows. When they don't fit, they scroll together, with a scrollbar in the same style. The last ones can stand at the bottom of the column while there is room. |
 | `Rail` | A side panel folded to a narrow strip of icon keys, such as one for each window, which can fly the window out as a popover. The last keys can stand at its bottom. |
 | `Form` | The layout inside a popover or a docked window: headings, also with keys at their right end, labelled rows of controls, keys or text, rows without a label that give the control the whole width, small print and etched rules. A note with a padlock says why something can't be changed. A row can end with its unit, or with a small mark that explains it in a tooltip. Small print can have a button beside it, as a dialog needs it. |
+| `Paragraph` | Text of several lines, which breaks at a given width, with a line height that you choose in `GetStyle().fonts.lineHeight`. `Tooltip` shows one in a tooltip, in the same size wherever it is called. |
 | `GreyedOut` | Greys out whatever is drawn while it exists, such as a slider, a field or a list that can't be used at the moment. |
 | `EtchedPanel` | A child window framed by an etched groove. |
 | `Splitter` | The gap between two regions, with an etched grip. Dragging it moves the boundary, and a double click restores the default. |
@@ -196,6 +197,11 @@ A light theme spells every field. Keep its surface off white so the lit edge has
     ImGui::PopFont();
     ```
 - **Sizes** are px at 1x scale. ImGui multiplies them by `style.FontScaleDpi`.
+- **Sizes from a design:** a size means the same as in CSS and design tools, so you can copy it. ImGui itself counts the height of a line as the size of a font, where CSS counts the em square, and draws the same size smaller: JetBrains Mono by a quarter. `LoadDefaultFonts()` and `AddEmbeddedFont()` make up for it.
+  - A line is as tall as the size, as with `line-height: 1`, and the baseline is where CSS has it, to half a pixel.
+  - Text of several lines, such as small print, has a line height of 1.4. Set `GetStyle().fonts.lineHeight` for another one.
+  - Fonts that you add with ImGui's own functions keep ImGui's sizes. With another font loader than ImGui's default, `stb_truetype`, the letters stand a little too high.
+  - With Claude Code, the skill `design-sync` in `.claude/skills` keeps an app and its design in step: it knows how CSS sizes become those in the code, and measures the pages of a design. Claude Code finds it in a subtree of your project as well.
 - **`imgui_bevel_embed_fonts()`** compiles your own font files into your binary the same way:
 
   ```cmake

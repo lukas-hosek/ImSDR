@@ -52,7 +52,7 @@ TEST(HealthTooltipShowsEachModuleAndTheSpectrumApart)
 	const ImRect frame = HealthTooltipTester::Frame();
 	CHECK_NEAR(frame.Max.y, 600, 3);
 	CHECK_NEAR(frame.GetCenter().x, HealthTooltipTester::kAnchor.x, 1);
-	CHECK_NEAR(frame.GetWidth(), 450, 1);
+	CHECK_NEAR(frame.GetWidth(), 480, 1);
 	const ImRect notch = HealthTooltipTester::Notch();
 	CHECK_NEAR(notch.GetCenter().x, HealthTooltipTester::kAnchor.x, 1);
 	CHECK(notch.Max.y < HealthTooltipTester::kAnchor.y);

@@ -14,13 +14,13 @@ namespace bevel
 namespace
 {
 
-// Layout in px at 1x scale, from the design
+// Layout in px at 1x scale, from the design, inside the frame's edge
 constexpr float kHeaderHeight = 30.0f;
 constexpr float kHeaderPaddingRight = 5.0f;
 constexpr float kContentPaddingX = 10.0f;
 constexpr float kContentPaddingTop = 2.0f;
 constexpr float kContentPaddingBottom = 12.0f;
-// The part of the header that the chevron takes, from the left edge
+// The part of the header that the chevron takes
 constexpr float kChevronWidth = 26.0f;
 constexpr float kChevronCentre = 15.0f;
 constexpr float kChevronThickness = 1.6f;
@@ -56,8 +56,10 @@ bool DockWindow::Begin(const char* title, const char* summary, bool& isOpen, uin
 {
 	// It draws its own frame. There is no padding above and below, so that a window without content ends with its
 	// header.
+	float edge = Bevel::EdgeWidth();
+	float paddingX = edge + Scaled(kContentPaddingX);
 	ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32_BLACK_TRANS);
-	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(Scaled(kContentPaddingX), 0.0f));
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(paddingX, 0.0f));
 	bool isVisible = ImGui::BeginChild(_id.c_str(), ImVec2(0.0f, 0.0f),
 		ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding,
 		ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
@@ -65,7 +67,8 @@ bool DockWindow::Begin(const char* title, const char* summary, bool& isOpen, uin
 	ImGui::PopStyleColor();
 
 	ImGuiWindow* window = ImGui::GetCurrentWindow();
-	ImRect header(window->Pos, window->Pos + ImVec2(window->Size.x, Scaled(kHeaderHeight)));
+	ImRect header(
+		window->Pos + ImVec2(edge, edge), window->Pos + ImVec2(window->Size.x - edge, edge + Scaled(kHeaderHeight)));
 	Bevel::DrawPanel(window->DrawList, window->Rect());
 	_clickedKey = -1;
 	if (_hasKeys)
@@ -80,9 +83,9 @@ bool DockWindow::Begin(const char* title, const char* summary, bool& isOpen, uin
 	RenderHeader(header, title, summary, isOpen, isSelected, summaryTone);
 
 	// The header counts as an item, so that the window is as tall as it even without any content
-	ImVec2 contentStart(window->Pos.x + Scaled(kContentPaddingX), header.Max.y);
+	ImVec2 contentStart(window->Pos.x + paddingX, header.Max.y);
 	ImGui::SetCursorScreenPos(contentStart);
-	ImGui::Dummy(ImVec2(0.0f, 0.0f));
+	ImGui::Dummy(ImVec2(0.0f, edge));
 	_isContentShown = isOpen && isVisible;
 	if (!_isContentShown)
 		return false;
@@ -145,7 +148,8 @@ void DockWindow::End()
 	if (_isContentShown)
 	{
 		// The last item has already left some space below it
-		ImGui::Dummy(ImVec2(0.0f, Scaled(kContentPaddingBottom) - ImGui::GetStyle().ItemSpacing.y));
+		ImGui::Dummy(
+			ImVec2(0.0f, Scaled(kContentPaddingBottom) + Bevel::EdgeWidth() - ImGui::GetStyle().ItemSpacing.y));
 		Form::PopStyle();
 	}
 	ImGui::EndChild();

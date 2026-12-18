@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // imgui-bevel - copyright (c) 2026 Lukas Hosek
 #include "imgui_bevel/Style.hpp"
+#include "EmSquare.hpp"
 #include "ScopedFont.hpp"
 #include <algorithm>
 
@@ -30,9 +31,11 @@ ImFont* AddEmbeddedFont(std::span<const unsigned char> ttf)
 	// The bytes are static and read-only; ImGui must neither free nor take ownership of them.
 	config.FontDataOwnedByAtlas = false;
 	// ImGui only reads the buffer, but its API takes a mutable pointer.
-	void* data = const_cast<unsigned char*>(ttf.data());
-	return ImGui::GetIO().Fonts->AddFontFromMemoryTTF(
-		data, static_cast<int>(ttf.size()), GetStyle().fonts.bodySize, &config);
+	config.FontData = const_cast<unsigned char*>(ttf.data());
+	config.FontDataSize = static_cast<int>(ttf.size());
+	config.SizePixels = GetStyle().fonts.bodySize;
+	detail::UseEmSquare(config);
+	return ImGui::GetIO().Fonts->AddFont(&config);
 }
 
 ImU32 WithAlpha(ImU32 color, float alphaScale)

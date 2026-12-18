@@ -46,7 +46,7 @@ static std::vector<ImVec2> FindRows(RadioPanelTester& tester)
 {
 	const modules::RadioMode mode = tester.radio.Settings().mode;
 	const bool isFm = mode == modules::RadioMode::Wfm || mode == modules::RadioMode::Nfm;
-	const std::vector<ImVec2> rows = tester.gui.FindControls({100, 0}, {100, 300});
+	const std::vector<ImVec2> rows = tester.gui.FindControls({110, 0}, {110, 300});
 	CHECK_EQUAL(rows.size(), isFm ? 4u : 5u);
 	return rows;
 }
@@ -141,7 +141,7 @@ TEST(RadioPanelSetsSquelchAndVolume)
 	// From one end of the sliders to the other
 	const auto ends = [](ImVec2 row)
 	{
-		return std::pair(ImVec2(90, row.y), ImVec2(ImGui::GetIO().DisplaySize.x - 12, row.y));
+		return std::pair(ImVec2(modules::kPanelControlColumn + 6, row.y), ImVec2(ImGui::GetIO().DisplaySize.x - 12, row.y));
 	};
 	const auto [squelchOff, squelchHighest] = ends(rows[2]);
 	tester.gui.Click(squelchHighest);
@@ -211,9 +211,9 @@ TEST(RadioSettingsChangeDeEmphasisStereoAndRds)
 	RadioPanelTester tester;
 	tester.showsSettings = true;
 	// Those of the mode, of the recording, then the label and the grid
-	const std::vector<ImVec2> rows = tester.gui.FindControls({120, 0}, {120, 600});
+	const std::vector<ImVec2> rows = tester.gui.FindControls({140, 0}, {140, 600});
 	CHECK_EQUAL(rows.size(), 9u);
-	const std::vector<ImVec2> keys = tester.gui.FindControls({110, rows[0].y}, {400, rows[0].y});
+	const std::vector<ImVec2> keys = tester.gui.FindControls({modules::kSettingsControlColumn, rows[0].y}, {400, rows[0].y});
 	CHECK_EQUAL(keys.size(), modules::kWfmDeEmphases.size());
 	for (size_t i = 0; i < keys.size(); ++i)
 	{
@@ -252,7 +252,7 @@ TEST(RadioSettingsHaveTheOptionsOfTheMode)
 	const auto rows = [&tester]
 	{
 		tester.gui.Frame();
-		return tester.gui.FindControls({120, 0}, {120, 600});
+		return tester.gui.FindControls({140, 0}, {140, 600});
 	};
 
 	tester.radio.SetSettings({.mode = modules::RadioMode::Nfm});
@@ -264,7 +264,7 @@ TEST(RadioSettingsHaveTheOptionsOfTheMode)
 	const auto pickTone = [&tester, field = found[1]](size_t row)
 	{
 		tester.gui.Click(field);
-		const std::vector<ImVec2> options = tester.gui.FindControls({130, field.y + 14}, {130, field.y + 110});
+		const std::vector<ImVec2> options = tester.gui.FindControls({140, field.y + 14}, {140, field.y + 110});
 		tester.gui.Click(options.at(row));
 		CHECK(!ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup));
 	};
@@ -321,7 +321,7 @@ TEST(RadioSettingsHaveTheLabelAndTheGridOfTheMode)
 	tester.showsSettings = true;
 	tester.gui.Frame();
 	CHECK(tester.gui.ReadText().contains("Radio 3"));
-	const std::vector<ImVec2> rows = tester.gui.FindControls({120, 0}, {120, 600});
+	const std::vector<ImVec2> rows = tester.gui.FindControls({140, 0}, {140, 600});
 	CHECK_EQUAL(rows.size(), 9u);
 	const ImVec2 label = rows[7];
 	const ImVec2 grid = rows[8];
@@ -333,7 +333,7 @@ TEST(RadioSettingsHaveTheLabelAndTheGridOfTheMode)
 
 	CHECK_EQUAL(tester.radio.SnapStep(), 100e3);
 	tester.gui.Click(grid);
-	const std::vector<ImVec2> options = tester.gui.FindControls({130, grid.y + 14}, {130, grid.y + 400});
+	const std::vector<ImVec2> options = tester.gui.FindControls({140, grid.y + 14}, {140, grid.y + 400});
 	CHECK(options.size() >= 4u);
 	// The list is scrolled to show the current step, at its end
 	tester.gui.Click(options[0]);
@@ -353,7 +353,7 @@ TEST(RadioSettingsSetTheRecording)
 	tester.showsSettings = true;
 	tester.radio.SetRecordingFolder("/somewhere");
 	tester.gui.Frame();
-	const std::vector<ImVec2> rows = tester.gui.FindControls({120, 0}, {120, 600});
+	const std::vector<ImVec2> rows = tester.gui.FindControls({140, 0}, {140, 600});
 	CHECK_EQUAL(rows.size(), 9u);
 	const ImVec2 format = rows[3];
 	const ImVec2 folder = rows[4];
@@ -362,7 +362,7 @@ TEST(RadioSettingsSetTheRecording)
 	CHECK(tester.gui.ReadText().contains("{date}_{label}_{freq}"));
 	// One format so far
 	tester.gui.Click(format);
-	const std::vector<ImVec2> formats = tester.gui.FindControls({130, format.y + 14}, {130, format.y + 60});
+	const std::vector<ImVec2> formats = tester.gui.FindControls({140, format.y + 14}, {140, format.y + 60});
 	CHECK_EQUAL(formats.size(), 1u);
 	tester.gui.Click(formats.at(0));
 
@@ -370,7 +370,7 @@ TEST(RadioSettingsSetTheRecording)
 	const auto pickFolder = [&tester, folder](size_t row)
 	{
 		tester.gui.Click(folder);
-		const std::vector<ImVec2> options = tester.gui.FindControls({130, folder.y + 14}, {130, folder.y + 110});
+		const std::vector<ImVec2> options = tester.gui.FindControls({140, folder.y + 14}, {140, folder.y + 110});
 		tester.gui.Click(options.at(row));
 		return options.size();
 	};

@@ -5,6 +5,7 @@
 #include <format>
 #include <imgui_bevel/Form.hpp>
 #include <imgui_bevel/Icons.hpp>
+#include <imgui_bevel/Paragraph.hpp>
 
 namespace ui
 {
@@ -22,7 +23,7 @@ bool BookmarkPopover::RenderKeys(bool canAdd)
 	if (clicked == kListKey)
 		_popover.Open();
 	if (const int hovered = _keys.HoveredKey(); hovered >= 0)
-		ImGui::SetTooltip("%s", hovered == kAddKey ? "Add bookmark" : "Bookmarks");
+		bevel::Tooltip(hovered == kAddKey ? "Add bookmark" : "Bookmarks");
 	return clicked == kAddKey;
 }
 

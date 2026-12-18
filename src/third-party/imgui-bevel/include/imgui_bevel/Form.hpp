@@ -46,7 +46,8 @@ public:
 	static void Caption(const char* text);
 	// The same behind a padlock: why some of the rows above it can't be changed at the moment
 	static void LockNote(const char* text);
-	static void Rule();
+	// The margin above and below it, in px at 1x scale, comes on top of the form's usual spacing
+	static void Rule(float margin = 0.0f);
 
 	// The font, the colour and the spacing. Popover and DockWindow do this for their content.
 	static void PushStyle();

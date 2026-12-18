@@ -32,7 +32,7 @@ struct BasebandPanelTester
 		return app.context;
 	}
 	// The controls that can be used, from the top: the capture keys, then the fields for the format, folder and name
-	std::vector<ImVec2> Rows() { return gui.FindControls({100, 0}, {100, 400}); }
+	std::vector<ImVec2> Rows() { return gui.FindControls({110, 0}, {110, 400}); }
 	// What the entries of the list of formats do, by picking every one
 	std::vector<dsp::SampleFormat> PickEveryFormat(size_t formatRow = 1)
 	{

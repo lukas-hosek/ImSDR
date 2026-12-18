@@ -26,6 +26,9 @@ struct Fonts
 	float smallSize = 12.0f;
 	// Popover section headings and the notes of combo box options
 	float captionSize = 11.0f;
+	// From one line of a Paragraph or of small print to the next, in font sizes. 1 is too tight for text of several
+	// lines, as letters reach out of a line that is as tall as the size.
+	float lineHeight = 1.4f;
 };
 
 // How strongly list rows are tinted: the selected row and a row being clicked with Palette::accent, a row under the
@@ -50,6 +53,10 @@ struct Style
 
 // Adds a font compiled into the binary, such as one from imgui_bevel_embed_fonts(), to ImGui's font atlas at
 // fonts.bodySize. The atlas reads the bytes in place, so they must outlive it, as static data does.
+// The size of such a font is that of its em square, as in CSS and design tools, so that a size in a design is the same
+// size here. ImGui's own AddFont functions count from the ascent to the descent instead, which makes the letters
+// smaller: those of JetBrains Mono by a quarter. A line is as tall as the size either way, as with "line-height: 1" in
+// CSS.
 ImFont* AddEmbeddedFont(std::span<const unsigned char> ttf);
 
 // The style every control reads each frame, so a change shows on the next frame. Global, like ImGui::GetStyle().

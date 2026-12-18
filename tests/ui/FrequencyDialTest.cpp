@@ -15,7 +15,7 @@ struct DialTester
 	{
 		const float padding = 1 + 8;
 		ImGui::PushFont(bevel::GetStyle().fonts.regular, 17);
-		const float width = std::round(ImGui::CalcTextSize("0").x + 2);
+		const float width = std::round(ImGui::GetFont()->CalcTextSizeA(17, FLT_MAX, 0, "0").x + 2);
 		ImGui::PopFont();
 		return {origin.x + padding + width * (static_cast<float>(index) + 0.5f), origin.y + 13};
 	}

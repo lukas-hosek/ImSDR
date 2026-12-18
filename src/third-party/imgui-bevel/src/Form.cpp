@@ -3,6 +3,7 @@
 #include "imgui_bevel/Form.hpp"
 #include "ScopedFont.hpp"
 #include "imgui_bevel/Bevel.hpp"
+#include "imgui_bevel/Paragraph.hpp"
 #include "imgui_bevel/Style.hpp"
 #include <cfloat>
 #include <cmath>
@@ -153,9 +154,7 @@ void Form::Info(const char* text)
 	}
 	if (ImGui::BeginItemTooltip())
 	{
-		ImGui::PushTextWrapPos(kInfoTextWidth * scale);
-		ImGui::TextUnformatted(text);
-		ImGui::PopTextWrapPos();
+		Paragraph(text, kInfoTextWidth * scale);
 		ImGui::EndTooltip();
 	}
 }
@@ -192,9 +191,7 @@ void Form::Caption(const char* text)
 {
 	detail::ScopedFont font(detail::TextRole::Caption);
 	ImGui::PushStyleColor(ImGuiCol_Text, GetStyle().colors.mutedText);
-	ImGui::PushTextWrapPos(0.0f);
-	ImGui::TextUnformatted(text);
-	ImGui::PopTextWrapPos();
+	Paragraph(text, ImGui::GetContentRegionAvail().x);
 	ImGui::PopStyleColor();
 }
 
@@ -207,13 +204,11 @@ bool Form::CaptionRow(const char* text, PushButton& button)
 	float height = buttonSize.y;
 	{
 		detail::ScopedFont font(detail::TextRole::Caption);
-		const float textHeight = ImGui::CalcTextSize(text, nullptr, false, textWidth).y;
+		const float textHeight = ParagraphSize(text, textWidth).y;
 		height = ImMax(height, textHeight);
 		ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + std::floor((height - textHeight) * 0.5f)));
 		ImGui::PushStyleColor(ImGuiCol_Text, GetStyle().colors.mutedText);
-		ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + textWidth);
-		ImGui::TextUnformatted(text);
-		ImGui::PopTextWrapPos();
+		Paragraph(text, textWidth);
 		ImGui::PopStyleColor();
 	}
 	ImGui::SetCursorScreenPos(origin + ImVec2(width - buttonSize.x, std::floor((height - buttonSize.y) * 0.5f)));
@@ -228,7 +223,8 @@ void Form::LockNote(const char* text)
 	{
 		detail::ScopedFont font(detail::TextRole::Caption);
 		ImVec2 origin = ImGui::GetCursorScreenPos();
-		ImVec2 size(Bevel::PadlockSize(), ImGui::GetFontSize());
+		// As tall as the first line of the text
+		ImVec2 size(Bevel::PadlockSize(), ParagraphSize("").y);
 		ImGui::Dummy(size);
 		Bevel::DrawPadlock(ImGui::GetWindowDrawList(), ImFloor(origin + size * 0.5f), GetStyle().colors.valueText);
 	}
@@ -236,12 +232,13 @@ void Form::LockNote(const char* text)
 	Caption(text);
 }
 
-void Form::Rule()
+void Form::Rule(float margin)
 {
 	ImVec2 start = ImGui::GetCursorScreenPos();
 	float width = ImGui::GetContentRegionAvail().x;
-	Bevel::DrawEtchedRule(ImGui::GetWindowDrawList(), start.x, start.x + width, start.y);
-	ImGui::Dummy(ImVec2(width, Bevel::RuleHeight()));
+	float scaledMargin = std::round(margin * DpiScale());
+	Bevel::DrawEtchedRule(ImGui::GetWindowDrawList(), start.x, start.x + width, start.y + scaledMargin);
+	ImGui::Dummy(ImVec2(width, Bevel::RuleHeight() + 2.0f * scaledMargin));
 }
 
 } // namespace bevel

@@ -25,8 +25,11 @@ public:
 	virtual void DrawSettings() {} // the content of the cog's popover
 };
 
-// Where the controls of a panel begin, right of their labels, in its window and in its settings popover. At 1x scale.
-constexpr float kPanelControlColumn = 84.0f;
-constexpr float kSettingsControlColumn = 110.0f;
+// Where the controls of a panel begin, right of their labels, in its window and in its settings popover. At 1x scale,
+// from the window's edge: its border and padding, and then the width of the labels on the plates.
+constexpr float kPanelControlColumn = 11.0f + 84.0f;
+constexpr float kSettingsControlColumn = 14.0f + 110.0f;
+// Above and below a rule in the settings popover, on top of the form's spacing
+constexpr float kSettingsRuleMargin = 4.0f;
 
 } // namespace modules

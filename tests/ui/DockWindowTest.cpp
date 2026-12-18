@@ -51,7 +51,7 @@ TEST(DockWindowFoldsItsContentAway)
 	tester.gui.Click(tester.Chevron());
 	CHECK(!tester.isOpen);
 	CHECK(!tester.hasContent);
-	CHECK_EQUAL(tester.height, 30); // only the header
+	CHECK_EQUAL(tester.height, 32); // only the header
 	CHECK(tester.gui.ReadText().contains("its summary"));
 
 	tester.gui.Click(tester.Chevron());

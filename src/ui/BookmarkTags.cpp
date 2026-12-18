@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <imgui_bevel/Bevel.hpp>
+#include <imgui_bevel/Paragraph.hpp>
 #include <imgui_bevel/Style.hpp>
 
 namespace ui
@@ -13,7 +14,7 @@ namespace ui
 
 // Sizes in px at 1x scale
 constexpr float kBookmarkFontSize = 10;
-constexpr ImVec2 kBookmarkPadding(5, 2);
+constexpr ImVec2 kBookmarkPadding(6, 4); // with the border and the line height of the plates
 constexpr float kBookmarkBottom = 6;
 constexpr float kBookmarkTickHeight = 8;
 // Of the view, at either side: there, a tag would reach too far beyond the edge
@@ -58,7 +59,7 @@ std::optional<size_t> BookmarkTags::HandleClicks(
 		if (ImGui::IsItemHovered())
 		{
 			_hovered = index;
-			ImGui::SetTooltip("%s", tag.tooltip.c_str());
+			bevel::Tooltip(tag.tooltip.c_str());
 			if (tag.isEnabled)
 				ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 		}

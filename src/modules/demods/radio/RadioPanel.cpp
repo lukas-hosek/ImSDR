@@ -10,6 +10,7 @@
 #include <format>
 #include <imgui.h>
 #include <imgui_bevel/Form.hpp>
+#include <imgui_bevel/Paragraph.hpp>
 
 namespace modules
 {
@@ -189,15 +190,15 @@ void RadioPanel::DrawSettings()
 {
 	RadioSettings settings = _radio.Settings();
 	DrawModeSettings(settings);
-	bevel::Form::Rule();
+	bevel::Form::Rule(kSettingsRuleMargin);
 	DrawRecordingSettings(settings);
-	bevel::Form::Rule();
+	bevel::Form::Rule(kSettingsRuleMargin);
 	DrawRadioSettings(settings);
-	bevel::Form::Rule();
+	bevel::Form::Rule(kSettingsRuleMargin);
 	if (bevel::Form::ButtonRow("Kept per mode", _resetButton))
 		ResetCurrentMode(settings);
 	if (ImGui::IsItemHovered())
-		ImGui::SetTooltip("All settings of %s back to their defaults", ModeName(settings.mode));
+		bevel::Tooltip(std::format("All settings of {} back to their defaults", ModeName(settings.mode)).c_str());
 	if (settings != _radio.Settings())
 		_radio.SetSettings(settings);
 }

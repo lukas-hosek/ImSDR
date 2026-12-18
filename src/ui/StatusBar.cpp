@@ -7,6 +7,7 @@
 #include <cmath>
 #include <format>
 #include <imgui_bevel/Bevel.hpp>
+#include <imgui_bevel/Paragraph.hpp>
 #include <imgui_bevel/Style.hpp>
 #include <imgui_bevel/ThemeRegistry.hpp>
 #include <vector>
@@ -130,7 +131,7 @@ void StatusBar::RenderThemeKey(const ImRect& bar)
 	ImGui::SetCursorScreenPos(ImVec2(left, CentredTop(bar, height)));
 	const int picked = _themePicker.Render(_themeIndex);
 	if (_themePicker.IsHovered())
-		ImGui::SetTooltip("Theme");
+		bevel::Tooltip("Theme");
 	if (picked < 0)
 		return;
 	_themeIndex = static_cast<size_t>(picked);

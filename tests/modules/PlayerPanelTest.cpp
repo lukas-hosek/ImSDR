@@ -56,9 +56,9 @@ TEST(PlayerPanelDescribesTheFile)
 TEST(PlayerPanelSetsDecimationAndLoop)
 {
 	PlayerPanelTester tester;
-	const std::vector<ImVec2> controls = tester.gui.FindControls({100, 0}, {100, 200});
+	const std::vector<ImVec2> controls = tester.gui.FindControls({110, 0}, {110, 200});
 	CHECK_EQUAL(controls.size(), 2u);
-	const std::vector<ImVec2> keys = tester.gui.FindControls({84, controls[0].y}, {400, controls[0].y});
+	const std::vector<ImVec2> keys = tester.gui.FindControls({modules::kPanelControlColumn, controls[0].y}, {400, controls[0].y});
 	CHECK_EQUAL(1 << (keys.size() - 1), modules::PlayerSource::kMaxDecimation);
 	tester.gui.Click(keys[3]);
 	CHECK_EQUAL(tester.source.Settings().decimation, 8);
@@ -121,7 +121,7 @@ TEST(PlayerPanelGreysOutWhatIsLocked)
 	const test::TemporaryFolder folder;
 	PlayerPanelTester tester;
 	tester.source.OpenFile(WriteBand(folder));
-	const std::vector<ImVec2> controls = tester.gui.FindControls({100, 25}, {100, 200});
+	const std::vector<ImVec2> controls = tester.gui.FindControls({110, 25}, {110, 200});
 	CHECK_EQUAL(controls.size(), 2u);
 	CHECK(!tester.gui.ReadText().contains("Locked"));
 	tester.source.SetLock("Baseband");

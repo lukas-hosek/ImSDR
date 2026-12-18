@@ -25,7 +25,7 @@ struct ConverterPickerTester
 	}
 	void ClickMixing(int key, int rowCount)
 	{
-		gui.Click({125 + 67 * static_cast<float>(key), kListTop + 22 * static_cast<float>(rowCount) + 76});
+		gui.Click({145 + 78 * static_cast<float>(key), kListTop + 22 * static_cast<float>(rowCount) + 76});
 	}
 	// In the lower right corner of the popover
 	void ClickSave(int rowCount) { gui.Click(SaveButton(rowCount)); }

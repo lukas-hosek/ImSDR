@@ -4,6 +4,7 @@
 #include "ScopedFont.hpp"
 #include "TextBuffer.hpp"
 #include "imgui_bevel/Bevel.hpp"
+#include "imgui_bevel/Paragraph.hpp"
 #include "imgui_bevel/Style.hpp"
 #include <cmath>
 #include <string_view>
@@ -17,6 +18,8 @@ namespace
 
 // Layout in px at 1x scale, from the design
 constexpr float kRowHeight = 22.0f;
+// Between each two of the columns, and in front of the cross
+constexpr float kColumnGap = 8.0f;
 constexpr float kNoteMargin = 10.0f;
 constexpr float kTagMargin = 6.0f;
 constexpr float kCrossSize = 16.0f;
@@ -159,24 +162,26 @@ std::optional<EditableListAction> EditableList::RenderRow(size_t index, const Ed
 	const ImRect& rect = listRow.rect;
 	if (row.editable)
 		DrawRemoveCross(cross, crossHovered, rowHovered);
-	float x = cross.Min.x - Scaled(kCrossMargin);
+	float gap = Scaled(kColumnGap);
+	float x = cross.Min.x - Scaled(kCrossMargin) - gap;
 	if (_columns.note > 0.0f)
 	{
 		x -= Scaled(_columns.note);
 		detail::ScopedFont font(detail::TextRole::Caption);
 		DrawCell(rect, x + Scaled(kNoteMargin), textColor(colors.mutedText), row.note);
+		x -= gap;
 	}
 	if (_columns.value > 0.0f)
 	{
 		float width = ImGui::CalcTextSize(row.value.c_str()).x;
 		DrawCell(rect, std::round(x - width), textColor(colors.valueText), row.value);
-		x -= Scaled(_columns.value);
+		x -= Scaled(_columns.value) + gap;
 	}
 	float left = rect.Min.x;
 	if (_columns.key > 0.0f)
 	{
 		DrawCell(rect, left, textColor(colors.valueText), row.key);
-		left += Scaled(_columns.key);
+		left += Scaled(_columns.key) + gap;
 	}
 	ImRect name(left, rect.Min.y, x, rect.Max.y);
 	std::optional<EditableListAction> action;
@@ -191,7 +196,7 @@ std::optional<EditableListAction> EditableList::RenderRow(size_t index, const Ed
 		DrawName(name, textColor(colors.text), row.name);
 		DrawTag(name, textColor(colors.mutedText), row);
 		if (rowHovered && !row.tooltip.empty())
-			ImGui::SetTooltip("%s", row.tooltip.c_str());
+			Tooltip(row.tooltip.c_str());
 		if (listRow.isClicked)
 		{
 			_marked = index;

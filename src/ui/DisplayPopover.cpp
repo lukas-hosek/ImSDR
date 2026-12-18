@@ -11,6 +11,7 @@
 #include <format>
 #include <imgui_bevel/Form.hpp>
 #include <imgui_bevel/Icons.hpp>
+#include <imgui_bevel/Paragraph.hpp>
 #include <span>
 #include <string>
 
@@ -19,7 +20,8 @@ namespace ui
 
 // At 1x scale, from plate K
 constexpr float kDisplayPopoverWidth = 340.0f;
-constexpr float kDisplayControlColumn = 110.0f;
+constexpr float kDisplayControlColumn = 14.0f + 110.0f; // the popover's padding, then the labels
+constexpr float kDisplayRuleMargin = 4.0f;
 
 struct WindowChoice
 {
@@ -136,14 +138,14 @@ void DisplayPopover::Render(const ImRect& popoverArea, DisplaySettings& settings
 	if (_key.Render(_popover.IsOpen() ? 1u : 0u) == 0)
 		_popover.Open();
 	if (_key.HoveredKey() == 0)
-		ImGui::SetTooltip("Display settings");
+		bevel::Tooltip("Display settings");
 	const ImVec2 anchor = _key.KeyRect(0).GetCenter();
 	if (!_popover.Begin(popoverArea, bevel::PopoverEdge::Top, anchor, bevel::PopoverHint::Left))
 		return;
 	RenderSpectrum(settings.spectrum, facts.sampleRate);
-	bevel::Form::Rule();
+	bevel::Form::Rule(kDisplayRuleMargin);
 	RenderWaterfall(settings, facts);
-	bevel::Form::Rule();
+	bevel::Form::Rule(kDisplayRuleMargin);
 	RenderFrameCap(settings.refreshesPerFrame, facts.refreshRate);
 	_popover.End();
 }

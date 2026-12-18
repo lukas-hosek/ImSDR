@@ -16,8 +16,8 @@ namespace
 // Between the trough's edge and its keys, and between neighbouring keys
 constexpr float kTroughPadding = 2.0f;
 constexpr float kKeyGap = 2.0f;
-// Either side of a key's label
-constexpr float kLabelPadding = 11.0f;
+// Either side of a key's label, in font sizes: 11 px for a toolbar's 15 px font, 9 for the 12 px of a form's keys
+constexpr float kLabelPadding = 11.0f / 15.0f;
 // Above and below the font in the trough, so a 15 px font gives a 27 px trough
 constexpr float kTroughVerticalPadding = 6.0f;
 
@@ -48,7 +48,9 @@ float KeyGroup::KeyWidth(const KeySpec& key) const
 	if (key.icon != nullptr)
 		return TroughHeight() - 2.0f * Scaled(kTroughPadding);
 	float iconWidth = key.leadingIcon != nullptr ? LeadingIconWidth() + LeadingIconGap() : 0.0f;
-	return std::round(iconWidth + ImGui::CalcTextSize(key.label.c_str()).x + 2.0f * kLabelPadding * DpiScale());
+	// Not from GetFontSize(), which is in whole pixels
+	float padding = kLabelPadding * ImGui::GetStyle().FontSizeBase * DpiScale();
+	return std::round(iconWidth + ImGui::CalcTextSize(key.label.c_str()).x + 2.0f * padding);
 }
 
 float KeyGroup::TroughLength() const

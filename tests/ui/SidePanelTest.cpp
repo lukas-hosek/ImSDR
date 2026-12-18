@@ -84,8 +84,8 @@ TEST(SidePanelPutsItsWindowsAGapApart)
 	CHECK_EQUAL(tester.windowTops[0].y, SidePanelTester::kOrigin.y + 2 * (24 + 8));
 	for (size_t index : {0u, 1u})
 		tester.gui.Click(tester.Chevron(index));
-	CHECK_EQUAL(tester.windowTops[1].y, tester.windowTops[0].y + 30 + 8);
-	CHECK_EQUAL(tester.windowTops[2].y, tester.windowTops[1].y + 30 + 8);
+	CHECK_EQUAL(tester.windowTops[1].y, tester.windowTops[0].y + 32 + 8);
+	CHECK_EQUAL(tester.windowTops[2].y, tester.windowTops[1].y + 32 + 8);
 }
 
 TEST(SidePanelScrollsWhenItIsOverfull)

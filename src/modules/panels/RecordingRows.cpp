@@ -4,12 +4,14 @@
 
 #include <imgui.h>
 #include <imgui_bevel/Form.hpp>
+#include <imgui_bevel/Paragraph.hpp>
+#include <imgui_bevel/Style.hpp>
 #include <vector>
 
 namespace modules
 {
 
-constexpr float kRecordingNameHelpWidth = 24; // in font sizes
+constexpr float kRecordingNameHelpWidth = 300; // at 1x scale
 constexpr const char* kRecordingNameHelp = "{date}, {time}, {label}, {freq} and {rate} are filled in when a recording "
 	"begins. A file never replaces another one: the new one gets a number at the end.";
 
@@ -32,13 +34,8 @@ void RecordingRows::Render(IModule& module, std::filesystem::path& folder, const
 
 	bevel::Form::Row("Name", controlColumn);
 	_nameField.Render(namePattern, defaultName);
-	if (ImGui::IsItemHovered() && ImGui::BeginTooltip())
-	{
-		ImGui::PushTextWrapPos(ImGui::GetFontSize() * kRecordingNameHelpWidth);
-		ImGui::TextUnformatted(kRecordingNameHelp);
-		ImGui::PopTextWrapPos();
-		ImGui::EndTooltip();
-	}
+	if (ImGui::IsItemHovered())
+		bevel::Tooltip(kRecordingNameHelp, kRecordingNameHelpWidth * bevel::DpiScale());
 }
 
 } // namespace modules

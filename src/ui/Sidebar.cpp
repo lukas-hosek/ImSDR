@@ -8,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <imgui_bevel/Icons.hpp>
+#include <imgui_bevel/Paragraph.hpp>
 #include <imgui_bevel/Style.hpp>
 #include <string>
 #include <utility>
@@ -198,7 +199,7 @@ void Sidebar::RenderRailKeys(bevel::KeyGroup& keys, std::span<ModuleWindow* cons
 
 	const int clicked = isAtBottom ? _rail.KeysAtBottom(keys, onMask) : _rail.Keys(keys, onMask);
 	if (const int hovered = keys.HoveredKey(); hovered >= 0)
-		ImGui::SetTooltip("%s", windows[static_cast<size_t>(hovered)]->Title().c_str());
+		bevel::Tooltip(windows[static_cast<size_t>(hovered)]->Title().c_str());
 	if (clicked >= 0)
 	{
 		_flownOutWindow = windows[static_cast<size_t>(clicked)];

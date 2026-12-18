@@ -29,6 +29,7 @@
 #include <imgui_bevel/KeyGroup.hpp>
 #include <imgui_bevel/LevelMeter.hpp>
 #include <imgui_bevel/NumberField.hpp>
+#include <imgui_bevel/Paragraph.hpp>
 #include <imgui_bevel/Popover.hpp>
 #include <imgui_bevel/PushButton.hpp>
 #include <imgui_bevel/Rail.hpp>
@@ -395,7 +396,7 @@ void Demo::RenderToolbar()
 			_dialLocked ? bevel::DialState::Locked : bevel::DialState::Normal))
 		Log(std::format("Tuned to {:.6f} MHz", static_cast<double>(_frequency) / 1e6));
 	if (_dial.IsHovered())
-		ImGui::SetTooltip(_dialLocked ? "Locked in the settings" : "Wheel over a digit, or click to type");
+		bevel::Tooltip(_dialLocked ? "Locked in the settings" : "Wheel over a digit, or click to type");
 	ImGui::SameLine();
 	float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
 	ImGui::SetCursorPosX(right - (_waveKeys.Width() + spacing + _waveToggle.Width() + spacing + _themePicker.Width()));
@@ -409,7 +410,7 @@ void Demo::RenderToolbar()
 	else if (clicked == SettingsKey)
 		_settings.Open();
 	if (_waveKeys.HoveredKey() == PlayKey)
-		ImGui::SetTooltip(_running ? "Pause the wave" : "Run the wave");
+		bevel::Tooltip(_running ? "Pause the wave" : "Run the wave");
 
 	ImGui::SameLine();
 	if (_waveToggle.Render(_waveIndex))
@@ -424,7 +425,7 @@ void Demo::RenderToolbar()
 		Log(std::format("Theme: {}", bevel::Themes()[_themeIndex].name));
 	}
 	if (_themePicker.IsHovered())
-		ImGui::SetTooltip("Colour theme");
+		bevel::Tooltip("Colour theme");
 	ImGui::PopFont();
 
 	if (_settings.Begin(_waveKeys.KeyRect(SettingsKey)))
@@ -613,7 +614,7 @@ void Demo::RenderMarks(const ImRect& area)
 	if (clicked >= 0)
 		_markPopover.Open();
 	if (int hovered = _markKeys.HoveredKey(); hovered >= 0)
-		ImGui::SetTooltip("%s", hovered == AddMarkKey ? "Mark this place" : "Marks");
+		bevel::Tooltip(hovered == AddMarkKey ? "Mark this place" : "Marks");
 
 	ImVec2 anchor = _markKeys.KeyRect(MarksKey).GetCenter();
 	if (!_markPopover.Begin(area, bevel::PopoverEdge::Bottom, anchor, bevel::PopoverHint::Right))
@@ -711,7 +712,7 @@ void Demo::RenderTake(float deltaSeconds)
 
 	static constexpr std::array<const char*, 3> kTakeTooltips{"To the start", "Stop", "Eject"};
 	if (int hovered = _takeKeys.HoveredKey(); hovered >= 0)
-		ImGui::SetTooltip("%s", kTakeTooltips[static_cast<size_t>(hovered)]);
+		bevel::Tooltip(kTakeTooltips[static_cast<size_t>(hovered)]);
 
 	ImVec2 markKeysAt(origin.x + _takeKeys.Width() + gap, topFor(bevel::KeyGroup::Height()));
 	ImGui::SetCursorScreenPos(markKeysAt);

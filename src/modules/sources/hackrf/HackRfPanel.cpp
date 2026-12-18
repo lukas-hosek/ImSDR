@@ -13,6 +13,7 @@
 #include <imgui.h>
 #include <imgui_bevel/Form.hpp>
 #include <imgui_bevel/GreyedOut.hpp>
+#include <imgui_bevel/Paragraph.hpp>
 
 namespace modules
 {
@@ -25,6 +26,9 @@ constexpr float kAdcMeterRange = 50.0f;
 constexpr float kAdcHeadroom = 6.0f;
 // The converter has no value for the full scale itself
 constexpr float kHighestAdcValue = 127.0f / 128.0f;
+
+// At 1x scale, above and below the rule in the window, on top of the form's spacing
+constexpr float kBodyRuleMargin = 3.0f;
 
 constexpr const char* kAutomaticFilter = "Auto · ¾ of rate";
 
@@ -69,7 +73,7 @@ void HackRfPanel::DrawBody()
 	DrawGains(settings);
 	DrawSwitches(settings);
 	DrawAdcLevel();
-	bevel::Form::Rule();
+	bevel::Form::Rule(kBodyRuleMargin);
 	DrawSampleRate(settings);
 	DrawFilter(settings);
 	_decimationKeys.Render(settings.decimation, IsLocked());
@@ -105,9 +109,9 @@ void HackRfPanel::DrawSwitches(HackRfSettings& settings)
 	default: break;
 	}
 	if (_switches.HoveredKey() == kBiasTeeSwitch)
-		ImGui::SetTooltip("Puts 3.3 V on the antenna port");
+		bevel::Tooltip("Puts 3.3 V on the antenna port");
 	else if (_switches.HoveredKey() == kDcBlockSwitch)
-		ImGui::SetTooltip("Removes the DC spike at the centre");
+		bevel::Tooltip("Removes the DC spike at the centre");
 }
 
 void HackRfPanel::DrawAdcLevel()
@@ -160,13 +164,13 @@ void HackRfPanel::DrawSettings()
 		const bevel::GreyedOut greyedOut(IsLocked());
 		_ppmField.Render(settings.ppm, -kHackRfMaxPpm, kHackRfMaxPpm);
 	}
-	bevel::Form::Rule();
+	bevel::Form::Rule(kSettingsRuleMargin);
 
 	const std::string firmware(_source.Report().firmware.View());
 	if (bevel::Form::ButtonRow(firmware.empty() ? "" : ("fw " + firmware).c_str(), _resetButton, IsLocked()))
 		settings = {};
 	if (ImGui::IsItemHovered())
-		ImGui::SetTooltip("All settings of this HackRF back to their defaults");
+		bevel::Tooltip("All settings of this HackRF back to their defaults");
 	if (settings != _source.Settings())
 		_source.SetSettings(settings);
 }

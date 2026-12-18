@@ -72,7 +72,7 @@ public:
 	{
 		Form::Row(label, controlColumn, controlHeight);
 	}
-	static void Rule() { Form::Rule(); }
+	static void Rule(float margin = 0.0f) { Form::Rule(margin); }
 	// One row of a list, from edge to edge of the popover, with the next one right below it. height in screen px.
 	// ImGui::IsItemHovered() works for it.
 	static PopoverRow ListRow(const char* id, float height, bool selected, bool enabled = true);
