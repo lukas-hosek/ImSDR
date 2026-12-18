@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** 23 of 36 steps done. Next step: 5.5.
+**Progress:** 24 of 36 steps done. Next step: 5.6.
 
 ## Rules for the work
 
@@ -100,7 +100,7 @@ At the end, a file plays with a live spectrum and waterfall.
   *Check:* engine tests without a window for every case in `interfaces.md`.
 - [x] **5.3 Transport bar.** ScrubBar, Play, Stop, loop, time readout; the player's popover with the file's samples, rate and centre (plate C).
 - [x] **5.4 Display popover.** FFT bins, window, averaging, line rate, palette, waterfall speed, frame cap (plate K).
-- [ ] **5.5 Status bar.** Buffer, Dropped, tooltip per module, amber warnings, theme key (plate P).
+- [x] **5.5 Status bar.** Buffer, Dropped, tooltip per module, amber warnings, theme key (plate P).
 - [ ] **5.6 App icon** and `.desktop` entry (plate W3).
 
 *Check for all of part 5:* plates side by side; three window sizes and 1x and 2x scale.
@@ -213,6 +213,9 @@ Made while planning, where the canvas leaves something open:
 | The waterfall's time on screen is measured from its real height, not 500 rows | The plate's script assumes the default split; the real one changes with the window and the splitter |
 | A display that doesn't tell its refresh rate counts as 60 Hz | The frame cap's keys need a rate to divide |
 | Between frames the loop turns once per refresh, and a frame is drawn up to half a refresh early | The spectrum and the modules keep their pace, and each frame still waits whole refreshes |
+| The status bar's tooltip shows at once while Buffer or Dropped is hovered, with its notch at the hovered one | Like the app's other tooltips. The plate shows it only open |
+| Buffer and Dropped stay amber from the first gap until the source starts again | Plate P turns both amber when samples were lost; the counts start again with each run |
+| Every row writes its gaps as "1 gap, 210 ms" or "2 gaps, longest 1.6 ms", and the spectrum's "0 skipped" too | One form for all rows: the HackRF tells only the longest of its gaps |
 | The waterfall's slower speeds read 1/2, 1/4 and 1/8 | The embedded font has ½ and ¼ but no ⅛; three keys in the same form read better than a mix |
 
 ## Checks for the user

@@ -297,7 +297,7 @@ void Receiver::KeepBandsInsideSpan()
 
 float Receiver::BufferFill() const
 {
-	float highest = _source->Health().fill;
+	float highest = SourceHealth().fill;
 	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _demodulators)
 		highest = std::max(highest, demodulator->Health().fill);
 	return highest;
@@ -305,10 +305,19 @@ float Receiver::BufferFill() const
 
 uint32_t Receiver::DroppedCount() const
 {
-	uint32_t count = _source->GetStatus().hardwareGaps + _source->Health().gaps;
+	uint32_t count = SourceHealth().gaps;
 	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _demodulators)
 		count += demodulator->Health().gaps;
 	return count;
+}
+
+dsp::QueueHealth Receiver::SourceHealth() const
+{
+	dsp::QueueHealth health = _source->Health();
+	const modules::SourceStatus status = _source->GetStatus();
+	health.gaps += status.hardwareGaps;
+	health.longestGap = std::max(health.longestGap, status.longestHardwareGap);
+	return health;
 }
 
 void Receiver::Update()

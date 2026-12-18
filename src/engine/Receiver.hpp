@@ -88,6 +88,9 @@ public:
 	// For the status bar, since the source started
 	float BufferFill() const; // of the fullest queue, 0 to 1
 	uint32_t DroppedCount() const; // how many times samples were lost, not how many samples
+	// With the gaps of the hardware counted in. Samples lost there or in the source's queue are missing for every
+	// module, but count once, for the source.
+	dsp::QueueHealth SourceHealth() const;
 
 	// Once per frame, before the UI is drawn
 	void Update();

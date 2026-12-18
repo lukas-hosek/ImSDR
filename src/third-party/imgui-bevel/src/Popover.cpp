@@ -4,6 +4,7 @@
 #include "imgui_bevel/Bevel.hpp"
 #include "imgui_bevel/Style.hpp"
 #include <cmath>
+#include <cstdio>
 
 namespace bevel
 {
@@ -26,6 +27,7 @@ void Popover::Open() { ImGui::OpenPopup(_id.c_str()); }
 
 bool Popover::Begin(const ImRect& key)
 {
+	_isTooltip = false;
 	float rightEdge = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
 	ImVec2 position(rightEdge, key.Max.y + Bevel::PopoverAnchorGap());
 	if (!BeginWindow(
@@ -37,6 +39,18 @@ bool Popover::Begin(const ImRect& key)
 }
 
 bool Popover::Begin(const ImRect& area, PopoverEdge edge, ImVec2 anchor, PopoverHint hint)
+{
+	_isTooltip = false;
+	return BeginOnEdge(area, edge, anchor, hint);
+}
+
+bool Popover::BeginTooltip(const ImRect& area, PopoverEdge edge, ImVec2 anchor, PopoverHint hint)
+{
+	_isTooltip = true;
+	return BeginOnEdge(area, edge, anchor, hint);
+}
+
+bool Popover::BeginOnEdge(const ImRect& area, PopoverEdge edge, ImVec2 anchor, PopoverHint hint)
 {
 	// Along the edge, and away from it
 	bool isSideways = edge == PopoverEdge::Left || edge == PopoverEdge::Right;
@@ -83,7 +97,7 @@ bool Popover::BeginWindow(ImVec2 position, ImVec2 pivot, ImVec2 size, ImGuiWindo
 	// Whole pixels, as ImGui sizes windows in them: otherwise an auto-fitted one may show a scrollbar
 	ImGui::PushStyleVar(
 		ImGuiStyleVar_WindowPadding, ImVec2(std::round(kPadding.x * scale), std::round(kPadding.y * scale)));
-	_open = ImGui::BeginPopup(_id.c_str(), flags);
+	_open = _isTooltip ? BeginTooltipWindow(flags) : ImGui::BeginPopup(_id.c_str(), flags);
 	ImGui::PopStyleVar(kWindowStyleVarCount);
 	ImGui::PopStyleColor(kWindowStyleColorCount);
 	if (!_open)
@@ -92,11 +106,26 @@ bool Popover::BeginWindow(ImVec2 position, ImVec2 pivot, ImVec2 size, ImGuiWindo
 	Bevel::DrawRaisedWindow(*ImGui::GetCurrentWindow());
 
 	// In a text field, Esc cancels the input first
-	if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::IsAnyItemActive())
+	if (!_isTooltip && ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::IsAnyItemActive())
 		ImGui::CloseCurrentPopup();
 	// Inside the popup: ImGui checks that a window pops the fonts and styles it pushed
 	Form::PushStyle();
 	return true;
+}
+
+bool Popover::BeginTooltipWindow(ImGuiWindowFlags flags) const
+{
+	// Named after the id in the current window's scope, as ImGui names popups, and apart from ImGui's own tooltips
+	char name[32];
+	std::snprintf(name, sizeof(name), "##PopoverTooltip_%08X", ImGui::GetID(_id.c_str()));
+	constexpr ImGuiWindowFlags kTooltipFlags = ImGuiWindowFlags_Tooltip | ImGuiWindowFlags_NoInputs |
+		ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+		ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
+	if (ImGui::Begin(name, nullptr, flags | kTooltipFlags))
+		return true;
+	// Unlike a popup, a window always needs its End
+	ImGui::End();
+	return false;
 }
 
 void Popover::End()
@@ -105,7 +134,10 @@ void Popover::End()
 	// As ImGui fits a window to its content. It is needed before the next Begin, because the position depends on it.
 	const ImGuiWindow* window = ImGui::GetCurrentWindow();
 	_height = std::ceil(window->DC.CursorMaxPos.y - window->DC.CursorStartPos.y) + 2.0f * window->WindowPadding.y;
-	ImGui::EndPopup();
+	if (_isTooltip)
+		ImGui::End();
+	else
+		ImGui::EndPopup();
 }
 
 PopoverRow Popover::ListRow(const char* id, float height, bool selected, bool enabled)

@@ -77,7 +77,8 @@ void MainView::Render(ImVec2 position, ImVec2 size)
 			ImGui::SetCursorScreenPos(ImVec2(viewArea.Min.x, viewArea.Max.y - TransportBar::Height()));
 			_transportBar.Render(viewArea.GetWidth(), _sourcePicker.FirstSdr());
 		}
-		_statusBar.Render(statusBarPosition, size.x, _receiver, _sourcePicker.Error());
+		_statusBar.Render(
+			statusBarPosition, size.x, _receiver, _spectrum.Reader()->Health(), _sourcePicker.Error(), mainArea);
 	}
 	ImGui::End();
 }

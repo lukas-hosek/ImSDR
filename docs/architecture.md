@@ -201,7 +201,8 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 - **Buffer**: the fullest queue or disk buffer, not counting the spectrum.
 - **Dropped**: how many times the HackRF, a demodulator or the recorder lost samples. It counts gaps, not samples, because the HackRF's firmware reports only how many gaps there were and the longest one. This needs USB API 1.06 or newer. Blocks skipped by the spectrum don't count.
 - A gap counts only where it happened. Samples lost in the raw queue in front of the front-end are missing for every radio, but count once, for the HackRF.
-- A tooltip breaks both down per module (plate P on the canvas). The HackRF's row shows the raw queue in front of the front-end.
+- Once a gap was counted, both readouts are amber until the source starts again.
+- While either is hovered, a tooltip breaks both down per module (plate P on the canvas): how full its queue is, and its gaps as "1 gap, 210 ms" or "2 gaps, longest 1.6 ms", the only length that the HackRF tells. A row's percentage and meter are amber while its queue is full, its gaps once it has any. The HackRF's row shows the raw queue in front of the front-end, with the gaps of the hardware counted in. Below a rule, in muted text, the spectrum's queue and how many blocks it skipped.
 - Each thread keeps its own atomic counters and the UI only reads them.
 - **CPU**: what all threads of ImSDR together need, in percent of one core, as in `top`. So it can be over 100 %.
 - The text at the left end describes the source's hardware or file. If the source can't start or has stopped by itself, the reason takes its place.

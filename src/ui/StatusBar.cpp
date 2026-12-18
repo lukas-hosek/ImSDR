@@ -9,6 +9,7 @@
 #include <imgui_bevel/Bevel.hpp>
 #include <imgui_bevel/Style.hpp>
 #include <imgui_bevel/ThemeRegistry.hpp>
+#include <vector>
 
 namespace ui
 {
@@ -34,11 +35,16 @@ static void AppendText(ImVec2& position, ImU32 color, const std::string& text)
 	position.x += ImGui::CalcTextSize(text.c_str()).x;
 }
 
-static void AppendReadout(ImVec2& position, const std::string& label, const std::string& value)
+// Returns where it is, from the left end of the label to the right end of the value, as high as the bar
+static ImRect AppendReadout(
+	ImVec2& position, const ImRect& bar, const std::string& label, const std::string& value, bool isWarning = false)
 {
+	const bevel::Palette& colors = bevel::GetStyle().colors;
 	position.x += std::round(kReadoutGap * bevel::DpiScale());
-	AppendText(position, bevel::GetStyle().colors.mutedText, label + " ");
-	AppendText(position, bevel::GetStyle().colors.valueText, value);
+	const float left = position.x;
+	AppendText(position, isWarning ? colors.warn : colors.mutedText, label + " ");
+	AppendText(position, isWarning ? colors.warn : colors.valueText, value);
+	return ImRect(left, bar.Min.y, position.x, bar.Max.y);
 }
 
 StatusBar::StatusBar() : _measuredAt(std::chrono::steady_clock::now()), _measuredCpuTime(platform::UsedCpuTime())
@@ -48,7 +54,8 @@ StatusBar::StatusBar() : _measuredAt(std::chrono::steady_clock::now()), _measure
 
 float StatusBar::Height() { return std::round(kHeight * bevel::DpiScale()); }
 
-void StatusBar::Render(ImVec2 position, float width, const engine::Receiver& receiver, const std::string& error)
+void StatusBar::Render(ImVec2 position, float width, const engine::Receiver& receiver, const dsp::QueueHealth& spectrum,
+	const std::string& error, const ImRect& tooltipArea)
 {
 	const ImRect bar(position, position + ImVec2(width, Height()));
 	bevel::Bevel::DrawEtchedRule(ImGui::GetWindowDrawList(), bar.Min.x, bar.Max.x, bar.Min.y);
@@ -64,12 +71,21 @@ void StatusBar::Render(ImVec2 position, float width, const engine::Receiver& rec
 
 	ImVec2 cursor(bar.Min.x + std::round(kPadding * bevel::DpiScale()), CentredTop(bar, ImGui::GetFontSize()));
 	AppendText(cursor, bevel::GetStyle().colors.mutedText, description);
-	AppendReadout(cursor, "Rate", sampleRate > 0 ? std::format("{:.3f} MS/s", sampleRate / 1e6) : "–");
-	AppendReadout(cursor, "Buffer", std::format("{:.0f} %", receiver.BufferFill() * 100));
-	AppendReadout(cursor, "Dropped", std::format("{}", receiver.DroppedCount()));
-	AppendReadout(cursor, "CPU", std::format("{} %", _cpuPercent));
-
+	AppendReadout(cursor, bar, "Rate", sampleRate > 0 ? std::format("{:.3f} MS/s", sampleRate / 1e6) : "–");
+	// Both stay amber for the rest of the run, as the tooltip tells where it happened
+	const uint32_t droppedCount = receiver.DroppedCount();
+	const bool hasLost = droppedCount > 0;
+	const ImRect buffer =
+		AppendReadout(cursor, bar, "Buffer", std::format("{:.0f} %", receiver.BufferFill() * 100), hasLost);
+	const ImRect dropped = AppendReadout(cursor, bar, "Dropped", std::format("{}", droppedCount), hasLost);
+	AppendReadout(cursor, bar, "CPU", std::format("{} %", _cpuPercent));
 	ImGui::PopFont();
+
+	for (const ImRect& readout : {buffer, dropped})
+	{
+		if (ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(readout.Min, readout.Max))
+			RenderHealthTooltip(receiver, spectrum, tooltipArea, ImVec2(readout.GetCenter().x, bar.Min.y));
+	}
 	RenderThemeKey(bar);
 }
 
@@ -83,6 +99,15 @@ void StatusBar::MeasureCpuLoad()
 	_cpuPercent = static_cast<int>(std::lround(100 * ((cpuTime - _measuredCpuTime) / elapsed)));
 	_measuredAt = now;
 	_measuredCpuTime = cpuTime;
+}
+
+void StatusBar::RenderHealthTooltip(const engine::Receiver& receiver, const dsp::QueueHealth& spectrum,
+	const ImRect& tooltipArea, ImVec2 anchor)
+{
+	std::vector<ModuleHealth> rows{{receiver.Source().Label(), receiver.SourceHealth()}};
+	for (const std::unique_ptr<modules::IDemodulator>& demodulator : receiver.Demodulators())
+		rows.push_back({demodulator->Label(), demodulator->Health()});
+	_healthTooltip.Render(tooltipArea, anchor, rows, spectrum);
 }
 
 void StatusBar::RenderThemeKey(const ImRect& bar)

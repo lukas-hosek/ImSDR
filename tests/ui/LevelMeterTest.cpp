@@ -56,12 +56,17 @@ struct LevelMeterTester
 	bevel::LevelMeter meter;
 	float level = 0;
 	float peak = 0;
+	// Set for a meter without a peak mark: whether it warns
+	std::optional<bool> isWarningWithoutPeak;
 	float left = 0;
 	test::ImGuiTester gui{[this]
 	{
 		left = ImGui::GetCursorScreenPos().x;
 		ImGui::SetNextItemWidth(kMeterWidth);
-		meter.Render(level, peak);
+		if (isWarningWithoutPeak)
+			meter.RenderWithoutPeak(level, *isWarningWithoutPeak);
+		else
+			meter.Render(level, peak);
 	}};
 };
 
@@ -112,4 +117,19 @@ TEST(LevelMeterWarnsWhileThePeakIsAtFullScale)
 	CHECK(tester.IsWarning());
 	tester.Wait(0.2);
 	CHECK(!tester.IsWarning());
+}
+
+TEST(LevelMeterWithoutAPeakWarnsWhenItIsTold)
+{
+	LevelMeterTester tester;
+	const bevel::Palette& colors = bevel::GetStyle().colors;
+	tester.isWarningWithoutPeak = false;
+	tester.Show(1, 1);
+	CHECK_NEAR(tester.EndOf(colors.grabHighlight).value_or(0), 1, 0.01);
+	CHECK(!tester.HeldPeak());
+	CHECK(!tester.IsWarning());
+	tester.isWarningWithoutPeak = true;
+	tester.Show(0.5f, 0.5f);
+	CHECK_NEAR(tester.EndOf(colors.warn).value_or(0), 0.5, 0.01);
+	CHECK(!tester.HeldPeak());
 }

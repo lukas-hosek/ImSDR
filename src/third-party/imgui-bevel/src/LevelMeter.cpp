@@ -50,45 +50,60 @@ void LevelMeter::Render(float level, float peak)
 {
 	// Also while it can't be seen, so that it doesn't show an old peak afterwards
 	HoldPeak(peak);
+	ImRect inside;
+	if (!DrawWell(inside))
+		return;
+	bool isClipped = _heldPeak >= 1.0f;
+	ImDrawList* draw = ImGui::GetWindowDrawList();
+	DrawFill(draw, inside, std::clamp(level, 0.0f, 1.0f), isClipped);
+	if (_heldPeak <= 0.0f)
+		return;
+	float peakWidth = std::round(kPeakWidth * DpiScale());
+	float left = std::round(inside.Min.x + (inside.GetWidth() - peakWidth) * _heldPeak);
+	const Palette& colors = GetStyle().colors;
+	draw->AddRectFilled(
+		ImVec2(left, inside.Min.y), ImVec2(left + peakWidth, inside.Max.y), isClipped ? colors.warn : colors.text);
+}
+
+void LevelMeter::RenderWithoutPeak(float level, bool isWarning)
+{
+	ImRect inside;
+	if (DrawWell(inside))
+		DrawFill(ImGui::GetWindowDrawList(), inside, std::clamp(level, 0.0f, 1.0f), isWarning);
+}
+
+bool LevelMeter::DrawWell(ImRect& inside) const
+{
 	ImGuiWindow* window = ImGui::GetCurrentWindow();
 	if (window->SkipItems)
-		return;
+		return false;
 
 	ImVec2 origin = ImGui::GetCursorScreenPos();
 	ImRect item(origin, origin + ImVec2(ImGui::CalcItemWidth(), Bevel::FieldHeight()));
 	ImGui::ItemSize(item);
 	if (!ImGui::ItemAdd(item, 0))
-		return;
+		return false;
 
-	float scale = DpiScale();
-	float height = std::round(kHeight * scale);
+	float height = std::round(kHeight * DpiScale());
 	float top = std::round(item.GetCenter().y - height * 0.5f);
 	ImRect well(item.Min.x, top, item.Max.x, top + height);
 	ImDrawList* draw = window->DrawList;
 	Bevel::DrawWell(draw, well, WellKind::Field);
 
 	float edge = Bevel::EdgeWidth();
-	ImRect inside(well.Min + ImVec2(edge, edge), well.Max - ImVec2(edge, edge));
+	inside = ImRect(well.Min + ImVec2(edge, edge), well.Max - ImVec2(edge, edge));
 	DrawHeadroom(draw, inside);
 	// Between the fill or the peak and the well's edges
 	inside.Expand(ImVec2(0.0f, -edge));
-	DrawFill(draw, inside, std::clamp(level, 0.0f, 1.0f));
-	if (_heldPeak <= 0.0f)
-		return;
-	float peakWidth = std::round(kPeakWidth * scale);
-	float left = std::round(inside.Min.x + (inside.GetWidth() - peakWidth) * _heldPeak);
-	const Palette& colors = GetStyle().colors;
-	draw->AddRectFilled(ImVec2(left, inside.Min.y), ImVec2(left + peakWidth, inside.Max.y),
-		_heldPeak >= 1.0f ? colors.warn : colors.text);
+	return true;
 }
 
-void LevelMeter::DrawFill(ImDrawList* draw, const ImRect& inside, float level) const
+void LevelMeter::DrawFill(ImDrawList* draw, const ImRect& inside, float level, bool isClipped) const
 {
 	const Palette& colors = GetStyle().colors;
 	float width = std::round(inside.GetWidth() * level);
 	if (width <= 0.0f)
 		return;
-	bool isClipped = _heldPeak >= 1.0f;
 	// Rounded corners need two halves of one gradient each
 	float middle = std::round(inside.Min.x + width * (isClipped ? kAccentAtWhenClipped : kAccentAt));
 	float right = inside.Min.x + width;

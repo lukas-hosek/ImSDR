@@ -18,10 +18,15 @@ public:
 
 	// At the cursor. peak: the highest one since the last call, so that the meter shows even the shortest of them.
 	void Render(float level, float peak);
+	// Without a peak mark, for a level that is known exactly, such as how full a buffer is. isWarning gives it the
+	// look of a clipped peak.
+	void RenderWithoutPeak(float level, bool isWarning);
 
 private:
 	void HoldPeak(float peak);
-	void DrawFill(ImDrawList* draw, const ImRect& inside, float level) const;
+	// Its well, and the rect inside it for the fill and the peak; false when it is clipped away
+	[[nodiscard]] bool DrawWell(ImRect& inside) const;
+	void DrawFill(ImDrawList* draw, const ImRect& inside, float level, bool isClipped) const;
 	void DrawHeadroom(ImDrawList* draw, const ImRect& inside) const;
 
 	float _headroom;
