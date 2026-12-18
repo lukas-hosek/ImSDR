@@ -18,7 +18,7 @@ Colour themes switch at runtime. **Navy** is the default; **Crimson** (dark), **
 
 | Control | What it is |
 |---|---|
-| `KeyGroup` | A row of keys in a trough, with text or icons. You decide which keys are latched on, which are greyed out, and what a click does. `SetHeight` fits it into a smaller row, such as a status line, and `SetVertical` stands the keys one above the other. An icon key can carry a small badge, such as a number. |
+| `KeyGroup` | A row of keys in a trough, with text or icons. You decide which keys are latched on, which are greyed out, and what a click does. `SetHeight` fits it into a smaller row, such as a status line, and `SetVertical` stands the keys one above the other. An icon key can carry a small badge, such as a number, and a coloured dot in its corner, such as one that says that something records. A text key can have a small icon before its label. Keys can be painted in the warning colour, such as one whose action has failed. |
 | `SegmentedControl` | A `KeyGroup` with exactly one key on, such as a choice of view. |
 | `PushButton` | A raised key standing on its own. |
 | `Checkbox` | A sunken box with a check mark, then a caption. |
@@ -30,14 +30,14 @@ Colour themes switch at runtime. **Navy** is the default; **Crimson** (dark), **
 | `LevelMeter` | A well that fills up with the level, and a mark that holds the peak. At full scale it takes the palette's warning colour. Without the mark, for a level known exactly such as a buffer's, it warns when told. |
 | `ScrubBar` | A timeline in a well, such as that of a recording. The part already played is tinted and a raised grab marks the position. A click jumps and a drag scrubs; over it, a tag shows the time under the mouse. It can show the level along the whole length, and markers. |
 | `Popover` | A raised panel with a notch that points at the key that opened it, holding a form or a list of `ListRow`s. Give it an area to stay in, the edge it sits on and the way it extends, or just the key it hangs from. `BeginTooltip` shows it the same way as a tooltip, in each frame that asks for it. |
-| `DockWindow` | A small raised window for a sidebar, holding a form. The chevron in its header folds it away, and the header then shows a summary. Keys, such as a cog, can stand in the header. A selected window has its title in the accent colour, and a click on the header can select it. |
+| `DockWindow` | A small raised window for a sidebar, holding a form. The chevron in its header folds it away, and the header then shows a summary. Keys, such as a cog, can stand in the header. A selected window has its title in the accent colour, and a click on the header can select it. The summary can also read as news, upright in the accent or warning colour, and then shows while the window is open too. The header's keys can change. |
 | `SidePanel` | A column of docked windows under a heading with a key that folds it. Headings with keys, such as one that adds a window, can stand between the windows. When they don't fit, they scroll together, with a scrollbar in the same style. |
 | `Rail` | A side panel folded to a narrow strip of icon keys, such as one for each window, which can fly the window out as a popover. |
 | `Form` | The layout inside a popover or a docked window: headings, also with keys at their right end, labelled rows of controls, keys or text, rows without a label that give the control the whole width, small print and etched rules. A row can end with its unit, or with a small mark that explains it in a tooltip. |
 | `EtchedPanel` | A child window framed by an etched groove. |
 | `Splitter` | The gap between two regions, with an etched grip. Dragging it moves the boundary, and a double click restores the default. |
 | `ThemePicker` | A key with a contrast icon that opens a list of the registered themes, each beside a sample key in its colours. |
-| `icons` | Painters for the keys' icons: play, back to the start, stop, eject, cog, plus, cross, and chevrons that fold and unfold a panel. `IconScale` sizes your own icons the same way. |
+| `icons` | Painters for the keys' icons: play, back to the start, stop, eject, cog, plus, cross, a record dot and its ring, and chevrons that fold and unfold a panel. `IconScale` sizes your own icons the same way. |
 | `Bevel` | The painter behind all of them, for drawing your own controls in the same style. |
 
 Each control is a member object: configure it once, then render it every frame with your state. Your code keeps the state; the control only shows it and reports changes.

@@ -517,3 +517,17 @@ TEST(StressWithSlowStuckAndChangingConsumers)
 	CHECK_EQUAL(blockCount, kRunCount * 250);
 	CHECK(producer.IsIdle());
 }
+
+// A module with two queues, such as its input and its disk, reports them as one
+TEST(CombinedHealthHasTheWorseFillAndAllGaps)
+{
+	const dsp::QueueHealth input{.fill = 0.25f, .gaps = 2, .lostSeconds = 0.5, .longestGap = 0.375};
+	const dsp::QueueHealth disk{.fill = 0.75f, .gaps = 1, .lostSeconds = 0.25, .longestGap = 0.25};
+	for (const dsp::QueueHealth& both : {input.CombinedWith(disk), disk.CombinedWith(input)})
+	{
+		CHECK_EQUAL(both.fill, 0.75f);
+		CHECK_EQUAL(both.gaps, 3u);
+		CHECK_EQUAL(both.lostSeconds, 0.75);
+		CHECK_EQUAL(both.longestGap, 0.375);
+	}
+}

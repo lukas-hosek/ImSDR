@@ -6,6 +6,7 @@
 #include "ui/ConverterPicker.hpp"
 #include "ui/DisplayPopover.hpp"
 #include "ui/LiveSpectrum.hpp"
+#include "ui/PanelHost.hpp"
 #include "ui/Sidebar.hpp"
 #include "ui/SourcePicker.hpp"
 #include "ui/SpectrumView.hpp"
@@ -50,6 +51,7 @@ private:
 	LiveSpectrum& _spectrum;
 	bevel::KeyGroup _playKey;
 	SourcePicker _sourcePicker;
+	PanelHost _panelHost;
 	bevel::FrequencyDial _sdrDial;
 	ConverterPicker _converterPicker;
 	bevel::FrequencyDial _demodulatorDial{"demodulator"};

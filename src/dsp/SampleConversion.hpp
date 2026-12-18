@@ -6,6 +6,7 @@
 
 #include <complex>
 #include <cstddef>
+#include <cstdint>
 #include <span>
 
 namespace dsp
@@ -15,5 +16,9 @@ namespace dsp
 // Exchanging I and Q turns the spectrum around.
 void ConvertToFloat(std::span<const std::byte> bytes, SampleFormat format, bool swapIq,
 	std::span<std::complex<float>> samples);
+
+// cf32 to ci16 for a file, where 1.0 becomes fullScale. Rounds to the nearest integer, and what doesn't fit gets the
+// highest or lowest value. components holds I and Q of each sample, so it is twice as long as samples.
+void ConvertToCi16(std::span<const std::complex<float>> samples, float fullScale, std::span<int16_t> components);
 
 } // namespace dsp

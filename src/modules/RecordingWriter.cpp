@@ -45,7 +45,7 @@ void RecordingWriter::Mark::Add(const Mark& later)
 	}
 }
 
-RecordingWriter::RecordingWriter(std::string threadName, FileOpener openFile)
+RecordingWriter::RecordingWriter(std::string threadName, io::RecordingFileOpener openFile)
 	: _threadName(std::move(threadName)), _openFile(openFile)
 {
 	for (size_t i = 0; i < kPermanentPieces; ++i)

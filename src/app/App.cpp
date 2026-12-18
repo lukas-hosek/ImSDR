@@ -5,6 +5,7 @@
 #include "modules/demods/radio/RadioPanel.hpp"
 #include "modules/sources/hackrf/HackRfPanel.hpp"
 #include "modules/sources/player/PlayerPanel.hpp"
+#include "platform/Folders.hpp"
 
 #include <SDL3/SDL_events.h>
 #include <chrono>
@@ -47,7 +48,9 @@ App::App(const Options& options)
 	  _instance(_window.RequiredVulkanExtensions(), options.vulkanValidation),
 	  _surface(_instance, _window.CreateVulkanSurface(_instance.Handle())), _device(_instance, _surface),
 	  _swapchain(_device, _surface), _imgui(_window, _instance, _device, _swapchain), _modules(RegisterModules()),
-	  _mixer(_audioOut), _receiver(_modules.registry, {.mixer = _mixer}, FindFirstSource(_modules.registry)),
+	  _mixer(_audioOut),
+	  _receiver(_modules.registry, {.mixer = _mixer, .recordingFolder = platform::DefaultRecordingFolder()},
+		  FindFirstSource(_modules.registry)),
 	  _spectrum(_device),
 	  _mainView(_window, _device, _modules.registry, _modules.panels, _receiver, _spectrum)
 {

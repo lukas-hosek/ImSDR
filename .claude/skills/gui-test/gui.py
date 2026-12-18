@@ -28,6 +28,8 @@ PID_FILE = WORK_DIR / "app.pid"
 LOG_FILE = WORK_DIR / "app.log"
 # The app's saved state goes here, so a test never reads or changes the user's own ~/.config/imsdr
 CONFIG_DIR = WORK_DIR / "config"
+# The app's home, so that recordings land in its ImSDR/Recordings rather than in the user's
+HOME_DIR = WORK_DIR / "home"
 # ImGui reads input once per frame; held this long, a press and its release land in different frames
 INPUT_HOLD_S = 0.05
 BUTTONS = {"left": 1, "middle": 2, "right": 3}
@@ -179,9 +181,11 @@ def cmd_start(args):
 		sys.exit(f"{BINARY.name} already runs (PID {', '.join(running)}). If gui.py started it, run `gui.py stop`; "
 			"otherwise it is the user's: ask them to close it")
 	CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+	HOME_DIR.mkdir(parents=True, exist_ok=True)
 	with open(LOG_FILE, "w") as log:
 		process = subprocess.Popen([str(BINARY), *args.extra], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
-			env={"SDL_AUDIO_DRIVER": "dummy", **os.environ, "DISPLAY": DISPLAY, "XDG_CONFIG_HOME": str(CONFIG_DIR)},
+			env={"SDL_AUDIO_DRIVER": "dummy", **os.environ, "DISPLAY": DISPLAY, "XDG_CONFIG_HOME": str(CONFIG_DIR),
+				"HOME": str(HOME_DIR)},
 			start_new_session=True)
 	PID_FILE.write_text(str(process.pid))
 	window = Window()

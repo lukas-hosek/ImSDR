@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** 26 of 36 steps done. Next step: 6.2.
+**Progress:** 27 of 36 steps done. Next step: 6.3.
 
 ## Rules for the work
 
@@ -109,7 +109,7 @@ At the end, a file plays with a live spectrum and waterfall.
 
 - [x] **6.1 `RecordingWriter`.** Disk thread, 4 s buffer, unique file names, name patterns, SigMF and WAV/RF64 writing.
   *Check:* a slow disk, a full disk (small `tmpfs`), a missing folder, a kill in the middle; files stay readable; RF64 beyond 4 GB.
-- [ ] **6.2 Radio recording.** REC key in all its states, recording only while the squelch is open (plates J, R).
+- [x] **6.2 Radio recording.** REC key in all its states, recording only while the squelch is open (plates J, R).
   *Check:* every row of the event table in `interfaces.md`.
 - [ ] **6.3 Baseband recorder, Full.** Native bytes or ci16, mirrored sources, capture segments.
   *Check:* a file copied through player and recorder is byte-identical; the metadata validates against the SigMF schema.
@@ -225,6 +225,12 @@ Made while planning, where the canvas leaves something open:
 | A missing recording folder is made | The default `~/ImSDR/Recordings` doesn't exist before the first recording |
 | A failed write says "Disk full" when less than 1 MB is left on the disk, and "Can't write the file" otherwise; ", stopped" follows | The standard library has no portable way to tell why a write failed |
 | A refused block counts as one gap, and refused blocks in a row as one | As the queues count theirs, so that the status bar's tooltip can show a writer like any other queue |
+| A radio's folded header puts the recording's time before its summary, "03:41 · 100.000 WFM" | Plate R puts it first, the Hybrid plate after the summary; plate R is the one about REC, and so every module reads the same |
+| The radio's Folder list has the folder in use, the default one when another is in use, and "Other folder…", which opens the system's folder dialog | Plate J shows only a combo box with the folder |
+| The Name field tells its fields in a tooltip | Plate J has no "i" on that row, and the field leaves no room for one |
+| A radio's file begins with the press of REC, also while its squelch is closed | It shows as recording at once, and there is one file per press, as the canvas says |
+| REC's red, #e5484d, is the same in every theme | The plates hard-code it, as they do for the rail's dot |
+| An open radio's header shows "armed", the time or the error, where a folded one has its summary | The plates show the recording only in a folded header, so an open radio said nothing about it but REC's look. A row in the body, as the recorder has, would take room in every radio. |
 
 ## Checks for the user
 

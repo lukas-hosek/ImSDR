@@ -46,11 +46,8 @@ struct RecordingStart
 class RecordingWriter final
 {
 public:
-	using FileOpener = std::expected<std::unique_ptr<io::IRecordingFile>, std::string> (*)(
-		const io::RecordingFileSpec& spec, const io::SigMfCapture& first);
-
 	// Tests can open a file of their own
-	explicit RecordingWriter(std::string threadName, FileOpener openFile = io::CreateRecordingFile);
+	explicit RecordingWriter(std::string threadName, io::RecordingFileOpener openFile = io::CreateRecordingFile);
 	~RecordingWriter(); // closes, and waits for the disk thread
 
 	RecordingWriter(const RecordingWriter&) = delete;
@@ -145,7 +142,7 @@ private:
 	void WakeDiskThread();
 
 	const std::string _threadName;
-	const FileOpener _openFile;
+	const io::RecordingFileOpener _openFile;
 
 	// Processing thread only
 	Piece* _current = nullptr; // null only before the first piece of a file

@@ -4,6 +4,7 @@
 
 #include "audio/Mixer.hpp"
 #include "dsp/StreamReader.hpp"
+#include "io/RecordingFile.hpp"
 
 #include <expected>
 #include <filesystem>
@@ -57,6 +58,7 @@ struct ModuleContext
 {
 	audio::Mixer& mixer;
 	std::filesystem::path recordingFolder = {}; // the default, before the user picks another one
+	io::RecordingFileOpener openRecordingFile = io::CreateRecordingFile; // tests give a fake disk
 };
 
 } // namespace modules

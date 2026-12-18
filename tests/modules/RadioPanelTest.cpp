@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "dsp/ToneSquelch.hpp"
 #include "modules/demods/radio/RadioPanel.hpp"
+#include "support/FakePanelHost.hpp"
 #include "support/ImGuiTester.hpp"
 #include "support/Test.hpp"
 #include "support/TestContext.hpp"
@@ -18,7 +19,8 @@ struct RadioPanelTester
 {
 	test::TestContext app;
 	modules::RadioModule radio{app.context, 3};
-	modules::RadioPanel panel{radio};
+	test::FakePanelHost host;
+	modules::RadioPanel panel{radio, host};
 	bool showsSettings = false;
 	test::ImGuiTester gui{[this]
 	{
@@ -208,9 +210,9 @@ TEST(RadioSettingsChangeDeEmphasisStereoAndRds)
 {
 	RadioPanelTester tester;
 	tester.showsSettings = true;
-	// Those of the mode, then the label and the grid
-	const std::vector<ImVec2> rows = tester.gui.FindControls({120, 0}, {120, 300});
-	CHECK_EQUAL(rows.size(), 5u);
+	// Those of the mode, of the recording, then the label and the grid
+	const std::vector<ImVec2> rows = tester.gui.FindControls({120, 0}, {120, 600});
+	CHECK_EQUAL(rows.size(), 9u);
 	const std::vector<ImVec2> keys = tester.gui.FindControls({110, rows[0].y}, {400, rows[0].y});
 	CHECK_EQUAL(keys.size(), modules::kWfmDeEmphases.size());
 	for (size_t i = 0; i < keys.size(); ++i)
@@ -236,8 +238,8 @@ TEST(RadioSettingsChangeDeEmphasisStereoAndRds)
 
 	tester.radio.SetSettings({.wfm = {.deEmphasis = 75, .rds = false}, .label = "Kitchen", .volume = 0.2f});
 	const float buttonX = ImGui::GetIO().DisplaySize.x - 20;
-	const std::vector<ImVec2> buttons = tester.gui.FindControls({buttonX, 0}, {buttonX, 300});
-	CHECK_EQUAL(buttons.size(), 3u);
+	const std::vector<ImVec2> buttons = tester.gui.FindControls({buttonX, 0}, {buttonX, 600});
+	CHECK_EQUAL(buttons.size(), 6u);
 	tester.gui.Click(buttons.back());
 	// Only what belongs to the mode
 	CHECK(tester.radio.Settings() == (modules::RadioSettings{.label = "Kitchen", .volume = 0.2f}));
@@ -250,12 +252,12 @@ TEST(RadioSettingsHaveTheOptionsOfTheMode)
 	const auto rows = [&tester]
 	{
 		tester.gui.Frame();
-		return tester.gui.FindControls({120, 0}, {120, 300});
+		return tester.gui.FindControls({120, 0}, {120, 600});
 	};
 
 	tester.radio.SetSettings({.mode = modules::RadioMode::Nfm});
 	std::vector<ImVec2> found = rows();
-	CHECK_EQUAL(found.size(), 5u);
+	CHECK_EQUAL(found.size(), 9u);
 	tester.gui.Click(FindKeys(tester, found[0]).back());
 	CHECK(!tester.radio.Settings().nfm.deEmphasis);
 	// The list of tones, with off first
@@ -275,7 +277,7 @@ TEST(RadioSettingsHaveTheOptionsOfTheMode)
 
 	tester.radio.SetSettings({.mode = modules::RadioMode::Am});
 	found = rows();
-	CHECK_EQUAL(found.size(), 5u);
+	CHECK_EQUAL(found.size(), 9u);
 	tester.gui.Click(FindKeys(tester, found[0]).back());
 	CHECK(tester.radio.Settings().am.detector == modules::AmDetector::Sync);
 	tester.gui.Click(found[1]);
@@ -285,7 +287,7 @@ TEST(RadioSettingsHaveTheOptionsOfTheMode)
 
 	tester.radio.SetSettings({.mode = modules::RadioMode::Cw});
 	found = rows();
-	CHECK_EQUAL(found.size(), 5u);
+	CHECK_EQUAL(found.size(), 9u);
 	const std::vector<ImVec2> pitches = FindKeys(tester, found[0]);
 	CHECK_EQUAL(pitches.size(), modules::kCwPitches.size());
 	tester.gui.Click(pitches[0]);
@@ -297,7 +299,7 @@ TEST(RadioSettingsHaveTheOptionsOfTheMode)
 
 	tester.radio.SetSettings({.mode = modules::RadioMode::Usb, .ssb = {.common = {.agc = modules::AgcSpeed::Fast}}});
 	found = rows();
-	CHECK_EQUAL(found.size(), 5u);
+	CHECK_EQUAL(found.size(), 9u);
 	CHECK(tester.gui.ReadText().contains("USB / LSB"));
 	tester.gui.Click(found[0]);
 	CHECK(!tester.radio.Settings().ssb.noiseBlanker);
@@ -308,7 +310,7 @@ TEST(RadioSettingsHaveTheOptionsOfTheMode)
 	tester.gui.Click(reductions[2]);
 	CHECK(tester.radio.Settings().ssb.noiseReduction == modules::NoiseReduction::High);
 	const float buttonX = ImGui::GetIO().DisplaySize.x - 20;
-	tester.gui.Click(tester.gui.FindControls({buttonX, 0}, {buttonX, 300}).back());
+	tester.gui.Click(tester.gui.FindControls({buttonX, 0}, {buttonX, 600}).back());
 	CHECK(tester.radio.Settings().ssb == modules::SsbSettings{});
 	CHECK(tester.radio.Settings().mode == modules::RadioMode::Usb);
 }
@@ -319,10 +321,10 @@ TEST(RadioSettingsHaveTheLabelAndTheGridOfTheMode)
 	tester.showsSettings = true;
 	tester.gui.Frame();
 	CHECK(tester.gui.ReadText().contains("Radio 3"));
-	const std::vector<ImVec2> rows = tester.gui.FindControls({120, 0}, {120, 300});
-	CHECK_EQUAL(rows.size(), 5u);
-	const ImVec2 label = rows[3];
-	const ImVec2 grid = rows[4];
+	const std::vector<ImVec2> rows = tester.gui.FindControls({120, 0}, {120, 600});
+	CHECK_EQUAL(rows.size(), 9u);
+	const ImVec2 label = rows[7];
+	const ImVec2 grid = rows[8];
 	tester.gui.Click(label);
 	tester.gui.Type("Kitchen");
 	CHECK_EQUAL(tester.radio.Settings().label, "Kitchen");
@@ -343,4 +345,61 @@ TEST(RadioSettingsHaveTheLabelAndTheGridOfTheMode)
 	tester.radio.SetSettings(settings);
 	CHECK_EQUAL(tester.radio.SnapStep(), 12.5e3);
 	CHECK_EQUAL(tester.radio.Settings().wfm.common.snapHz, picked);
+}
+
+TEST(RadioSettingsSetTheRecording)
+{
+	RadioPanelTester tester;
+	tester.showsSettings = true;
+	tester.radio.SetRecordingFolder("/somewhere");
+	tester.gui.Frame();
+	const std::vector<ImVec2> rows = tester.gui.FindControls({120, 0}, {120, 600});
+	CHECK_EQUAL(rows.size(), 9u);
+	const ImVec2 format = rows[3];
+	const ImVec2 folder = rows[4];
+	const ImVec2 name = rows[5];
+	const ImVec2 whenOpen = rows[6];
+	CHECK(tester.gui.ReadText().contains("{date}_{label}_{freq}"));
+	// One format so far
+	tester.gui.Click(format);
+	const std::vector<ImVec2> formats = tester.gui.FindControls({130, format.y + 14}, {130, format.y + 60});
+	CHECK_EQUAL(formats.size(), 1u);
+	tester.gui.Click(formats.at(0));
+
+	// The folder in use, the default one, and any other from the dialog
+	const auto pickFolder = [&tester, folder](size_t row)
+	{
+		tester.gui.Click(folder);
+		const std::vector<ImVec2> options = tester.gui.FindControls({130, folder.y + 14}, {130, folder.y + 110});
+		tester.gui.Click(options.at(row));
+		return options.size();
+	};
+	CHECK_EQUAL(pickFolder(2), 3u);
+	CHECK(tester.host.askedForFolder == &tester.radio);
+	CHECK(tester.radio.RecordingFolder() == "/somewhere");
+	CHECK_EQUAL(pickFolder(1), 3u);
+	CHECK(tester.radio.Settings().recordingFolder.empty());
+	CHECK(tester.radio.RecordingFolder() == tester.radio.DefaultRecordingFolder());
+	// Without the default twice
+	CHECK_EQUAL(pickFolder(0), 2u);
+	CHECK(tester.radio.Settings().recordingFolder.empty());
+
+	tester.gui.Click(name);
+	tester.gui.Key(ImGuiKey_End);
+	tester.gui.Type("_x");
+	CHECK_EQUAL(tester.radio.Settings().recordingName, "{date}_{label}_{freq}_x");
+	tester.gui.Click(whenOpen);
+	CHECK(!tester.radio.Settings().recordOnlyWhenOpen);
+
+	// A bookmark leaves them alone
+	const std::string state = tester.radio.SaveState();
+	tester.radio.SetRecordingFolder("/elsewhere");
+	tester.gui.Click(whenOpen);
+	CHECK(tester.radio.LoadState(state, modules::StateUse::Bookmark));
+	CHECK(tester.radio.RecordingFolder() == "/elsewhere");
+	CHECK(tester.radio.Settings().recordOnlyWhenOpen);
+	CHECK(tester.radio.LoadState(state, modules::StateUse::Session));
+	CHECK(tester.radio.Settings().recordingFolder.empty());
+	CHECK(!tester.radio.Settings().recordOnlyWhenOpen);
+	CHECK_EQUAL(tester.radio.Settings().recordingName, "{date}_{label}_{freq}_x");
 }

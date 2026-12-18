@@ -4,7 +4,7 @@ How sources, demodulators and the baseband recorder connect to the rest of ImSDR
 
 This file describes the current state, not its history. When an interface changes during implementation, change it here too.
 
-Status: "Building blocks", `IModule`, "Audio output", "Sources", "Demodulators", "Panels" and "Registration" are implemented, and so are the Radio with its six modes and `engine::Receiver` with the active source, the demodulators and the span rules. Recording, the baseband recorder, the SDR lock, sessions, bookmarks and what is marked as "later" are a draft.
+Status: "Building blocks", `IModule`, "Audio output", "Sources", "Demodulators", "Panels" and "Registration" are implemented, and so are the Radio with its six modes and its recording, `RecordingWriter`, and `engine::Receiver` with the active source, the demodulators and the span rules. The baseband recorder, the SDR lock, sessions, bookmarks and what is marked as "later" are a draft.
 
 ## Overview
 
@@ -286,6 +286,7 @@ struct ModuleContext
 {
 	audio::Mixer& mixer;
 	std::filesystem::path recordingFolder; // the default, before the user picks another one
+	io::RecordingFileOpener openRecordingFile = io::CreateRecordingFile; // tests give a fake disk
 };
 
 }
@@ -373,6 +374,9 @@ public:
 	virtual bool CanRecord() const { return true; } // false greys out REC
 	virtual void SetRecording(bool on) = 0;
 	virtual RecordingStatus GetRecordingStatus() const = 0;
+	// Where the next recording goes. Part of the module's state, left alone by bookmarks.
+	virtual std::filesystem::path RecordingFolder() const = 0;
+	virtual void SetRecordingFolder(const std::filesystem::path& folder) = 0;
 
 	// True while a recording needs samples without interruptions: the engine then locks the SDR, see "SDR lock".
 	// For the baseband recorder, and later for decoders such as HRPT. A pop in a radio's audio does no harm.
@@ -435,7 +439,8 @@ struct RecordingStart
 class RecordingWriter final
 {
 public:
-	explicit RecordingWriter(std::string threadName, FileOpener openFile = io::CreateRecordingFile); // tests open fakes
+	// Tests open fakes
+	explicit RecordingWriter(std::string threadName, io::RecordingFileOpener openFile = io::CreateRecordingFile);
 	void SetTarget(const RecordingTarget& target); // for the next file
 
 	// Processing thread. None of these wait, allocate or touch a file.
@@ -779,6 +784,10 @@ public:
 
 	// Lets the user pick a file for this source, which plays files and is the active one. Picked, it is opened.
 	virtual void AskForFile(const IModule& source) = 0;
+	// Lets the user pick the folder for the recordings of this module, which is recordable. Picked, it is set.
+	virtual void AskForRecordingFolder(IModule& module) = 0;
+	// For the screen, with "~" for the home folder: "~/ImSDR/Recordings"
+	virtual std::string DescribeFolder(const std::filesystem::path& folder) const = 0;
 };
 
 using PanelFactory = std::unique_ptr<IModulePanel> (*)(IModule& module, IPanelHost& host);
@@ -793,7 +802,7 @@ public:
 }
 ```
 
-The sidebar draws what all modules share: header, REC key, cog, close key, popover frame and the key in the folded sidebar, with a demodulator's number on it. This is in `ui::ModuleWindow`, around a `bevel::DockWindow`; folded, it flies the same body out as a popover, under a title row with the header's keys but not the close key. A panel only draws its own controls, laid out with `bevel::Form`. Rows that several panels have are classes in `modules/panels/`, such as `DecimationKeys`. `ToMeter()` in `LevelScale.hpp` gives all meters the same scale. A short explanation goes behind a row's control with `Form::Info()`. The spectrum draws the bands from `ITunable`, so no module draws on it.
+The sidebar draws what all modules share: header, REC key, cog, close key, popover frame and the key in the folded sidebar, with a demodulator's number on it. This is in `ui::ModuleWindow`, around a `bevel::DockWindow`; folded, it flies the same body out as a popover, under a title row with the header's keys but not the close key. A module whose `AsRecordable()` isn't null gets REC, left of the cog, and the window shows its recording as plate R does: the icon tells the state, the folded header puts "armed · " or the time before the panel's summary in the accent colour, or shows the error alone in amber, and the key in the folded sidebar gets a red dot while it records. An open window's header shows "armed", the time or the error alone, in the same colours. `ui/RecordingLook.hpp` has the red, the time as "03:41", and the key, for whatever else shows a recording. `ui::PanelHost` implements `IPanelHost`: the source picker opens files, and it shows the system's folder dialog and gives the folder to the module, if that still exists when the dialog closes. A panel only draws its own controls, laid out with `bevel::Form`. Rows that several panels have are classes in `modules/panels/`, such as `DecimationKeys`. `ToMeter()` in `LevelScale.hpp` gives all meters the same scale. A short explanation goes behind a row's control with `Form::Info()`. The spectrum draws the bands from `ITunable`, so no module draws on it.
 
 ## Registration
 
@@ -892,6 +901,9 @@ struct RadioSettings
 	// Left alone by bookmarks
 	std::string label; // empty: "Radio" and its number
 	float volume = 0.7f; // 0 to 1, 0 = muted
+	std::filesystem::path recordingFolder; // empty: the default
+	std::string recordingName = kDefaultRecordingName; // "{date}_{label}_{freq}"
+	bool recordOnlyWhenOpen = true; // leaves out everything while the squelch is closed, in one file
 };
 
 // What the main thread sends to the processor. Only the settings are part of SaveState().
@@ -900,6 +912,7 @@ struct RadioControl
 	RadioSettings settings;
 	double frequency = 100'000'000; // Hz, RF
 	dsp::Converter converter; // that gave this frequency
+	RecordingRequest recording;
 };
 
 // What the processor finds in the signal, through a TripleBuffer. Fixed arrays, without std::string.
@@ -907,6 +920,16 @@ struct RadioStatus
 {
 	bool isStereo = false;
 	dsp::RdsText rds; // the station's code, name and radio text, in RDS's own characters
+	// Kept while no run is going
+	uint32_t recordingRequestId = 0; // the press of REC whose file began last
+	bool isRecordingOver = false; // that recording ended by itself, as the run stopped
+};
+
+// A stretch of the audio in which the squelch is open, or closed
+struct AudioRun
+{
+	size_t samples = 0;
+	bool isOpen = false; // also while the audio fades out
 };
 
 // All the DSP of one radio, from the samples of the DSP stream to the audio. Tests call it directly.
@@ -918,15 +941,19 @@ public:
 	// offset: the radio's frequency, from the middle of the span. The settings may change from one call to the next.
 	std::span<const audio::StereoSample> Process(
 		std::span<const std::complex<float>> samples, double offset, const RadioSettings& settings);
+	// Of the last call, for a recording: the audio with left and right as real and imaginary parts, and its runs
+	std::span<const std::complex<float>> AudioSamples() const;
+	std::span<const AudioRun> AudioRuns() const;
 	bool IsStereo() const;
 	const dsp::RdsText& Rds() const;
 	void ForgetStation(); // after the radio was tuned
 };
 
-// Connects the chain to the stream, the settings and the mixer
+// Connects the chain to the stream, the settings, the mixer and the recording
 class RadioProcessor final : public IBlockProcessor
 {
 public:
+	RadioProcessor(base::Ref<audio::MixerInput> output, RecordingWriter& recording);
 	void SetControl(const RadioControl& control); // main thread
 	dsp::SignalLevel TakeAudioLevel(); // main thread
 	double SpanWidth() const; // main thread: Hz, 0 while no run is going
@@ -935,10 +962,10 @@ public:
 	// ... IBlockProcessor
 };
 
-class RadioModule final : public IDemodulator, public ITunable
+class RadioModule final : public IDemodulator, public ITunable, public IRecordable
 {
 public:
-	RadioModule(ModuleContext& context, int number);
+	RadioModule(ModuleContext& context, int number); // the context has the default recording folder
 
 	const RadioSettings& Settings() const;
 	void SetSettings(const RadioSettings& settings); // keeps the copy, hands it to the processor, wakes the thread
@@ -948,10 +975,11 @@ public:
 	std::string StationName() const; // in UTF-8, without the spaces at the end; empty while there is none
 	std::string RadioText() const;
 
-	// ... IDemodulator and ITunable
+	// ... IDemodulator, ITunable and IRecordable
 
 private:
 	RadioControl _control; // the main thread's copy
+	RecordingWriter _recording; // before the thread, which writes to it until it ends
 	RadioProcessor _processor;
 	ProcessingThread _thread; // last, so that it ends before anything it uses
 };
@@ -964,20 +992,22 @@ private:
 
 - Each mode keeps its own grid in `ModeSettings::snapHz`, one of `kSnapSteps`: 100 kHz in WFM, 12.5 kHz in NFM, 5 kHz in AM, 10 Hz in SSB and CW. `SetBandEdge()` turns a dragged edge into the mode's edges: one edge in SSB, both in the others, and none in WFM.
 
+How a radio records:
+
+- It writes WAV, 16-bit stereo at 48 kHz, from the chain's audio before the volume: 1.0 becomes 32767, through `dsp::ConvertToCi16()`. Muting a radio doesn't mute its recording.
+- `SetRecording(true)` sets the writer's target, with the folder, the name pattern and the label, and sends a new `RecordingRequest`. The processor begins the file with the next block, so a press while no run is going arms it. The file has the radio's frequency and the block's time.
+- With `recordOnlyWhenOpen`, only the open runs are written: a file with everything left out while the squelch is closed, but with the fade-out at the end of each transmission. The file begins with the press even so, empty until the squelch opens.
+- The run's end with `Stopped` ends the file and marks the request as over, so it never starts again. `Restarting` keeps the file open: the next run, at another sample rate, continues it. Retunes, another converter, jumps and lost samples don't concern it: what the writer can't take is lost, and the file goes on.
+- The module's `Update()` releases REC when the request of the current press is over or its file has failed. `GetRecordingStatus()` is `Armed` while REC is on and the file of this press hasn't begun yet; once it has, it is the writer's status. A failure stays until the next press, which begins a new request.
+- `Close()` closes the thread; `Update()` then closes the writer, which finishes the file. `IsClosed()` waits for both, and `Health()` is that of the queue combined with that of the writer, through `QueueHealth::CombinedWith()`.
+
 Still to come, in the same pattern:
 
 ```cpp
-// In RadioSettings, left alone by bookmarks
-std::filesystem::path recordingFolder;
-std::string recordingName = "{date}_{label}_{freq}";
-bool recordOnlyWhenOpen = true; // leaves out everything while the squelch is closed, in one file
-
 // In RadioStatus
 float signalDb = -120;
 bool squelchOpen = false;
 ```
-
-`RadioControl` also gets a `RecordingRequest`, and the module a `RecordingWriter` and `IRecordable`.
 
 The panel edits a copy and hands it back:
 
@@ -1071,5 +1101,6 @@ When the source stops or is unplugged, the run ends. Open recordings are finishe
 | `io/` | The file formats: SigMF reading and writing, WAV and RF64 writing, recording names; later FLAC |
 | `modules/` | The interfaces, `ModuleRegistry`, `ProcessingThread`, `LevelRelay`, `SourcePipeline`, `RecordingWriter` |
 | `modules/panels/` | `IModulePanel`, `IPanelHost`, `PanelRegistry`, `DecimationKeys`, `ToMeter()` |
+| `platform/` | The window, the file and folder dialog, the home and default recording folders (`Folders.hpp`), threads |
 | `modules/sources/hackrf/`, `modules/sources/player/`, `modules/demods/radio/` | Two libraries each: `imsdr_hackrf` without ImGui, `imsdr_hackrf_panel` with it |
 | `engine/` | `Receiver`. Uses the modules, never the panels |

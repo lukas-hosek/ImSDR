@@ -5,6 +5,7 @@
 #include "base/FixedString.hpp"
 
 #include <cstdint>
+#include <filesystem>
 
 namespace modules
 {
@@ -39,6 +40,9 @@ public:
 	virtual bool CanRecord() const { return true; } // false greys out REC
 	virtual void SetRecording(bool on) = 0;
 	virtual RecordingStatus GetRecordingStatus() const = 0;
+	// Where the next recording goes
+	virtual std::filesystem::path RecordingFolder() const = 0;
+	virtual void SetRecordingFolder(const std::filesystem::path& folder) = 0;
 
 	// True while a recording needs samples without interruptions: the engine then locks the SDR.
 	// For the baseband recorder, and later for decoders such as HRPT. A pop in a radio's audio does no harm.

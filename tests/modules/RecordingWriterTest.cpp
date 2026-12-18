@@ -5,6 +5,7 @@
 #include "modules/RecordingWriter.hpp"
 #include "support/AllocationCounter.hpp"
 #include "support/Ci16Samples.hpp"
+#include "support/FakeRecordingDisk.hpp"
 #include "support/TemporaryFolder.hpp"
 #include "support/Test.hpp"
 
@@ -20,82 +21,6 @@ using State = modules::RecordingStatus::State;
 
 static const std::chrono::system_clock::time_point kWriterTestTime =
 	std::chrono::sys_days(std::chrono::year_month_day(2026y, std::chrono::December, 13d)) + 8h;
-
-// A disk that a test can hold up, and that keeps what is written to it
-struct FakeRecordingDisk
-{
-	std::mutex mutex;
-	std::vector<std::byte> bytes;
-	std::vector<io::SigMfCapture> captures;
-	io::RecordingFileSpec spec;
-	std::string writeError; // for the next write
-	int finishCount = 0;
-	std::atomic<int> openCount = 0;
-	std::atomic<bool> isHeld = false;
-};
-
-static FakeRecordingDisk* gFakeRecordingDisk = nullptr;
-
-class FakeRecordingFile final : public io::IRecordingFile
-{
-public:
-	const std::filesystem::path& Path() const override { return _path; }
-
-	std::expected<void, std::string> BeginSegment(const io::SigMfCapture& capture) override
-	{
-		const std::scoped_lock lock(gFakeRecordingDisk->mutex);
-		gFakeRecordingDisk->captures.push_back(capture);
-		return {};
-	}
-
-	std::expected<void, std::string> Write(std::span<const std::byte> samples) override
-	{
-		while (gFakeRecordingDisk->isHeld)
-			std::this_thread::sleep_for(1ms);
-		const std::scoped_lock lock(gFakeRecordingDisk->mutex);
-		if (!gFakeRecordingDisk->writeError.empty())
-			return std::unexpected(std::exchange(gFakeRecordingDisk->writeError, ""));
-		gFakeRecordingDisk->bytes.insert(gFakeRecordingDisk->bytes.end(), samples.begin(), samples.end());
-		return {};
-	}
-
-	std::expected<void, std::string> Flush() override { return {}; }
-
-	std::expected<void, std::string> Finish() override
-	{
-		const std::scoped_lock lock(gFakeRecordingDisk->mutex);
-		++gFakeRecordingDisk->finishCount;
-		return {};
-	}
-
-private:
-	std::filesystem::path _path = "fake.sigmf-data";
-};
-
-static std::expected<std::unique_ptr<io::IRecordingFile>, std::string> OpenFakeRecordingFile(
-	const io::RecordingFileSpec& spec, const io::SigMfCapture& first)
-{
-	{
-		const std::scoped_lock lock(gFakeRecordingDisk->mutex);
-		gFakeRecordingDisk->spec = spec;
-		gFakeRecordingDisk->captures.assign(1, first);
-	}
-	++gFakeRecordingDisk->openCount;
-	return std::make_unique<FakeRecordingFile>();
-}
-
-// Installs the fake disk for one test
-class FakeRecordingDiskScope final
-{
-public:
-	FakeRecordingDiskScope() { gFakeRecordingDisk = &_disk; }
-	~FakeRecordingDiskScope() { gFakeRecordingDisk = nullptr; }
-
-	FakeRecordingDisk* operator->() { return &_disk; }
-
-private:
-	FakeRecordingDisk _disk;
-};
 
 static bool UpdateWriterUntil(modules::RecordingWriter& writer, const std::function<bool()>& isDone)
 {
@@ -183,8 +108,8 @@ TEST(RecordingWriterWritesSamplesAndSegments)
 
 TEST(RecordingWriterFinishesWhileTheDiskIsBehind)
 {
-	FakeRecordingDiskScope disk;
-	modules::RecordingWriter writer("Disk", OpenFakeRecordingFile);
+	test::FakeRecordingDiskScope disk;
+	modules::RecordingWriter writer("Disk", test::OpenFakeRecordingFile);
 	writer.BeginFile(MakeWriterStart());
 	CHECK(UpdateWriterUntil(writer, [&] { return disk->openCount == 1; }));
 	disk->isHeld = true;
@@ -205,8 +130,8 @@ TEST(RecordingWriterFinishesWhileTheDiskIsBehind)
 
 TEST(RecordingWriterHearsOfAFileAtOnce)
 {
-	FakeRecordingDiskScope disk;
-	modules::RecordingWriter writer("Disk", OpenFakeRecordingFile);
+	test::FakeRecordingDiskScope disk;
+	modules::RecordingWriter writer("Disk", test::OpenFakeRecordingFile);
 	// Before a piece is full: at a high rate, the few pieces that always exist last only a moment
 	const auto begin = std::chrono::steady_clock::now();
 	writer.BeginFile(MakeWriterStart());
@@ -228,8 +153,8 @@ TEST(RecordingWriterHearsOfAFileAtOnce)
 // Each file gets 4 s of its own rate, and gives it back when it ends
 TEST(RecordingWriterBufferFitsEachFile)
 {
-	FakeRecordingDiskScope disk;
-	modules::RecordingWriter writer("Disk", OpenFakeRecordingFile);
+	test::FakeRecordingDiskScope disk;
+	modules::RecordingWriter writer("Disk", test::OpenFakeRecordingFile);
 	const auto acceptedWhileHeld = [&](double sampleRate, bool isHeld)
 	{
 		writer.BeginFile(MakeWriterStart(sampleRate));
@@ -264,8 +189,8 @@ TEST(RecordingWriterBufferFitsEachFile)
 // While the buffer is full, a segment waits for the next piece, after the samples before it
 TEST(RecordingWriterSegmentWaitsForAPiece)
 {
-	FakeRecordingDiskScope disk;
-	modules::RecordingWriter writer("Disk", OpenFakeRecordingFile);
+	test::FakeRecordingDiskScope disk;
+	modules::RecordingWriter writer("Disk", test::OpenFakeRecordingFile);
 	writer.BeginFile(MakeWriterStart());
 	CHECK(UpdateWriterUntil(writer, [&] { return disk->openCount == 1; }));
 	disk->isHeld = true;
@@ -299,8 +224,8 @@ TEST(RecordingWriterSegmentWaitsForAPiece)
 
 TEST(RecordingWriterLosesWholeBlocksWhileTheDiskIsSlow)
 {
-	FakeRecordingDiskScope disk;
-	modules::RecordingWriter writer("Disk", OpenFakeRecordingFile);
+	test::FakeRecordingDiskScope disk;
+	modules::RecordingWriter writer("Disk", test::OpenFakeRecordingFile);
 	writer.BeginFile(MakeWriterStart());
 	// By then the disk thread has made the buffer for the file
 	CHECK(UpdateWriterUntil(writer, [&] { return disk->openCount == 1; }));
@@ -380,8 +305,8 @@ TEST(RecordingWriterStopsWhenTheFolderCantBeMade)
 
 TEST(RecordingWriterStopsWhenTheDiskIsFull)
 {
-	FakeRecordingDiskScope disk;
-	modules::RecordingWriter writer("Disk", OpenFakeRecordingFile);
+	test::FakeRecordingDiskScope disk;
+	modules::RecordingWriter writer("Disk", test::OpenFakeRecordingFile);
 	writer.BeginFile(MakeWriterStart());
 	CHECK(UpdateWriterUntil(writer, [&] { return disk->openCount == 1; }));
 	{
@@ -437,8 +362,8 @@ TEST(RecordingWriterCloseFinishesTheOpenFile)
 
 TEST(RecordingWriterNeverAllocatesForTheProcessingThread)
 {
-	FakeRecordingDiskScope disk;
-	modules::RecordingWriter writer("Disk", OpenFakeRecordingFile);
+	test::FakeRecordingDiskScope disk;
+	modules::RecordingWriter writer("Disk", test::OpenFakeRecordingFile);
 	const std::vector<std::byte> block = test::MakeCi16Samples(0, 1000);
 	for (int file = 0; file < 3; ++file)
 	{

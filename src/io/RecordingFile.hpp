@@ -53,6 +53,10 @@ public:
 std::expected<std::unique_ptr<IRecordingFile>, std::string> CreateRecordingFile(const RecordingFileSpec& spec,
 	const SigMfCapture& first);
 
+// CreateRecordingFile(), or a fake disk in a test
+using RecordingFileOpener = std::expected<std::unique_ptr<IRecordingFile>, std::string> (*)(
+	const RecordingFileSpec& spec, const SigMfCapture& first);
+
 // For the writers: why writing to a file in this folder failed
 std::string DescribeWriteFailure(const std::filesystem::path& folder);
 

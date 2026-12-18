@@ -62,6 +62,17 @@ static void Convert(const Arguments& arguments)
 	});
 }
 
+static void ConvertToCi16(const Arguments& arguments)
+{
+	const float fullScale = static_cast<float>(arguments.Number("full_scale"));
+	ForEachBlock<Complex>(arguments, [&](std::span<Complex> samples)
+	{
+		std::vector<int16_t> components(2 * samples.size());
+		dsp::ConvertToCi16(samples, fullScale, components);
+		WriteBlock<int16_t>(components);
+	});
+}
+
 static void RemoveDc(const Arguments& arguments)
 {
 	dsp::DcBlock dcBlock(arguments.Number("rate"));
@@ -428,6 +439,7 @@ static void ReadSigMf(const Arguments& arguments)
 static const Routines kRoutines = {
 	{"band_filter", FilterBand},
 	{"convert", Convert},
+	{"convert_to_ci16", ConvertToCi16},
 	{"copy", Copy},
 	{"dc_block", RemoveDc},
 	{"automatic_gain", ControlGain},

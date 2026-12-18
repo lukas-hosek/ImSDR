@@ -34,8 +34,9 @@ static std::string DialLabel(const modules::IDemodulator& demodulator)
 MainView::MainView(const platform::Window& window, const gpu::Device& device, const modules::ModuleRegistry& registry,
 	const modules::PanelRegistry& panels, engine::Receiver& receiver, LiveSpectrum& spectrum)
 	: _window(window), _receiver(receiver), _spectrum(spectrum), _playKey("play", {{"play", bevel::icons::DrawPlay}}),
-	  _sourcePicker(window, registry, receiver), _sdrDial("sdr", "SDR"), _converterPicker(receiver),
-	  _sidebar(registry, panels, _sourcePicker, receiver), _spectrumView(device), _transportBar(receiver)
+	  _sourcePicker(window, registry, receiver), _panelHost(window, _sourcePicker, receiver), _sdrDial("sdr", "SDR"),
+	  _converterPicker(receiver), _sidebar(registry, panels, _panelHost, receiver), _spectrumView(device),
+	  _transportBar(receiver)
 {
 }
 
@@ -45,6 +46,7 @@ void MainView::Render(ImVec2 position, ImVec2 size)
 	ImGui::SetNextWindowSize(size);
 	constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
 		ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollWithMouse;
+	_panelHost.Update();
 	if (ImGui::Begin("##main", nullptr, kFlags))
 	{
 		// Before anything can change it, because the trace and the waterfall only follow in the next frame
@@ -78,7 +80,7 @@ void MainView::Render(ImVec2 position, ImVec2 size)
 			_transportBar.Render(viewArea.GetWidth(), _sourcePicker.FirstSdr());
 		}
 		_statusBar.Render(
-			statusBarPosition, size.x, _receiver, _spectrum.Reader()->Health(), _sourcePicker.Error(), mainArea);
+			statusBarPosition, size.x, _receiver, _spectrum.Reader()->Health(), _panelHost.Error(), mainArea);
 	}
 	ImGui::End();
 }

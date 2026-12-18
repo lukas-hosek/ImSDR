@@ -4,23 +4,30 @@
 #include "dsp/ToneSquelch.hpp"
 #include "modules/demods/radio/RadioModule.hpp"
 #include "support/AllocationCounter.hpp"
+#include "support/FakeRecordingDisk.hpp"
 #include "support/Test.hpp"
 #include "support/TestContext.hpp"
+#include "support/TemporaryFolder.hpp"
 #include "support/TestStation.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstring>
+#include <fstream>
+#include <functional>
 #include <limits>
 #include <numbers>
 #include <optional>
 #include <thread>
+#include <vector>
 
 using modules::RadioControl;
 using modules::RadioMode;
 using modules::RadioModule;
 using modules::RadioProcessor;
 using modules::RadioSettings;
+using RecordingState = modules::RecordingStatus::State;
 using modules::StateUse;
 
 using Station = test::TestStation;
@@ -69,10 +76,20 @@ struct ProcessorTester
 		return heard;
 	}
 
+	// Presses or releases REC
+	void Record(bool on)
+	{
+		if (on)
+			recording.SetTarget({.format = io::FileFormat::Wav, .label = "Radio"});
+		control.recording = {.id = control.recording.id + (on ? 1u : 0u), .on = on};
+		processor.SetControl(control);
+	}
+
 	Station& station;
 	test::TestContext app;
 	RadioControl control;
-	RadioProcessor processor{app.mixer.AddInput()};
+	modules::RecordingWriter recording{"radio disk", test::OpenFakeRecordingFile};
+	RadioProcessor processor{app.mixer.AddInput(), recording};
 };
 
 // How loud the station's tone is at this volume, after the de-emphasis
@@ -300,10 +317,13 @@ TEST(RadioModuleReceivesOnItsOwnThread)
 	CHECK(!radio.IsSpanTooNarrow());
 	CHECK_EQUAL(radio.Health().gaps, 0u);
 
-	// The audio fades out
+	// The audio fades out. Update() goes on while it closes.
 	radio.Close();
 	while (!radio.IsClosed())
+	{
+		radio.Update();
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
 	const std::span<const audio::StereoSample> end = app.audioOut.Play(kAudioPerBlock);
 	CHECK(std::abs(end.back().left) == 0);
 	station.End();
@@ -675,4 +695,441 @@ TEST(RadioEdgesAreDraggedWithinTheirLimits)
 	radio.SetEdge(modules::BandEdge::High, std::numeric_limits<double>::quiet_NaN());
 	CHECK(edges() == std::pair(-1'500.0, 1'500.0));
 	CHECK_EQUAL(radio.GetBand().center, 14.2e6);
+}
+
+// The largest amplitude of either channel
+static float LoudestOf(std::span<const std::complex<float>> audio)
+{
+	float loudest = 0;
+	for (const std::complex<float> sample : audio)
+		loudest = std::max({loudest, std::abs(sample.real()), std::abs(sample.imag())});
+	return loudest;
+}
+
+TEST(RadioChainKeepsTheFadeOutInAnOpenRun)
+{
+	Station station;
+	modules::RadioChain chain(station.Info());
+	RadioSettings settings;
+	const double offset = kStationFrequency - station.sdrFrequency;
+	for (int i = 0; i < 30; ++i)
+		chain.Process(station.NextBlock()->Samples(), offset, settings);
+	CHECK_EQUAL(chain.AudioRuns().size(), 1u);
+	CHECK(chain.AudioRuns()[0].isOpen);
+	CHECK_EQUAL(chain.AudioRuns()[0].samples, chain.AudioSamples().size());
+
+	// Another mode fades the station out, and then leaves silence while its filters fill. The switch waits for the
+	// end of a piece, so the silence can begin in the next block.
+	settings.mode = RadioMode::Nfm;
+	std::vector<std::complex<float>> audio;
+	std::vector<modules::AudioRun> runs;
+	for (int i = 0; i < 2; ++i)
+	{
+		chain.Process(station.NextBlock()->Samples(), offset, settings);
+		audio.insert(audio.end(), chain.AudioSamples().begin(), chain.AudioSamples().end());
+		for (const modules::AudioRun& run : chain.AudioRuns())
+		{
+			if (!runs.empty() && runs.back().isOpen == run.isOpen)
+				runs.back().samples += run.samples;
+			else
+				runs.push_back(run);
+		}
+	}
+	CHECK_EQUAL(runs.size(), 2u);
+	CHECK(runs[0].isOpen);
+	CHECK(!runs[1].isOpen);
+	CHECK_EQUAL(runs[0].samples + runs[1].samples, audio.size());
+	const std::span<const std::complex<float>> fade = std::span(audio).first(runs[0].samples);
+	CHECK(LoudestOf(fade.first(24)) > 0.5f);
+	CHECK(LoudestOf(fade.last(24)) < 0.1f);
+	CHECK_EQUAL(LoudestOf(std::span(audio).subspan(runs[0].samples)), 0.0f);
+}
+
+// Until the writer has put everything on the disk
+static bool WaitForRecordingDisk(modules::RecordingWriter& writer)
+{
+	for (auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5); std::chrono::steady_clock::now() < end;)
+	{
+		writer.Update();
+		const RecordingState state = writer.Status().state;
+		if (state != RecordingState::Recording && state != RecordingState::Finishing)
+			return true;
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+	return false;
+}
+
+// As 16-bit stereo, the frames on the fake disk
+static size_t RecordedFrames(test::FakeRecordingDiskScope& disk)
+{
+	const std::scoped_lock lock(disk->mutex);
+	return disk->bytes.size() / 4;
+}
+
+static std::vector<audio::StereoSample> RecordedAudio(test::FakeRecordingDiskScope& disk)
+{
+	const std::scoped_lock lock(disk->mutex);
+	std::vector<int16_t> components(disk->bytes.size() / 2);
+	std::memcpy(components.data(), disk->bytes.data(), 2 * components.size());
+	std::vector<audio::StereoSample> audio;
+	for (size_t i = 0; i + 1 < components.size(); i += 2)
+		audio.push_back({components[i] / 32767.0f, components[i + 1] / 32767.0f});
+	return audio;
+}
+
+// The audio of so many blocks of the station, give or take a few samples of the resampler
+static bool IsAudioOfBlocks(size_t frames, int blockCount)
+{
+	return std::abs(static_cast<double>(frames) - blockCount * kAudioPerBlock) <= 4;
+}
+
+TEST(RadioRecordsTheAudioBeforeTheVolume)
+{
+	test::FakeRecordingDiskScope disk;
+	Station station;
+	ProcessorTester tester(station);
+	tester.control.settings.volume = 0.5f;
+	tester.control.settings.recordOnlyWhenOpen = false;
+	tester.Record(true);
+	tester.Listen(60);
+	tester.Record(false);
+	tester.processor.ApplySettings();
+	CHECK(WaitForRecordingDisk(tester.recording));
+	CHECK_EQUAL(disk->openCount.load(), 1);
+	CHECK_EQUAL(disk->finishCount, 1);
+	CHECK(disk->spec.format == io::FileFormat::Wav);
+	CHECK(disk->spec.sampleFormat == dsp::SampleFormat::Ci16);
+	CHECK_EQUAL(disk->spec.sampleRate, 48'000.0);
+	CHECK_EQUAL(disk->captures.front().frequency, kStationFrequency);
+	CHECK(IsAudioOfBlocks(RecordedFrames(disk), 60));
+	const std::vector<audio::StereoSample> audio = RecordedAudio(disk);
+	const std::span<const audio::StereoSample> end = std::span(audio).last(10 * kAudioPerBlock);
+	CHECK_NEAR(MeasureTone(end), ExpectedLevel(1), 0.01);
+	CHECK_NEAR(MeasureTone(end, &audio::StereoSample::right), ExpectedLevel(1), 0.01);
+}
+
+TEST(RadioRecordingIsArmedUntilTheRunBegins)
+{
+	test::FakeRecordingDiskScope disk;
+	Station station;
+	ProcessorTester tester(station);
+	tester.processor.StreamEnded(dsp::RunEnd::Stopped);
+	tester.Record(true);
+	tester.processor.ApplySettings();
+	tester.recording.Update();
+	CHECK(tester.recording.Status().state == RecordingState::Off);
+	CHECK_EQUAL(tester.processor.LatestStatus().recordingRequestId, 0u);
+
+	tester.processor.StreamStarted(station.Info());
+	tester.Listen(5);
+	tester.recording.Update();
+	CHECK(tester.recording.Status().state == RecordingState::Recording);
+	CHECK_EQUAL(tester.processor.LatestStatus().recordingRequestId, 1u);
+	CHECK(!tester.processor.LatestStatus().isRecordingOver);
+}
+
+TEST(RadioRecordingEndsWithTheRun)
+{
+	test::FakeRecordingDiskScope disk;
+	Station station;
+	ProcessorTester tester(station);
+	tester.Record(true);
+	tester.Listen(5);
+	tester.processor.StreamEnded(dsp::RunEnd::Stopped);
+	CHECK(tester.processor.LatestStatus().isRecordingOver);
+	CHECK_EQUAL(tester.processor.LatestStatus().recordingRequestId, 1u);
+	CHECK(WaitForRecordingDisk(tester.recording));
+	CHECK(tester.recording.Status().state == RecordingState::Off);
+	CHECK_EQUAL(disk->finishCount, 1);
+
+	// The next run doesn't record by itself, although REC hasn't been released yet, also not when the same press
+	// comes again with other settings
+	tester.control.settings.volume = 0.5f;
+	tester.processor.SetControl(tester.control);
+	tester.processor.StreamStarted(station.Info());
+	tester.Listen(5);
+	tester.recording.Update();
+	CHECK(tester.recording.Status().state == RecordingState::Off);
+	CHECK(tester.processor.LatestStatus().isRecordingOver);
+	// Another press does
+	tester.Record(false);
+	tester.Record(true);
+	tester.Listen(5);
+	tester.recording.Update();
+	CHECK(tester.recording.Status().state == RecordingState::Recording);
+	CHECK_EQUAL(tester.processor.LatestStatus().recordingRequestId, 2u);
+	CHECK(!tester.processor.LatestStatus().isRecordingOver);
+}
+
+TEST(RadioRecordingGoesOnThroughChanges)
+{
+	test::FakeRecordingDiskScope disk;
+	Station station;
+	ProcessorTester tester(station);
+	tester.control.settings.recordOnlyWhenOpen = false;
+	tester.Record(true);
+	tester.Listen(5);
+	// Another sample rate or decimation
+	tester.processor.StreamEnded(dsp::RunEnd::Restarting);
+	tester.processor.StreamStarted(station.Info());
+	tester.Listen(5);
+	// Retuned
+	tester.control.frequency += 10e3;
+	tester.processor.SetControl(tester.control);
+	tester.Listen(5);
+	// Another converter
+	tester.control.converter = {dsp::Converter::Mixing::SdrPlusLo, 0};
+	tester.processor.SetControl(tester.control);
+	tester.Listen(5);
+	// Lost samples, and a jump in a file
+	tester.processor.SamplesLost(1000);
+	tester.Listen(5);
+	CHECK(!tester.processor.LatestStatus().isRecordingOver);
+
+	// A run that should follow can't start
+	tester.processor.StreamEnded(dsp::RunEnd::Restarting);
+	tester.processor.StreamEnded(dsp::RunEnd::Stopped);
+	CHECK(WaitForRecordingDisk(tester.recording));
+	CHECK_EQUAL(disk->openCount.load(), 1);
+	CHECK_EQUAL(disk->finishCount, 1);
+	CHECK(IsAudioOfBlocks(RecordedFrames(disk), 25));
+	CHECK(tester.processor.LatestStatus().isRecordingOver);
+}
+
+TEST(RadioRecordsOnlyWhileTheSquelchIsOpen)
+{
+	test::FakeRecordingDiskScope disk;
+	Station station;
+	ProcessorTester tester(station);
+	modules::CurrentModeSettings(tester.control.settings).squelch = -60.0f;
+	// Beside the station, where there is nothing
+	tester.control.frequency = kStationFrequency + 200e3;
+	tester.Record(true);
+	tester.Listen(20);
+	const auto recorded = [&tester, &disk]
+	{
+		// The last piece goes to the disk only when the file ends
+		tester.Record(false);
+		tester.processor.ApplySettings();
+		CHECK(WaitForRecordingDisk(tester.recording));
+		const size_t frames = RecordedFrames(disk);
+		tester.Record(true);
+		return frames;
+	};
+	CHECK_EQUAL(recorded(), 0u);
+
+	// While the squelch opens, and from the moment the audio fades in
+	tester.control.frequency = kStationFrequency;
+	tester.processor.SetControl(tester.control);
+	tester.Listen(20);
+	const size_t open = recorded();
+	CHECK(open > 15u * kAudioPerBlock);
+	CHECK(open < 20u * kAudioPerBlock);
+
+	// Everything, also while it is closed
+	tester.control.frequency = kStationFrequency + 200e3;
+	tester.control.settings.recordOnlyWhenOpen = false;
+	tester.processor.SetControl(tester.control);
+	tester.Listen(20);
+	CHECK(IsAudioOfBlocks(recorded() - open, 20));
+}
+
+TEST(RadioRecordsWithoutAllocating)
+{
+	test::FakeRecordingDiskScope disk;
+	Station station;
+	ProcessorTester tester(station);
+	modules::CurrentModeSettings(tester.control.settings).squelch = -60.0f;
+	uint64_t allocations = 0;
+	for (int i = 0; i < 100; ++i)
+	{
+		// REC pressed and released, the squelch opening and closing, everything recorded or not
+		if (i % 10 == 0)
+			tester.Record(i % 20 == 0);
+		tester.control.frequency = kStationFrequency + (i % 30 < 15 ? 0 : 200e3);
+		tester.control.settings.recordOnlyWhenOpen = i % 7 < 4;
+		tester.processor.SetControl(tester.control);
+		// Only the start of a run may allocate
+		if (i == 50)
+		{
+			tester.processor.StreamEnded(dsp::RunEnd::Restarting);
+			tester.processor.StreamStarted(station.Info());
+		}
+		const base::Ref<dsp::Block> block = station.NextBlock();
+		const uint64_t before = test::AllocationCount();
+		tester.processor.ApplySettings();
+		tester.processor.Process(*block);
+		allocations += test::AllocationCount() - before;
+		tester.app.audioOut.Play(kAudioPerBlock);
+	}
+	CHECK_EQUAL(allocations, 0u);
+	CHECK(disk->openCount.load() >= 4);
+}
+
+// Until it is true, while the main thread updates the radio
+static bool UpdateRadioUntil(RadioModule& radio, const std::function<bool()>& isDone)
+{
+	for (auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5); std::chrono::steady_clock::now() < end;)
+	{
+		radio.Update();
+		if (isDone())
+			return true;
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+	return false;
+}
+
+static bool UpdateRadioUntilState(RadioModule& radio, RecordingState state)
+{
+	return UpdateRadioUntil(radio, [&radio, state] { return radio.GetRecordingStatus().state == state; });
+}
+
+// A few blocks, slowly enough for the radio's queue
+static void SendStationBlocks(Station& station, int count)
+{
+	for (int i = 0; i < count; ++i)
+	{
+		station.stream.Publish(station.NextBlock());
+		std::this_thread::sleep_for(std::chrono::milliseconds(3));
+	}
+}
+
+static std::vector<std::filesystem::path> FilesIn(const std::filesystem::path& folder)
+{
+	std::vector<std::filesystem::path> files;
+	for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(folder))
+		files.push_back(entry.path());
+	return files;
+}
+
+TEST(RadioModuleRecordsIntoAWavFile)
+{
+	const test::TemporaryFolder folder;
+	Station station;
+	test::TestContext app;
+	RadioModule radio(app.context, 2);
+	CHECK(radio.AsRecordable() == &radio);
+	// Made by the recording
+	radio.SetRecordingFolder(folder.Path() / "new");
+	CHECK(radio.RecordingFolder() == folder.Path() / "new");
+	radio.SetInput(&station.stream);
+	radio.SetCenter(kStationFrequency, {});
+	radio.SetRecording(true);
+	radio.Update();
+	CHECK(radio.GetRecordingStatus().state == RecordingState::Armed);
+	CHECK_EQUAL(radio.GetRecordingStatus().requestId, 1u);
+
+	station.Begin();
+	SendStationBlocks(station, 20);
+	CHECK(UpdateRadioUntilState(radio, RecordingState::Recording));
+	CHECK(UpdateRadioUntil(radio, [&radio] { return !radio.GetRecordingStatus().fileName.View().empty(); }));
+	CHECK(radio.GetRecordingStatus().fileName.View().ends_with("_Radio 2_98700k.wav"));
+	// Stopping finishes the file and releases REC
+	station.End();
+	CHECK(UpdateRadioUntilState(radio, RecordingState::Off));
+	CHECK_EQUAL(radio.GetRecordingStatus().requestId, 1u);
+	const std::vector<std::filesystem::path> files = FilesIn(folder.Path() / "new");
+	CHECK_EQUAL(files.size(), 1u);
+	const uintmax_t size = std::filesystem::file_size(files.at(0));
+	CHECK(size > 80 + 10u * kAudioPerBlock * 4);
+	// The header has the size of the samples
+	std::ifstream file(files.at(0), std::ios::binary);
+	file.seekg(76);
+	uint32_t dataSize = 0;
+	file.read(reinterpret_cast<char*>(&dataSize), sizeof(dataSize));
+	CHECK_EQUAL(dataSize, size - 80);
+
+	// The next Play doesn't record by itself
+	station.Begin();
+	SendStationBlocks(station, 5);
+	radio.Update();
+	CHECK(radio.GetRecordingStatus().state == RecordingState::Off);
+	// Pressed during a run, it records at once
+	radio.SetRecording(true);
+	SendStationBlocks(station, 5);
+	CHECK(UpdateRadioUntilState(radio, RecordingState::Recording));
+	CHECK_EQUAL(radio.GetRecordingStatus().requestId, 2u);
+	// Released, it finishes the file
+	radio.SetRecording(false);
+	CHECK(UpdateRadioUntilState(radio, RecordingState::Off));
+	CHECK_EQUAL(FilesIn(folder.Path() / "new").size(), 2u);
+	station.End();
+}
+
+TEST(RadioModuleStopsWhenItCantWrite)
+{
+	const test::TemporaryFolder folder;
+	Station station;
+	test::TestContext app;
+	RadioModule radio(app.context, 1);
+	radio.SetRecordingFolder(folder.Write("file", "x") / "below");
+	radio.SetInput(&station.stream);
+	radio.SetCenter(kStationFrequency, {});
+	radio.SetRecording(true);
+	station.Begin();
+	SendStationBlocks(station, 5);
+	CHECK(UpdateRadioUntilState(radio, RecordingState::Failed));
+	CHECK(radio.GetRecordingStatus().error.View().ends_with(", stopped"));
+	// REC was released, so that the next press is a new one. That arms it again until its file begins.
+	radio.SetRecording(true);
+	CHECK(radio.GetRecordingStatus().state == RecordingState::Armed);
+	CHECK_EQUAL(radio.GetRecordingStatus().requestId, 2u);
+	// The failure of the file before can't release it. A block that was still waiting may begin its own file, though,
+	// which then fails by itself.
+	bool wasReleased = false;
+	for (int i = 0; i < 20; ++i)
+	{
+		radio.Update();
+		wasReleased |= radio.GetRecordingStatus().state == RecordingState::Off;
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+	CHECK(!wasReleased);
+	SendStationBlocks(station, 5);
+	CHECK(UpdateRadioUntilState(radio, RecordingState::Failed));
+	station.End();
+}
+
+// For the status bar, what waits for the disk counts like the radio's queue
+TEST(RadioModuleCountsWhatWaitsForItsDisk)
+{
+	test::FakeRecordingDiskScope disk;
+	Station station;
+	test::TestContext app;
+	app.context.openRecordingFile = test::OpenFakeRecordingFile;
+	RadioModule radio(app.context, 1);
+	radio.SetInput(&station.stream);
+	radio.SetCenter(kStationFrequency, {});
+	disk->isHeld = true;
+	radio.SetRecording(true);
+	station.Begin();
+	// Two of the 4 s that the buffer holds, less what the disk thread has in hand, and what a slow radio may lose
+	SendStationBlocks(station, 200);
+	CHECK(UpdateRadioUntil(radio, [&radio] { return radio.Health().fill > 0.1f; }));
+	disk->isHeld = false;
+	station.End();
+	CHECK(UpdateRadioUntilState(radio, RecordingState::Off));
+	CHECK_EQUAL(disk->finishCount, 1);
+	CHECK_EQUAL(radio.Health().fill, 0.0f);
+}
+
+TEST(RadioModuleFinishesItsRecordingWhenItIsClosed)
+{
+	const test::TemporaryFolder folder;
+	Station station;
+	test::TestContext app;
+	auto radio = std::make_unique<RadioModule>(app.context, 1);
+	radio->SetRecordingFolder(folder.Path());
+	radio->SetInput(&station.stream);
+	radio->SetCenter(kStationFrequency, {});
+	radio->SetRecording(true);
+	station.Begin();
+	SendStationBlocks(station, 20);
+	CHECK(UpdateRadioUntilState(*radio, RecordingState::Recording));
+	radio->Close();
+	CHECK(UpdateRadioUntil(*radio, [&radio] { return radio->IsClosed(); }));
+	radio.reset();
+	const std::vector<std::filesystem::path> files = FilesIn(folder.Path());
+	CHECK_EQUAL(files.size(), 1u);
+	CHECK(std::filesystem::file_size(files.at(0)) > 80 + 10u * kAudioPerBlock * 4);
+	station.End();
 }

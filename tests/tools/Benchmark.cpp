@@ -67,6 +67,9 @@ static void MeasureFrontEnd()
 
 	Measure("ci8 to cf32", kSampleRate, kBlockSamples, convert);
 	Measure("level", kSampleRate, kBlockSamples, [&] { dsp::MeasureLevel(samples.Span()); });
+	base::AlignedBuffer<int16_t> components(2 * kBlockSamples);
+	Measure("cf32 to ci16", kSampleRate, kBlockSamples,
+		[&] { dsp::ConvertToCi16(samples.Span(), 16384, components.Span()); });
 	dsp::DcBlock dcBlock(kSampleRate);
 	Measure("DC block", kSampleRate, kBlockSamples, [&] { dcBlock.Process(samples.Span()); });
 	for (const int factor : {2, 16})

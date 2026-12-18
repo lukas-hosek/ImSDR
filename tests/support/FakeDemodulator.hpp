@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #pragma once
 
+#include "modules/IRecordable.hpp"
 #include "modules/ITunable.hpp"
 #include "modules/ModuleRegistry.hpp"
 
@@ -9,12 +10,13 @@
 #include <cmath>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace test
 {
 
-// A demodulator that does nothing but remember. The test decides when it has closed.
-class FakeDemodulator final : public modules::IDemodulator, public modules::ITunable
+// A demodulator that does nothing but remember. The test decides when it has closed, and what it records.
+class FakeDemodulator final : public modules::IDemodulator, public modules::ITunable, public modules::IRecordable
 {
 public:
 	FakeDemodulator(std::string_view typeId, int number) : _typeId(typeId), _number(number) { ++instanceCount; }
@@ -43,6 +45,7 @@ public:
 	std::expected<void, std::string> LoadState(std::string_view, modules::StateUse) override { return {}; }
 	std::string ProposeBookmarkName() const override { return ""; }
 	modules::ITunable* AsTunable() override { return isTunable ? this : nullptr; }
+	modules::IRecordable* AsRecordable() override { return isRecordable ? this : nullptr; }
 	dsp::QueueHealth Health() const override { return health; }
 	void Close() override { isClosing = true; }
 	bool IsClosed() const override { return isClosing && canClose; }
@@ -70,6 +73,10 @@ public:
 			(edge == modules::BandEdge::Low ? band.lowEdge : band.highEdge) = offset;
 	}
 	std::string ShortLabel() const override { return "FAKE"; }
+	void SetRecording(bool on) override { recordingPresses.push_back(on); }
+	modules::RecordingStatus GetRecordingStatus() const override { return recording; }
+	std::filesystem::path RecordingFolder() const override { return recordingFolder; }
+	void SetRecordingFolder(const std::filesystem::path& folder) override { recordingFolder = folder; }
 
 	static inline int instanceCount = 0;
 
@@ -79,6 +86,10 @@ public:
 	dsp::BlockStream* input = nullptr;
 	dsp::QueueHealth health;
 	bool isTunable = true;
+	bool isRecordable = false;
+	modules::RecordingStatus recording;
+	std::vector<bool> recordingPresses; // on or off
+	std::filesystem::path recordingFolder;
 	bool hasMirroredEdges = false; // as in AM and NFM
 	int tuneCount = 0;
 	int updateCount = 0;

@@ -97,6 +97,8 @@ RadioChain::RadioChain(const dsp::StreamInfo& stream)
 	_demodulated.Reset(
 		pieceCount * static_cast<size_t>(std::max(_wfm.MaxOutputSamples(), _narrowConverter.MaxOutputSamples())));
 	_audio.Reset(_demodulated.Size());
+	// A block can begin and end in the middle of a piece
+	_audioRuns.resize(pieceCount + 1);
 }
 
 bool RadioChain::NeedsSwitch(const RadioSettings& settings) const
@@ -206,6 +208,7 @@ std::span<const audio::StereoSample> RadioChain::Process(
 {
 	Apply(settings);
 	size_t audioCount = 0;
+	_audioRunCount = 0;
 	while (!samples.empty())
 	{
 		if (_pieceLeft == _pieceSamples && _isSwitching && _fader.IsSilent())
@@ -218,7 +221,8 @@ std::span<const audio::StereoSample> RadioChain::Process(
 			FinishPiece();
 	}
 
-	const std::span<const std::complex<float>> demodulated = _demodulated.Span().first(audioCount);
+	_audioCount = audioCount;
+	const std::span<const std::complex<float>> demodulated = AudioSamples();
 	_audioLevel = dsp::MeasureLevel(demodulated);
 	_audioLevel.power /= 2;
 	std::ranges::transform(demodulated, _audio.Data(),
@@ -233,8 +237,18 @@ int RadioChain::ProcessPart(std::span<const std::complex<float>> samples, double
 	_channelSamples += channel.size();
 	const int count = Demodulate(channel, audio);
 	const bool isOn = _isSquelchOpen && _isToneOpen && _settlingPieces == 0 && !_isSwitching;
+	const bool wasSilent = _fader.IsSilent();
 	_fader.Process(std::span(audio, static_cast<size_t>(count)), isOn);
+	AddAudioRun(static_cast<size_t>(count), isOn || !wasSilent);
 	return count;
+}
+
+void RadioChain::AddAudioRun(size_t samples, bool isOpen)
+{
+	if (_audioRunCount > 0 && _audioRuns[_audioRunCount - 1].isOpen == isOpen)
+		_audioRuns[_audioRunCount - 1].samples += samples;
+	else
+		_audioRuns[_audioRunCount++] = {samples, isOpen};
 }
 
 std::span<std::complex<float>> RadioChain::CutOutChannel(std::span<const std::complex<float>> samples, double offset)

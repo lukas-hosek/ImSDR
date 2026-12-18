@@ -104,6 +104,17 @@ void DrawCross(ImDrawList* draw, const ImRect& key, ImU32 color)
 		centre + ImVec2(3.5f, -3.5f) * scale, centre + ImVec2(-3.5f, 3.5f) * scale, color, kLineWidth * scale);
 }
 
+void DrawRecord(ImDrawList* draw, const ImRect& key, ImU32 color)
+{
+	draw->AddCircleFilled(key.GetCenter(), 3.2f * IconScale(key), color);
+}
+
+void DrawRecordRing(ImDrawList* draw, const ImRect& key, ImU32 color)
+{
+	float scale = IconScale(key);
+	draw->AddCircle(key.GetCenter(), 2.6f * scale, color, 0, 1.4f * scale);
+}
+
 void DrawChevronsLeft(ImDrawList* draw, const ImRect& key, ImU32 color) { DrawChevrons(draw, key, color, 1.0f); }
 
 void DrawChevronsRight(ImDrawList* draw, const ImRect& key, ImU32 color) { DrawChevrons(draw, key, color, -1.0f); }

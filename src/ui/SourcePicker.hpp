@@ -3,7 +3,6 @@
 #pragma once
 
 #include "engine/Receiver.hpp"
-#include "modules/panels/IPanelHost.hpp"
 #include "platform/OpenFileDialog.hpp"
 
 #include <imgui_bevel/ComboBox.hpp>
@@ -16,14 +15,15 @@ namespace ui
 
 // The list of all sources in the top bar. Choosing one that plays files asks for the file first. It also asks for one
 // for the panel of such a source.
-class SourcePicker final : public modules::IPanelHost
+class SourcePicker final
 {
 public:
 	SourcePicker(const platform::Window& window, const modules::ModuleRegistry& registry, engine::Receiver& receiver);
 
 	// At the cursor
 	void Render();
-	void AskForFile(const modules::IModule& source) override;
+	// For this source, if it plays files and is the active one
+	void AskForFile(const modules::IModule& source);
 	// The first device in the list that doesn't play files, as of the last Render. None while none is plugged in.
 	std::optional<engine::SourceId> FirstSdr() const;
 

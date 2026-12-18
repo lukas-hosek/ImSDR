@@ -24,7 +24,7 @@ namespace modules
 class RadioPanel final : public IModulePanel
 {
 public:
-	explicit RadioPanel(RadioModule& radio);
+	RadioPanel(RadioModule& radio, IPanelHost& host);
 
 	std::string Title() const override;
 	std::string Summary() const override;
@@ -44,9 +44,12 @@ private:
 	void DrawToneSquelch(RadioSettings& settings);
 	void DrawNoiseBlanker(bool& isOn);
 	void DrawNotch(bool& isOn);
+	void DrawRecordingSettings(RadioSettings& settings);
+	void DrawRecordingFolder(RadioSettings& settings);
 	void DrawRadioSettings(RadioSettings& settings);
 
 	RadioModule& _radio;
+	IPanelHost& _host;
 	bevel::KeyGroup _modeKeys;
 	std::array<bevel::KeyGroup, kRadioModes.size()> _filterKeys;
 	bevel::StopSlider _squelchSlider{"squelch"};
@@ -69,6 +72,10 @@ private:
 	bevel::KeyGroup _noiseReductionKeys;
 	bevel::KeyGroup _cwPitchKeys;
 	bevel::Checkbox _peakFilterBox{"peak filter"};
+	bevel::ComboBox _formatList{"format"};
+	bevel::ComboBox _folderList{"folder"};
+	bevel::TextField _nameField{"name"};
+	bevel::Checkbox _whenOpenBox{"when open"};
 	bevel::TextField _labelField{"label"};
 	bevel::ComboBox _snapList{"snap"};
 	std::vector<std::string> _snapOptions; // of kSnapSteps

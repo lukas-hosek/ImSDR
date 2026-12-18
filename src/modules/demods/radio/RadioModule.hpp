@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #pragma once
 
+#include "modules/IRecordable.hpp"
 #include "modules/ITunable.hpp"
 #include "modules/ModuleRegistry.hpp"
 #include "modules/ProcessingThread.hpp"
@@ -11,7 +12,7 @@ namespace modules
 {
 
 // Makes radio signals audible. This half keeps the settings; the processor works with the samples.
-class RadioModule final : public IDemodulator, public ITunable
+class RadioModule final : public IDemodulator, public ITunable, public IRecordable
 {
 public:
 	static constexpr std::string_view kTypeId = "radio";
@@ -39,9 +40,10 @@ public:
 	std::expected<void, std::string> LoadState(std::string_view json, StateUse use) override;
 	std::string ProposeBookmarkName() const override;
 	ITunable* AsTunable() override { return this; }
-	dsp::QueueHealth Health() const override { return _thread.Health(); }
+	IRecordable* AsRecordable() override { return this; }
+	dsp::QueueHealth Health() const override { return _thread.Health().CombinedWith(_recording.Health()); }
 	void Close() override;
-	bool IsClosed() const override { return _thread.IsClosed(); }
+	bool IsClosed() const override { return _thread.IsClosed() && _recording.IsClosed(); }
 
 	int Number() const override { return _number; }
 	void SetInput(dsp::BlockStream* dspStream) override;
@@ -53,16 +55,25 @@ public:
 	void SetEdge(BandEdge edge, double offset) override;
 	std::string ShortLabel() const override { return ModeName(Settings().mode); }
 
+	void SetRecording(bool on) override;
+	RecordingStatus GetRecordingStatus() const override;
+	std::filesystem::path RecordingFolder() const override;
+	const std::filesystem::path& DefaultRecordingFolder() const { return _defaultRecordingFolder; }
+	void SetRecordingFolder(const std::filesystem::path& folder) override;
+
 private:
 	void SendControl();
 
 	audio::Mixer& _mixer;
 	const int _number;
+	const std::filesystem::path _defaultRecordingFolder;
+	bool _isClosing = false;
 	RadioControl _control; // the main thread's copy
 	dsp::SignalLevel _audioLevel;
 	RadioStatus _status;
 
 	const base::Ref<audio::MixerInput> _output;
+	RecordingWriter _recording; // before the thread, which writes to it until it ends
 	RadioProcessor _processor;
 	ProcessingThread _thread; // last, so that it ends before anything it uses
 };

@@ -15,6 +15,10 @@ public:
 
 	// Lets the user pick a file for this source, which plays files and is the active one. Picked, it is opened.
 	virtual void AskForFile(const IModule& source) = 0;
+	// Lets the user pick the folder for the recordings of this module, which is recordable. Picked, it is set.
+	virtual void AskForRecordingFolder(IModule& module) = 0;
+	// For the screen, with "~" for the home folder: "~/ImSDR/Recordings"
+	virtual std::string DescribeFolder(const std::filesystem::path& folder) const = 0;
 };
 
 } // namespace modules

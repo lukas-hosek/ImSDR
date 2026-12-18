@@ -48,9 +48,9 @@ if(NOT IMSDR_SANITIZER STREQUAL "thread")
 	imsdr_add_test(ui
 		SOURCES ui/BandOverlayTest.cpp ui/ComboBoxTest.cpp ui/ConverterPickerTest.cpp ui/DisplayPopoverTest.cpp
 			ui/DockWindowTest.cpp ui/FramePacerTest.cpp ui/FrequencyAxisTest.cpp ui/FrequencyDialTest.cpp
-			ui/HealthTooltipTest.cpp ui/LevelMeterTest.cpp ui/LiveSpectrumTest.cpp ui/NumberFieldTest.cpp
-			ui/PopoverTest.cpp ui/ScrubBarTest.cpp ui/SidePanelTest.cpp ui/SidebarTest.cpp ui/SpectrumViewTest.cpp
-			ui/StatusBarTest.cpp ui/TransportBarTest.cpp
+			ui/HealthTooltipTest.cpp ui/LevelMeterTest.cpp ui/LiveSpectrumTest.cpp ui/ModuleWindowTest.cpp
+			ui/NumberFieldTest.cpp ui/PopoverTest.cpp ui/ScrubBarTest.cpp ui/SidePanelTest.cpp ui/SidebarTest.cpp
+			ui/SpectrumViewTest.cpp ui/StatusBarTest.cpp ui/TransportBarTest.cpp
 		LIBRARIES imsdr_ui imsdr_player imsdr_radio_panel)
 	set(gpu_test_environment "LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/support/gpu-driver-leaks.txt:print_suppressions=0")
 	set_tests_properties(gpu ui PROPERTIES
@@ -59,7 +59,8 @@ if(NOT IMSDR_SANITIZER STREQUAL "thread")
 		FAIL_REGULAR_EXPRESSION "vulkan (error|warning)")
 	set(gpu_tool $<TARGET_FILE:imsdr_gpu_tool>)
 endif()
-imsdr_add_test(platform SOURCES platform/AppIconTest.cpp platform/ProcessTest.cpp platform/ThreadsTest.cpp
+imsdr_add_test(platform
+	SOURCES platform/AppIconTest.cpp platform/FoldersTest.cpp platform/ProcessTest.cpp platform/ThreadsTest.cpp
 	LIBRARIES imsdr_platform)
 target_compile_definitions(test_platform PRIVATE IMSDR_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
 

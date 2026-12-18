@@ -25,9 +25,17 @@
 
 #include <complex>
 #include <span>
+#include <vector>
 
 namespace modules
 {
+
+// A stretch of a radio's audio in which its squelch is open, or closed
+struct AudioRun
+{
+	size_t samples = 0;
+	bool isOpen = false; // also while the audio fades out
+};
 
 // Everything that one radio does with the signal, from the samples of the DSP stream to the audio. The chains of all
 // modes are there from the start, so only the constructor allocates.
@@ -43,6 +51,11 @@ public:
 		std::span<const std::complex<float>> samples, double offset, const RadioSettings& settings);
 	// Of the audio of the last call: the average of both channels, and the higher peak
 	const dsp::SignalLevel& AudioLevel() const { return _audioLevel; }
+	// The audio of the last call again, with left and right as the real and imaginary parts, for a recording
+	std::span<const std::complex<float>> AudioSamples() const { return _demodulated.Span().first(_audioCount); }
+	size_t MaxAudioSamples() const { return _demodulated.Size(); } // of one call
+	// The audio of the last call in stretches in which the squelch was open or closed, one after the other
+	std::span<const AudioRun> AudioRuns() const { return std::span(_audioRuns).first(_audioRunCount); }
 	// WFM only
 	bool IsStereo() const { return _mode == RadioMode::Wfm && _wfm.IsStereo(); }
 	const dsp::RdsText& Rds() const { return _rdsDecoder.Text(); }
@@ -61,6 +74,7 @@ private:
 	bool IsInsideSpan(double offset) const;
 	// Of one piece or a part of it. Returns how much audio it wrote.
 	int ProcessPart(std::span<const std::complex<float>> samples, double offset, std::complex<float>* audio);
+	void AddAudioRun(size_t samples, bool isOpen);
 	std::span<std::complex<float>> CutOutChannel(std::span<const std::complex<float>> samples, double offset);
 	int Demodulate(std::span<std::complex<float>> channel, std::complex<float>* audio);
 	void FinishPiece();
@@ -107,6 +121,9 @@ private:
 	base::AlignedBuffer<float> _levels;
 	base::AlignedBuffer<std::complex<float>> _demodulated;
 	base::AlignedBuffer<audio::StereoSample> _audio;
+	size_t _audioCount = 0; // of the last call
+	std::vector<AudioRun> _audioRuns; // one for each part of a piece, at most
+	size_t _audioRunCount = 0;
 	dsp::SignalLevel _audioLevel;
 };
 

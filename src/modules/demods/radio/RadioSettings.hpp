@@ -5,6 +5,7 @@
 #include "modules/ITunable.hpp"
 
 #include <array>
+#include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
@@ -84,6 +85,9 @@ struct CwSettings
 	bool operator==(const CwSettings&) const = default;
 };
 
+// For the names of the files, see io::ExpandRecordingName()
+constexpr const char* kDefaultRecordingName = "{date}_{label}_{freq}";
+
 struct RadioSettings
 {
 	int version = 1;
@@ -97,6 +101,9 @@ struct RadioSettings
 	// Left alone by bookmarks
 	std::string label; // empty: "Radio" and its number
 	float volume = 0.7f; // 0 to 1, 0 = muted
+	std::filesystem::path recordingFolder; // empty: the default
+	std::string recordingName = kDefaultRecordingName;
+	bool recordOnlyWhenOpen = true; // leaves out everything while the squelch is closed, in one file
 
 	bool operator==(const RadioSettings&) const = default;
 };

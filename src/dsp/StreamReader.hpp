@@ -60,6 +60,17 @@ struct QueueHealth
 	uint32_t gaps = 0; // since the run started
 	double lostSeconds = 0; // in all gaps together
 	double longestGap = 0; // seconds
+
+	// Of something with two queues, such as a radio's input and its recording: the fuller one, and the gaps of both
+	QueueHealth CombinedWith(const QueueHealth& other) const
+	{
+		return {
+			.fill = fill > other.fill ? fill : other.fill,
+			.gaps = gaps + other.gaps,
+			.lostSeconds = lostSeconds + other.lostSeconds,
+			.longestGap = longestGap > other.longestGap ? longestGap : other.longestGap,
+		};
+	}
 };
 
 // What all the queues of one run have in common. The end is a flag, so that a full queue can't lose it.

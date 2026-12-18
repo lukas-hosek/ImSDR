@@ -182,8 +182,8 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 - Each module that records has a disk thread with a buffer of 4 s. Writing never waits: when the buffer is full, a block is lost, as with any other queue.
 - A recording can be read whatever happens to the program: SigMF metadata is complete before the first sample and is replaced in one step for each segment, and every second the data goes to the system and a WAV header is brought up to date. A crash loses at most that second and what was in the buffer.
 - Baseband format: SigMF. FLAC and WAV/RF64 are optional extras.
-- Audio format: WAV first, 16-bit at 48 kHz, as RF64 beyond 4 GB. FLAC comes later and is then the default. The file is always stereo, because a radio can change between WFM and a mono mode while it records.
-- A radio can leave out everything while its squelch is closed. It stays one file, so the times of the single transmissions are lost.
+- Audio format: WAV first, 16-bit at 48 kHz, as RF64 beyond 4 GB. FLAC comes later and is then the default. The file is always stereo, because a radio can change between WFM and a mono mode while it records. It holds the audio before the volume, with 1.0 at full scale.
+- A radio can leave out everything while its squelch is closed. It stays one file, so the times of the single transmissions are lost. Each transmission keeps its fade-out, so it doesn't end with a click.
 - Only standard SigMF fields, no extension of our own. `core:frequency` is the RF centre, so the player needs no converter. Converter, gain and processing go into `core:description` as readable text.
 - Every recording is upright. With a mirroring converter, the recorder swaps I and Q of raw samples as it writes them.
 - Removing a module, stopping or quitting always flushes, writes the header or trailer, and closes the file.
@@ -344,6 +344,6 @@ The SDR and the sound card run on separate clocks that never match exactly, so e
 ## Files on disk
 
 - App state: `$XDG_CONFIG_HOME/imsdr/`, by default `~/.config/imsdr/`
-- Default recording folder: `~/ImSDR/Recordings`, made when the first recording begins
+- Default recording folder: `~/ImSDR/Recordings`, made when the first recording begins. `platform::DefaultRecordingFolder()` has it, with the home folder that SDL gives
 - `cmake --install` puts the binary in `bin/`, the launcher's entry `data/imsdr.desktop` in `share/applications/` and the icon `data/imsdr.svg` in `share/icons/hicolor/scalable/apps/`. The entry finds the window by its class, `imsdr`, the app id that `platform::Window` gives SDL.
 - The window's own icon is drawn by `platform::RenderAppIcon` from the same strokes as the SVG, so no image library is needed; a test keeps the two the same. X11 gets it at 64 px, which the window manager scales, Wayland at 16 to 128 px to choose from.

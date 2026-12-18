@@ -47,7 +47,8 @@ float KeyGroup::KeyWidth(const KeySpec& key) const
 	// Icon keys are square
 	if (key.icon != nullptr)
 		return TroughHeight() - 2.0f * Scaled(kTroughPadding);
-	return std::round(ImGui::CalcTextSize(key.label.c_str()).x + 2.0f * kLabelPadding * DpiScale());
+	float iconWidth = key.leadingIcon != nullptr ? LeadingIconWidth() + LeadingIconGap() : 0.0f;
+	return std::round(iconWidth + ImGui::CalcTextSize(key.label.c_str()).x + 2.0f * kLabelPadding * DpiScale());
 }
 
 float KeyGroup::TroughLength() const
@@ -69,7 +70,7 @@ float KeyGroup::Width() const
 
 ImRect KeyGroup::KeyRect(size_t index) const { return index < _keyRects.size() ? _keyRects[index] : ImRect(); }
 
-int KeyGroup::Render(uint32_t onMask, uint32_t disabledMask)
+int KeyGroup::Render(uint32_t onMask, uint32_t disabledMask, uint32_t warningMask)
 {
 	_hoveredKey = -1;
 	ImGuiWindow* window = ImGui::GetCurrentWindow();
@@ -114,7 +115,8 @@ int KeyGroup::Render(uint32_t onMask, uint32_t disabledMask)
 		// as a release there won't click it
 		KeyLook look = Bevel::LookOf(IsBitSet(onMask, index), hovered, held && hovered, disabled);
 		Bevel::DrawKey(draw, rect, look, false);
-		DrawKeyContent(draw, key, rect, Bevel::ContentOffset(look), Bevel::KeyTextColor(look));
+		ImU32 color = IsBitSet(warningMask, index) ? GetStyle().colors.warn : Bevel::KeyTextColor(look);
+		DrawKeyContent(draw, key, rect, Bevel::ContentOffset(look), color);
 	}
 	ImGui::PopID();
 	return clicked;
@@ -123,18 +125,45 @@ int KeyGroup::Render(uint32_t onMask, uint32_t disabledMask)
 void KeyGroup::DrawKeyContent(
 	ImDrawList* draw, const KeySpec& key, const ImRect& rect, ImVec2 offset, ImU32 color) const
 {
+	ImRect content(rect.Min + offset, rect.Max + offset);
 	if (key.icon != nullptr)
 	{
-		ImRect content(rect.Min + offset, rect.Max + offset);
 		key.icon(draw, content, color);
 		if (!key.badge.empty())
 			DrawBadge(draw, key.badge, content, color);
+		if (key.dot != 0)
+			DrawDot(draw, content, key.dot);
 		return;
 	}
 	ImVec2 textSize = ImGui::CalcTextSize(key.label.c_str());
-	ImVec2 textPos = ImFloor(rect.Min + (rect.GetSize() - textSize) * 0.5f + offset);
+	if (key.leadingIcon != nullptr)
+	{
+		// The icon and the label together are centred, the icon's painter gets the key's height for its scale
+		float left = std::floor(content.GetCenter().x - (LeadingIconWidth() + LeadingIconGap() + textSize.x) * 0.5f);
+		key.leadingIcon(draw, ImRect(left, content.Min.y, left + LeadingIconWidth(), content.Max.y), color);
+		content.Min.x = left + LeadingIconWidth() + LeadingIconGap();
+		content.Max.x = content.Min.x + textSize.x;
+	}
+	ImVec2 textPos = ImFloor(content.Min + (content.GetSize() - textSize) * 0.5f);
 	draw->AddText(textPos, color, key.label.c_str());
 }
+
+void KeyGroup::DrawDot(ImDrawList* draw, const ImRect& rect, ImU32 color)
+{
+	// In the units of an icon, in the corner that its painter leaves free. A ring of the key's face sets it apart from
+	// the icon.
+	constexpr float kDotRadius = 2.2f;
+	constexpr float kDotInset = 4.0f;
+	float scale = icons::IconScale(rect);
+	ImVec2 centre(rect.Max.x - kDotInset * scale, rect.Min.y + kDotInset * scale);
+	draw->AddCircleFilled(centre, kDotRadius * scale + DpiScale(), GetStyle().colors.keyFace);
+	draw->AddCircleFilled(centre, kDotRadius * scale, color);
+}
+
+// In the current font, like the label
+float KeyGroup::LeadingIconWidth() { return std::round(ImGui::GetFontSize() * 0.75f); }
+
+float KeyGroup::LeadingIconGap() { return std::round(ImGui::GetFontSize() * 0.5f); }
 
 void KeyGroup::DrawBadge(ImDrawList* draw, const std::string& badge, const ImRect& rect, ImU32 color)
 {

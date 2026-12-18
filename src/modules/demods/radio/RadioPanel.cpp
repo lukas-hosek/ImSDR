@@ -22,6 +22,9 @@ constexpr const char* kWfmDeEmphasisHelp = "Broadcast FM standard: 50 µs in Eur
 	"Americas and South Korea.";
 constexpr const char* kNfmDeEmphasisHelp = "Two-way radio (amateur, PMR, marine) pre-emphasises voice at 6 dB per "
 	"octave across 300–3000 Hz: a 750 µs network. Turn it off when feeding a data decoder.";
+constexpr float kRecordingNameHelpWidth = 24; // in font sizes
+constexpr const char* kRecordingNameHelp = "{date}, {time}, {label}, {freq} and {rate} are filled in when a recording "
+	"begins. A file never replaces another one: the new one gets a number at the end.";
 
 // "12.5k", "250"
 static std::string FormatFilterWidth(double width)
@@ -78,8 +81,8 @@ static void ChoiceRow(const char* label, bevel::KeyGroup& keys, const Values& va
 		value = values[static_cast<size_t>(picked)];
 }
 
-RadioPanel::RadioPanel(RadioModule& radio)
-	: _radio(radio), _modeKeys("mode", MakeModeKeys()), _filterKeys(MakeFilterKeys()),
+RadioPanel::RadioPanel(RadioModule& radio, IPanelHost& host)
+	: _radio(radio), _host(host), _modeKeys("mode", MakeModeKeys()), _filterKeys(MakeFilterKeys()),
 	  _agcKeys("agc", MakeKeys({"Off", "Slow", "Fast"})),
 	  _wfmDeEmphasisKeys("wfm de-emphasis", MakeNumberKeys(kWfmDeEmphases, " µs")),
 	  _nfmDeEmphasisKeys("nfm de-emphasis", MakeKeys({"750 µs", "Off"})),
@@ -190,6 +193,8 @@ void RadioPanel::DrawSettings()
 	RadioSettings settings = _radio.Settings();
 	DrawModeSettings(settings);
 	bevel::Form::Rule();
+	DrawRecordingSettings(settings);
+	bevel::Form::Rule();
 	DrawRadioSettings(settings);
 	bevel::Form::Rule();
 	if (bevel::Form::ButtonRow("Kept per mode", _resetButton))
@@ -279,6 +284,45 @@ void RadioPanel::DrawNotch(bool& isOn)
 	_notchBox.Render(isOn, "auto");
 }
 
+void RadioPanel::DrawRecordingSettings(RadioSettings& settings)
+{
+	bevel::Form::Section("RECORDING");
+	bevel::Form::Row("Format", kSettingsControlColumn);
+	// FLAC comes later
+	static const std::array<std::string, 1> kFormats = {"WAV · 48 kHz"};
+	int format = 0;
+	_formatList.Render(format, kFormats);
+	DrawRecordingFolder(settings);
+	bevel::Form::Row("Name", kSettingsControlColumn);
+	_nameField.Render(settings.recordingName, kDefaultRecordingName);
+	if (ImGui::IsItemHovered() && ImGui::BeginTooltip())
+	{
+		ImGui::PushTextWrapPos(ImGui::GetFontSize() * kRecordingNameHelpWidth);
+		ImGui::TextUnformatted(kRecordingNameHelp);
+		ImGui::PopTextWrapPos();
+		ImGui::EndTooltip();
+	}
+	bevel::Form::Row("Squelch", kSettingsControlColumn);
+	_whenOpenBox.Render(settings.recordOnlyWhenOpen, "record when open");
+}
+
+// The folder in use, the default one if another is in use, and the system's dialog for any other
+void RadioPanel::DrawRecordingFolder(RadioSettings& settings)
+{
+	bevel::Form::Row("Folder", kSettingsControlColumn);
+	const std::string folder = _host.DescribeFolder(_radio.RecordingFolder());
+	const bool isDefault = settings.recordingFolder.empty();
+	std::vector<bevel::ComboOption> options = {{.label = folder}};
+	if (!isDefault)
+		options.push_back({.label = _host.DescribeFolder(_radio.DefaultRecordingFolder()), .note = "default"});
+	options.push_back({.label = "Other folder…", .note = "opens a dialog"});
+	const int picked = _folderList.Render(folder, 0, options);
+	if (picked == static_cast<int>(options.size()) - 1)
+		_host.AskForRecordingFolder(_radio);
+	else if (picked == 1)
+		settings.recordingFolder.clear();
+}
+
 void RadioPanel::DrawRadioSettings(RadioSettings& settings)
 {
 	bevel::Form::Section("RADIO");
@@ -295,9 +339,9 @@ void RadioPanel::DrawRadioSettings(RadioSettings& settings)
 void RegisterRadio(ModuleRegistry& modules, PanelRegistry& panels)
 {
 	modules.Add(RadioModule::Type());
-	panels.Add(RadioModule::kTypeId, [](IModule& module, IPanelHost&) -> std::unique_ptr<IModulePanel>
+	panels.Add(RadioModule::kTypeId, [](IModule& module, IPanelHost& host) -> std::unique_ptr<IModulePanel>
 	{
-		return std::make_unique<RadioPanel>(static_cast<RadioModule&>(module));
+		return std::make_unique<RadioPanel>(static_cast<RadioModule&>(module), host);
 	});
 }
 

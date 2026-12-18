@@ -27,6 +27,12 @@ def dc_block(samples, sample_rate, block):
 	return result
 
 
+def to_ci16(samples, full_scale):
+	"""I and Q of each sample, rounded half to even like the CPU"""
+	components = samples.view(np.float32) * np.float32(full_scale)
+	return np.clip(np.rint(components), -32768, 32767).astype(np.int16)
+
+
 def signal_level(samples):
 	"""The average power, and the highest I or Q"""
 	return np.mean(np.abs(samples) ** 2), max(np.abs(samples.real).max(), np.abs(samples.imag).max())

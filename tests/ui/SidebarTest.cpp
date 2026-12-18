@@ -42,9 +42,9 @@ static modules::PanelRegistry MakeSidebarPanels()
 	{
 		return std::make_unique<FakePanel>(dynamic_cast<test::FakeSource&>(module));
 	});
-	panels.Add(modules::RadioModule::kTypeId, [](modules::IModule& module, modules::IPanelHost&) -> Panel
+	panels.Add(modules::RadioModule::kTypeId, [](modules::IModule& module, modules::IPanelHost& host) -> Panel
 	{
-		return std::make_unique<modules::RadioPanel>(static_cast<modules::RadioModule&>(module));
+		return std::make_unique<modules::RadioPanel>(static_cast<modules::RadioModule&>(module), host);
 	});
 	return panels;
 }

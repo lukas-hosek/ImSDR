@@ -32,6 +32,17 @@ def test_conversion(run_dsp, data_type, swap):
 	assert np.array_equal(result, expected)
 
 
+@pytest.mark.parametrize("full_scale", [16384, 32767])
+@pytest.mark.parametrize("block", [1000, 7])
+def test_conversion_to_ci16(run_dsp, full_scale, block):
+	"""Rounded, and what doesn't fit gets the highest or lowest value"""
+	samples = np.concatenate([0.7 * noise(1003), [1.5 + 0j, -1.5 - 1e9j, 0.5 / full_scale - 1.5j / full_scale]])
+	samples = samples.astype(np.complex64)
+	result = run_dsp("convert_to_ci16", samples, np.int16, full_scale=full_scale, block=block)
+	expected = front_end.to_ci16(samples, full_scale)
+	assert np.array_equal(result, expected)
+
+
 def test_broken_floats_are_dropped(run_dsp):
 	"""They would stay in some of the filters forever"""
 	samples = np.array([1, np.nan, 2j, complex(np.inf, 1), 3, complex(1, -np.inf), 1e30, 4], np.complex64)

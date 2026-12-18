@@ -73,4 +73,21 @@ void ConvertToFloat(std::span<const std::byte> bytes, SampleFormat format, bool 
 		ConvertFormat<false>(bytes, format, samples);
 }
 
+void ConvertToCi16(std::span<const std::complex<float>> samples, float fullScale, std::span<int16_t> components)
+{
+	assert(components.size() == 2 * samples.size());
+	const base::Float8 scale(fullScale);
+	size_t i = 0;
+	for (; i + base::Float8::kComplexSize <= samples.size(); i += base::Float8::kComplexSize)
+		(base::Float8::Load(&samples[i]) * scale).Store(&components[2 * i]);
+
+	// The rest goes through arrays, so that nothing is read or written behind the end
+	const size_t rest = samples.size() - i;
+	std::array<std::complex<float>, base::Float8::kComplexSize> lastSamples = {};
+	std::array<int16_t, base::Float8::kSize> lastComponents;
+	std::copy_n(samples.begin() + static_cast<std::ptrdiff_t>(i), rest, lastSamples.begin());
+	(base::Float8::Load(lastSamples.data()) * scale).Store(lastComponents.data());
+	std::copy_n(lastComponents.begin(), 2 * rest, components.begin() + static_cast<std::ptrdiff_t>(2 * i));
+}
+
 } // namespace dsp

@@ -45,7 +45,14 @@ DockWindow::DockWindow(std::string id, std::vector<KeySpec> headerKeys)
 {
 }
 
-bool DockWindow::Begin(const char* title, const char* summary, bool& isOpen, uint32_t onMask, bool isSelected)
+void DockWindow::SetHeaderKeys(std::vector<KeySpec> headerKeys)
+{
+	_hasKeys = !headerKeys.empty();
+	_headerKeys.SetKeys(std::move(headerKeys));
+}
+
+bool DockWindow::Begin(const char* title, const char* summary, bool& isOpen, uint32_t onMask, bool isSelected,
+	SummaryTone summaryTone, uint32_t warningMask)
 {
 	// It draws its own frame. There is no padding above and below, so that a window without content ends with its
 	// header.
@@ -67,10 +74,10 @@ bool DockWindow::Begin(const char* title, const char* summary, bool& isOpen, uin
 		float left = header.Max.x - Scaled(kHeaderPaddingRight) - _headerKeys.Width();
 		float top = header.Min.y + std::floor((header.GetHeight() - KeyGroup::Height()) * 0.5f);
 		ImGui::SetCursorScreenPos(ImVec2(left, top));
-		_clickedKey = _headerKeys.Render(onMask);
+		_clickedKey = _headerKeys.Render(onMask, 0, warningMask);
 		header.Max.x = left;
 	}
-	RenderHeader(header, title, summary, isOpen, isSelected);
+	RenderHeader(header, title, summary, isOpen, isSelected, summaryTone);
 
 	// The header counts as an item, so that the window is as tall as it even without any content
 	ImVec2 contentStart(window->Pos.x + Scaled(kContentPaddingX), header.Max.y);
@@ -84,8 +91,8 @@ bool DockWindow::Begin(const char* title, const char* summary, bool& isOpen, uin
 	return true;
 }
 
-void DockWindow::RenderHeader(
-	const ImRect& header, const char* title, const char* summary, bool& isOpen, bool isSelected)
+void DockWindow::RenderHeader(const ImRect& header, const char* title, const char* summary, bool& isOpen,
+	bool isSelected, SummaryTone summaryTone)
 {
 	const Palette& colors = GetStyle().colors;
 	ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -119,12 +126,16 @@ void DockWindow::RenderHeader(
 			isSelected ? colors.accentText : colors.mutedText, title);
 		left += std::ceil(ImGui::CalcTextSize(title).x) + Scaled(kTitleGap);
 	}
-	if (isOpen)
+	// A muted summary stands in for the content. News is shown in either state, upright, in the colour that tells
+	// what it is.
+	bool isMuted = summaryTone == SummaryTone::Muted;
+	if (isOpen && isMuted)
 		return;
-	detail::ScopedFont font(detail::TextRole::Note);
+	detail::ScopedFont font(isMuted ? detail::TextRole::Note : detail::TextRole::Caption);
 	ImVec2 min(left, std::floor(middle - ImGui::GetFontSize() * 0.5f));
 	ImVec2 max(header.Max.x - Scaled(kTitleGap), header.Max.y);
-	ImGui::PushStyleColor(ImGuiCol_Text, colors.mutedText);
+	ImU32 color = isMuted ? colors.mutedText : summaryTone == SummaryTone::Accent ? colors.accentText : colors.warn;
+	ImGui::PushStyleColor(ImGuiCol_Text, color);
 	ImGui::RenderTextEllipsis(draw, min, max, max.x, summary, nullptr, nullptr);
 	ImGui::PopStyleColor();
 }
