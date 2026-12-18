@@ -1103,6 +1103,37 @@ TEST(RadioModuleCountsWhatWaitsForItsDisk)
 	CHECK_EQUAL(radio.Health().fill, 0.0f);
 }
 
+// What the disk lost belongs to one run, like the losses of the queue
+TEST(RadioModuleForgetsTheLossesOfItsDiskWithTheRun)
+{
+	test::FakeRecordingDiskScope disk;
+	Station station;
+	test::TestContext app;
+	app.context.openRecordingFile = test::OpenFakeRecordingFile;
+	RadioModule radio(app.context, 1);
+	radio.SetInput(&station.stream);
+	radio.SetCenter(kStationFrequency, {});
+	disk->isHeld = true;
+	radio.SetRecording(true);
+	station.Begin();
+	CHECK(test::UpdateUntil(radio, [&]
+	{
+		SendStationBlocks(station, 10);
+		return radio.GetRecordingStatus().lostSamples > 0;
+	}));
+	CHECK(radio.Health().gaps > 0);
+	disk->isHeld = false;
+	station.End();
+	CHECK(UpdateRadioUntilState(radio, RecordingState::Off));
+	CHECK(radio.Health().gaps > 0);
+
+	station.Begin();
+	radio.Update();
+	CHECK_EQUAL(radio.Health().gaps, 0u);
+	CHECK_EQUAL(radio.Health().lostSeconds, 0.0);
+	station.End();
+}
+
 TEST(RadioModuleFinishesItsRecordingWhenItIsClosed)
 {
 	const test::TemporaryFolder folder;

@@ -3,6 +3,7 @@
 #pragma once
 
 #include "engine/Bookmark.hpp"
+#include "engine/ConverterPreset.hpp"
 #include "modules/ITunable.hpp"
 #include "modules/ModuleRegistry.hpp"
 #include "modules/recorder/BasebandRecorder.hpp"
@@ -72,6 +73,8 @@ public:
 	const dsp::Converter& Converter() const; // the one in use
 	// The tuner stays where it is, only the RF changes: that of the SDR and of everything tuned inside its span
 	void SetConverter(const dsp::Converter& converter);
+	// To pick one from. They are kept with the receiver's state.
+	engine::ConverterPresets& ConverterPresets() { return _converterPresets; }
 	// The label of a module that records and needs samples without interruptions. Until it is done, nothing can change
 	// the frequency, the sample rate or the converter. Empty if there is none.
 	std::string LockHolder() const;
@@ -162,6 +165,7 @@ private:
 	// Of the SDR, also while a file is played
 	double _tunerFrequency = 100e6;
 	dsp::Converter _converter;
+	engine::ConverterPresets _converterPresets;
 	bool _isStartWaiting = false; // until the source has stopped
 	std::vector<std::unique_ptr<modules::IIqSource>> _closingSources;
 	bool _isClosing = false;

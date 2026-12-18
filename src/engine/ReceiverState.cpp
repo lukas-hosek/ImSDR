@@ -56,6 +56,7 @@ struct SavedReceiver
 	std::vector<SavedSource> sources; // all that were ever active
 	double tunerFrequency = 100e6; // Hz, of the SDR
 	glz::raw_json converter;
+	std::vector<glz::raw_json> converterPresets; // the user's own
 	std::vector<SavedDemodulator> demodulators;
 	SavedRecorder recorder;
 };
@@ -68,6 +69,11 @@ static void LoadModuleState(modules::IModule& module, const glz::raw_json& setti
 		return;
 	if (const std::expected<void, std::string> result = module.LoadState(settings.str, StateUse::Session); !result)
 		problems.push_back(std::format("The settings of {} can't be read: {}", module.Label(), result.error()));
+}
+
+static dsp::Converter LimitSavedConverter(const dsp::Converter& converter)
+{
+	return {converter.mixing, std::clamp(converter.loFrequency, 0.0, kHighestSavedFrequency)};
 }
 
 std::string Receiver::SaveState() const
@@ -83,6 +89,8 @@ std::string Receiver::SaveState() const
 			.settings = {_recorder.SaveState()},
 		},
 	};
+	for (const ConverterPreset& preset : _converterPresets.Own())
+		saved.converterPresets.push_back({modules::SettingsToJson(preset)});
 	saved.sources.push_back({_sourceId.typeId, _sourceId.deviceId, {_source->SaveState()}});
 	for (const auto& [id, settings] : _savedSources)
 	{
@@ -125,9 +133,16 @@ std::vector<std::string> Receiver::LoadState(std::string_view json)
 	if (!saved->converter.str.empty())
 	{
 		if (const std::expected converter = modules::SettingsFromJson<dsp::Converter>(saved->converter.str))
-			_converter = {converter->mixing, std::clamp(converter->loFrequency, 0.0, kHighestSavedFrequency)};
+			_converter = LimitSavedConverter(*converter);
 		else
 			problems.push_back(std::format("The converter can't be read: {}", converter.error()));
+	}
+	for (const glz::raw_json& json : saved->converterPresets)
+	{
+		if (const std::expected preset = modules::SettingsFromJson<ConverterPreset>(json.str))
+			_converterPresets.Add({preset->name, LimitSavedConverter(preset->converter)});
+		else
+			problems.push_back(std::format("A preset for a converter can't be read: {}", preset.error()));
 	}
 	_tunerFrequency = std::clamp(saved->tunerFrequency, 0.0, kHighestSavedFrequency);
 	if (IsSdr())

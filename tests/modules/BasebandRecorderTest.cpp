@@ -927,8 +927,9 @@ TEST(BasebandRecorderFinishesWhileItsSettingsChange)
 	constexpr int kBlockSamples = 131'072;
 	constexpr int kQueuedBlocks = 8;
 	const std::vector<std::byte> block = RandomBytes(2 * kBlockSamples);
-	for (int round = 0; round < 20; ++round)
+	for (int round = 0; round < 30; ++round)
 	{
+		const bool isClosing = round % 3 == 2;
 		test::FakeSource source{"1", instances};
 		source.recordStreamInfo = {
 			.format = dsp::SampleFormat::Ci8, .sampleRate = 20e6, .maxBlockSamples = kBlockSamples};
@@ -948,7 +949,9 @@ TEST(BasebandRecorderFinishesWhileItsSettingsChange)
 		for (int i = 1; i <= kQueuedBlocks; ++i)
 			CHECK(source.PublishRecordBlock({.firstSample = uint64_t(i) * kBlockSamples}, block));
 		source.status.state = modules::SourceState::Stopping;
-		if (round % 2 == 0)
+		if (isClosing)
+			recorder.Close();
+		else if (round % 3 == 0)
 			recorder.SetSettings({.capture = modules::BasebandCapture::Slice});
 		else
 			recorder.SetInput(nullptr);
@@ -960,6 +963,11 @@ TEST(BasebandRecorderFinishesWhileItsSettingsChange)
 			const std::scoped_lock lock(disk->mutex);
 			CHECK_EQUAL(disk->bytes.size(), (1 + kQueuedBlocks) * 4 * block.size());
 			disk->bytes.clear();
+		}
+		if (isClosing)
+		{
+			CHECK(test::UpdateUntil(recorder, [&] { return recorder.IsClosed(); }));
+			continue;
 		}
 
 		// Released: the next run isn't locked, and the next press has a file of its own
@@ -991,11 +999,12 @@ TEST(BasebandRecorderShowsWhatItStillFinishes)
 	CHECK(test::UpdateUntil(recorder, [&] { return disk->openCount == 1; }));
 	disk->isHeld = true;
 	source.EndRecordRun();
-	CHECK(UpdateRecorderUntilState(recorder, RecordingState::Finishing));
-
-	recorder.SetRecording(true);
-	recorder.Update();
-	CHECK(recorder.GetRecordingStatus().state == RecordingState::Armed);
+	// REC is released a moment after the file begins to be finished. Until then, a press changes nothing.
+	CHECK(test::UpdateUntil(recorder, [&]
+	{
+		recorder.SetRecording(true);
+		return recorder.GetRecordingStatus().state == RecordingState::Armed;
+	}));
 	recorder.SetRecording(false);
 	recorder.Update();
 	CHECK(recorder.GetRecordingStatus().state == RecordingState::Finishing);

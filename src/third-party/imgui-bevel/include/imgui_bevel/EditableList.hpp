@@ -17,6 +17,8 @@ struct EditableRow
 {
 	// The user can change it in place. It gets the room that the other columns leave.
 	std::string name;
+	// Right behind the name, such as "yours" in a list where not all are
+	std::string tag{};
 	// Before the name, such as a time
 	std::string key{};
 	// After the name, ending at the same x in every row, such as a number
@@ -25,6 +27,8 @@ struct EditableRow
 	std::string note{};
 	// A greyed-out row can be renamed and removed, but not clicked
 	bool enabled = true;
+	// One that isn't can only be clicked, such as those that come with the app
+	bool editable = true;
 	// While the mouse is over the row, such as why it is greyed out
 	std::string tooltip{};
 };

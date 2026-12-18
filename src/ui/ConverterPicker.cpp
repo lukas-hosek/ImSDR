@@ -2,9 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "ui/ConverterPicker.hpp"
 
-#include "engine/ConverterPreset.hpp"
 #include "modules/panels/RecordingText.hpp"
-#include "ui/Drawing.hpp"
 
 #include <algorithm>
 #include <array>
@@ -13,6 +11,9 @@
 #include <imgui_bevel/Bevel.hpp>
 #include <imgui_bevel/GreyedOut.hpp>
 #include <imgui_bevel/Style.hpp>
+#include <span>
+#include <string>
+#include <vector>
 
 namespace ui
 {
@@ -21,12 +22,7 @@ using Mixing = dsp::Converter::Mixing;
 
 // At 1x scale
 constexpr float kPopoverWidth = 410.0f;
-constexpr float kRowHeight = 22.0f;
-constexpr float kMixingColumn = 76.0f;
-constexpr float kMixingIndent = 10.0f;
-constexpr float kColumnGap = 8.0f;
-constexpr float kNoteGap = 6.0f;
-constexpr float kNoteSize = 10.0f;
+constexpr bevel::EditableListColumns kPresetColumns = {.value = 112.0f, .note = 76.0f};
 constexpr float kControlColumn = 84.0f;
 constexpr float kLoDialHeight = 28.0f;
 constexpr float kLoDigitSize = 16.0f;
@@ -81,6 +77,17 @@ static std::string FormatTuner(double hz)
 	return std::format("{}.{:03} {:03} MHz", kilohertz / 1000, kilohertz % 1000, wholeHz % 1000);
 }
 
+static bevel::EditableRow PresetRow(const std::string& name, const char* tag, const dsp::Converter& converter)
+{
+	const MixingText* const mixing = FindMixingText(converter.mixing);
+	return {
+		.name = name,
+		.tag = tag,
+		.value = mixing != nullptr ? FormatLo(converter.loFrequency) + " M" : "—",
+		.note = mixing != nullptr ? mixing->formula : "",
+	};
+}
+
 static void DrawConverterIcon(ImDrawList* draw, const ImRect& key, ImU32 color)
 {
 	const float scale = bevel::DpiScale();
@@ -94,7 +101,8 @@ static void DrawConverterIcon(ImDrawList* draw, const ImRect& key, ImU32 color)
 
 ConverterPicker::ConverterPicker(engine::Receiver& receiver)
 	: _receiver(receiver), _key("converter", {{"converter", DrawConverterIcon}}),
-	  _popover("converter popover", kPopoverWidth), _loDial("lo"), _mixingKeys("mixing", MixingKeys())
+	  _popover("converter popover", kPopoverWidth), _loDial("lo"), _mixingKeys("mixing", MixingKeys()),
+	  _presets("presets", kPresetColumns), _saveButton("Save as preset…")
 {
 	_loDial.SetSize(kLoDialHeight, kLoDigitSize);
 }
@@ -104,7 +112,11 @@ void ConverterPicker::Render(const ImRect& popoverArea)
 	RenderKey();
 	const ImVec2 anchor = _key.KeyRect(0).GetCenter();
 	if (!_popover.Begin(popoverArea, bevel::PopoverEdge::Top, anchor, bevel::PopoverHint::Right))
+	{
+		if (const std::optional<bevel::EditableListAction> action = _presets.FinishRenaming())
+			Handle(*action);
 		return;
+	}
 	const std::string lockHolder = _receiver.LockHolder();
 	bevel::Form::Section("CONVERTER");
 	{
@@ -116,6 +128,8 @@ void ConverterPicker::Render(const ImRect& popoverArea)
 	RenderManual(!lockHolder.empty());
 	if (!lockHolder.empty())
 		bevel::Form::LockNote(modules::LockText(lockHolder).c_str());
+	if (bevel::Form::ButtonRow("", _saveButton, !lockHolder.empty() || FindPreset()))
+		SavePreset();
 	_popover.End();
 }
 
@@ -132,50 +146,54 @@ void ConverterPicker::RenderKey()
 
 void ConverterPicker::RenderPresets()
 {
-	// A copy, because a click changes it
-	const dsp::Converter converter = _receiver.Converter();
-	bool isPreset = false;
-	for (const engine::ConverterPreset& preset : engine::BuiltInConverters())
+	const std::optional<size_t> inUse = FindPreset();
+	std::vector<bevel::EditableRow> rows;
+	for (const engine::ConverterPreset& preset : _receiver.ConverterPresets().All())
 	{
-		const bool isSelected = preset.converter == converter;
-		isPreset |= isSelected;
-		RenderPreset(preset.name, "", preset.converter, isSelected);
+		const bool isOwn = _receiver.ConverterPresets().IsOwn(rows.size());
+		rows.push_back(PresetRow(preset.name, isOwn ? "yours" : "", preset.converter));
+		rows.back().editable = isOwn;
 	}
-	if (!isPreset)
-		RenderPreset("Manual", "unsaved", converter, true);
-	// The rows have no space between them, but the list has one below it
-	ImGui::Dummy(ImVec2(0, 0));
+	if (!inUse)
+	{
+		rows.push_back(PresetRow("Manual", "unsaved", _receiver.Converter()));
+		rows.back().editable = false;
+	}
+	_presets.Mark(inUse.value_or(rows.size() - 1));
+	if (const std::optional<bevel::EditableListAction> action = _presets.Render(rows))
+		Handle(*action);
 }
 
-void ConverterPicker::RenderPreset(
-	std::string_view name, std::string_view note, const dsp::Converter& converter, bool isSelected)
+void ConverterPicker::SavePreset()
 {
-	const float scale = bevel::DpiScale();
-	const bevel::Fonts& fonts = bevel::GetStyle().fonts;
-	const bevel::Palette& colors = bevel::GetStyle().colors;
-	const bevel::PopoverRow row =
-		bevel::Popover::ListRow(std::string(name).c_str(), std::round(kRowHeight * scale), isSelected);
-	const MixingText* const mixing = FindMixingText(converter.mixing);
-	const std::string lo = mixing != nullptr ? FormatLo(converter.loFrequency) + " M" : "—";
+	const dsp::Converter& converter = _receiver.Converter();
+	const std::string name = std::format("LO {} MHz", converter.loFrequency / 1e6);
+	_presets.StartRenaming(_receiver.ConverterPresets().Add({name, converter}));
+}
 
-	const float mixingLeft = row.rect.Max.x - kMixingColumn * scale;
-	ImGui::PushFont(nullptr, fonts.smallSize);
-	DrawCell(row.rect, row.rect.Min.x, colors.text, name);
-	const float noteLeft = row.rect.Min.x + TextWidth(name) + kNoteGap * scale;
-	DrawCell(row.rect, mixingLeft - kColumnGap * scale - TextWidth(lo), colors.valueText, lo);
-	ImGui::PopFont();
+std::optional<size_t> ConverterPicker::FindPreset() const
+{
+	const std::span<const engine::ConverterPreset> all = _receiver.ConverterPresets().All();
+	const auto found = std::ranges::find(all, _receiver.Converter(), &engine::ConverterPreset::converter);
+	if (found == all.end())
+		return std::nullopt;
+	return static_cast<size_t>(found - all.begin());
+}
 
-	ImGui::PushFont(fonts.italic, kNoteSize);
-	DrawCell(row.rect, noteLeft, colors.mutedText, note);
-	ImGui::PopFont();
-
-	ImGui::PushFont(nullptr, fonts.captionSize);
-	if (mixing != nullptr)
-		DrawCell(row.rect, mixingLeft + kMixingIndent * scale, colors.mutedText, mixing->formula);
-	ImGui::PopFont();
-
-	if (row.isClicked)
-		_receiver.SetConverter(converter);
+void ConverterPicker::Handle(const bevel::EditableListAction& action)
+{
+	using Kind = bevel::EditableListAction::Kind;
+	engine::ConverterPresets& presets = _receiver.ConverterPresets();
+	switch (action.kind)
+	{
+	case Kind::Click:
+		// The row behind them is the converter in use
+		if (action.row < presets.All().size())
+			_receiver.SetConverter(presets.All()[action.row].converter);
+		break;
+	case Kind::Rename: presets.Rename(action.row, action.name); break;
+	case Kind::Remove: presets.Remove(action.row); break;
+	}
 }
 
 void ConverterPicker::RenderManual(bool isLocked)

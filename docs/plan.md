@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** 33 of 36 steps done. Next step: 7.3.
+**Progress:** 34 of 36 steps done. Next step: 8.1.
 
 ## Rules for the work
 
@@ -125,7 +125,7 @@ At the end, a file plays with a live spectrum and waterfall.
   *Check:* a restart looks the same; broken, older and newer files never stop the app.
 - [x] **7.2 Bookmarks.** Spectrum bookmarks, tags and list, proposed names, greyed out rows; the player's bookmarks (plates C, N).
   *Check:* the rules of the canvas's bookmarks note, each in a test.
-- [ ] **7.3 Converter presets.** The user's own: saved with "Save as preset…", named, deleted, and kept with the session.
+- [x] **7.3 Converter presets.** The user's own: saved with "Save as preset…", named, deleted, and kept with the session.
 
 ## Part 8: Finish
 
@@ -160,7 +160,8 @@ Made while planning, where the canvas leaves something open:
 | Another source starts with an empty spectrum and waterfall | The canvas doesn't say. Its levels and its time have nothing to do with those of the source before |
 | The same happens when a converter begins or stops to mirror | The picture can't stay as it is then, because left and right are swapped |
 | The converter's "Manual" row is there whenever no preset matches | The mock-up keeps it after an edit by hand, even if the result is the same as a preset |
-| The converter's popover gets "Save as preset…" in step 7.3 | Before that, nothing is saved |
+| The user's converter presets are renamed and deleted like bookmarks, with a double click and a small × | Plate O only shows how they are saved |
+| "Save as preset…" adds the preset at once, as "LO 1278.5 MHz", ready to be named in the list, and is greyed out while the list already has the converter in use | As Bookmark+ does, so no dialog is needed |
 | "Reset" in the HackRF's popover resets all its settings, not only PPM | Plate I doesn't say which. A tooltip tells what it does |
 | The ADC meter holds the highest peak for 1.5 s, and takes the warning colour while that is at full scale | The canvas shows both looks, but no times. Clipping lasts for moments too short to see |
 | The radio's Volume at its left end is "muted"; there is no other mute setting | That is how plate H shows it |

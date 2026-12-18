@@ -419,6 +419,21 @@ TEST(RecordingWriterAddsUpTheLossesOfARun)
 	CHECK_EQUAL(writer.Health().gaps, 1u);
 	CHECK_NEAR(writer.Health().lostSeconds, 0.02, 1e-9);
 	CHECK_NEAR(writer.Health().longestGap, 0.02, 1e-9);
+
+	// A gap ends with its file, even if the next one begins with a loss too
+	writer.Update(9);
+	disk->isHeld = true;
+	for (int file = 0; file < 2; ++file)
+	{
+		writer.BeginFile(MakeWriterStart(100e3));
+		while (writer.Write(block))
+			continue;
+	}
+	writer.Update(9);
+	CHECK_EQUAL(writer.Health().gaps, 2u);
+	CHECK_NEAR(writer.Health().lostSeconds, 0.02, 1e-9);
+	CHECK_NEAR(writer.Health().longestGap, 0.01, 1e-9);
+	disk->isHeld = false;
 }
 
 // The dialog that waits for it while the app quits shows how it gets on

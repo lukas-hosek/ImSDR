@@ -14,6 +14,9 @@
 #include <iterator>
 #include <vector>
 
+#include <signal.h>
+#include <sys/resource.h>
+
 using namespace std::chrono_literals;
 
 // 13 December 2026, 08:30:15.25 UTC: 09:30 in Prague
@@ -52,6 +55,29 @@ static std::string ReadTag(std::span<const std::byte> bytes, size_t offset)
 {
 	return std::string(reinterpret_cast<const char*>(bytes.data() + offset), 4);
 }
+
+// While it lives, files can't grow beyond so many bytes, as on a full disk
+class FileSizeLimit final
+{
+public:
+	explicit FileSizeLimit(rlim_t bytes) : _oldHandler(signal(SIGXFSZ, SIG_IGN)) // which would end the program
+	{
+		getrlimit(RLIMIT_FSIZE, &_oldLimit);
+		const rlimit limit = {.rlim_cur = bytes, .rlim_max = _oldLimit.rlim_max};
+		setrlimit(RLIMIT_FSIZE, &limit);
+	}
+	~FileSizeLimit()
+	{
+		setrlimit(RLIMIT_FSIZE, &_oldLimit);
+		signal(SIGXFSZ, _oldHandler);
+	}
+	FileSizeLimit(const FileSizeLimit&) = delete;
+	FileSizeLimit& operator=(const FileSizeLimit&) = delete;
+
+private:
+	rlimit _oldLimit = {};
+	void (*_oldHandler)(int);
+};
 
 static io::RecordingFileSpec MakeSpec(const test::TemporaryFolder& folder, io::FileFormat format,
 	std::string name = "Test")
@@ -246,6 +272,25 @@ TEST(WavFinishKeepsOnlyWholeFrames)
 	const std::vector<std::byte> bytes = ReadFileBytes(folder.Path() / "Test.wav");
 	CHECK_EQUAL(bytes.size(), 80u + 36u);
 	CHECK_EQUAL(ReadLittleEndian(bytes, 76, 4), 36u);
+}
+
+// A write that fails leaves samples in the stream's buffer, which closing it writes once more if there is room again
+TEST(WavKeepsNothingFromAfterAnError)
+{
+	const test::TemporaryFolder folder;
+	auto file = io::CreateRecordingFile(MakeSpec(folder, io::FileFormat::Wav), kFirstCapture);
+	const std::vector<std::byte> samples = test::MakeCi16Samples(0, 1000);
+	{
+		// Room for the header and 500 frames
+		const FileSizeLimit limit(80 + 2000);
+		const bool wasWritten = (*file)->Write(samples).has_value() && (*file)->Flush().has_value();
+		CHECK(!wasWritten);
+	}
+	static_cast<void>((*file)->Finish());
+	const std::vector<std::byte> bytes = ReadFileBytes(folder.Path() / "Test.wav");
+	CHECK_EQUAL(bytes.size(), 80u + 2000u);
+	CHECK_EQUAL(ReadLittleEndian(bytes, 76, 4), 2000u);
+	CHECK(std::ranges::equal(std::span(bytes).subspan(80), std::span(samples).first(2000)));
 }
 
 TEST(WavHeaderBecomesRf64Beyond4Gb)

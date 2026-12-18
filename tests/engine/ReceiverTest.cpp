@@ -629,10 +629,12 @@ TEST(ReceiverListsWhatItFinishesBehindANewPress)
 	CHECK(test::UpdateUntil(receiver, [&] { return tester.disk->openCount == 1; }));
 	tester.disk->isHeld = true;
 	source.EndRecordRun();
-	CHECK(test::UpdateUntil(receiver, [&] { return recorder.GetRecordingStatus().state == State::Finishing; }));
-	recorder.SetRecording(true);
-	receiver.Update();
-	CHECK(recorder.GetRecordingStatus().state == State::Armed);
+	// REC is released a moment after the file begins to be finished. Until then, a press changes nothing.
+	CHECK(test::UpdateUntil(receiver, [&]
+	{
+		recorder.SetRecording(true);
+		return recorder.GetRecordingStatus().state == State::Armed;
+	}));
 
 	receiver.Close();
 	CHECK_EQUAL(receiver.FinishingRecordings().size(), 1u);

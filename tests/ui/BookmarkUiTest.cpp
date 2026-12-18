@@ -51,6 +51,13 @@ struct SpectrumBookmarksTester
 		for (int frame = 0; frame < 30; ++frame)
 			gui.Frame();
 	}
+	// Greyed out, the only row's name isn't
+	bool IsNameBright()
+	{
+		gui.MoveTo({100, 600});
+		const ImRect line(0, row.y - kBookmarkRowHeight / 2, 1000, row.y + kBookmarkRowHeight / 2);
+		return test::ImGuiTester::Extent(bevel::GetStyle().colors.text, line).GetWidth() > 0;
+	}
 	// The tooltip of the only row
 	std::string Reason()
 	{
@@ -115,6 +122,12 @@ TEST(NewSpectrumBookmarkIsNamedInTheList)
 	tester.gui.Type("Closed");
 	tester.gui.Click({100, 600});
 	CHECK_EQUAL(tester.store.Signals().back().name, "Closed");
+	// Also if something else closes it, such as a dialog that opens
+	tester.gui.Click(tester.Keys()[0]);
+	tester.gui.Type("Shut");
+	ImGui::ClosePopupToLevel(0, false);
+	tester.gui.Frame();
+	CHECK_EQUAL(tester.store.Signals().back().name, "Shut");
 }
 
 TEST(SpectrumBookmarkTunesRenamesAndDisappears)
@@ -151,6 +164,7 @@ TEST(SpectrumBookmarkTellsWhyItCannotBeUsed)
 	tester.Add(98.7e6);
 	tester.Open();
 	CHECK_EQUAL(tester.Rows().size(), 1u);
+	CHECK(tester.IsNameBright());
 	const auto replace = [&tester](double center, Bookmark::Kind kind = Bookmark::Kind::Demodulator)
 	{
 		tester.store.RemoveSignal(0);
@@ -158,6 +172,7 @@ TEST(SpectrumBookmarkTellsWhyItCannotBeUsed)
 	};
 	replace(8e9);
 	CHECK(tester.Reason().contains("Out of range for this SDR and converter"));
+	CHECK(!tester.IsNameBright());
 	const double before = tester.receiver.Demodulators()[0]->AsTunable()->GetBand().center;
 	tester.gui.Click(tester.row);
 	CHECK_EQUAL(tester.receiver.Demodulators()[0]->AsTunable()->GetBand().center, before);

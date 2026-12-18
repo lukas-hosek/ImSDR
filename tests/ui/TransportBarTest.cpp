@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "ui/TransportBar.hpp"
+#include "support/FakeDemodulator.hpp"
 #include "support/FakeSource.hpp"
 #include "support/ImGuiTester.hpp"
 #include "support/TemporaryFolder.hpp"
@@ -49,7 +50,7 @@ struct TransportBarTester
 
 	const test::TemporaryFolder folder;
 	std::set<test::FakeSource*> fakes;
-	const modules::ModuleRegistry registry = test::MakeSources(fakes);
+	modules::ModuleRegistry registry = test::MakeSources(fakes);
 	test::TestContext app;
 	engine::Receiver receiver{registry, app.context, kPlayer};
 	engine::BookmarkStore bookmarks{folder.Path() / "bookmarks.json"};
@@ -111,6 +112,8 @@ TEST(TransportBarKeepsPlacesOfARecording)
 {
 	TransportBarTester tester;
 	tester.OpenFile();
+	tester.registry.Add(test::FakeDemodulator::Type());
+	tester.receiver.Select(*tester.receiver.AddDemodulator(test::FakeDemodulator::kTypeId));
 	const std::vector<ImVec2> controls = tester.Controls();
 	const std::filesystem::path file = tester.receiver.Source().AsFileSource()->File();
 	// In the middle, then at the start, which comes first in the list
@@ -125,7 +128,7 @@ TEST(TransportBarKeepsPlacesOfARecording)
 	CHECK_EQUAL(tester.bookmarks.Places(file)[0].position, 0.0);
 	CHECK_NEAR(tester.bookmarks.Places(file)[1].position, 0.5, 1e-6);
 	// The selected module names it
-	CHECK_EQUAL(tester.bookmarks.Places(file)[1].name, tester.receiver.Selected().ProposeBookmarkName());
+	CHECK_EQUAL(tester.bookmarks.Places(file)[1].name, "Fake station");
 	// The time line marks it, here in the middle
 	const ImRect middle(controls[3].x - 5, kBarTop, controls[3].x + 5, kBarTop + ui::TransportBar::Height() / 2);
 	CHECK(test::ImGuiTester::Extent(bevel::GetStyle().colors.accentText, middle).GetWidth() > 0);

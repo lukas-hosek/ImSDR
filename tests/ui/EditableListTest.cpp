@@ -232,6 +232,27 @@ TEST(EditableListGreysOutTheWholeRow)
 	CHECK(test::ImGuiTester::Extent(noteColor).GetWidth() <= 0);
 }
 
+TEST(EditableListKeepsARowThatIsNotEditable)
+{
+	EditableListTester tester;
+	tester.rows[0].editable = false;
+	tester.rows[0].tag = "built in";
+	tester.Open();
+	CHECK(tester.imgui.ReadText().contains("One built in"));
+	tester.Rename(0, "Uno");
+	tester.imgui.Key(ImGuiKey_Enter);
+	CHECK_EQUAL(tester.Did(), "");
+	// There is no cross, so the row gets the click
+	tester.imgui.Click(tester.Cross(0));
+	CHECK_EQUAL(tester.Did(), "click One;");
+	tester.imgui.Click(tester.Cross(2));
+	CHECK_EQUAL(tester.Did(), "remove Three;");
+
+	// The tag needs room behind the name
+	tester.rows[0].name = std::string(30, 'a');
+	CHECK(!tester.imgui.ReadText().contains("built in"));
+}
+
 TEST(EditableListRenamesARowThatWasJustAdded)
 {
 	EditableListTester tester;

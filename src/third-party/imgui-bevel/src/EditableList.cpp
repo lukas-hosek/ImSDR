@@ -18,6 +18,7 @@ namespace
 // Layout in px at 1x scale, from the design
 constexpr float kRowHeight = 22.0f;
 constexpr float kNoteMargin = 10.0f;
+constexpr float kTagMargin = 6.0f;
 constexpr float kCrossSize = 16.0f;
 constexpr float kCrossMargin = 6.0f;
 constexpr float kCrossReach = 2.5f;
@@ -40,6 +41,24 @@ void DrawName(const ImRect& rect, ImU32 color, const std::string& name)
 	ImVec2 min(rect.Min.x, CentredTop(rect));
 	ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), min, rect.Max, rect.Max.x, name.c_str(), end, nullptr);
 	ImGui::PopStyleColor();
+}
+
+// Through ImGui, unlike a draw list's AddText, so that its logging has the whole row
+void DrawCell(const ImRect& row, float left, ImU32 color, const std::string& text)
+{
+	const char* end = text.c_str() + text.size();
+	ImGui::PushStyleColor(ImGuiCol_Text, color);
+	ImGui::RenderText(ImVec2(left, CentredTop(row)), text.c_str(), end, false);
+	ImGui::PopStyleColor();
+}
+
+// Left out where the name leaves no room
+void DrawTag(const ImRect& rect, ImU32 color, const EditableRow& row)
+{
+	float left = rect.Min.x + ImGui::CalcTextSize(row.name.c_str()).x + Scaled(kTagMargin);
+	detail::ScopedFont font(detail::TextRole::Note);
+	if (left + ImGui::CalcTextSize(row.tag.c_str()).x <= rect.Max.x)
+		DrawCell(rect, left, color, row.tag);
 }
 
 void DrawRemoveCross(const ImRect& rect, bool hovered, bool rowHovered)
@@ -123,7 +142,8 @@ std::optional<EditableListAction> EditableList::RenderRow(size_t index, const Ed
 	bool crossHovered = false;
 	bool crossHeld = false;
 	ImGuiID crossId = ImGui::GetID("remove");
-	bool isRemoved = ImGui::ItemAdd(cross, crossId) && ImGui::ButtonBehavior(cross, crossId, &crossHovered, &crossHeld);
+	bool isRemoved = row.editable && ImGui::ItemAdd(cross, crossId) &&
+		ImGui::ButtonBehavior(cross, crossId, &crossHovered, &crossHeld);
 
 	bool isRenamed = _renaming && _renaming->row == index;
 	PopoverRow listRow = Popover::ListRow("row", height, _marked == index, row.enabled && !isRenamed);
@@ -136,26 +156,26 @@ std::optional<EditableListAction> EditableList::RenderRow(size_t index, const Ed
 	{
 		return row.enabled ? color : colors.sliderTick;
 	};
-	ImDrawList* draw = ImGui::GetWindowDrawList();
 	const ImRect& rect = listRow.rect;
-	DrawRemoveCross(cross, crossHovered, rowHovered);
+	if (row.editable)
+		DrawRemoveCross(cross, crossHovered, rowHovered);
 	float x = cross.Min.x - Scaled(kCrossMargin);
 	if (_columns.note > 0.0f)
 	{
 		x -= Scaled(_columns.note);
 		detail::ScopedFont font(detail::TextRole::Caption);
-		draw->AddText(ImVec2(x + Scaled(kNoteMargin), CentredTop(rect)), textColor(colors.mutedText), row.note.c_str());
+		DrawCell(rect, x + Scaled(kNoteMargin), textColor(colors.mutedText), row.note);
 	}
 	if (_columns.value > 0.0f)
 	{
 		float width = ImGui::CalcTextSize(row.value.c_str()).x;
-		draw->AddText(ImVec2(std::round(x - width), CentredTop(rect)), textColor(colors.valueText), row.value.c_str());
+		DrawCell(rect, std::round(x - width), textColor(colors.valueText), row.value);
 		x -= Scaled(_columns.value);
 	}
 	float left = rect.Min.x;
 	if (_columns.key > 0.0f)
 	{
-		draw->AddText(ImVec2(left, CentredTop(rect)), textColor(colors.valueText), row.key.c_str());
+		DrawCell(rect, left, textColor(colors.valueText), row.key);
 		left += Scaled(_columns.key);
 	}
 	ImRect name(left, rect.Min.y, x, rect.Max.y);
@@ -169,6 +189,7 @@ std::optional<EditableListAction> EditableList::RenderRow(size_t index, const Ed
 	else
 	{
 		DrawName(name, textColor(colors.text), row.name);
+		DrawTag(name, textColor(colors.mutedText), row);
 		if (rowHovered && !row.tooltip.empty())
 			ImGui::SetTooltip("%s", row.tooltip.c_str());
 		if (listRow.isClicked)
@@ -176,7 +197,7 @@ std::optional<EditableListAction> EditableList::RenderRow(size_t index, const Ed
 			_marked = index;
 			action = EditableListAction{Kind::Click, index};
 		}
-		if (rowHovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+		if (row.editable && rowHovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
 		{
 			// The first click has picked the row already
 			action = FinishRenaming();

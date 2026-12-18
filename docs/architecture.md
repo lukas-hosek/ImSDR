@@ -351,9 +351,9 @@ The SDR and the sound card run on separate clocks that never match exactly, so e
 
 - **The window** (`platform::WindowState`): its size at 1x scale, while it isn't maximised, and whether it is. The system decides where it goes.
 - **The view** (`ui::ViewState`): theme, spectrum and waterfall settings, level range, frame cap, the split between spectrum and waterfall, and the sidebar with its width and which windows are open. The palette is stored by name. Zoom and scroll positions aren't kept.
-- **The receiver** (`engine::Receiver::SaveState()`): the active source, the settings of all sources that were ever used, the SDR's tuner frequency, the converter, the demodulators and the recorder. The player's file is in its settings. Neither receiving nor recording starts by itself.
+- **The receiver** (`engine::Receiver::SaveState()`): the active source, the settings of all sources that were ever used, the SDR's tuner frequency, the converter, the user's own presets for converters, the demodulators and the recorder. The player's file is in its settings. Neither receiving nor recording starts by itself.
 
-The states of the view, the receiver and each module are embedded as they are, and are parsed one by one. So one that is damaged, or of a newer version, loses only itself. ImSDR then says on stderr what it couldn't read, and keeps a copy as `session.json.broken`, because the next session replaces the file. A source that isn't there today, such as a HackRF that isn't plugged in, keeps its settings in the session, and the first SDR that is there takes its place, or else the player.
+The states of the view, the receiver and each module are embedded as they are, and so are the presets. They are parsed one by one. So one that is damaged, or of a newer version, loses only itself. ImSDR then says on stderr what it couldn't read, and keeps a copy as `session.json.broken`, because the next session replaces the file. A source that isn't there today, such as a HackRF that isn't plugged in, keeps its settings in the session, and the first SDR that is there takes its place, or else the player.
 
 At the first start, and when the receiver's part can't be read, there is one radio. A file named on the command line replaces the session's source.
 

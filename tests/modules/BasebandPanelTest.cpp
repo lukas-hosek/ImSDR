@@ -91,6 +91,7 @@ TEST(BasebandPanelTellsWhatWouldBeRecorded)
 
 	// The player without a file
 	tester.source.recordStreamInfo.sampleRate = 0;
+	tester.source.sampleRate = 0;
 	text = tester.gui.ReadText();
 	CHECK(text.contains("Full span"));
 	CHECK(!text.contains("S/s"));

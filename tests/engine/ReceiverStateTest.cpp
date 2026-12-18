@@ -195,6 +195,37 @@ TEST(ReceiverStateLosesOnlyWhatIsDamaged)
 	CHECK(tester.receiver.SaveState().contains(R"("type":"rtlsdr","device":"5","settings":{"gain": 3})"));
 }
 
+TEST(ReceiverStateHoldsTheUsersConverters)
+{
+	StateTester before;
+	before.receiver.ConverterPresets().Add({"Dish", {Mixing::LoMinusSdr, 5150e6}});
+	before.receiver.ConverterPresets().Add({"\"HF\"", {Mixing::SdrMinusLo, 100e6}});
+	StateTester after;
+	CHECK(after.receiver.LoadState(before.receiver.SaveState()).empty());
+	const std::span<const engine::ConverterPreset> presets = after.receiver.ConverterPresets().Own();
+	CHECK_EQUAL(presets.size(), 2u);
+	CHECK_EQUAL(presets[0].name, "Dish");
+	CHECK((presets[0].converter == dsp::Converter{Mixing::LoMinusSdr, 5150e6}));
+	CHECK_EQUAL(presets[1].name, "\"HF\"");
+	CHECK_EQUAL(after.receiver.SaveState(), before.receiver.SaveState());
+
+	// Those that come with ImSDR can't be changed
+	engine::ConverterPresets& all = after.receiver.ConverterPresets();
+	const std::string name = all.All()[1].name;
+	all.Rename(1, "x");
+	all.Remove(1);
+	CHECK_EQUAL(all.All()[1].name, name);
+	CHECK_EQUAL(after.receiver.SaveState(), before.receiver.SaveState());
+
+	// One that can't be read doesn't take the others with it
+	StateTester damaged;
+	CHECK_EQUAL(damaged.receiver.LoadState(R"({"converterPresets": [
+		{"name": "Sideways", "converter": {"mixing": "sideways"}},
+		{"name": "High", "converter": {"mixing": "sdrPlusLo", "loFrequency": 1e300}}]})").size(), 1u);
+	CHECK_EQUAL(damaged.receiver.ConverterPresets().Own().size(), 1u);
+	CHECK_EQUAL(damaged.receiver.ConverterPresets().Own()[0].converter.loFrequency, 99'999'999'999.0);
+}
+
 TEST(ReceiverStateThatIsNoJsonChangesNothing)
 {
 	constexpr std::array<std::string_view, 6> kTexts = {

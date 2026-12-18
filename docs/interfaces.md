@@ -1154,6 +1154,7 @@ void RadioPanel::DrawBody()
 
 - **Active source:** creates it, starts and stops it, and connects the spectrum, the demodulators and the recorder to its streams. There is always one: without any device it is the player. Play pressed while the source is still stopping is remembered, and the source starts as soon as it has stopped.
 - **Frequencies:** owns the SDR's tuner frequency, in whole Hz, and the converter, and calls `Tune()`. A new converter leaves the tuner where it is and changes the RF. With the player, it takes the centre frequency from the source instead, and passes an empty converter to all modules: a file already stores the RF. The converter key is greyed out, and the user's choice comes back with the next SDR.
+- **Converter presets:** `engine::ConverterPresets` has those that come with ImSDR, which can't be changed, and then the user's own. Picking one only calls `SetConverter()`, and the list marks the one that equals the converter in use. So a preset that is deleted leaves the converter as it is.
 - **Demodulators:** adds them by their `TypeId()` in the middle of the span, gives them the new stream when the source changes, and removes them. `TuneBand()` tunes one of them, and the SDR with it as far as it takes; `MoveBand()`, for dragging in the spectrum, stops at the edge of the span and leaves the SDR where it is. `SetBandEdge()` stops a dragged edge there too, also where the module moves the other edge with it, so that the span rule never has to move the centre during the drag.
 - **Recorder:** owns the one `BasebandRecorder` (`Recorder()`), and gives it the new source when that changes.
 - **Selection:** one module is selected, the active source, a demodulator or the recorder (`Select()`, `IsSelected()`, `Selected()`). A new demodulator is selected. When the selected one is removed, the last one that is left is, or else the source. There is no deselect.
@@ -1239,5 +1240,5 @@ When the source stops or is unplugged, the run ends. Open recordings are finishe
 | `modules/panels/` | `IModulePanel`, `IPanelHost`, `PanelRegistry`, `DecimationKeys`, `ToMeter()` |
 | `platform/` | The window, the file and folder dialog, the home, config and default recording folders (`Folders.hpp`), threads |
 | `modules/sources/hackrf/`, `modules/sources/player/`, `modules/demods/radio/` | Two libraries each: `imsdr_hackrf` without ImGui, `imsdr_hackrf_panel` with it |
-| `engine/` | `Receiver`, `BookmarkStore`. Uses the modules, never the panels |
+| `engine/` | `Receiver`, `ConverterPresets`, `BookmarkStore`. Uses the modules, never the panels |
 | `app/` | `App` with the main loop, and `SessionFile` |
