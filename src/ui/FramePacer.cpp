@@ -16,16 +16,18 @@ bool FramePacer::IsTimeToDraw(Clock::time_point now, float refreshRate, int refr
 {
 	const Clock::duration period = RefreshPeriod(refreshRate);
 	// Half a refresh early is in time: the frame waits for the next refresh anyway
-	if (refreshesPerFrame > 1 && now < _nextFrame - period / 2)
+	const Clock::duration shortestInterval = period * refreshesPerFrame - period / 2;
+	_earliestFrame = _lastFrame + shortestInterval;
+	if (now < _earliestFrame)
 		return false;
-	_nextFrame = now + period * refreshesPerFrame;
+	_lastFrame = now;
+	_earliestFrame = now + shortestInterval;
 	return true;
 }
 
 FramePacer::Clock::duration FramePacer::TimeToWait(Clock::time_point now, float refreshRate) const
 {
-	const Clock::duration period = RefreshPeriod(refreshRate);
-	return std::clamp(_nextFrame - period / 2 - now, Clock::duration::zero(), period);
+	return std::clamp(_earliestFrame - now, Clock::duration::zero(), RefreshPeriod(refreshRate));
 }
 
 } // namespace ui

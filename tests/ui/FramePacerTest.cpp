@@ -45,6 +45,28 @@ TEST(FramePacerWaitsWholeRefreshes)
 	// A turn that comes a little early still draws: the frame waits for the next refresh anyway
 	CHECK(!pacer.IsTimeToDraw(AtRefresh(15.4), kRefreshRate, 4));
 	CHECK(pacer.IsTimeToDraw(AtRefresh(15.6), kRefreshRate, 4));
-	// Back to vsync, it draws at once
-	CHECK(pacer.IsTimeToDraw(AtRefresh(16), kRefreshRate, 1));
+	// Back to vsync, it draws with the next refresh
+	CHECK(pacer.IsTimeToDraw(AtRefresh(16.6), kRefreshRate, 1));
+}
+
+// Without a monitor, nothing holds the loop up as it presents a frame
+TEST(FramePacerSlowsTheLoopDownWithoutVsync)
+{
+	ui::FramePacer pacer;
+	int drawn = 0;
+	int turns = 0;
+	for (Clock::time_point now = AtRefresh(0); now < AtRefresh(100); ++turns)
+	{
+		if (pacer.IsTimeToDraw(now, kRefreshRate, 1))
+		{
+			++drawn;
+			now += std::chrono::microseconds(100);
+		}
+		else
+			now += pacer.TimeToWait(now, kRefreshRate);
+	}
+	CHECK(drawn >= 100);
+	// The first one is at the start
+	CHECK(drawn <= 201);
+	CHECK(turns <= 402);
 }
