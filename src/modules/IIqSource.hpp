@@ -64,6 +64,12 @@ public:
 	virtual void OpenFile(const std::filesystem::path& file) = 0;
 };
 
+enum class IqStreamKind
+{
+	Dsp,
+	Record
+};
+
 // An SDR or a played file. Delivers the DSP stream and the Record stream.
 class IIqSource : public IModule
 {
@@ -88,7 +94,8 @@ public:
 	virtual void SetLock(std::string_view holder) = 0; // the label of that module, empty = not locked
 
 	// For the description of a recording, with the converter: "HackRF One, LNA 24 dB, VGA 30 dB; RF = SDR + 9750 MHz"
-	virtual std::string DescribeHardware() const = 0;
+	// The processing is that of the stream which is recorded.
+	virtual std::string DescribeHardware(IqStreamKind stream) const = 0;
 
 	virtual dsp::BlockStream& DspStream() = 0;
 	virtual dsp::BlockStream& RecordStream() = 0;

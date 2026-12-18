@@ -175,6 +175,46 @@ TEST(RecordingWriterBufferFitsEachFile)
 	checkAudioBuffer(acceptedWhileHeld(48'000, true));
 }
 
+// On a disk that takes long to open a file, REC can be pressed and released again before the disk thread gets there
+TEST(RecordingWriterKeepsNothingOfAFileThatHasEnded)
+{
+	test::FakeRecordingDiskScope disk;
+	modules::RecordingWriter writer("Disk", test::OpenFakeRecordingFile);
+	const auto pressTwice = [&](double sampleRate)
+	{
+		const int fileNumber = disk->openCount + 1;
+		disk->isOpeningHeld = true;
+		writer.BeginFile(MakeWriterStart(sampleRate));
+		CHECK(test::UpdateUntil(writer, [&] { return disk->openCount == fileNumber; }));
+		writer.EndFile();
+		writer.BeginFile(MakeWriterStart(sampleRate));
+		writer.EndFile();
+		disk->isOpeningHeld = false;
+		CHECK(test::UpdateUntil(writer, [&] { return disk->openCount == fileNumber + 1; }));
+		CHECK(UpdateWriterUntilState(writer, State::Off));
+	};
+	const auto bufferedSeconds = [&](double sampleRate)
+	{
+		const int fileNumber = disk->openCount + 1;
+		writer.BeginFile(MakeWriterStart(sampleRate));
+		CHECK(test::UpdateUntil(writer, [&] { return disk->openCount == fileNumber; }));
+		disk->isHeld = true;
+		size_t accepted = 0;
+		while (writer.Write(test::MakeCi16Samples(0, 1000)))
+			accepted += 4000;
+		disk->isHeld = false;
+		writer.EndFile();
+		CHECK(UpdateWriterUntilState(writer, State::Off));
+		return double(accepted) / 4 / sampleRate;
+	};
+	// Many large pieces would be left, or small ones in place of larger ones
+	pressTwice(1e6);
+	const double seconds = bufferedSeconds(48'000);
+	CHECK(seconds >= 4 && seconds < 6);
+	pressTwice(48'000);
+	CHECK(bufferedSeconds(4e6) >= 4);
+}
+
 // A file can begin while the disk thread still has samples of the last one
 TEST(RecordingWriterBufferIsNotThatOfTheLastFile)
 {
@@ -331,6 +371,114 @@ TEST(RecordingWriterLosesWholeBlocksWhileTheDiskIsSlow)
 	writer.EndFile();
 	CHECK(UpdateWriterUntilState(writer, State::Off));
 	CHECK(disk->bytes == expected);
+}
+
+// "Dropped" in the status bar counts since the source was started, over however many files
+TEST(RecordingWriterAddsUpTheLossesOfARun)
+{
+	test::FakeRecordingDiskScope disk;
+	modules::RecordingWriter writer("Disk", test::OpenFakeRecordingFile);
+	const std::vector<std::byte> block = test::MakeCi16Samples(0, 1000);
+	// A file in which so many blocks in a row are lost
+	const auto loseBlocks = [&](uint32_t runId, double sampleRate, int count)
+	{
+		writer.Update(runId);
+		const int fileNumber = disk->openCount + 1;
+		writer.BeginFile(MakeWriterStart(sampleRate));
+		while (disk->openCount != fileNumber)
+			std::this_thread::sleep_for(1ms);
+		disk->isHeld = true;
+		while (writer.Write(block))
+			continue;
+		for (int i = 1; i < count; ++i)
+			CHECK(!writer.Write(block));
+		disk->isHeld = false;
+		writer.EndFile();
+		do
+		{
+			std::this_thread::sleep_for(1ms);
+			writer.Update(runId);
+		}
+		while (writer.Status().state != State::Off);
+	};
+	loseBlocks(7, 100e3, 3);
+	CHECK_EQUAL(writer.Health().gaps, 1u);
+	CHECK_NEAR(writer.Health().lostSeconds, 0.03, 1e-9);
+	loseBlocks(7, 50e3, 1);
+	CHECK_EQUAL(writer.Health().gaps, 2u);
+	CHECK_NEAR(writer.Health().lostSeconds, 0.05, 1e-9);
+	CHECK_NEAR(writer.Health().longestGap, 0.03, 1e-9);
+	CHECK_EQUAL(writer.Status().lostSamples, 1000u);
+
+	// The next run begins without any, whether something is recorded or not
+	writer.Update(8);
+	CHECK_EQUAL(writer.Health().gaps, 0u);
+	CHECK_EQUAL(writer.Health().lostSeconds, 0.0);
+	CHECK_EQUAL(writer.Health().longestGap, 0.0);
+	loseBlocks(8, 100e3, 2);
+	CHECK_EQUAL(writer.Health().gaps, 1u);
+	CHECK_NEAR(writer.Health().lostSeconds, 0.02, 1e-9);
+	CHECK_NEAR(writer.Health().longestGap, 0.02, 1e-9);
+}
+
+// The dialog that waits for it while the app quits shows how it gets on
+TEST(RecordingWriterReportsWhileTheDiskCatchesUp)
+{
+	test::FakeRecordingDiskScope disk;
+	modules::RecordingWriter writer("Disk", test::OpenFakeRecordingFile);
+	disk->isOpeningHeld = true;
+	writer.BeginFile(MakeWriterStart());
+	CHECK(test::UpdateUntil(writer, [&] { return disk->openCount == 1; }));
+	size_t accepted = 0;
+	while (writer.Write(test::MakeCi16Samples(0, 1000)))
+		accepted += 4000;
+	writer.Update();
+	// The disk doesn't even have the file yet
+	CHECK(writer.Status().state == State::Recording);
+	CHECK(writer.Health().fill > 0.95f);
+	CHECK_NEAR(writer.Health().longestGap, 1000 / 1e6, 1e-12);
+
+	// About 1.3 s for all of it
+	disk->writeTime = 20ms;
+	disk->isOpeningHeld = false;
+	writer.EndFile();
+	uint64_t waiting = accepted;
+	int progressCount = 0;
+	CHECK(test::UpdateUntil(writer, [&]
+	{
+		const uint64_t previous = std::exchange(waiting, writer.Status().bytesWaiting);
+		CHECK(waiting <= previous);
+		if (waiting < previous && waiting > 0)
+			++progressCount;
+		// A crash now would lose only the last second
+		return waiting > 0 && writer.Status().seconds > 0 && disk->flushCount > 0;
+	}));
+	CHECK(progressCount > 10);
+	disk->writeTime = 0ms;
+	CHECK(UpdateWriterUntilState(writer, State::Off));
+	CHECK_EQUAL(disk->bytes.size(), accepted);
+}
+
+// Such as a file from another program, played and recorded again
+TEST(RecordingWriterKnowsNoTimeWithoutOne)
+{
+	test::FakeRecordingDiskScope disk;
+	modules::RecordingWriter writer("Disk", test::OpenFakeRecordingFile);
+	writer.SetTarget({.namePattern = "{date}"});
+	modules::RecordingStart start = MakeWriterStart();
+	start.time = {};
+	writer.BeginFile(start);
+	static_cast<void>(writer.Write(test::MakeCi16Samples(0, 1000)));
+	writer.BeginSegment(start);
+	static_cast<void>(writer.Write(test::MakeCi16Samples(0, 1000)));
+	writer.EndFile();
+	CHECK(UpdateWriterUntilState(writer, State::Off));
+	CHECK_EQUAL(disk->captures.size(), 2u);
+	CHECK(!disk->captures[0].time);
+	CHECK(!disk->captures[1].time);
+	// The name has that of the recording instead
+	CHECK(disk->spec.name != "19700101");
+	CHECK(disk->spec.name.starts_with("20"));
 }
 
 TEST(RecordingWriterStopsWhenTheFolderCantBeMade)

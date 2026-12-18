@@ -15,6 +15,7 @@ using dsp::RunEnd;
 using modules::HackRfControl;
 using modules::HackRfSettings;
 using modules::HackRfSource;
+using modules::IqStreamKind;
 using modules::SourceState;
 using test::HackRfDesk;
 using test::StreamCollector;
@@ -520,7 +521,7 @@ TEST(HackRfStateSurvivesSaving)
 	CHECK(copy.Settings() == source.Settings());
 	CHECK(!copy.LoadState("{", modules::StateUse::Session).has_value());
 	CHECK(copy.Settings() == source.Settings());
-	CHECK_EQUAL(copy.DescribeHardware(), "HackRF One, LNA 8 dB, VGA 2 dB, Preamp, Bias-T");
+	CHECK_EQUAL(copy.DescribeHardware(IqStreamKind::Record), "HackRF One, LNA 8 dB, VGA 2 dB, Preamp, Bias-T");
 	CloseAndWait(source);
 	CloseAndWait(copy);
 }
@@ -536,7 +537,8 @@ TEST(HackRfDescribesWhatIsRecorded)
 	CHECK_EQUAL(stream.sampleRate, 8e6);
 	CHECK_EQUAL(stream.decimation, 1);
 	// The DC block doesn't touch the samples as received
-	CHECK_EQUAL(source.DescribeHardware(), "HackRF One, LNA 8 dB, VGA 2 dB");
+	CHECK_EQUAL(source.DescribeHardware(IqStreamKind::Record), "HackRF One, LNA 8 dB, VGA 2 dB");
+	CHECK_EQUAL(source.DescribeHardware(IqStreamKind::Dsp), "HackRF One, LNA 8 dB, VGA 2 dB, DC block");
 
 	source.SetSettings({.lnaGain = 8, .vgaGain = 2, .sampleRate = 8e6, .decimation = 4});
 	source.Tune(739.55e6, {dsp::Converter::Mixing::SdrPlusLo, 9750e6});
@@ -545,8 +547,37 @@ TEST(HackRfDescribesWhatIsRecorded)
 	CHECK_EQUAL(stream.sampleRate, 2e6);
 	CHECK_EQUAL(stream.decimation, 4);
 	CHECK_NEAR(stream.effectiveBits, 9, 1e-6);
-	CHECK_EQUAL(source.DescribeHardware(), "HackRF One, LNA 8 dB, VGA 2 dB, DC block; RF = SDR + 9750 MHz");
+	for (const IqStreamKind kind : {IqStreamKind::Record, IqStreamKind::Dsp})
+		CHECK_EQUAL(source.DescribeHardware(kind),
+			"HackRF One, LNA 8 dB, VGA 2 dB, DC block; RF = SDR + 9750 MHz");
 	CloseAndWait(source);
+}
+
+// Such as a recorder whose REC key is pressed right after Stop or a change of the rate
+TEST(HackRfDoesNotGiveTheRestOfARunToThoseThatComeLate)
+{
+	HackRfTester tester;
+	HackRfSource source(tester.control, kSerial);
+	source.Start();
+	UpdateUntil(source, SourceState::Running);
+	tester.desk.areCallsHeld = true;
+	source.SetSettings({.sampleRate = 4e6});
+	StreamCollector afterChange(source.RecordStream());
+	tester.desk.areCallsHeld = false;
+	UpdateUntil(source, [&] { return !afterChange.Runs().empty(); });
+	tester.desk.areCallsHeld = true;
+	source.Stop();
+	StreamCollector afterStop(source.RecordStream());
+	tester.desk.areCallsHeld = false;
+	UpdateUntil(source, SourceState::Stopped);
+	source.Start();
+	UpdateUntil(source, [&] { return !afterStop.Runs().empty(); });
+	CloseAndWait(source);
+	afterChange.Close();
+	afterStop.Close();
+	CHECK_EQUAL(afterChange.Runs().size(), 2u);
+	CHECK_EQUAL(afterChange.Runs()[0].stream.sampleRate, 4e6);
+	CHECK_EQUAL(afterStop.Runs().size(), 1u);
 }
 
 // The same device is selected again before its last source has closed it

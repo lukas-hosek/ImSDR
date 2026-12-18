@@ -25,7 +25,10 @@ struct FakeRecordingDisk
 	std::string writeError; // for the next write
 	int finishCount = 0;
 	std::atomic<int> openCount = 0;
+	std::atomic<int> flushCount = 0;
 	std::atomic<bool> isHeld = false;
+	std::atomic<bool> isOpeningHeld = false; // after it has been counted
+	std::atomic<std::chrono::milliseconds> writeTime = {}; // of each write
 };
 
 inline FakeRecordingDisk* gFakeRecordingDisk = nullptr;
@@ -46,6 +49,7 @@ public:
 	{
 		while (gFakeRecordingDisk->isHeld)
 			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		std::this_thread::sleep_for(gFakeRecordingDisk->writeTime.load());
 		const std::scoped_lock lock(gFakeRecordingDisk->mutex);
 		if (!gFakeRecordingDisk->writeError.empty())
 			return std::unexpected(std::exchange(gFakeRecordingDisk->writeError, ""));
@@ -53,7 +57,11 @@ public:
 		return {};
 	}
 
-	std::expected<void, std::string> Flush() override { return {}; }
+	std::expected<void, std::string> Flush() override
+	{
+		++gFakeRecordingDisk->flushCount;
+		return {};
+	}
 
 	std::expected<void, std::string> Finish() override
 	{
@@ -75,6 +83,8 @@ inline std::expected<std::unique_ptr<io::IRecordingFile>, std::string> OpenFakeR
 		gFakeRecordingDisk->captures.assign(1, first);
 	}
 	++gFakeRecordingDisk->openCount;
+	while (gFakeRecordingDisk->isOpeningHeld)
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
 	return std::make_unique<FakeRecordingFile>();
 }
 

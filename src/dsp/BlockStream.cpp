@@ -12,7 +12,7 @@ void BlockStream::Add(base::Ref<StreamReader> reader)
 {
 	auto next = std::make_unique<State>(_state.Get());
 	base::Ref<StreamQueue> queue;
-	if (next->run && !next->run->End())
+	if (next->run && !next->run->End() && !_isEndAnnounced)
 		queue = reader->Connect(next->run, *_pool);
 	next->consumers.push_back({reader, queue});
 	_state.Replace(std::move(next));
@@ -41,6 +41,8 @@ void BlockStream::Remove(const StreamReader& reader)
 void BlockStream::BeginRun(const StreamInfo& stream, BlockPool& pool)
 {
 	_pool = &pool;
+	_isEndAnnounced = false;
+	_runId = ++_lastRunId;
 	auto next = std::make_unique<State>(_state.Get());
 	next->run = base::MakeRef<StreamRun>(stream);
 	for (Consumer& consumer : next->consumers)

@@ -39,13 +39,16 @@ public:
 	void PressAgain();
 
 	// Once per frame, with the processor's latest word. True if REC was released, because the recording ended by
-	// itself. isProcessorClosed: the processing thread has ended, and so has its use of the writer.
-	[[nodiscard]] bool Update(const RecordingProgress& progress, bool isProcessorClosed);
+	// itself. runId: of the source, for the writer's health. isProcessorClosed: the processing thread has ended, and so
+	// has its use of the writer.
+	[[nodiscard]] bool Update(const RecordingProgress& progress, uint32_t runId, bool isProcessorClosed);
 	RecordingStatus Status() const;
 	dsp::QueueHealth Health() const { return _writer.Health(); }
 
-	// Once the processor is closed too, see Update()
-	void Close() { _isClosing = true; }
+	// Finishes the file once the processor is closed too, see Update(). REC is released if it has no file, and can't be
+	// pressed again.
+	void Close();
+	bool IsClosing() const { return _isClosing; }
 	bool IsClosed() const { return _writer.IsClosed(); }
 
 private:

@@ -7,6 +7,7 @@
 #include <array>
 #include <cstdint>
 #include <fstream>
+#include <optional>
 
 namespace io
 {
@@ -35,13 +36,15 @@ public:
 private:
 	WavWriter(std::filesystem::path path, std::ofstream file, uint32_t sampleRate);
 
-	std::string WriteFailure() const;
+	// What to tell the user. Also notes how far the file is intact.
+	std::string Fail();
 
 	std::filesystem::path _path;
 	std::ofstream _file;
 	uint32_t _sampleRate;
 	uint64_t _dataBytes = 0; // handed to the stream
 	uint64_t _dataBytesInHeader = 0;
+	std::optional<uint64_t> _intactBytes; // of the file, after an error
 };
 
 } // namespace io

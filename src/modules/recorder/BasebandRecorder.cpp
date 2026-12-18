@@ -82,7 +82,7 @@ bool BasebandRecorder::IsAsReceived() const { return modules::IsAsReceived(_sett
 
 bool BasebandRecorder::IsSliceTooWide() const
 {
-	return IsSlice() && _source != nullptr && _settings.sliceWidth > _source->SampleRate();
+	return IsSlice() && Stream().sampleRate > 0 && _settings.sliceWidth > _source->SampleRate();
 }
 
 Band BasebandRecorder::GetBand() const
@@ -102,7 +102,12 @@ void BasebandRecorder::SetCenter(double hz, const dsp::Converter& converter)
 
 void BasebandRecorder::Update()
 {
-	static_cast<void>(_recording.Update(_processor.LatestProgress(), _thread.IsClosed()));
+	if (const uint32_t runId = _source != nullptr ? _source->RecordStream().RunId() : 0; runId != _runId)
+	{
+		_runId = runId;
+		_earlierLosses = {};
+	}
+	static_cast<void>(_recording.Update(_processor.LatestProgress(), _runId, _thread.IsClosed()));
 	// The span may have become narrower than the slice since REC was pressed
 	if (_recording.IsArmed() && !CanRecord())
 		SetRecording(false);
@@ -110,6 +115,11 @@ void BasebandRecorder::Update()
 	// What the user changes before the file begins still goes into it
 	if (_recording.IsArmed())
 		_recording.SetTarget(Target());
+}
+
+dsp::QueueHealth BasebandRecorder::Health() const
+{
+	return _earlierLosses.CombinedWith(_thread.Health()).CombinedWith(_recording.Health());
 }
 
 std::string BasebandRecorder::SaveState() const { return SettingsToJson(_settings); }
@@ -168,7 +178,8 @@ void BasebandRecorder::SetRecordingFolder(const std::filesystem::path& folder)
 
 RecordingTarget BasebandRecorder::Target() const
 {
-	std::string description = _source != nullptr ? _source->DescribeHardware() : std::string();
+	std::string description = _source != nullptr ?
+		_source->DescribeHardware(IsSlice() ? IqStreamKind::Dsp : IqStreamKind::Record) : std::string();
 	if (const int decimation = Stream().decimation; decimation > 1)
 		description += std::format("; decimated by {}", decimation);
 	if (IsSlice() && _source != nullptr)
@@ -185,7 +196,9 @@ RecordingTarget BasebandRecorder::Target() const
 void BasebandRecorder::SendControl()
 {
 	RecordingRequest request = _recording.Request();
-	request.on &= _input != nullptr;
+	// Only for what has no file yet. One that is open gets all blocks that are still queued, and then ends by itself.
+	if (_recording.IsArmed() && _input == nullptr)
+		request.on = false;
 	_processor.SetControl({
 		.capture = _settings.capture,
 		.sliceWidth = _settings.sliceWidth,
@@ -199,7 +212,8 @@ void BasebandRecorder::SendControl()
 
 dsp::BlockStream* BasebandRecorder::WantedInput() const
 {
-	if (!_recording.Request().on || _source == nullptr)
+	// The thread doesn't read any more once it is closed, and a stream waits until its blocks are read
+	if (!_recording.Request().on || _recording.IsClosing() || _source == nullptr)
 		return nullptr;
 	return IsSlice() ? &_source->DspStream() : &_source->RecordStream();
 }
@@ -228,6 +242,9 @@ void BasebandRecorder::Disconnect()
 {
 	if (_input == nullptr)
 		return;
+	// The thread's next input counts from zero
+	_earlierLosses = _earlierLosses.CombinedWith(_thread.Health());
+	_earlierLosses.fill = 0;
 	_thread.SetInput(nullptr, kRecorderQueueDepth);
 	_input = nullptr;
 }

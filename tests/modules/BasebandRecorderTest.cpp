@@ -750,7 +750,7 @@ static void CheckRecordedSlice(bool isChosenWhileArmed)
 	const auto reader = io::SigMfReader::Open(tester.Files().at(0));
 	CHECK_EQUAL(reader->Metadata().sampleRate, 250e3);
 	CHECK_EQUAL(reader->Metadata().captures.at(0).frequency, 100.2e6);
-	CHECK_EQUAL(reader->Metadata().description, "Fake radio; cut out of a span of 1 MHz");
+	CHECK_EQUAL(reader->Metadata().description, "Fake radio, DSP stream; cut out of a span of 1 MHz");
 }
 
 TEST(BasebandRecorderRecordsASlice)
@@ -881,4 +881,184 @@ TEST(BasebandRecorderLocksItsSettingsWhileItRecords)
 	recorder.SetRecording(false);
 	CHECK(!recorder.NeedsSdrLock());
 	tester.source.status.state = Stopped;
+}
+
+// Otherwise the source would wait for ever for the blocks that the closed recorder has, and the app wouldn't end
+TEST(BasebandRecorderTakesNothingOnceItIsClosed)
+{
+	for (const bool isRecording : {false, true})
+	{
+		BasebandRecorderTester tester;
+		BasebandRecorder& recorder = tester.recorder;
+		recorder.SetInput(&tester.source);
+		recorder.SetRecording(true);
+		recorder.Update();
+		tester.source.BeginRecordRun();
+		if (isRecording)
+		{
+			tester.Send(5);
+			CHECK(UpdateRecorderUntilState(recorder, RecordingState::Recording));
+		}
+		recorder.Close();
+		CHECK(test::UpdateUntil(recorder, [&] { return recorder.IsClosed(); }));
+		recorder.SetRecording(true);
+		for (int i = 0; i < 5; ++i)
+		{
+			recorder.Update();
+			tester.Send(1);
+		}
+		CHECK(recorder.GetRecordingStatus().state == RecordingState::Off);
+		CHECK(!recorder.NeedsSdrLock());
+		tester.source.EndRecordRun();
+		CHECK(tester.source.IsRecordStreamIdle());
+		CHECK_EQUAL(tester.Files().size(), isRecording ? 1u : 0u);
+		if (isRecording)
+			CHECK_EQUAL(io::SigMfReader::Open(tester.Files().at(0))->SampleCount(), 5000u);
+	}
+}
+
+// The file gets the blocks that are still queued, whatever is set meanwhile. Then REC is released.
+TEST(BasebandRecorderFinishesWhileItsSettingsChange)
+{
+	test::FakeRecordingDiskScope disk;
+	test::TestContext app;
+	app.context.openRecordingFile = test::OpenFakeRecordingFile;
+	std::set<test::FakeSource*> instances;
+	constexpr int kBlockSamples = 131'072;
+	constexpr int kQueuedBlocks = 8;
+	const std::vector<std::byte> block = RandomBytes(2 * kBlockSamples);
+	for (int round = 0; round < 20; ++round)
+	{
+		test::FakeSource source{"1", instances};
+		source.recordStreamInfo = {
+			.format = dsp::SampleFormat::Ci8, .sampleRate = 20e6, .maxBlockSamples = kBlockSamples};
+		source.sampleRate = 20e6;
+		BasebandRecorder recorder{app.context};
+		// Takes longer than a copy, so that the thread is still busy below
+		recorder.SetSettings({.format = BasebandFormat::Cf32});
+		recorder.SetInput(&source);
+		recorder.SetRecording(true);
+		source.status.state = modules::SourceState::Running;
+		source.BeginRecordRun();
+		CHECK(source.PublishRecordBlock({}, block));
+		CHECK(UpdateRecorderUntilState(recorder, RecordingState::Recording));
+		// By then the disk thread has made the buffer for the file
+		CHECK(test::UpdateUntil(recorder, [&] { return disk->openCount == round + 1; }));
+		CHECK(recorder.NeedsSdrLock());
+		for (int i = 1; i <= kQueuedBlocks; ++i)
+			CHECK(source.PublishRecordBlock({.firstSample = uint64_t(i) * kBlockSamples}, block));
+		source.status.state = modules::SourceState::Stopping;
+		if (round % 2 == 0)
+			recorder.SetSettings({.capture = modules::BasebandCapture::Slice});
+		else
+			recorder.SetInput(nullptr);
+		recorder.Update();
+		recorder.SetCenter(101e6, {});
+		CHECK(UpdateRecorderUntilState(recorder, RecordingState::Off));
+		source.EndRecordRun();
+		{
+			const std::scoped_lock lock(disk->mutex);
+			CHECK_EQUAL(disk->bytes.size(), (1 + kQueuedBlocks) * 4 * block.size());
+			disk->bytes.clear();
+		}
+
+		// Released: the next run isn't locked, and the next press has a file of its own
+		recorder.SetInput(&source);
+		source.status.state = modules::SourceState::Running;
+		CHECK(test::UpdateUntil(recorder, [&] { return !recorder.NeedsSdrLock(); }));
+		recorder.SetRecording(true);
+		CHECK(recorder.GetRecordingStatus().state == RecordingState::Armed);
+		recorder.SetInput(nullptr);
+		recorder.Close();
+		CHECK(test::UpdateUntil(recorder, [&] { return recorder.IsClosed(); }));
+	}
+}
+
+// A file that still waits for a slow disk is shown again when the next press is taken back
+TEST(BasebandRecorderShowsWhatItStillFinishes)
+{
+	test::FakeRecordingDiskScope disk;
+	test::TestContext app;
+	app.context.openRecordingFile = test::OpenFakeRecordingFile;
+	std::set<test::FakeSource*> instances;
+	test::FakeSource source{"1", instances};
+	BasebandRecorder recorder{app.context};
+	recorder.SetInput(&source);
+	recorder.SetRecording(true);
+	source.BeginRecordRun();
+	CHECK(source.PublishRecordBlock({}, std::vector<std::byte>(2000)));
+	CHECK(UpdateRecorderUntilState(recorder, RecordingState::Recording));
+	CHECK(test::UpdateUntil(recorder, [&] { return disk->openCount == 1; }));
+	disk->isHeld = true;
+	source.EndRecordRun();
+	CHECK(UpdateRecorderUntilState(recorder, RecordingState::Finishing));
+
+	recorder.SetRecording(true);
+	recorder.Update();
+	CHECK(recorder.GetRecordingStatus().state == RecordingState::Armed);
+	recorder.SetRecording(false);
+	recorder.Update();
+	CHECK(recorder.GetRecordingStatus().state == RecordingState::Finishing);
+	CHECK(recorder.GetRecordingStatus().bytesWaiting > 0);
+	disk->isHeld = false;
+	CHECK(UpdateRecorderUntilState(recorder, RecordingState::Off));
+	recorder.Close();
+	CHECK(test::UpdateUntil(recorder, [&] { return recorder.IsClosed(); }));
+}
+
+// REC makes a new queue with every press, but the losses are those of the whole run
+TEST(BasebandRecorderKeepsItsLossesUntilTheNextRun)
+{
+	test::FakeRecordingDiskScope disk;
+	test::TestContext app;
+	app.context.openRecordingFile = test::OpenFakeRecordingFile;
+	std::set<test::FakeSource*> instances;
+	test::FakeSource source{"1", instances};
+	source.recordStreamInfo.sampleRate = 1000; // the queue then has room for four blocks
+	BasebandRecorder recorder{app.context};
+	recorder.SetInput(&source);
+	const std::vector<std::byte> block(2000);
+	const auto loseBlocks = [&]
+	{
+		const uint32_t before = recorder.Health().gaps;
+		recorder.SetRecording(true);
+		// Much faster than the thread can take them
+		CHECK(test::UpdateUntil(recorder, [&]
+		{
+			for (int i = 0; i < 100; ++i)
+				source.PublishRecordBlock({}, block);
+			return recorder.Health().gaps > before;
+		}));
+		const uint32_t gaps = recorder.Health().gaps;
+		recorder.SetRecording(false);
+		recorder.Update();
+		CHECK(recorder.Health().gaps >= gaps);
+		CHECK(recorder.Health().lostSeconds > 0);
+		// Only the losses stay
+		CHECK(test::UpdateUntil(recorder, [&] { return recorder.Health().fill == 0; }));
+		return gaps;
+	};
+	source.BeginRecordRun();
+	recorder.Update();
+	const uint32_t first = loseBlocks();
+	CHECK(loseBlocks() > first);
+	source.EndRecordRun();
+	recorder.Update();
+	CHECK(recorder.Health().gaps > first);
+
+	source.BeginRecordRun();
+	recorder.Update();
+	CHECK_EQUAL(recorder.Health().gaps, 0u);
+	CHECK_EQUAL(recorder.Health().lostSeconds, 0.0);
+	static_cast<void>(loseBlocks());
+	source.EndRecordRun();
+
+	// Another source has nothing to do with them
+	test::FakeSource other{"2", instances};
+	recorder.SetInput(&other);
+	recorder.Update();
+	CHECK_EQUAL(recorder.Health().gaps, 0u);
+	recorder.SetInput(nullptr);
+	recorder.Close();
+	CHECK(test::UpdateUntil(recorder, [&] { return recorder.IsClosed(); }));
 }

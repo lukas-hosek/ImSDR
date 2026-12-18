@@ -4,6 +4,7 @@
 
 #include "io/DiskSpace.hpp"
 
+#include <algorithm>
 #include <system_error>
 #include <utility>
 
@@ -89,7 +90,7 @@ std::expected<void, std::string> WavWriter::Write(std::span<const std::byte> sam
 	_file.write(reinterpret_cast<const char*>(samples.data()), static_cast<std::streamsize>(samples.size()));
 	_dataBytes += samples.size();
 	if (!_file)
-		return std::unexpected(WriteFailure());
+		return std::unexpected(Fail());
 	return {};
 }
 
@@ -106,7 +107,7 @@ std::expected<void, std::string> WavWriter::Flush()
 		_dataBytesInHeader = _dataBytes;
 	}
 	if (!_file)
-		return std::unexpected(WriteFailure());
+		return std::unexpected(Fail());
 	return {};
 }
 
@@ -118,9 +119,10 @@ std::expected<void, std::string> WavWriter::Finish()
 	// After a full disk the stream doesn't know how much of it arrived, so the file itself tells
 	std::error_code error;
 	const uint64_t fileBytes = std::filesystem::file_size(_path, error);
-	if (error || fileBytes < kHeaderBytes)
-		return std::unexpected(WriteFailure());
-	const uint64_t dataBytes = (fileBytes - kHeaderBytes) / kBytesPerFrame * kBytesPerFrame;
+	const uint64_t intactBytes = std::min(_intactBytes.value_or(fileBytes), fileBytes);
+	if (error || intactBytes < kHeaderBytes)
+		return std::unexpected(Fail());
+	const uint64_t dataBytes = (intactBytes - kHeaderBytes) / kBytesPerFrame * kBytesPerFrame;
 	if (kHeaderBytes + dataBytes != fileBytes)
 		std::filesystem::resize_file(_path, kHeaderBytes + dataBytes, error);
 
@@ -129,12 +131,17 @@ std::expected<void, std::string> WavWriter::Finish()
 	file.write(reinterpret_cast<const char*>(header.data()), header.size());
 	file.close();
 	if (!wasWritten || error || !file)
-		return std::unexpected(WriteFailure());
+		return std::unexpected(Fail());
 	return {};
 }
 
-std::string WavWriter::WriteFailure() const
+std::string WavWriter::Fail()
 {
+	// Right away: closing the stream may write once more what is still in its buffer, behind what has arrived already
+	std::error_code error;
+	const uint64_t fileBytes = std::filesystem::file_size(_path, error);
+	if (!_intactBytes && !error)
+		_intactBytes = fileBytes;
 	return DescribeWriteFailure(_path.parent_path());
 }
 

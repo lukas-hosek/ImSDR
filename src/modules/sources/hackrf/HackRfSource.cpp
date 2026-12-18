@@ -114,6 +114,7 @@ void HackRfSource::RequestEnd(dsp::RunEnd end)
 {
 	_request.isRunWanted = false;
 	_request.end = end;
+	_pipeline.AnnounceEnd();
 	Send();
 }
 
@@ -212,11 +213,12 @@ FrequencyRange HackRfSource::GetTunableRange() const
 	return {lowest - halfSpan, highest + halfSpan};
 }
 
-std::string HackRfSource::DescribeHardware() const
+std::string HackRfSource::DescribeHardware(IqStreamKind stream) const
 {
 	const HackRfSettings& settings = Settings();
 	// The samples as received aren't changed by it
-	const bool isDcBlocked = settings.dcBlock && settings.decimation > 1;
+	const bool isAsReceived = stream == IqStreamKind::Record && settings.decimation == 1;
+	const bool isDcBlocked = settings.dcBlock && !isAsReceived;
 	const std::string converter = _request.converter.Describe();
 	return std::format("{}, LNA {} dB, VGA {} dB{}{}{}{}{}", Label(), settings.lnaGain, settings.vgaGain,
 		settings.preamp ? ", Preamp" : "", settings.biasTee ? ", Bias-T" : "", isDcBlocked ? ", DC block" : "",

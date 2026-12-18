@@ -405,6 +405,12 @@ void Receiver::Close()
 		return;
 	_isClosing = true;
 	_isStartWaiting = false;
+	_source->Close();
+	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _demodulators)
+		demodulator->Close();
+	_recorder.Close();
+
+	// Afterwards: a file that was still being finished is hidden behind a new press of REC, until that is taken back
 	const auto collect = [this](modules::IModule& module)
 	{
 		using State = modules::RecordingStatus::State;
@@ -416,11 +422,6 @@ void Receiver::Close()
 	for (const auto* const demodulators : {&_demodulators, &_closingDemodulators})
 		std::ranges::for_each(*demodulators, [&collect](const auto& demodulator) { collect(*demodulator); });
 	collect(_recorder);
-
-	_source->Close();
-	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _demodulators)
-		demodulator->Close();
-	_recorder.Close();
 }
 
 std::vector<FinishingRecording> Receiver::FinishingRecordings() const

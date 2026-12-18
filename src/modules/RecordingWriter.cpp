@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
@@ -20,7 +21,7 @@ using namespace std::chrono_literals;
 constexpr double kBufferSeconds = 4;
 constexpr size_t kPermanentPieces = 4;
 constexpr size_t kSmallestPieceBytes = size_t{64} << 10;
-constexpr size_t kLargestPieceBytes = size_t{4} << 20;
+constexpr size_t kLargestPieceBytes = size_t{8} << 20;
 // Small pieces reach the disk sooner, large ones need fewer calls
 constexpr double kPiecesPerSecond = 16;
 // Also how much a crash can lose
@@ -84,14 +85,13 @@ void RecordingWriter::BeginFile(const RecordingStart& start)
 	_isFileOpen = true;
 	++_fileNumber;
 	_bytesPerSample = dsp::BytesPerSample(start.format);
+	_sampleRate = start.sampleRate;
 	_pieceBytes = PieceBytes(start);
 	_spareBytes = 0;
 	for (const Piece* const piece : std::span(_spares.data(), _spareCount))
 		_spareBytes += RoomIn(*piece);
-	_gapSamples = 0;
+	_currentGap = 0;
 	_lostSamples.store(0, std::memory_order_relaxed);
-	_gaps.store(0, std::memory_order_relaxed);
-	_longestGapSamples.store(0, std::memory_order_relaxed);
 	_openFileNumber.store(_fileNumber);
 	AddMark({.kind = Mark::Kind::FileBegins, .start = start, .fileNumber = _fileNumber});
 }
@@ -124,7 +124,7 @@ bool RecordingWriter::Write(std::span<const std::byte> samples)
 		CountLoss(samples.size());
 		return false;
 	}
-	_gapSamples = 0;
+	_currentGap = 0;
 	// Before a piece with them can reach the disk thread, which counts them as handled
 	_bytesAccepted.store(_bytesAccepted.load(std::memory_order_relaxed) + samples.size(), std::memory_order_relaxed);
 
@@ -239,13 +239,24 @@ void RecordingWriter::ReturnSpares()
 
 void RecordingWriter::CountLoss(size_t byteCount)
 {
-	if (_gapSamples == 0)
-		_gaps.store(_gaps.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
 	const uint64_t samples = byteCount / static_cast<size_t>(_bytesPerSample);
-	_gapSamples += samples;
 	_lostSamples.store(_lostSamples.load(std::memory_order_relaxed) + samples, std::memory_order_relaxed);
-	if (_gapSamples > _longestGapSamples.load(std::memory_order_relaxed))
-		_longestGapSamples.store(_gapSamples, std::memory_order_relaxed);
+
+	const uint32_t runId = _runId.load(std::memory_order_relaxed);
+	if (_lossesRunId.load(std::memory_order_relaxed) != runId)
+	{
+		_currentGap = 0;
+		_gaps.store(0, std::memory_order_relaxed);
+		_lostSeconds.store(0, std::memory_order_relaxed);
+		_longestGap.store(0, std::memory_order_relaxed);
+		_lossesRunId.store(runId, std::memory_order_release);
+	}
+	if (_currentGap == 0)
+		_gaps.store(_gaps.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
+	const double seconds = static_cast<double>(samples) / _sampleRate;
+	_currentGap += seconds;
+	_lostSeconds.store(_lostSeconds.load(std::memory_order_relaxed) + seconds, std::memory_order_relaxed);
+	_longestGap.store(std::max(_longestGap.load(std::memory_order_relaxed), _currentGap), std::memory_order_relaxed);
 }
 
 void RecordingWriter::WakeDiskThread()
@@ -254,8 +265,9 @@ void RecordingWriter::WakeDiskThread()
 		_wake.release();
 }
 
-void RecordingWriter::Update()
+void RecordingWriter::Update(uint32_t runId)
 {
+	_runId.store(runId, std::memory_order_relaxed);
 	_diskStatus.Fetch();
 	const DiskStatus& disk = _diskStatus.Get();
 	// After the disk thread's status, so that it can't count more than was accepted
@@ -278,13 +290,15 @@ void RecordingWriter::Update()
 	_status.bytes = isDiskAtThisFile ? disk.bytes : 0;
 	_status.seconds = isDiskAtThisFile ? disk.seconds : 0;
 
-	const double sampleRate = std::max(disk.sampleRate, 1.0);
 	_health = {
 		.fill = disk.bufferBytes == 0 ? 0 : std::min(1.0f, float(_status.bytesWaiting) / float(disk.bufferBytes)),
-		.gaps = _gaps.load(std::memory_order_relaxed),
-		.lostSeconds = double(_status.lostSamples) / sampleRate,
-		.longestGap = double(_longestGapSamples.load(std::memory_order_relaxed)) / sampleRate,
 	};
+	if (_lossesRunId.load(std::memory_order_acquire) == runId)
+	{
+		_health.gaps = _gaps.load(std::memory_order_relaxed);
+		_health.lostSeconds = _lostSeconds.load(std::memory_order_relaxed);
+		_health.longestGap = _longestGap.load(std::memory_order_relaxed);
+	}
 }
 
 void RecordingWriter::Close()
@@ -305,10 +319,11 @@ void RecordingWriter::RunDiskThread()
 		// Before the queue is emptied: a piece sent after that wakes the thread again
 		_isWakePending = false;
 		while (const std::optional<Piece*> piece = _toDisk.TryPop())
+		{
 			Handle(**piece);
-		if (_file && std::chrono::steady_clock::now() - _lastFlush >= kFlushInterval)
-			FlushDiskFile();
-		_diskStatus.Write(_disk);
+			FlushAndReport();
+		}
+		FlushAndReport();
 		if (isClosing)
 			break;
 		static_cast<void>(_wake.try_acquire_for(kFlushInterval));
@@ -333,6 +348,14 @@ void RecordingWriter::Handle(Piece& piece)
 	Recycle(piece);
 }
 
+// None for the samples of a played file that doesn't say when it was recorded
+static std::optional<std::chrono::system_clock::time_point> RecordedTime(const RecordingStart& start)
+{
+	if (start.time == std::chrono::system_clock::time_point())
+		return std::nullopt;
+	return start.time;
+}
+
 void RecordingWriter::BeginDiskFile(const Mark& mark)
 {
 	if (_isFileActive)
@@ -352,6 +375,8 @@ void RecordingWriter::BeginDiskFile(const Mark& mark)
 	_disk.seconds = 0;
 	// First, as the permanent pieces last only a moment at a high rate
 	AllocatePieces(start);
+	// On some disks, opening a file takes seconds
+	_diskStatus.Write(_disk);
 
 	_target.Fetch();
 	const RecordingTarget& target = _target.Get();
@@ -368,7 +393,7 @@ void RecordingWriter::BeginDiskFile(const Mark& mark)
 		.label = target.label,
 		.centerFrequency = start.centerFrequency,
 		.sampleRate = start.sampleRate,
-		.time = start.time,
+		.time = RecordedTime(start).value_or(std::chrono::system_clock::now()),
 	};
 	auto file = _openFile(
 		{
@@ -379,7 +404,7 @@ void RecordingWriter::BeginDiskFile(const Mark& mark)
 			.sampleRate = start.sampleRate,
 			.description = target.description,
 		},
-		{.frequency = start.centerFrequency, .time = start.time, .globalIndex = 0});
+		{.frequency = start.centerFrequency, .time = RecordedTime(start), .globalIndex = 0});
 	if (!file)
 	{
 		Fail(file.error());
@@ -394,13 +419,24 @@ void RecordingWriter::AllocatePieces(const RecordingStart& start)
 {
 	_diskPieceBytes = PieceBytes(start);
 	const double bytesPerSecond = start.sampleRate * _diskBytesPerSample;
+	// Enough for cf32 at 20 MS/s, the most that a source delivers
+	static_assert(double((kMaxPieces - kPermanentPieces) * kLargestPieceBytes) >= kBufferSeconds * 160e6);
 	const size_t wanted = size_t(std::ceil(kBufferSeconds * bytesPerSecond / double(_diskPieceBytes)));
-	for (size_t i = _pieces.size(); i < std::min(kPermanentPieces + wanted, kMaxPieces); ++i)
+	// Some of the last file may still be on their way back, and may be too small for this one
+	const ptrdiff_t existing = std::ranges::count_if(_pieces, [this](const std::unique_ptr<Piece>& piece)
+	{
+		return !piece->isPermanent && piece->capacity >= _diskPieceBytes;
+	});
+	for (size_t count = size_t(existing); count < wanted && _pieces.size() < kMaxPieces; ++count)
 	{
 		auto piece = std::make_unique<Piece>();
 		// Filled with zeros here, so that the processing thread never waits for the system to provide the memory
 		piece->bytes = std::make_unique<std::byte[]>(_diskPieceBytes);
 		piece->capacity = _diskPieceBytes;
+		// The processing thread may have ended the file already. Then it returns no more pieces before the end of the
+		// next file, and they would take the memory until then.
+		if (_openFileNumber.load() != _disk.fileNumber)
+			break;
 		static_cast<void>(_toProcessing.TryPush(piece.get()));
 		_pieces.push_back(std::move(piece));
 	}
@@ -423,7 +459,7 @@ void RecordingWriter::BeginDiskSegment(const RecordingStart& start)
 	const auto result = _file->BeginSegment({
 		.firstSample = samplesInFile,
 		.frequency = start.centerFrequency,
-		.time = start.time,
+		.time = RecordedTime(start),
 		.globalIndex = samplesInFile + _skippedInFile,
 	});
 	if (!result)
@@ -444,11 +480,16 @@ void RecordingWriter::WriteToDisk(std::span<const std::byte> samples)
 	_disk.seconds = double(_bytesInFile / uint64_t(_diskBytesPerSample)) / std::max(_disk.sampleRate, 1.0);
 }
 
-void RecordingWriter::FlushDiskFile()
+void RecordingWriter::FlushAndReport()
 {
-	_lastFlush = std::chrono::steady_clock::now();
-	if (const auto result = _file->Flush(); !result)
-		Fail(result.error());
+	const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+	if (_file && now - _lastFlush >= kFlushInterval)
+	{
+		_lastFlush = now;
+		if (const auto result = _file->Flush(); !result)
+			Fail(result.error());
+	}
+	_diskStatus.Write(_disk);
 }
 
 void RecordingWriter::EndDiskFile()

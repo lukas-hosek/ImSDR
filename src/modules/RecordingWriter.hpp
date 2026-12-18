@@ -40,7 +40,7 @@ struct RecordingStart
 	double sampleRate = 0;
 	double centerFrequency = 0; // Hz, RF
 	uint64_t skippedSamples = 0; // lost right before this segment
-	std::chrono::system_clock::time_point time; // of the first sample, from its block
+	std::chrono::system_clock::time_point time; // of the first sample, from its block; the default if it has none
 };
 
 // Writes the files of one module on a disk thread of its own, from a buffer that holds 4 s of samples
@@ -70,9 +70,11 @@ public:
 	void EndFile();
 
 	// Main thread
-	void Update(); // fetches the status, which comes from the disk thread
+	// Fetches the status, which comes from the disk thread. runId: of the source, see dsp::BlockStream
+	void Update(uint32_t runId = 0);
 	const RecordingStatus& Status() const { return _status; } // requestId and Armed are the module's
-	dsp::QueueHealth Health() const { return _health; } // since the file began
+	// With the losses of all files since this run of the source began
+	dsp::QueueHealth Health() const { return _health; }
 	// After the processing thread's last call: finishes the open file, then ends the thread
 	void Close();
 	bool IsClosed() const { return _isClosed; }
@@ -145,7 +147,8 @@ private:
 	void MeasureBuffer();
 	void BeginDiskSegment(const RecordingStart& start);
 	void WriteToDisk(std::span<const std::byte> samples);
-	void FlushDiskFile();
+	// Between two pieces too, as a slow disk may not catch up for a long time
+	void FlushAndReport();
 	void EndDiskFile();
 	void Fail(std::string_view error);
 	void Recycle(Piece& piece);
@@ -165,8 +168,9 @@ private:
 	bool _isFileOpen = false;
 	uint32_t _fileNumber = 0;
 	int _bytesPerSample = 1;
+	double _sampleRate = 1;
 	size_t _pieceBytes = 0;
-	uint64_t _gapSamples = 0; // of the gap that is still going on
+	double _currentGap = 0; // seconds
 
 	// Between the processing thread and the disk thread. Each queue has room for every piece, so a push never fails.
 	base::SpscQueue<Piece*> _toDisk{kMaxPieces};
@@ -179,8 +183,13 @@ private:
 	std::atomic<uint32_t> _openFileNumber = 0; // 0 while none is open
 	std::atomic<uint64_t> _bytesAccepted = 0; // ever
 	std::atomic<uint64_t> _lostSamples = 0; // in this file
+	std::atomic<uint32_t> _lossesRunId = 0; // the run that the next three belong to
 	std::atomic<uint32_t> _gaps = 0;
-	std::atomic<uint64_t> _longestGapSamples = 0;
+	std::atomic<double> _lostSeconds = 0;
+	std::atomic<double> _longestGap = 0; // seconds
+
+	// From the main thread to the processing thread
+	std::atomic<uint32_t> _runId = 0;
 
 	// From the main thread to the disk thread
 	base::TripleBuffer<RecordingTarget> _target;

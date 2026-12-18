@@ -50,7 +50,7 @@ public:
 	std::string ProposeBookmarkName() const override;
 	ITunable* AsTunable() override { return IsSlice() ? this : nullptr; }
 	IRecordable* AsRecordable() override { return this; }
-	dsp::QueueHealth Health() const override { return _thread.Health().CombinedWith(_recording.Health()); }
+	dsp::QueueHealth Health() const override;
 	void Close() override;
 	bool IsClosed() const override { return _thread.IsClosed() && _recording.IsClosed(); }
 
@@ -87,6 +87,8 @@ private:
 	const std::filesystem::path _defaultRecordingFolder;
 	IIqSource* _source = nullptr;
 	dsp::BlockStream* _input = nullptr; // of the source, that the thread reads
+	uint32_t _runId = 0; // of the source
+	dsp::QueueHealth _earlierLosses; // in the queue, when REC was on before in this run
 	BasebandSettings _settings;
 	double _sliceCenter = 0; // Hz, RF
 	dsp::Converter _converter; // that it was calculated with

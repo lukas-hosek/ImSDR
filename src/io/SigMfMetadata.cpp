@@ -189,6 +189,26 @@ std::expected<SigMfMetadata, std::string> ParseSigMfMetadata(std::string_view js
 	return metadata;
 }
 
+struct SigMfWriteOptions : glz::opts
+{
+	bool escape_control_characters = true;
+};
+
+// JSON allows nothing else, but the name of a file that was played can have any bytes
+static std::string ToValidUtf8(std::string_view text)
+{
+	std::string valid;
+	while (!text.empty())
+	{
+		const auto first = static_cast<unsigned char>(text[0]);
+		const size_t length = first < 0xC0 ? 1 : first < 0xE0 ? 2 : first < 0xF0 ? 3 : 4;
+		const bool isValid = length <= text.size() && glz::validate_utf8(text.data(), length);
+		valid += isValid ? text.substr(0, length) : "\uFFFD";
+		text.remove_prefix(isValid ? length : 1);
+	}
+	return valid;
+}
+
 std::string FormatSigMfMetadata(const SigMfMetadata& metadata)
 {
 	SigMfWriteJson file;
@@ -197,9 +217,9 @@ std::string FormatSigMfMetadata(const SigMfMetadata& metadata)
 	file.global.version = "1.2.0";
 	file.global.recorder = "ImSDR";
 	if (!metadata.description.empty())
-		file.global.description = metadata.description;
+		file.global.description = ToValidUtf8(metadata.description);
 	if (!metadata.hardware.empty())
-		file.global.hardware = metadata.hardware;
+		file.global.hardware = ToValidUtf8(metadata.hardware);
 	for (const SigMfCapture& capture : metadata.captures)
 	{
 		file.captures.push_back({
@@ -212,7 +232,7 @@ std::string FormatSigMfMetadata(const SigMfMetadata& metadata)
 				std::format("{:%FT%T}Z", std::chrono::floor<std::chrono::microseconds>(*capture.time));
 	}
 	std::string json;
-	static_cast<void>(glz::write<glz::opts{.prettify = true}>(file, json));
+	static_cast<void>(glz::write<SigMfWriteOptions{{.prettify = true}}>(file, json));
 	return json;
 }
 

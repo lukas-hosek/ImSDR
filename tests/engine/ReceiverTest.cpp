@@ -621,6 +621,37 @@ TEST(ReceiverListsTheBasebandRecordingItFinishes)
 	CHECK_EQUAL(tester.disk->finishCount, 1);
 }
 
+// Another press of REC waits for the next Play while the last file isn't on the disk yet
+TEST(ReceiverListsWhatItFinishesBehindANewPress)
+{
+	using State = modules::RecordingStatus::State;
+	RecordingReceiverTester tester;
+	Receiver receiver(tester.registry, tester.app.context, kFirst);
+	modules::BasebandRecorder& recorder = receiver.Recorder();
+	FakeSource& source = tester.Active(receiver);
+	source.canClose = true;
+	recorder.SetRecording(true);
+	tester.Begin(receiver);
+	tester.SendBlock(source);
+	CHECK(test::UpdateUntil(receiver, [&] { return tester.disk->openCount == 1; }));
+	tester.disk->isHeld = true;
+	source.EndRecordRun();
+	CHECK(test::UpdateUntil(receiver, [&] { return recorder.GetRecordingStatus().state == State::Finishing; }));
+	recorder.SetRecording(true);
+	receiver.Update();
+	CHECK(recorder.GetRecordingStatus().state == State::Armed);
+
+	receiver.Close();
+	CHECK_EQUAL(receiver.FinishingRecordings().size(), 1u);
+	CHECK(receiver.FinishingRecordings()[0].status.state == State::Finishing);
+	receiver.Update();
+	CHECK(receiver.FinishingRecordings()[0].status.bytesWaiting > 0);
+	tester.disk->isHeld = false;
+	CHECK(test::UpdateUntil(receiver, [&] { return receiver.IsClosed(); }));
+	CHECK_EQUAL(tester.disk->openCount, 1);
+	CHECK_EQUAL(tester.disk->finishCount, 1);
+}
+
 TEST(ReceiverKeepsTheTuningForTheNextSdr)
 {
 	const test::TemporaryFolder folder;

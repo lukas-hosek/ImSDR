@@ -194,6 +194,7 @@ void PlayerSource::BeginRun()
 void PlayerSource::RequestEnd(dsp::RunEnd end)
 {
 	_runEnd = end;
+	_pipeline.AnnounceEnd();
 	_thread.request_stop();
 }
 
@@ -284,7 +285,7 @@ double PlayerSource::SampleRate() const
 	return _reader ? _reader->Metadata().sampleRate / _settings.decimation : 0;
 }
 
-std::string PlayerSource::DescribeHardware() const
+std::string PlayerSource::DescribeHardware(IqStreamKind) const
 {
 	const std::string name = base::ToUtf8(_settings.file.filename());
 	if (!_reader || _reader->Metadata().description.empty())

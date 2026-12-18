@@ -52,7 +52,7 @@ public:
 	double SampleRate() const override { return Settings().sampleRate / Settings().decimation; }
 	dsp::StreamInfo RecordStreamInfo() const override;
 	void SetLock(std::string_view holder) override { _lockHolder = holder; }
-	std::string DescribeHardware() const override;
+	std::string DescribeHardware(IqStreamKind stream) const override;
 	dsp::BlockStream& DspStream() override { return _pipeline.DspStream(); }
 	dsp::BlockStream& RecordStream() override { return _pipeline.RecordStream(); }
 

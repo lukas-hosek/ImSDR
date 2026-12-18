@@ -159,11 +159,13 @@ public:
 class BlockStream final
 {
 public:
-	void Add(base::Ref<StreamReader> reader); // joins a run that is already going
+	void Add(base::Ref<StreamReader> reader); // joins a run that is already going, unless its end was announced
 	void Remove(const StreamReader& reader);  // it can still read the blocks it has, then Ended
 
 	// Before the producer starts: allocates the queues and their blocks. The pool has to outlive the run's blocks.
 	void BeginRun(const StreamInfo& stream, BlockPool& pool);
+	void AnnounceEnd();     // when the producer has been told to end the run
+	uint32_t RunId() const; // of the latest run, 0 before the first one; other for every run of every stream
 	void Publish(const BlockRef& block); // producer's thread: never waits
 	void EndRun(RunEnd end);             // producer's thread, after its last Publish()
 
@@ -190,6 +192,7 @@ public:
 
 - **One queue per run:** a queue has one producer, one size and one end. A quick restart can't mix the blocks of two runs, and the queue's depth in seconds is converted with the rate of its run.
 - **Restarting:** the source first lets the front-end work off its queue, then ends the run and begins the next. This matters for the Record stream: its producer is the USB thread without decimation, and the front-end with it. If the new run can't start, the source calls `CancelRestart()`.
+- **A run that is about to end** takes no more consumers. A source calls `AnnounceEnd()` as it tells its producer to stop or to restart, and whoever comes after that waits for the next run. Otherwise REC, pressed in that moment, would give a file with a few blocks in it and be released again.
 - **The end of a run is a flag**, not a block. A full queue can't lose it, so a recording always gets closed.
 - **Adding and removing consumers** never disturbs the producer. `Publish()` reads a list of queues that never changes; the main thread puts a new list in its place (`base::Snapshot`), and frees the old list and queue once the producer can't be using them any more. The producer never locks or frees anything. The main thread may have to wait for it, but only for the moment in which it hands out one block.
 - **One pool per run and block size.** Every queue reserves its own depth in the pool, plus two blocks that its consumer may have in hand, and the source reserves what its producer needs. A consumer holds at most those two blocks outside its queue.
@@ -233,7 +236,8 @@ public:
 	void Wake();                                                                   // settings changed
 	void Close();                                                                  // finish the queued blocks, then end
 	bool IsClosed() const;
-	dsp::QueueHealth Health() const;
+	uint32_t InputRunId() const;                                                   // 0 without an input
+	dsp::QueueHealth Health() const;                                               // of this input
 };
 
 }
@@ -432,7 +436,7 @@ struct RecordingStart
 	double sampleRate = 0;
 	double centerFrequency = 0;  // Hz, RF
 	uint64_t skippedSamples = 0; // lost right before this segment
-	std::chrono::system_clock::time_point time; // of the first sample, from its block
+	std::chrono::system_clock::time_point time; // of the first sample, from its block; the default if it has none
 };
 
 class RecordingWriter final
@@ -451,9 +455,9 @@ public:
 	bool Write(std::span<const std::byte> samples); // false if the buffer is full or the file failed
 	void EndFile();
 
-	void Update(); // fetches the status, which comes from the disk thread
+	void Update(uint32_t runId = 0); // fetches the status, which comes from the disk thread
 	const RecordingStatus& Status() const; // requestId and Armed are the module's to fill in
-	dsp::QueueHealth Health() const; // since the file began
+	dsp::QueueHealth Health() const; // with the losses of all files since this run of the source began
 
 	void Close(); // after the processing thread's last call: finishes the open file, then ends the thread
 	bool IsClosed() const;
@@ -462,7 +466,7 @@ public:
 }
 ```
 
-- The buffer holds 4 s of samples in the format that is written, so a slice needs far less of it than the full span. It is made of pieces of about 1/16 s, from 64 KiB to 4 MiB. The disk thread makes them when a file begins, before it opens the file, and frees them once the processing thread has ended the file.
+- The buffer holds 4 s of samples in the format that is written, so a slice needs far less of it than the full span. It is made of pieces of about 1/16 s, from 64 KiB to 8 MiB, the most being for cf32 at 20 MS/s. The disk thread makes them when a file begins, before it opens the file, and frees them once the processing thread has ended the file.
 - Four more pieces always exist, as the first samples come before the disk thread has made the others. `permanentBytes` is their size together: 256 KiB for a radio, and 8 MiB for the baseband recorder, whose blocks have up to 1 MiB.
 - The processing thread fills a piece and passes it to the disk thread through an `SpscQueue`, and gets empty ones back through another. Both queues have room for every piece, so a push never fails. A piece carries what happens before its samples: the file or a segment begins. An empty piece carries that at once when a spare one is there, so the disk thread hears of a new file before its samples arrive.
 - `Write()` takes all the samples or none. A refused block counts as lost, and blocks refused one after another count as one gap, for `Health()` and `lostSamples`. The caller decides what a loss means: Radio's file continues, the recorder begins a segment.
@@ -471,7 +475,7 @@ public:
 - The status is `Recording` from `BeginFile()` on, `Finishing` from `EndFile()` until the last piece is on the disk, then `Off` or `Failed`. While it is `Recording` and the disk thread hasn't opened the file yet, the name is empty.
 - The disk thread flushes the file every second, and brings a WAV header up to date then, so a crash loses at most that and what was in the buffer.
 - A module is closed only when its writer is closed too.
-- A module's `Health()` covers its input queue and its writer: the fuller of the two, and the gaps of both.
+- A module's `Health()` covers its input queue and its writer: the fuller of the two, and the gaps of both since the source's run began. A run can have many files, so the writer adds up their losses until `Update()` brings it another `RunId()`. The baseband recorder does the same for its queue, which is a new one with every press of REC.
 - The time in the metadata and in the file's name is that of the signal. A slice cut out of a file therefore keeps the time at which it was received.
 
 Between REC and the writer are two classes, one for each thread, that the Radio and the recorder share:
@@ -499,10 +503,12 @@ public:
 	bool Set(bool on, const RecordingTarget& target); // true if the processor has to hear of it
 	bool IsArmed() const;
 	void SetTarget(const RecordingTarget& target); // while armed: folder, name and description can still change
-	bool Update(const RecordingProgress& progress, bool isProcessorClosed); // true if REC was released by itself
+	// True if REC was released by itself. runId: of the source, for the writer's health
+	bool Update(const RecordingProgress& progress, uint32_t runId, bool isProcessorClosed);
 	RecordingStatus Status() const;
 	dsp::QueueHealth Health() const;
-	void Close(); // Update() closes the writer once the processor is closed
+	void Close(); // REC can't be pressed any more, and Update() closes the writer once the processor is closed
+	bool IsClosing() const;
 	bool IsClosed() const;
 };
 
@@ -523,7 +529,7 @@ public:
 }
 ```
 
-- `RecordingSwitch::Update()` releases REC when the recording of the current press is over or its file has failed. `Status()` is `Armed` while REC is on and the file of this press hasn't begun yet; once it has, it is the writer's status. A failure stays until the next press.
+- `RecordingSwitch::Update()` releases REC when the recording of the current press is over or its file has failed. `Status()` is `Armed` while REC is on and the file of this press hasn't begun yet; once it has, it is the writer's status. A failure stays until the next press. While an older file is still being finished, it shows again as soon as an armed press is taken back.
 - `SetTarget()` is called in every `Update()` of a module while it is armed, so the file gets the folder, the name and the hardware's settings as they are when it begins.
 
 The files themselves:
@@ -698,8 +704,9 @@ public:
 	// While a module records that needs it, refuses every setting that would interrupt the samples
 	virtual void SetLock(std::string_view holder) = 0; // the label of that module, empty = not locked
 
-	// For the description of a recording: "HackRF One, LNA 24 dB, VGA 30 dB"
-	virtual std::string DescribeHardware() const = 0;
+	// For the description of a recording: "HackRF One, LNA 24 dB, VGA 30 dB". The DC block is only mentioned if the
+	// samples of that stream went through it.
+	virtual std::string DescribeHardware(IqStreamKind stream) const = 0; // Dsp or Record
 	// What the Record stream will be in the next run, or is in this one. Its rate is 0 while the source has none.
 	virtual dsp::StreamInfo RecordStreamInfo() const = 0;
 
@@ -765,7 +772,8 @@ public:
 - All sources share `SourcePipeline`: block pools, front-end thread and both streams. A new SDR only has to deliver raw buffers and control its hardware:
   1. `BeginRun()` on the main thread allocates everything. Then the source starts its producer.
   2. The producer takes a block with `TryAcquire()`, fills it and calls `Publish()`, and at the end `EndRun()`.
-  3. `Update()` sees that the front-end is finished too, frees the run, and `CanBeginRun()` is true again.
+  3. `AnnounceEnd()` goes with every request to the producer to end the run.
+  4. `Update()` sees that the front-end is finished too, frees the run, and `CanBeginRun()` is true again.
   - `RecordStreamInfo()`, a static function, tells what the Record stream of a run would be, so that a source can say it without one.
 - A source that restarts does this twice, and calls `CancelRestart()` if the second run can't begin.
 
@@ -863,7 +871,8 @@ public:
 - **A block that doesn't hold the whole slice** is skipped like lost samples. That happens right after a retune, and in a played file whose centre moves.
 - **A mirrored stream** is turned upright: `dsp::SwapIq()` swaps I and Q of the raw bytes, without a conversion.
 - **A capture segment begins** after samples that were lost, in the hardware, in the recorder's queue or because its disk was too slow, and after a jump in a played file. `core:global_index` counts what the recorder itself lost; the hardware doesn't say how many samples it loses. A retuned block begins one too: the lock allows no retune, but one from just before the press of REC can still be on its way.
-- **Every end of a run ends the file,** because a file has one sample rate. With another source, an armed recording is released, and a running one is finished with what is still queued.
+- **Every end of a run ends the file,** because a file has one sample rate. With another source, an armed recording is released, and a running one is finished with what is still queued. The processor hears of a release only if there is no such file: it would end the file at once, and REC would stay on for good, as only the end of a run releases it.
+- **Once it is closed,** it takes no input any more. The source waits until all its blocks are back, so one that lay in the queue of a closed recorder would keep the app from quitting.
 - **The description** is the source's `DescribeHardware()` with the decimation: "HackRF One, LNA 24 dB, VGA 30 dB, DC block; RF = SDR + 9750 MHz; decimated by 4; cut out of a span of 2 MHz".
 - **A bookmark of a slice** sets its width and switches to Slice. The format, folder and name stay, and the engine sets the frequency.
 

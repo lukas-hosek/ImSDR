@@ -95,6 +95,9 @@ TEST(BasebandPanelTellsWhatWouldBeRecorded)
 	CHECK(text.contains("Full span"));
 	CHECK(!text.contains("S/s"));
 	CHECK(!text.contains(" left"));
+	settings.capture = modules::BasebandCapture::Slice;
+	tester.recorder.SetSettings(settings);
+	CHECK(!tester.panel.Summary().contains("too narrow"));
 }
 
 TEST(BasebandPanelSetsTheSlice)

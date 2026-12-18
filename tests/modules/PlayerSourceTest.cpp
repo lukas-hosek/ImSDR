@@ -631,3 +631,25 @@ TEST(PlayerClosesOnlyWhenAllBlocksAreBack)
 	}
 	UpdateUntil(player, [&player] { return player.IsClosed(); });
 }
+
+TEST(PlayerDoesNotGiveTheRestOfARunToThoseThatComeLate)
+{
+	const test::TemporaryFolder folder;
+	PlayerSource player;
+	player.SetSettings({.file = WriteNumberedFile(folder), .loop = true});
+	player.Start();
+	PlayerSettings settings = player.Settings();
+	settings.decimation = 2;
+	player.SetSettings(settings);
+	StreamCollector afterChange(player.DspStream());
+	UpdateUntil(player, [&] { return !afterChange.Runs().empty(); });
+	player.Stop();
+	StreamCollector afterStop(player.DspStream());
+	UpdateUntil(player, [&] { return IsStopped(player); });
+	CloseAndWait(player);
+	afterChange.Close();
+	afterStop.Close();
+	CHECK_EQUAL(afterChange.Runs().size(), 1u);
+	CHECK_EQUAL(afterChange.Runs()[0].stream.sampleRate, kSampleRate / 2.0);
+	CHECK(afterStop.Runs().empty());
+}

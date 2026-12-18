@@ -116,6 +116,62 @@ TEST(RemovedReaderKeepsItsBlocks)
 	CHECK(reader->TryRead().kind == Kind::Nothing);
 }
 
+// It would only get the last moment of the run
+TEST(ReaderThatComesAfterTheAnnouncedEndWaitsForTheNextRun)
+{
+	TestProducer producer;
+	BlockStream& stream = producer.Stream();
+	const auto early = base::MakeRef<StreamReader>(10ms);
+	const auto late = base::MakeRef<StreamReader>(10ms);
+	stream.Add(early);
+	producer.Begin();
+	stream.AnnounceEnd();
+	stream.Add(late);
+	CHECK(producer.Publish());
+	stream.EndRun(RunEnd::Restarting);
+	producer.Release();
+	CHECK(early->Read().kind == Kind::Started);
+	CHECK(early->Read().kind == Kind::Block);
+	CHECK(early->Read().end == RunEnd::Restarting);
+	CHECK(late->TryRead().kind == Kind::Nothing);
+
+	producer.Begin();
+	const auto third = base::MakeRef<StreamReader>(10ms);
+	stream.Add(third);
+	CHECK(producer.Publish());
+	stream.EndRun(RunEnd::Stopped);
+	producer.Release();
+	for (StreamReader* const reader : {early.Get(), late.Get(), third.Get()})
+	{
+		CHECK(reader->Read().kind == Kind::Started);
+		CHECK(reader->Read().kind == Kind::Block);
+		CHECK(reader->Read().end == RunEnd::Stopped);
+	}
+}
+
+TEST(EveryRunHasANumberOfItsOwn)
+{
+	TestProducer first;
+	TestProducer second;
+	CHECK_EQUAL(first.Stream().RunId(), 0u);
+	first.Begin();
+	const uint32_t firstRun = first.Stream().RunId();
+	CHECK(firstRun != 0);
+	first.Stream().EndRun(RunEnd::Stopped);
+	first.Release();
+	CHECK_EQUAL(first.Stream().RunId(), firstRun);
+	second.Begin();
+	const uint32_t secondRun = second.Stream().RunId();
+	CHECK(secondRun != firstRun);
+	second.Stream().EndRun(RunEnd::Stopped);
+	second.Release();
+	first.Begin();
+	CHECK(first.Stream().RunId() != firstRun);
+	CHECK(first.Stream().RunId() != secondRun);
+	first.Stream().EndRun(RunEnd::Stopped);
+	first.Release();
+}
+
 TEST(CancelledRestartEndsOnceMore)
 {
 	TestProducer producer;

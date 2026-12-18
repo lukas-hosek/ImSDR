@@ -71,7 +71,7 @@ void RadioModule::Update()
 {
 	_audioLevel = _processor.TakeAudioLevel();
 	_status = _processor.LatestStatus();
-	if (_recording.Update(_status.recording, _thread.IsClosed()))
+	if (_recording.Update(_status.recording, _thread.InputRunId(), _thread.IsClosed()))
 		SendControl();
 	// What the user changes before the file begins still counts
 	if (_recording.IsArmed())

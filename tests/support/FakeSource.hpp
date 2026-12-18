@@ -46,6 +46,9 @@ public:
 		return true;
 	}
 
+	// Only between two runs: no consumer has a block any more
+	bool IsIdle() const { return !_pool || _pool->IsIdle(); }
+
 	void EndRun(dsp::RunEnd end = dsp::RunEnd::Stopped)
 	{
 		_stream.EndRun(end);
@@ -114,7 +117,10 @@ public:
 	double CenterFrequency() const override { return converter.ToRf(tunerFrequency); }
 	double SampleRate() const override { return sampleRate; }
 	void SetLock(std::string_view holder) override { lockHolder = holder; }
-	std::string DescribeHardware() const override { return "Fake radio"; }
+	std::string DescribeHardware(modules::IqStreamKind stream) const override
+	{
+		return stream == modules::IqStreamKind::Dsp ? "Fake radio, DSP stream" : "Fake radio";
+	}
 	dsp::StreamInfo RecordStreamInfo() const override { return recordStreamInfo; }
 	dsp::BlockStream& DspStream() override { return dspProducer.Stream(); }
 	dsp::BlockStream& RecordStream() override { return _recordProducer.Stream(); }
@@ -135,6 +141,7 @@ public:
 		return _recordProducer.Publish(info, bytes);
 	}
 	void EndRecordRun() { _recordProducer.EndRun(); }
+	bool IsRecordStreamIdle() const { return _recordProducer.IsIdle(); }
 
 	FakeProducer dspProducer;
 	const std::string deviceId;

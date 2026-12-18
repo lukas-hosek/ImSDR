@@ -36,6 +36,8 @@ public:
 	// Before the producer starts. raw describes its blocks, with the decimation 1. Only while CanBeginRun().
 	void BeginRun(const dsp::StreamInfo& raw, int decimation);
 	bool CanBeginRun() const { return !_isRunGoing; }
+	// When the producer is told to end the run: see dsp::BlockStream
+	void AnnounceEnd();
 
 	// Producer's thread: none of these wait. Every block but the last one of a run has a length that the decimation
 	// divides. TryAcquire() gives nothing if a consumer holds too many blocks.

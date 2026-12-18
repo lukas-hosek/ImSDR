@@ -72,6 +72,12 @@ void SourcePipeline::BeginRun(const dsp::StreamInfo& raw, int decimation)
 	++_startedRunCount;
 }
 
+void SourcePipeline::AnnounceEnd()
+{
+	_dspStream.AnnounceEnd();
+	_recordStream.AnnounceEnd();
+}
+
 base::Ref<dsp::Block> SourcePipeline::TryAcquire()
 {
 	return _rawPool->TryAcquire();

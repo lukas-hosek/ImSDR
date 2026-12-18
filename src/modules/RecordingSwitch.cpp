@@ -14,7 +14,7 @@ RecordingSwitch::RecordingSwitch(std::string threadName, io::RecordingFileOpener
 
 bool RecordingSwitch::Set(bool on, const RecordingTarget& target)
 {
-	if (on == _request.on)
+	if (on == _request.on || _isClosing)
 		return false;
 	if (on)
 	{
@@ -37,10 +37,10 @@ void RecordingSwitch::PressAgain()
 		++_request.id;
 }
 
-bool RecordingSwitch::Update(const RecordingProgress& progress, bool isProcessorClosed)
+bool RecordingSwitch::Update(const RecordingProgress& progress, uint32_t runId, bool isProcessorClosed)
 {
 	_progress = progress;
-	_writer.Update();
+	_writer.Update(runId);
 	if (_isClosing && isProcessorClosed && !_writer.IsClosed())
 		_writer.Close();
 
@@ -55,14 +55,25 @@ bool RecordingSwitch::Update(const RecordingProgress& progress, bool isProcessor
 
 RecordingStatus RecordingSwitch::Status() const
 {
+	using State = RecordingStatus::State;
 	RecordingStatus status;
-	// Until its file begins, the writer's state belongs to an earlier press
-	if (_progress.requestId == _request.id)
+	// Until its file begins, the writer's state belongs to an earlier press. That one only matters if it is still being
+	// finished, and nothing follows it.
+	const bool isFinishingEarlier = !_request.on && _writer.Status().state == State::Finishing;
+	if (_progress.requestId == _request.id || isFinishingEarlier || _isClosing)
 		status = _writer.Status();
 	else if (_request.on)
-		status.state = RecordingStatus::State::Armed;
+		status.state = State::Armed;
 	status.requestId = _request.id;
 	return status;
+}
+
+void RecordingSwitch::Close()
+{
+	// Not if its file is open: the blocks that are still queued belong to it
+	if (IsArmed())
+		_request.on = false;
+	_isClosing = true;
 }
 
 void RecordingFollower::Follow(const RecordingRequest& request)

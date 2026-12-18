@@ -8,6 +8,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <deque>
 #include <mutex>
 #include <string>
@@ -26,12 +27,13 @@ public:
 
 	// The blocks that are already queued come first. Null disconnects.
 	void SetInput(dsp::BlockStream* stream, std::chrono::milliseconds queueDepth);
+	uint32_t InputRunId() const { return _stream != nullptr ? _stream->RunId() : 0; }
 	// Until the blocks of the input before the last SetInput() are worked off
 	bool IsChangingInput() const { return _hasChange; }
 	void Wake(); // settings changed
 	void Close(); // finish the queued blocks, then end
 	bool IsClosed() const { return _isClosed; }
-	dsp::QueueHealth Health() const { return _reader->Health(); }
+	dsp::QueueHealth Health() const { return _reader->Health(); } // of this input
 
 private:
 	void Disconnect();

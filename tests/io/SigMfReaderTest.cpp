@@ -7,6 +7,7 @@
 #include <array>
 
 using namespace std::chrono_literals;
+using namespace std::string_literals;
 
 constexpr std::string_view kMinimal = R"({"global": {"core:datatype": "ci8", "core:sample_rate": 2000000}})";
 
@@ -100,6 +101,19 @@ TEST(TimesAreExactToTheMicrosecond)
 		const auto day = std::chrono::sys_days(std::chrono::March / 1 / 2026);
 		CHECK(metadata->captures[0].time == day + std::chrono::microseconds(microsecond));
 	}
+}
+
+// A copy of a played file tells its name and its description, whatever they contain
+TEST(WrittenMetadataCanAlwaysBeRead)
+{
+	io::SigMfMetadata metadata{.sampleRate = 1e6, .captures = {{}}};
+	metadata.description = "bell\x07 nul\0 esc\x1b[0m \"quoted\" caf\xE9 caf\u00E9 \U0001F4FB \xE2\x82"s;
+	metadata.hardware = "\xFF\xC0\x80";
+	const auto read = io::ParseSigMfMetadata(io::FormatSigMfMetadata(metadata));
+	CHECK(read.has_value());
+	CHECK_EQUAL(read->description,
+		"bell\x07 nul\0 esc\x1b[0m \"quoted\" caf\uFFFD caf\u00E9 \U0001F4FB \uFFFD\uFFFD"s);
+	CHECK_EQUAL(read->hardware, "\uFFFD\uFFFD\uFFFD");
 }
 
 TEST(CutOffMetadataIsRefused)
