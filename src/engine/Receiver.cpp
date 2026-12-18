@@ -265,6 +265,21 @@ void Receiver::MoveBand(modules::ITunable& tunable, double centerHz)
 		tunable.SetCenter(PlaceBand(tunable.GetBand(), centerHz, Span()), Converter());
 }
 
+void Receiver::SetBandEdge(modules::ITunable& tunable, modules::BandEdge edge, double offset)
+{
+	if (!HasSpan())
+		return;
+	const modules::FrequencyRange span = Span();
+	const double center = tunable.GetBand().center;
+	offset = std::clamp(offset, span.lowest - center, span.highest - center);
+	tunable.SetEdge(edge, offset);
+	// Otherwise the span rule would move the centre, and the next step of the drag would widen it again
+	const modules::Band band = tunable.GetBand();
+	const double excess = std::max({span.lowest - band.Lowest(), band.Highest() - span.highest, 0.0});
+	if (excess > 0)
+		tunable.SetEdge(edge, offset > 0 ? offset - excess : offset + excess);
+}
+
 void Receiver::KeepBandsInsideSpan()
 {
 	if (!HasSpan())

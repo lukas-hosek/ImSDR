@@ -109,6 +109,44 @@ TEST(MovedBandsStopAtTheEdgeOfTheSpan)
 	CHECK_EQUAL(demodulator.band.Lowest(), 100e6 - kHalfSpan);
 }
 
+TEST(DraggedEdgesStopAtTheEdgeOfTheSpan)
+{
+	DemodulatorsTester tester;
+	FakeDemodulator& demodulator = tester.Add();
+	demodulator.band.lowEdge = -10e3;
+	demodulator.band.highEdge = 10e3;
+	tester.receiver.MoveBand(demodulator, 103.95e6);
+	tester.receiver.SetBandEdge(demodulator, modules::BandEdge::High, 30e3);
+	CHECK_EQUAL(demodulator.band.highEdge, 30e3);
+	tester.receiver.SetBandEdge(demodulator, modules::BandEdge::High, 80e3);
+	CHECK_EQUAL(demodulator.band.Highest(), 100e6 + kHalfSpan);
+	// The centre stays, also over many frames of the drag
+	for (int frame = 0; frame < 10; ++frame)
+	{
+		tester.receiver.Update();
+		tester.receiver.SetBandEdge(demodulator, modules::BandEdge::High, 80e3);
+	}
+	CHECK_EQUAL(demodulator.band.center, 103.95e6);
+	CHECK_EQUAL(demodulator.band.highEdge, 50e3);
+	CHECK_EQUAL(demodulator.band.lowEdge, -10e3);
+
+	// Where the other edge follows, that one stops too
+	demodulator.hasMirroredEdges = true;
+	tester.receiver.SetBandEdge(demodulator, modules::BandEdge::Low, -90e3);
+	CHECK_EQUAL(demodulator.band.lowEdge, -50e3);
+	CHECK_EQUAL(demodulator.band.highEdge, 50e3);
+	tester.receiver.SetBandEdge(demodulator, modules::BandEdge::Low, -20e3);
+	CHECK_EQUAL(demodulator.band.highEdge, 20e3);
+	CHECK_EQUAL(demodulator.band.center, 103.95e6);
+
+	// Also where the mouse is far beyond the widest edge
+	demodulator.hasMirroredEdges = false;
+	demodulator.widestEdge = 60e3;
+	tester.receiver.SetBandEdge(demodulator, modules::BandEdge::High, 1e6);
+	CHECK_EQUAL(demodulator.band.highEdge, 50e3);
+	CHECK_EQUAL(demodulator.band.center, 103.95e6);
+}
+
 TEST(DemodulatorsStartInTheMiddleOfTheSpan)
 {
 	DemodulatorsTester tester;

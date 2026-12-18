@@ -182,7 +182,7 @@ void MainView::ApplyBandAction(const BandAction& action)
 		_receiver.MoveBand(tunable, action.center);
 		break;
 	case BandAction::Kind::SetEdge:
-		tunable.SetEdge(action.edge, action.offset);
+		_receiver.SetBandEdge(tunable, action.edge, action.offset);
 		break;
 	}
 }

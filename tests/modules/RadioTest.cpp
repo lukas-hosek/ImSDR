@@ -357,9 +357,52 @@ TEST(RadioTakesAnotherConverterWithoutAnotherFrequency)
 		while (radio.Health().fill > 0)
 			std::this_thread::sleep_for(std::chrono::milliseconds(1));
 	}
-	station.End();
+	// Before the end, which clears the level
 	radio.Update();
 	CHECK_EQUAL(radio.AudioLevel().peak, 0.0f);
+	station.End();
+}
+
+TEST(RadioFadesOutForGoodWhenItIsClosed)
+{
+	Station station;
+	test::TestContext app;
+	RadioModule radio(app.context, 1);
+	radio.SetInput(&station.stream);
+	radio.SetCenter(kStationFrequency, {});
+	station.Begin();
+	const auto isSilent = [&]
+	{
+		return std::ranges::all_of(app.audioOut.Play(kAudioPerBlock), [](audio::StereoSample sample)
+		{
+			return sample.left == 0 && sample.right == 0;
+		});
+	};
+	for (int i = 0; i < 30; ++i)
+	{
+		station.stream.Publish(station.NextBlock());
+		while (radio.Health().fill > 0)
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		isSilent();
+	}
+	CHECK(!isSilent());
+	// Settings that the thread takes up with the blocks still in its queue, after the close
+	for (int i = 0; i < 3; ++i)
+		station.stream.Publish(station.NextBlock());
+	RadioSettings settings = radio.Settings();
+	settings.volume = 0.9f;
+	radio.SetSettings(settings);
+	radio.Close();
+	while (!radio.IsClosed())
+	{
+		radio.Update();
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+	// Faded out
+	isSilent();
+	CHECK(isSilent());
+	CHECK(isSilent());
+	station.End();
 }
 
 TEST(RadioLeavesTheMixAtOnceWhenItIsDestroyed)

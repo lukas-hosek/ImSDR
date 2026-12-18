@@ -203,9 +203,45 @@ TEST(AudioStartsAfterHalfTheQueue)
 		input->Write(std::vector<StereoSample>(blockSamples, {1, -1}));
 		CHECK_NEAR(input->Fill() * 12000, 6000 + static_cast<double>(blockSamples) / 2, 30);
 		input->MixInto(mix);
-		const auto first = std::ranges::find_if(mix, [](const StereoSample& sample) { return sample.left > 0.1f; });
+		const auto first = std::ranges::find_if(mix, [](const StereoSample& sample) { return sample.left > 0; });
 		CHECK_NEAR(static_cast<double>(first - mix.begin()), 6000 - static_cast<double>(blockSamples) / 2, 30);
 	}
+}
+
+TEST(AudioFadesInAgainAfterItRanDry)
+{
+	const auto input = base::MakeRef<MixerInput>();
+	std::vector<StereoSample> mix(12000);
+	for (int round = 0; round < 2; ++round)
+	{
+		input->Write(std::vector<StereoSample>(1000, {1, 1}));
+		std::ranges::fill(mix, StereoSample());
+		input->MixInto(mix);
+		const auto first = std::ranges::find_if(mix, [](const StereoSample& sample) { return sample.left > 0; });
+		CHECK(first + 400 < mix.end());
+		// Over 5 ms, longer than the resampler takes to start
+		CHECK_NEAR(first[120].left, 0.5f, 0.1f);
+		CHECK_NEAR(first[400].left, 1.0f, 0.01f);
+		CHECK_EQUAL(input->Fill(), 0.0f);
+	}
+}
+
+TEST(AudioFadesOutForGood)
+{
+	const auto input = base::MakeRef<MixerInput>();
+	input->Write(std::vector<StereoSample>(6000, {1, 1}));
+	std::vector<StereoSample> mix(7000);
+	input->MixInto(mix);
+	CHECK_EQUAL(mix.back().left, 1.0f);
+	input->FadeOut();
+	// As a radio's thread does with new settings
+	input->SetGain(0.5f);
+	input->Write(std::vector<StereoSample>(6000, {1, 1}));
+	std::vector<StereoSample> faded(4000);
+	input->MixInto(faded);
+	CHECK(faded[0].left > 0.9f);
+	CHECK_EQUAL(faded[300].left, 0.0f);
+	CHECK_EQUAL(faded.back().left, 0.0f);
 }
 
 TEST(AudioOfTheRunBeforeIsGone)

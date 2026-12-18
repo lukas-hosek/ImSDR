@@ -365,6 +365,20 @@ def test_sync_am_finds_the_carrier(run_dsp, offset, carrier_to_noise):
 	assert db(rest / envelope_rest) < 0.5
 
 
+def test_sync_am_hisses_like_the_envelope_without_a_carrier(run_dsp):
+	"""Between stations, the carrier mustn't jump up and down, as that is heard as a low motorboat"""
+	rate = 250_000
+	signal = 1e-3 * noise(rate * 4, 5)
+	shares = []
+	for detector in ("Envelope", "Sync"):
+		audio = receive_with(run_dsp, signal, rate, 0, {"mode": "Am", "am": {"detector": detector}})[AUDIO_RATE:, 0]
+		power = np.abs(np.fft.rfft(audio)) ** 2
+		frequencies = np.fft.rfftfreq(len(audio), 1 / AUDIO_RATE)
+		shares.append(power[frequencies < 50].sum() / power.sum())
+	assert shares[0] < 0.03
+	assert shares[1] < 0.03
+
+
 @pytest.mark.parametrize("de_emphasis", [0, 1])
 @pytest.mark.parametrize("cut", [0, 1])
 def test_nfm_demodulator_is_like_the_reference(run_dsp, de_emphasis, cut):

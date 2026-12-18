@@ -5,6 +5,8 @@
 #include "modules/ITunable.hpp"
 #include "modules/ModuleRegistry.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <memory>
 #include <string>
 
@@ -53,17 +55,27 @@ public:
 	bool CanSetEdges() const override { return true; }
 	void SetEdge(modules::BandEdge edge, double offset) override
 	{
-		(edge == modules::BandEdge::Low ? band.lowEdge : band.highEdge) = offset;
+		// Like the widest filter of a mode
+		offset = std::clamp(offset, -widestEdge, widestEdge);
+		if (hasMirroredEdges)
+		{
+			band.highEdge = std::abs(offset);
+			band.lowEdge = -band.highEdge;
+		}
+		else
+			(edge == modules::BandEdge::Low ? band.lowEdge : band.highEdge) = offset;
 	}
 	std::string ShortLabel() const override { return "FAKE"; }
 
 	static inline int instanceCount = 0;
 
 	modules::Band band = {.center = 50e6, .lowEdge = -100e3, .highEdge = 100e3};
+	double widestEdge = 1e9;
 	dsp::Converter converter;
 	dsp::BlockStream* input = nullptr;
 	dsp::QueueHealth health;
 	bool isTunable = true;
+	bool hasMirroredEdges = false; // as in AM and NFM
 	int tuneCount = 0;
 	int updateCount = 0;
 	bool isClosing = false;

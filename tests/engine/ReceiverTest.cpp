@@ -508,7 +508,7 @@ TEST(ReceiverSurvivesQuickChanges)
 	}
 	CHECK(tester.fakes.empty());
 	// Nothing is left in the mix
-	CHECK_EQUAL(tester.app.audioOut.Play(1)[0].left, 0.0f);
+	CHECK_EQUAL(tester.app.mixer.InputCount(), 0u);
 }
 
 // As after an error in the main loop

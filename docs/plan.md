@@ -191,6 +191,7 @@ Made while planning, where the canvas leaves something open:
 | Where the centre line and an edge are closer than their grab zones, the centre wins | At a wide zoom a CW band is a few pixels wide; zooming in reaches its edges |
 | Only the header selects a window, not its keys, chevron or body | The decisions say "clicking a window header" |
 | The bands lie over the spectrum's level labels, but the labels take the mouse first | Only a band at the far left edge meets them |
+| A band moves only once the mouse has gone ImGui's drag threshold, 6 px | A click must only select, also a band off its grid, which the grid would move |
 | FrequencyDial got a state Empty, with dashes for the digits | The decisions want DEMOD and dashes while no band is selected |
 
 ## Checks for the user

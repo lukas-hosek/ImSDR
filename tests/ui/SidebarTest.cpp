@@ -136,23 +136,30 @@ TEST(SidebarSelectsByTheHeaders)
 	tester.gui.Click(sourceHeader);
 	CHECK(receiver.IsSelected(receiver.Source()));
 	CHECK(receiver.SelectedDemodulator() == nullptr);
-	// Its body doesn't
-	tester.gui.Click({sourceHeader.x, sourceHeader.y + 30});
-	CHECK(receiver.IsSelected(receiver.Source()));
-	// The radio's header lies below the source's window
-	const std::vector<ImVec2> headers = tester.gui.FindControls(
+	// The radio's header lies below the source's window: the first control that selects it
+	const std::vector<ImVec2> controls = tester.gui.FindControls(
 		{sourceHeader.x, sourceHeader.y + 30}, {sourceHeader.x, sourceHeader.y + 300});
-	bool isFound = false;
-	for (const ImVec2 control : headers)
+	size_t selecting = controls.size();
+	for (size_t index = 0; index < controls.size() && selecting == controls.size(); ++index)
 	{
-		tester.gui.Click(control);
+		tester.gui.Click(controls[index]);
 		if (receiver.IsSelected(*radio))
-		{
-			isFound = true;
-			break;
-		}
+			selecting = index;
 	}
-	CHECK(isFound);
+	CHECK(selecting < controls.size());
+	// Nothing in the radio's window below it selects, nor the source's body
+	for (size_t index = selecting + 1; index < controls.size(); ++index)
+	{
+		receiver.Select(receiver.Source());
+		tester.gui.Click(controls[index]);
+		CHECK(!receiver.IsSelected(*radio));
+		tester.gui.Key(ImGuiKey_Escape);
+	}
+	tester.gui.Click({sourceHeader.x, sourceHeader.y + 40});
+	CHECK(receiver.IsSelected(receiver.Source()));
+	receiver.Select(*radio);
+	tester.gui.Click({sourceHeader.x, sourceHeader.y + 40});
+	CHECK(receiver.IsSelected(*radio));
 	// The cog opens the settings, and selects nothing
 	tester.ClickCog();
 	CHECK(tester.gui.ReadText().contains("settings 1"));

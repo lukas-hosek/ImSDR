@@ -31,9 +31,13 @@ private:
 	// The carrier is the average of the signal, and a station can appear or disappear at any time
 	double _averageShare; // of a new sample
 	int _windowSamples;
+	double _jumpShare;
+	int _jumpSamples;
 	bool _isSynchronous = false;
 	double _firstAverage = 0;
 	double _carrier = 0;
+	int _jumpSamplesLeft = 0;
+	double _strength = 0; // the average magnitude of the last window
 
 	PhaseLockedLoop _loop;
 	double _smoothingShare;

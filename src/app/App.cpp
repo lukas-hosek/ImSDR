@@ -51,10 +51,11 @@ App::App(const Options& options)
 	  _mainView(_window, _device, _modules.registry, _modules.panels, _receiver, _spectrum)
 {
 	_receiver.ConnectSpectrum(_spectrum.Reader());
-	_receiver.AddDemodulator(modules::RadioModule::kTypeId);
 	if (!options.file.empty())
 		// Absolute, because the file dialog and the saved session use it too
 		_receiver.OpenFile(kPlayer, std::filesystem::absolute(options.file));
+	// After the file, so that it starts in the middle of its span
+	_receiver.AddDemodulator(modules::RadioModule::kTypeId);
 }
 
 void App::Run()

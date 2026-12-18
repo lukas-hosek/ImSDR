@@ -153,6 +153,9 @@ AGC_PIECE = 48
 AGC_MAX_GAIN = 1e5
 AM_AVERAGE_CUTOFF = 5
 AM_WINDOW = 960
+# The carrier slides to a new level over 5 ms
+AM_JUMP_CUTOFF = 200
+AM_JUMP_SAMPLES = 240
 AM_LOOP_BANDWIDTH = 30
 AM_SEARCH_BANDWIDTH = 500
 
@@ -184,10 +187,12 @@ def share(cutoff):
 def demodulate_am(samples, synchronous):
 	"""The audio without the carrier, and the level of the carrier at each sample"""
 	average_share, smoothing_share = share(AM_AVERAGE_CUTOFF), share(AM_SEARCH_BANDWIDTH)
+	jump_share = share(AM_JUMP_CUTOFF)
+	jump_left = 0
 	natural = 2 * np.pi * AM_LOOP_BANDWIDTH / AUDIO_RATE
 	phase_gain, frequency_gain = np.sqrt(2) * natural, natural ** 2
 	phase = frequency = 0.0
-	first = carrier = 0.0
+	first = carrier = window_strength = 0.0
 	smoothed = 0j
 	detected_sum = strength_sum = 0.0
 	turn_sum = 0j
@@ -196,7 +201,7 @@ def demodulate_am(samples, synchronous):
 		strength = abs(sample)
 		if synchronous:
 			turned = sample * np.exp(-1j * phase)
-			error = np.clip(turned.imag / carrier, -1, 1) if carrier > 0 else 0
+			error = np.clip(turned.imag / window_strength, -1, 1) if window_strength > 0 else 0
 			frequency += frequency_gain * error
 			phase += frequency + phase_gain * error
 			last = smoothed
@@ -206,7 +211,8 @@ def demodulate_am(samples, synchronous):
 		else:
 			detected = strength
 		first += average_share * (detected - first)
-		carrier += average_share * (first - carrier)
+		carrier += (jump_share if jump_left > 0 else average_share) * (first - carrier)
+		jump_left = max(jump_left - 1, 0)
 		audio[i] = detected - carrier
 		levels[i] = max(carrier, abs(detected) / 2)
 		detected_sum += detected
@@ -214,9 +220,13 @@ def demodulate_am(samples, synchronous):
 		if (i + 1) % AM_WINDOW == 0:
 			if synchronous and detected_sum < strength_sum / 2:
 				frequency += np.angle(turn_sum)
-			average = strength_sum / AM_WINDOW
-			if average > 2 * carrier or average < carrier / 2:
-				first = carrier = average
+			# Noise alone moves the average of the part in phase a little around 0: small against the strength
+			average = detected_sum / AM_WINDOW
+			window_strength = strength_sum / AM_WINDOW
+			change = abs(average - carrier)
+			if change > max(average, carrier) / 2 and change > window_strength / 4:
+				first = average
+				jump_left = AM_JUMP_SAMPLES
 			detected_sum = strength_sum = 0.0
 			turn_sum = 0j
 	return audio, levels

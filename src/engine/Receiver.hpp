@@ -82,6 +82,8 @@ public:
 	void TuneBand(modules::ITunable& tunable, double centerHz);
 	// For dragging in the spectrum: the SDR stays, and the band stops at the edge of the span
 	void MoveBand(modules::ITunable& tunable, double centerHz);
+	// The edge stops at the edge of the span too, also where the module moves the other edge with it
+	void SetBandEdge(modules::ITunable& tunable, modules::BandEdge edge, double offset);
 
 	// For the status bar, since the source started
 	float BufferFill() const; // of the fullest queue, 0 to 1

@@ -22,6 +22,7 @@ public:
 
 	base::Ref<MixerInput> AddInput();
 	void RemoveInput(const MixerInput& input);
+	[[nodiscard]] size_t InputCount() const { return _inputs.Get().size(); }
 
 	void Render(std::span<StereoSample> audio) override;
 

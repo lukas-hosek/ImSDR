@@ -41,7 +41,9 @@ TEST(MixerAddsItsInputs)
 	first->SetGain(0);
 	output.Play(300);
 	CHECK(isAll(output.Play(1000), 0.25f, -0.125f));
+	CHECK_EQUAL(mixer.InputCount(), 2u);
 	mixer.RemoveInput(*second);
+	CHECK_EQUAL(mixer.InputCount(), 1u);
 	CHECK(isAll(output.Play(1000), 0, 0));
 	// The other one is still there
 	FillWith(*first, {0.5f, 0});

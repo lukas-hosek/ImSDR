@@ -10,6 +10,7 @@
 #include <array>
 #include <atomic>
 #include <complex>
+#include <cstdint>
 
 namespace audio
 {
@@ -26,6 +27,8 @@ public:
 	void Write(std::span<const StereoSample> audio);
 	// Any thread. 0 = muted
 	void SetGain(float gain) { _gain.store(gain, std::memory_order_relaxed); }
+	// Any thread: for good, whatever SetGain() says afterwards, as before the input is removed
+	void FadeOut() { _isFadingOut.store(true, std::memory_order_relaxed); }
 	// Any thread: from 0 to 1
 	float Fill() const { return static_cast<float>(_queue.Size()) / static_cast<float>(_queue.Capacity()); }
 
@@ -44,8 +47,12 @@ private:
 
 	base::SpscQueue<StereoSample> _queue{kQueueSamples};
 	std::atomic<float> _gain = 1;
-	// The audio thread ends it when the queue is empty, and the processing thread begins it again with the next audio
-	std::atomic<bool> _isPlaying = false;
+	std::atomic<bool> _isFadingOut = false;
+	// Playing ends when the queue runs dry, and begins again with the next block. Each thread writes only its own
+	// counter, so that a block that comes just as the queue runs dry isn't left waiting: it plays when there are more
+	// blocks than there were when the queue ran dry.
+	std::atomic<uint32_t> _blockCount = 0; // processing thread
+	std::atomic<uint32_t> _blockCountWhenDry = 0; // audio thread
 
 	// Processing thread
 	dsp::Resampler _resampler;
@@ -54,6 +61,7 @@ private:
 	bool _isDropping = false;
 	double _delayError = 0; // smoothed, in seconds: positive if there is too much in the queue
 	double _clockError = 0; // the part of the correction that stays: 0.0001 if the signal's clock is 100 ppm too fast
+	size_t _fadeInSamplesLeft = 0; // of the audio after the silence that starts the queue anew
 
 	// Audio thread
 	float _currentGain = 0;

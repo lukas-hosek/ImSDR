@@ -81,6 +81,30 @@ TEST(BandsAreSelectedByTheirCenterLineOrTag)
 	CHECK_EQUAL(tester.actions.size(), 2u);
 }
 
+TEST(ClickOnlySelects)
+{
+	BandOverlayTester tester;
+	// Off its grid, as after tuning it with the dial
+	tester.markers[1].band.center = 100.0604e6;
+	tester.gui.MoveTo({803, 200});
+	tester.gui.Press();
+	for (int frame = 0; frame < 5; ++frame)
+		tester.gui.Frame();
+	// A hand that shakes
+	tester.gui.MoveTo({806, 200});
+	tester.gui.Release();
+	CHECK_EQUAL(tester.actions.size(), 1u);
+	CHECK(tester.markers[1].isSelected);
+	CHECK_EQUAL(tester.markers[1].band.center, 100.0604e6);
+	// Also its edge
+	tester.markers[1].canSetEdges = true;
+	tester.gui.MoveTo({827, 200});
+	tester.gui.Press();
+	tester.gui.Frame();
+	tester.gui.Release();
+	CHECK_EQUAL(tester.markers[1].band.highEdge, 5'000.0);
+}
+
 TEST(BandsAreDraggedOnTheirGrid)
 {
 	BandOverlayTester tester;

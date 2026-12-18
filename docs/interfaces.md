@@ -494,8 +494,9 @@ class MixerInput final : public base::RefCounted
 {
 public:
 	void Write(std::span<const StereoSample> audio); // processing thread: never waits, what doesn't fit is dropped
-	void SetGain(float gain);                        // any thread; 0 = muted
-	float Fill() const;                              // any thread
+	void SetGain(float gain); // any thread; 0 = muted
+	void FadeOut(); // any thread: for good, whatever SetGain() says afterwards, before the input is removed
+	float Fill() const; // any thread
 };
 
 // Mixes all radios into the one output
@@ -506,6 +507,7 @@ public:
 
 	base::Ref<MixerInput> AddInput();
 	void RemoveInput(const MixerInput& input);
+	size_t InputCount() const;
 };
 
 }
@@ -930,7 +932,7 @@ void RadioPanel::DrawBody()
 
 - **Active source:** creates it, starts and stops it, and connects the spectrum, the demodulators and the recorder to its streams. There is always one: without any device it is the player. Play pressed while the source is still stopping is remembered, and the source starts as soon as it has stopped.
 - **Frequencies:** owns the SDR's tuner frequency, in whole Hz, and the converter, and calls `Tune()`. A new converter leaves the tuner where it is and changes the RF. With the player, it takes the centre frequency from the source instead, and passes an empty converter to all modules: a file already stores the RF. The converter key is greyed out, and the user's choice comes back with the next SDR.
-- **Demodulators:** adds them by their `TypeId()` in the middle of the span, gives them the new stream when the source changes, and removes them. `TuneBand()` tunes one of them, and the SDR with it as far as it takes; `MoveBand()`, for dragging in the spectrum, stops at the edge of the span and leaves the SDR where it is.
+- **Demodulators:** adds them by their `TypeId()` in the middle of the span, gives them the new stream when the source changes, and removes them. `TuneBand()` tunes one of them, and the SDR with it as far as it takes; `MoveBand()`, for dragging in the spectrum, stops at the edge of the span and leaves the SDR where it is. `SetBandEdge()` stops a dragged edge there too, also where the module moves the other edge with it, so that the span rule never has to move the centre during the drag.
 - **Selection:** one module is selected, the active source or a demodulator (`Select()`, `IsSelected()`, `SelectedDemodulator()`). A new demodulator is selected. When the selected one is removed, the last one that is left is, or else the source. There is no deselect.
 - **Span rules:** keeps every band inside the span, through `ITunable`.
 - **SDR lock:** holds it as long as a module needs it, see below.

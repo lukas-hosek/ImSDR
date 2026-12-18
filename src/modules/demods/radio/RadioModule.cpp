@@ -96,8 +96,9 @@ std::string RadioModule::ProposeBookmarkName() const
 
 void RadioModule::Close()
 {
-	// So that the rest of the audio fades out before the radio is removed from the mix
-	_output->SetGain(0);
+	// So that the rest of the audio fades out before the radio is removed from the mix. The thread may still apply
+	// settings, but they no longer change the gain.
+	_output->FadeOut();
 	_thread.Close();
 }
 

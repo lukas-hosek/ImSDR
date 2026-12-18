@@ -158,6 +158,9 @@ std::optional<BandOverlay::Hit> BandOverlay::HitAt(
 
 std::optional<BandAction> BandOverlay::Drag(const FrequencyAxis& axis, std::span<const BandMarker> markers)
 {
+	// A click only selects: a band off its grid would jump to it, and a hand that shakes would move it
+	if (!ImGui::IsMouseDragging(ImGuiMouseButton_Left))
+		return std::nullopt;
 	const BandMarker& marker = markers[_dragged->marker];
 	const float x = ImGui::GetIO().MousePos.x;
 	if (_dragged->part == Part::Center)
