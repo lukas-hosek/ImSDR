@@ -5,6 +5,7 @@
 #include "support/AllocationCounter.hpp"
 #include "support/Test.hpp"
 #include "support/TestContext.hpp"
+#include "support/TestStation.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -21,64 +22,22 @@ using modules::RadioProcessor;
 using modules::RadioSettings;
 using modules::StateUse;
 
-constexpr double kStationRate = 1e6;
-constexpr int kStationBlockSamples = 10'000; // 10 ms
+using Station = test::TestStation;
+constexpr double kStationRate = Station::kSampleRate;
+constexpr int kStationBlockSamples = Station::kBlockSamples;
 constexpr int kAudioPerBlock = 480;
-constexpr double kStationFrequency = 98.7e6;
-constexpr double kStationTone = 1000;
+constexpr double kStationFrequency = Station::kFrequency;
+constexpr double kStationTone = Station::kTone;
 
-// One FM station with a tone at full deviation, in the span of an SDR
-class Station final
-{
-public:
-	explicit Station(double sdrFrequency = 98.5e6) : sdrFrequency(sdrFrequency) {}
-
-	dsp::StreamInfo Info() const { return {.sampleRate = kStationRate, .maxBlockSamples = kStationBlockSamples}; }
-
-	base::Ref<dsp::Block> NextBlock()
-	{
-		const base::Ref<dsp::Block> block = _pool.TryAcquire();
-		block->Prepare({
-			.firstSample = _sampleCount,
-			.centerFrequency = converter.ToRf(converter.ToTuner(sdrFrequency)),
-			.converter = converter,
-		}, dsp::SampleFormat::Cf32, kStationBlockSamples);
-		for (std::complex<float>& sample : block->WritableSamples())
-		{
-			const double time = static_cast<double>(_sampleCount++) / kStationRate;
-			const double angle = 2 * std::numbers::pi * (kStationFrequency - sdrFrequency) * time +
-				75'000 / kStationTone * std::sin(2 * std::numbers::pi * kStationTone * time);
-			sample = {static_cast<float>(std::cos(angle)), static_cast<float>(std::sin(angle))};
-		}
-		return block;
-	}
-
-	// As a source does
-	void Begin() { stream.BeginRun(Info(), _pool); }
-	void End()
-	{
-		stream.EndRun(dsp::RunEnd::Stopped);
-		stream.ReleaseRun();
-	}
-
-	const double sdrFrequency;
-	dsp::Converter converter;
-	dsp::BlockStream stream;
-
-private:
-	dsp::BlockPool _pool{kStationBlockSamples * sizeof(std::complex<float>)};
-	const dsp::BlockPool::Reservation _reservation = _pool.Reserve(1);
-	uint64_t _sampleCount = 0;
-};
-
-// The amplitude of the station's tone in the left channel
-static double MeasureTone(std::span<const audio::StereoSample> audio)
+// The amplitude of the station's tone in one channel
+static double MeasureTone(std::span<const audio::StereoSample> audio,
+	float audio::StereoSample::* channel = &audio::StereoSample::left)
 {
 	std::complex<double> sum;
 	for (size_t i = 0; i < audio.size(); ++i)
 	{
 		const double angle = 2 * std::numbers::pi * kStationTone * static_cast<double>(i) / audio::kSampleRate;
-		sum += static_cast<double>(audio[i].left) * std::polar(1.0, -angle);
+		sum += static_cast<double>(audio[i].*channel) * std::polar(1.0, -angle);
 	}
 	return 2 * std::abs(sum) / static_cast<double>(audio.size());
 }
@@ -189,9 +148,77 @@ TEST(RadioStaysOnItsStationWhileTheConverterChanges)
 	}
 }
 
+// The broadcast has its tone on the left only, at 0.8 of the full deviation. With all of the deviation used, the
+// narrower filters cut enough of the signal to let some of the tone over to the right.
+TEST(RadioFindsTheStationsNameAndStereo)
+{
+	Station station(98.5e6, Station::Program::Broadcast);
+	ProcessorTester tester(station);
+	modules::SetFilterWidth(tester.control.settings, 250'000);
+	tester.processor.SetControl(tester.control);
+	std::vector<audio::StereoSample> heard = tester.Listen(250);
+	modules::RadioStatus status = tester.processor.LatestStatus();
+	CHECK(status.isStereo);
+	CHECK(status.rds.hasStationName);
+	CHECK_EQUAL(status.rds.programId, Station::kProgramId);
+	CHECK_EQUAL(dsp::RdsToUtf8(status.rds.stationName), Station::kStationName);
+	CHECK(status.rds.hasRadioText);
+	CHECK_EQUAL(dsp::RdsToUtf8(std::span(status.rds.radioText).first(status.rds.radioTextLength)), Station::kRadioText);
+	CHECK_NEAR(MeasureTone(heard), 0.8 * ExpectedLevel(0.7), 0.01);
+	CHECK(MeasureTone(heard, &audio::StereoSample::right) < 0.001);
+
+	// Another frequency may be another station. Stereo follows the pilot tone.
+	tester.control.frequency = kStationFrequency + 1'000;
+	tester.processor.SetControl(tester.control);
+	tester.Listen(1);
+	status = tester.processor.LatestStatus();
+	CHECK(!status.rds.hasStationName);
+	CHECK_EQUAL(status.rds.programId, 0);
+	CHECK(status.isStereo);
+	tester.control.frequency = kStationFrequency;
+	tester.processor.SetControl(tester.control);
+	tester.Listen(250);
+	CHECK(tester.processor.LatestStatus().rds.hasStationName);
+
+	// Other modes have neither
+	tester.control.settings.mode = RadioMode::Nfm;
+	tester.processor.SetControl(tester.control);
+	tester.Listen(250);
+	status = tester.processor.LatestStatus();
+	CHECK(!status.isStereo);
+	CHECK(!status.rds.hasStationName);
+	tester.control.settings.mode = RadioMode::Wfm;
+	tester.processor.SetControl(tester.control);
+	tester.Listen(250);
+	CHECK(tester.processor.LatestStatus().rds.hasStationName);
+
+	// Both can be turned off, and the station then sounds in mono
+	tester.control.settings.wfm.stereo = false;
+	tester.control.settings.wfm.rds = false;
+	tester.processor.SetControl(tester.control);
+	heard = tester.Listen(250);
+	status = tester.processor.LatestStatus();
+	CHECK(!status.isStereo);
+	CHECK(!status.rds.hasStationName);
+	CHECK_NEAR(MeasureTone(heard), 0.4 * ExpectedLevel(0.7), 0.01);
+	CHECK_NEAR(MeasureTone(heard, &audio::StereoSample::right), 0.4 * ExpectedLevel(0.7), 0.01);
+	tester.control.settings.wfm.stereo = true;
+	tester.control.settings.wfm.rds = true;
+	tester.processor.SetControl(tester.control);
+	tester.Listen(250);
+	status = tester.processor.LatestStatus();
+	CHECK(status.isStereo);
+	CHECK(status.rds.hasStationName);
+
+	tester.processor.StreamEnded(dsp::RunEnd::Stopped);
+	status = tester.processor.LatestStatus();
+	CHECK(!status.isStereo);
+	CHECK(!status.rds.hasStationName);
+}
+
 TEST(RadioAllocatesNothingWhileItReceives)
 {
-	Station station;
+	Station station(98.5e6, Station::Program::Broadcast);
 	ProcessorTester tester(station);
 	uint64_t allocations = 0;
 	for (int i = 0; i < 100; ++i)
@@ -204,6 +231,8 @@ TEST(RadioAllocatesNothingWhileItReceives)
 		modules::CurrentModeSettings(settings).squelch = i % 2 == 0 ? std::optional(-60.0f) : std::nullopt;
 		modules::CurrentModeSettings(settings).agc = static_cast<modules::AgcSpeed>(i % 3);
 		settings.wfm.deEmphasis = modules::kWfmDeEmphases[static_cast<size_t>(i / 3 % 3)];
+		settings.wfm.stereo = i / 7 % 2 == 0;
+		settings.wfm.rds = i / 11 % 2 == 0;
 		settings.am.detector = static_cast<modules::AmDetector>(i / 5 % 2);
 		settings.volume = static_cast<float>(i) / 100;
 		settings.label = std::string(static_cast<size_t>(i), 'x');
@@ -217,6 +246,20 @@ TEST(RadioAllocatesNothingWhileItReceives)
 		allocations += test::AllocationCount() - before;
 		tester.app.audioOut.Play(kAudioPerBlock);
 	}
+	// Long enough for stereo and the station's name
+	tester.control = {.frequency = kStationFrequency};
+	tester.processor.SetControl(tester.control);
+	for (int i = 0; i < 250; ++i)
+	{
+		const base::Ref<dsp::Block> block = station.NextBlock();
+		const uint64_t before = test::AllocationCount();
+		tester.processor.ApplySettings();
+		tester.processor.Process(*block);
+		tester.processor.LatestStatus();
+		allocations += test::AllocationCount() - before;
+		tester.app.audioOut.Play(kAudioPerBlock);
+	}
+	CHECK(tester.processor.LatestStatus().rds.hasStationName);
 	CHECK_EQUAL(allocations, 0u);
 	// The counter works
 	const uint64_t before = test::AllocationCount();
@@ -257,6 +300,38 @@ TEST(RadioModuleReceivesOnItsOwnThread)
 	const std::span<const audio::StereoSample> end = app.audioOut.Play(kAudioPerBlock);
 	CHECK(std::abs(end.back().left) == 0);
 	station.End();
+}
+
+TEST(RadioModuleNamesTheStation)
+{
+	Station station(98.5e6, Station::Program::Broadcast);
+	test::TestContext app;
+	RadioModule radio(app.context, 1);
+	radio.SetInput(&station.stream);
+	radio.SetCenter(kStationFrequency, {});
+	CHECK_EQUAL(radio.ProposeBookmarkName(), "98.7 MHz WFM");
+	station.Begin();
+	for (int i = 0; i < 250; ++i)
+	{
+		station.stream.Publish(station.NextBlock());
+		while (radio.Health().fill > 0)
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		app.audioOut.Play(kAudioPerBlock);
+	}
+	radio.Update();
+	CHECK(radio.Status().isStereo);
+	CHECK_EQUAL(radio.StationName(), "TEST FM");
+	CHECK_EQUAL(radio.RadioText(), Station::kRadioText);
+	CHECK_EQUAL(radio.ProposeBookmarkName(), "TEST FM");
+	station.End();
+	for (int i = 0; i < 2000 && radio.Status().rds.hasStationName; ++i)
+	{
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		radio.Update();
+	}
+	CHECK_EQUAL(radio.StationName(), "");
+	CHECK_EQUAL(radio.RadioText(), "");
+	CHECK_EQUAL(radio.ProposeBookmarkName(), "98.7 MHz WFM");
 }
 
 // The same frequency means another one at the tuner

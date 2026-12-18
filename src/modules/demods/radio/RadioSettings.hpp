@@ -33,6 +33,8 @@ struct WfmSettings
 {
 	ModeSettings common{.lowEdge = -100'000, .highEdge = 100'000};
 	double deEmphasis = 50; // µs, 0 = off
+	bool stereo = true; // while the station sends a pilot tone
+	bool rds = true;
 
 	bool operator==(const WfmSettings&) const = default;
 };

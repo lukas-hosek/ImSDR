@@ -11,7 +11,6 @@
 namespace dsp
 {
 
-constexpr size_t kComplexPerVector = base::Float8::kSize / 2;
 constexpr double kWholeTurn = 0x1p64;
 
 static uint64_t ToPhase(double turns)
@@ -47,7 +46,7 @@ void FrequencyShifter::Process(std::span<const std::complex<float>> input, std::
 		const std::complex<float> first = ToRotation(_phase);
 		const base::Float8 firstRepeated = base::Float8::Repeat(first);
 		size_t i = 0;
-		for (; i + kComplexPerVector <= count; i += kComplexPerVector)
+		for (; i + base::Float8::kComplexSize <= count; i += base::Float8::kComplexSize)
 		{
 			const base::Float8 rotation = ComplexMultiply(base::Float8::Load(&_rotations[i]), firstRepeated);
 			ComplexMultiply(base::Float8::Load(&input[i]), rotation).Store(output + i);

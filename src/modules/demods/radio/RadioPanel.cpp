@@ -106,6 +106,7 @@ void RadioPanel::DrawBody()
 	DrawAutomaticGain(settings);
 	DrawVolume(settings);
 	DrawAudioLevel();
+	DrawRds();
 	if (_radio.IsSpanTooNarrow())
 		bevel::Form::Caption("Silent: the filter is wider than the span");
 	if (settings != _radio.Settings())
@@ -165,6 +166,19 @@ void RadioPanel::DrawAudioLevel()
 		ToMeter(gain * level.peak, kAudioMeterRange));
 }
 
+// "RDS · CITY FM · Morning show"
+void RadioPanel::DrawRds()
+{
+	const std::string stationName = _radio.StationName();
+	if (stationName.empty())
+		return;
+	std::string caption = "RDS · " + stationName;
+	const std::string radioText = _radio.RadioText();
+	if (!radioText.empty())
+		caption += " · " + radioText;
+	bevel::Form::Caption(caption.c_str());
+}
+
 void RadioPanel::DrawSettings()
 {
 	RadioSettings settings = _radio.Settings();
@@ -187,6 +201,10 @@ void RadioPanel::DrawModeSettings(RadioSettings& settings)
 		bevel::Form::Section("WFM");
 		ChoiceRow("De-emphasis", _wfmDeEmphasisKeys, kWfmDeEmphases, settings.wfm.deEmphasis, kColumn);
 		bevel::Form::Info(kWfmDeEmphasisHelp);
+		bevel::Form::Row("Stereo", kColumn);
+		_stereoBox.Render(settings.wfm.stereo, settings.wfm.stereo ? "on" : "off");
+		bevel::Form::Row("RDS", kColumn);
+		_rdsBox.Render(settings.wfm.rds, settings.wfm.rds ? "on" : "off");
 		break;
 	case RadioMode::Nfm:
 	{

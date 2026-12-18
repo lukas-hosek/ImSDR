@@ -10,8 +10,6 @@
 namespace dsp
 {
 
-constexpr size_t kComplexPerVector = base::Float8::kSize / 2;
-
 SignalLevel MeasureLevel(std::span<const std::complex<float>> samples)
 {
 	if (samples.empty())
@@ -19,7 +17,7 @@ SignalLevel MeasureLevel(std::span<const std::complex<float>> samples)
 	base::Float8 powers;
 	base::Float8 peaks;
 	size_t i = 0;
-	for (; i + kComplexPerVector <= samples.size(); i += kComplexPerVector)
+	for (; i + base::Float8::kComplexSize <= samples.size(); i += base::Float8::kComplexSize)
 	{
 		const base::Float8 values = base::Float8::Load(&samples[i]);
 		powers = MultiplyAdd(values, values, powers);

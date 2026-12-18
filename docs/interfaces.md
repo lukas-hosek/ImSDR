@@ -51,7 +51,7 @@ public:
 ```
 
 - **Settings** travel from the main thread to the module. The main thread keeps the master copy and is the only writer.
-- **Status** travels back. Status structs contain no `std::string`, because the processing thread would have to allocate. Text goes into a `base::FixedString<N>`.
+- **Status** travels back. Status structs contain no `std::string`, because the processing thread would have to allocate. Text goes into a `base::FixedString<N>`, or a fixed array such as those of `dsp::RdsText`.
 - **One-shot actions**, such as a jump in the player or a press of REC, are a counter plus an argument in the settings message. The module acts when the counter changes, so nothing happens twice.
 
 ### Blocks and streams
@@ -775,6 +775,8 @@ struct WfmSettings
 {
 	ModeSettings common{.lowEdge = -100'000, .highEdge = 100'000};
 	double deEmphasis = 50; // µs, 0 = off
+	bool stereo = true; // while the station sends a pilot tone
+	bool rds = true;
 };
 
 struct RadioSettings
@@ -800,6 +802,13 @@ struct RadioControl
 	dsp::Converter converter; // that gave this frequency
 };
 
+// What the processor finds in the signal, through a TripleBuffer. Fixed arrays, without std::string.
+struct RadioStatus
+{
+	bool isStereo = false;
+	dsp::RdsText rds; // the station's code, name and radio text, in RDS's own characters
+};
+
 // All the DSP of one radio, from the samples of the DSP stream to the audio. Tests call it directly.
 class RadioChain final
 {
@@ -809,6 +818,9 @@ public:
 	// offset: the radio's frequency, from the middle of the span. The settings may change from one call to the next.
 	std::span<const audio::StereoSample> Process(
 		std::span<const std::complex<float>> samples, double offset, const RadioSettings& settings);
+	bool IsStereo() const;
+	const dsp::RdsText& Rds() const;
+	void ForgetStation(); // after the radio was tuned
 };
 
 // Connects the chain to the stream, the settings and the mixer
@@ -818,6 +830,7 @@ public:
 	void SetControl(const RadioControl& control); // main thread
 	dsp::SignalLevel TakeAudioLevel(); // main thread
 	double SpanWidth() const; // main thread: Hz, 0 while no run is going
+	const RadioStatus& LatestStatus(); // main thread: as of the last block, empty while no run is going
 
 	// ... IBlockProcessor
 };
@@ -831,6 +844,9 @@ public:
 	void SetSettings(const RadioSettings& settings); // keeps the copy, hands it to the processor, wakes the thread
 	const dsp::SignalLevel& AudioLevel() const; // as of the last Update()
 	bool IsSpanTooNarrow() const; // then it is silent
+	const RadioStatus& Status() const; // as of the last Update()
+	std::string StationName() const; // in UTF-8, without the spaces at the end; empty while there is none
+	std::string RadioText() const;
 
 	// ... IDemodulator and ITunable
 
@@ -857,14 +873,9 @@ std::filesystem::path recordingFolder;
 std::string recordingName = "{date}_{label}_{freq}";
 bool recordOnlyWhenOpen = true; // leaves out everything while the squelch is closed, in one file
 
-// From the processor, through a TripleBuffer
-struct RadioStatus
-{
-	float signalDb = -120;
-	bool squelchOpen = false;
-	base::FixedString<8> stationName;
-	base::FixedString<64> radioText;
-};
+// In RadioStatus
+float signalDb = -120;
+bool squelchOpen = false;
 ```
 
 `RadioControl` also gets a `RecordingRequest`, and the module a `RecordingWriter` and `IRecordable`.

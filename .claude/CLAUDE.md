@@ -2,7 +2,7 @@
 
 Software-defined radio receiver for Linux, in C++23 with Dear ImGui. The binary is `imsdr`. The first supported hardware is the HackRF; a baseband file player is the second source.
 
-Status: the app plays SigMF recordings or receives with the HackRF, can be tuned, also through a converter, and shows the spectrum and waterfall. The sidebar has the settings of the HackRF or the player, and those of one radio, which receives WFM (in mono), NFM, AM, USB, LSB and CW, with squelch and AGC. There is no stereo, RDS, recording or saved settings yet. Keep this file up to date as that changes.
+Status: the app plays SigMF recordings or receives with the HackRF, can be tuned, also through a converter, and shows the spectrum and waterfall. The sidebar has the settings of the HackRF or the player, and those of one radio, which receives WFM in stereo with RDS, NFM, AM, USB, LSB and CW, with squelch and AGC. There is no recording or saved settings yet. Keep this file up to date as that changes.
 
 The first version is being built on the branch `impl`, following `docs/plan.md`: the order of the steps, their checks, the rules for working through them, and the progress. Read it before continuing the implementation.
 

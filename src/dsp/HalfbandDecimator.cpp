@@ -12,7 +12,6 @@
 namespace dsp
 {
 
-constexpr size_t kComplexPerVector = base::Float8::kSize / 2;
 // The shortest filters stay up to 8 dB behind their design
 constexpr double kDesignStopbandDb = 86;
 
@@ -20,7 +19,8 @@ HalfbandDecimator::HalfbandDecimator(double passband, int maxInputSamples)
 	: _coefficients(DesignHalfband(passband, kDesignStopbandDb))
 {
 	// Vectors may read up to one vector behind the end
-	const size_t size = 2 * _coefficients.size() + static_cast<size_t>(maxInputSamples) / 2 + 1 + kComplexPerVector;
+	const size_t size =
+		2 * _coefficients.size() + static_cast<size_t>(maxInputSamples) / 2 + 1 + base::Float8::kComplexSize;
 	_even.Reset(size);
 	_odd.Reset(size);
 	Reset();
@@ -41,14 +41,14 @@ void HalfbandDecimator::Split(std::span<const std::complex<float>> input)
 	size_t i = 0;
 	if (_isNextOdd && !input.empty())
 		_odd[_oddCount++] = input[i++];
-	for (; i + 2 * kComplexPerVector <= input.size(); i += 2 * kComplexPerVector)
+	for (; i + 2 * base::Float8::kComplexSize <= input.size(); i += 2 * base::Float8::kComplexSize)
 	{
 		const auto [even, odd] = base::SplitEvenOdd(base::Float8::Load(&input[i]),
-			base::Float8::Load(&input[i + kComplexPerVector]));
+			base::Float8::Load(&input[i + base::Float8::kComplexSize]));
 		even.Store(&_even[_evenCount]);
 		odd.Store(&_odd[_oddCount]);
-		_evenCount += kComplexPerVector;
-		_oddCount += kComplexPerVector;
+		_evenCount += base::Float8::kComplexSize;
+		_oddCount += base::Float8::kComplexSize;
 	}
 	for (; i + 2 <= input.size(); i += 2)
 	{
@@ -80,11 +80,11 @@ int HalfbandDecimator::Process(std::span<const std::complex<float>> input, std::
 		return sum;
 	};
 	size_t i = 0;
-	for (; i + kComplexPerVector <= outputCount; i += kComplexPerVector)
+	for (; i + base::Float8::kComplexSize <= outputCount; i += base::Float8::kComplexSize)
 		calculate(i).Store(output + i);
 	if (i < outputCount)
 	{
-		std::array<std::complex<float>, kComplexPerVector> last;
+		std::array<std::complex<float>, base::Float8::kComplexSize> last;
 		calculate(i).Store(last.data());
 		std::copy_n(last.begin(), outputCount - i, output + i);
 	}

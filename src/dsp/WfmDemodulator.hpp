@@ -6,6 +6,7 @@
 #include "dsp/DeEmphasis.hpp"
 #include "dsp/FmDemodulator.hpp"
 #include "dsp/Resampler.hpp"
+#include "dsp/StereoDecoder.hpp"
 
 #include <complex>
 #include <span>
@@ -24,16 +25,23 @@ public:
 	explicit WfmDemodulator(int maxInputSamples);
 
 	void SetDeEmphasis(double seconds) { _deEmphasis.SetTimeConstant(seconds); }
+	void SetStereo(bool isOn) { _stereo.SetEnabled(isOn); }
+	bool IsStereo() const { return _stereo.IsStereo(); }
 	// Left is the real part, right the imaginary part, and 1 the station's full deviation. Returns how many samples it
 	// wrote.
 	int Process(std::span<const std::complex<float>> channel, std::complex<float>* audio);
+	// Of the last call: the demodulated signal with everything the station sends, at the channel's rate
+	std::span<const float> Multiplex() const { return _levels.Span().first(_multiplexSamples); }
+	void Reset(); // starts again from nothing, with a step in the audio if it was in stereo
 
 	int MaxOutputSamples() const { return _audioFilter.MaxOutputSamples(); }
 
 private:
 	FmDemodulator _fm;
 	base::AlignedBuffer<float> _levels;
-	base::AlignedBuffer<std::complex<float>> _multiplex;
+	size_t _multiplexSamples = 0;
+	StereoDecoder _stereo{kChannelRate};
+	base::AlignedBuffer<std::complex<float>> _channels;
 	Resampler _audioFilter;
 	DeEmphasis _deEmphasis{kAudioRate};
 };

@@ -22,6 +22,13 @@ struct RadioControl
 	dsp::Converter converter; // that gave this frequency
 };
 
+// What the processor finds in the signal
+struct RadioStatus
+{
+	bool isStereo = false;
+	dsp::RdsText rds;
+};
+
 // The half of the radio that runs on its processing thread
 class RadioProcessor final : public IBlockProcessor
 {
@@ -33,6 +40,8 @@ public:
 	// Of the audio before the volume. The peak is that since the last call. Zero while no run is going.
 	dsp::SignalLevel TakeAudioLevel() { return _audioLevel.Take(); }
 	double SpanWidth() const { return _spanWidth.load(std::memory_order_relaxed); } // Hz, 0 while no run is going
+	// As of the last block. Empty while no run is going.
+	const RadioStatus& LatestStatus();
 
 	void ApplySettings() override;
 	void StreamStarted(const dsp::StreamInfo& stream) override;
@@ -45,7 +54,9 @@ private:
 	const base::Ref<audio::MixerInput> _output;
 	LevelRelay _audioLevel;
 	std::atomic<double> _spanWidth = 0;
+	base::TripleBuffer<RadioStatus> _status;
 	std::optional<RadioChain> _chain;
+	double _stationFrequency = 0; // that the chain knows about
 };
 
 } // namespace modules

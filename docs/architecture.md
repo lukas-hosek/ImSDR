@@ -208,8 +208,8 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 One chain for each radio, on its own thread. All rates are exact, whatever the source's rate is:
 
 1. `dsp::DownConverter` moves the radio's frequency to the middle, divides the rate by a power of two and brings it to that of the channel with a resampler. It does this in short pieces that stay in the CPU's fast caches.
-2. `dsp::BandFilter` keeps what is between the two edges of the band. It can change them while it runs.
-3. The demodulator makes audio of it, at exactly 48 kHz by the clock of the signal.
+2. `dsp::BandFilter` keeps what is between the two edges of the band. It can change them while it runs. It designs the taps of a `dsp::FirFilter`, which the matched filter of RDS also uses.
+3. The demodulator makes audio of it, at exactly 48 kHz by the clock of the signal. In WFM, stereo and RDS take what the FM demodulator gives first, the multiplex.
 4. In AM, SSB and CW the automatic gain brings it to the same loudness, and the squelch fades it in and out.
 
 | | WFM | NFM | AM | USB, LSB | CW |
@@ -218,7 +218,7 @@ One chain for each radio, on its own thread. All rates are exact, whatever the s
 | Filter keys | 150, 200, 250 kHz | 8, 12.5, 16, 25 kHz | 6, 9, 12 kHz | 1.8, 2.4, 2.7, 3.0 kHz | 100, 250, 500 Hz, 1 kHz |
 | Filter falls off within | 30 kHz | 300 Hz | 300 Hz | 300 Hz | 100 Hz |
 | Demodulator | The phase from one sample to the next. 75 kHz of deviation is the full scale | The same, with 5 kHz | The envelope, or the part in phase with the carrier (sync) | The real part | The real part, after moving the carrier up by the pitch |
-| Audio | Up to 15 kHz; the pilot tone at 19 kHz is gone | 300 Hz to 3 kHz. Without de-emphasis up to the filter's edge, and without the sub-audio cut from 0 Hz | The carrier's average is taken away | What the filter keeps | A tone at the pitch, 500 to 800 Hz |
+| Audio | Stereo while the station sends a pilot tone. Up to 15 kHz; the pilot tone at 19 kHz is gone | 300 Hz to 3 kHz. Without de-emphasis up to the filter's edge, and without the sub-audio cut from 0 Hz | The carrier's average is taken away | What the filter keeps | A tone at the pitch, 500 to 800 Hz |
 | De-emphasis | 50 µs, 75 µs or off, within 0.1 dB of the analog network | 750 µs or off, the same at 1 kHz | | | |
 | Automatic gain | | | Off, slow or fast | Off, slow or fast | Off, slow or fast |
 
@@ -264,6 +264,31 @@ The carrier is the average of the detected signal over about 30 ms, through two 
 - The envelope is `|x|`. It is simple and never loses the carrier, but where the carrier fades below the sidebands it distorts.
 - Sync locks a PLL to the carrier and takes the part of the signal in phase with it. This keeps the audio clean through fades. The loop has a bandwidth of 30 Hz and its error is measured against the carrier's level, so that noise in a fade barely moves it.
 - The loop finds a carrier up to 3 kHz away by itself: if the part in phase is less than half of the signal over 20 ms, it isn't locked, and it jumps to the average frequency of the signal near the carrier, below 500 Hz.
+
+### Stereo
+
+The FM demodulator of WFM gives the multiplex at 384 kHz: the sum of both channels up to 15 kHz, the pilot tone at 19 kHz, their difference on a carrier at 38 kHz without the carrier itself, and the RDS at 57 kHz. `dsp::StereoDecoder` makes left and right of it, before the audio resampler, which keeps only the audio.
+
+- A PLL follows the pilot tone once for each 32 samples, with a bandwidth of 10 Hz. Its error is measured against the pilot's usual level, 9 % of the deviation, so that without a pilot, noise hardly moves it: after a minute of noise it still finds a pilot within 0.1 s.
+- The audio is stereo while the setting is on and the pilot's part in phase with the loop, averaged at 5 Hz, is above 3 %, with less than half of that across. It goes back to mono below 2 %, or when the part across is more than that in phase. In between it stays as it is, so that it doesn't flicker. Each switch blends over 20 ms.
+- The difference is the multiplex times the doubled pilot's carrier. The discriminator weakens 38 kHz by 0.14 dB against the audio near 0 Hz, which would leave −42 dB of each channel in the other one, so the difference is made louder by as much.
+- A station that uses all of its deviation for one channel loses some of its sidebands in the 200 kHz filter: about −41 dB of that channel then gets into the other one. With the 250 kHz filter, or at the levels of real programmes, it is below −55 dB.
+- Retuning doesn't reset the decoder: it follows another station's pilot by itself, and blends when that decides otherwise. A switch of mode resets it while the audio is silent.
+- There is no stereo indicator in the radio's window. Whether it is stereo is in the radio's status.
+
+### RDS
+
+`dsp::RdsDemodulator` makes bits of the RDS in the multiplex, and `dsp::RdsDecoder` puts together what they say.
+
+- The subcarrier at 57 kHz is moved to 0 Hz, down to a rate of 19 kHz and filtered to ±2.4 kHz. A filter matched to the shape of the transmitter's chips follows, 65 taps long: its spectrum is cos(πf / (4 × 1187.5 Hz)) up to 2375 Hz.
+- A Costas loop with a bandwidth of 20 Hz finds the subcarrier's phase, without the pilot, so that it works also where the station's RDS isn't tied to it.
+- The Gardner method finds the middle of each chip, with 8 samples for each. A bit is two chips of opposite sign. Which two belong together is decided by which pairing has kept the larger differences recently. The bits are sent as the difference to the bit before.
+- At a carrier to noise ratio of 20 dB there are no bit errors, and up to ±100 ppm off the nominal bit rate are no problem.
+- The decoder finds the blocks by their check bits: what is left after dividing the 26 bits by the check polynomial is the block's offset word. Two blocks in the right order at the right distance start it. More than 20 blocks with errors, less those without, make it search again. Errors are only found, not corrected.
+- Group 0 brings the station's name in 4 segments, groups 2A and 2B the radio text in 16 segments of 4 or 2 characters. Each segment, and the station's code, counts only once it has come twice in a row the same, so that a rare error that the check bits miss never shows. A new code means another station, and everything else is forgotten.
+- The station toggles a flag with each new radio text. The old text stays until the new one is complete: every segment up to its end, a carriage return, or all 16.
+- The characters are those of RDS's table in IEC 62106, which `dsp::RdsToUtf8` converts. Those it doesn't define become spaces.
+- Retuning by any amount, a switch of mode and the end of a run forget all of it. While a run goes on, the radio's status holds what has come so far. The radio's window shows "RDS · name · text" under the meter, broken into lines where needed, and a bookmark of the radio proposes the station's name.
 
 ## Audio
 

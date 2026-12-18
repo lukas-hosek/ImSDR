@@ -11,6 +11,8 @@
 #include "dsp/Fader.hpp"
 #include "dsp/FrequencyShifter.hpp"
 #include "dsp/NfmDemodulator.hpp"
+#include "dsp/RdsDecoder.hpp"
+#include "dsp/RdsDemodulator.hpp"
 #include "dsp/SignalLevel.hpp"
 #include "dsp/Squelch.hpp"
 #include "dsp/StreamReader.hpp"
@@ -37,6 +39,11 @@ public:
 		std::span<const std::complex<float>> samples, double offset, const RadioSettings& settings);
 	// Of the audio of the last call: the average of both channels, and the higher peak
 	const dsp::SignalLevel& AudioLevel() const { return _audioLevel; }
+	// WFM only
+	bool IsStereo() const { return _mode == RadioMode::Wfm && _wfm.IsStereo(); }
+	const dsp::RdsText& Rds() const { return _rdsDecoder.Text(); }
+	// After the radio was tuned: forgets what the station has sent by RDS
+	void ForgetStation();
 
 private:
 	// Decisions such as opening the squelch are made after each piece. So short that they happen at once, and counted
@@ -71,6 +78,9 @@ private:
 	dsp::DownConverter _wideConverter;
 	dsp::BandFilter _wideFilter;
 	dsp::WfmDemodulator _wfm;
+	bool _isRdsOn = false;
+	dsp::RdsDemodulator _rdsDemodulator;
+	dsp::RdsDecoder _rdsDecoder;
 	// The others, at the audio's rate
 	dsp::DownConverter _narrowConverter;
 	dsp::BandFilter _narrowFilter;

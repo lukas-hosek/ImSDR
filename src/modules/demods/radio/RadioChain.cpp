@@ -47,6 +47,7 @@ RadioChain::RadioChain(const dsp::StreamInfo& stream)
 		  stream.sampleRate, dsp::WfmDemodulator::kChannelRate, kWfmPassband, static_cast<int>(_pieceSamples)),
 	  _wideFilter(dsp::WfmDemodulator::kChannelRate, kWfmTransition, _wideConverter.MaxOutputSamples()),
 	  _wfm(_wideConverter.MaxOutputSamples()),
+	  _rdsDemodulator(dsp::WfmDemodulator::kChannelRate, _wideConverter.MaxOutputSamples()),
 	  _narrowConverter(stream.sampleRate, audio::kSampleRate, kNarrowPassband, static_cast<int>(_pieceSamples)),
 	  _narrowFilter(audio::kSampleRate, kNarrowTransition, _narrowConverter.MaxOutputSamples()),
 	  _cwFilter(audio::kSampleRate, kCwTransition, _narrowConverter.MaxOutputSamples()),
@@ -74,9 +75,18 @@ void RadioChain::Switch(const RadioSettings& settings)
 	_isSwitching = false;
 	_settlingPieces = kSettlingPieces;
 	Apply(settings);
+	_wfm.Reset();
 	_am.Reset();
 	_gain.Reset();
 	_squelch.Reset();
+	ForgetStation();
+}
+
+// Stereo follows another station by itself, and gradually, so that it doesn't click
+void RadioChain::ForgetStation()
+{
+	_rdsDemodulator.Reset();
+	_rdsDecoder.Reset();
 }
 
 void RadioChain::Apply(const RadioSettings& settings)
@@ -95,6 +105,10 @@ void RadioChain::Apply(const RadioSettings& settings)
 	case RadioMode::Wfm:
 		_wideFilter.SetEdges(_edges.low, _edges.high);
 		_wfm.SetDeEmphasis(settings.wfm.deEmphasis / 1e6);
+		_wfm.SetStereo(settings.wfm.stereo);
+		if (_isRdsOn && !settings.wfm.rds)
+			ForgetStation();
+		_isRdsOn = settings.wfm.rds;
 		break;
 	case RadioMode::Nfm:
 		_narrowFilter.SetEdges(_edges.low, _edges.high);
@@ -178,7 +192,12 @@ std::span<std::complex<float>> RadioChain::CutOutChannel(std::span<const std::co
 int RadioChain::Demodulate(std::span<std::complex<float>> channel, std::complex<float>* audio)
 {
 	if (_mode == RadioMode::Wfm)
-		return _wfm.Process(channel, audio);
+	{
+		const int count = _wfm.Process(channel, audio);
+		if (_isRdsOn)
+			_rdsDecoder.Process(_rdsDemodulator.Process(_wfm.Multiplex()));
+		return count;
+	}
 
 	const std::span<float> mono = _mono.Span().first(channel.size());
 	const std::span<float> levels = _levels.Span().first(channel.size());

@@ -6,15 +6,19 @@
 #include "base/AlignedBuffer.hpp"
 #include "dsp/DcBlock.hpp"
 #include "dsp/HalfbandDecimator.hpp"
+#include "dsp/RdsDecoder.hpp"
+#include "dsp/RdsDemodulator.hpp"
 #include "dsp/Resampler.hpp"
 #include "dsp/SampleConversion.hpp"
 #include "dsp/SignalLevel.hpp"
+#include "dsp/StereoDecoder.hpp"
 #include "modules/demods/radio/RadioChain.hpp"
 
 #include <chrono>
 #include <complex>
 #include <cstdio>
 #include <format>
+#include <numbers>
 #include <random>
 
 namespace tools
@@ -99,11 +103,40 @@ static void MeasureRadio()
 	}
 }
 
+// What only a broadcast station needs, while it sends stereo
+static void MeasureBroadcast()
+{
+	constexpr double kMultiplexRate = dsp::WfmDemodulator::kChannelRate;
+	// 10 ms, a whole number of periods of the pilot, so that the block may repeat
+	constexpr int kMultiplexSamples = 3'840;
+	base::AlignedBuffer<float> multiplex(kMultiplexSamples);
+	for (int i = 0; i < kMultiplexSamples; ++i)
+	{
+		const double time = i / kMultiplexRate;
+		const double pilot = 2 * std::numbers::pi * 19'000 * time;
+		const double left = std::sin(2 * std::numbers::pi * 1'000 * time);
+		multiplex.Span()[static_cast<size_t>(i)] = static_cast<float>(0.4 * left * (1 + std::sin(2 * pilot))
+			+ 0.09 * std::sin(pilot) + 0.05 * std::sin(3 * pilot));
+	}
+	base::AlignedBuffer<Complex> channels(kMultiplexSamples);
+	dsp::StereoDecoder stereo(kMultiplexRate);
+	Measure("stereo decoder, in stereo", kMultiplexRate, kMultiplexSamples,
+		[&] { stereo.Process(multiplex.Span(), channels.Data()); });
+	if (!stereo.IsStereo())
+		std::printf("  but it didn't find the pilot tone, so it measured mono\n");
+
+	dsp::RdsDemodulator rdsDemodulator(kMultiplexRate, kMultiplexSamples);
+	dsp::RdsDecoder rdsDecoder;
+	Measure("RDS", kMultiplexRate, kMultiplexSamples,
+		[&] { rdsDecoder.Process(rdsDemodulator.Process(multiplex.Span())); });
+}
+
 } // namespace tools
 
 int main()
 {
 	tools::MeasureFrontEnd();
 	tools::MeasureRadio();
+	tools::MeasureBroadcast();
 	tools::MeasureAudio();
 }

@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** 16 of 36 steps done. Next step: 4.4.
+**Progress:** 17 of 36 steps done. Next step: 4.5.
 
 ## Rules for the work
 
@@ -86,7 +86,7 @@ At the end, a file plays with a live spectrum and waterfall.
   *Check:* tone distortion and noise against the numpy reference; no allocation while processing, checked by a test hook. The first audible station.
 - [x] **4.3 NFM, AM, USB, LSB, CW.** Filters with movable edges, AGC, squelch, sub-audio cut, sync AM.
   *Check:* each signal of the generated band gives its known audio; wrong sideband suppressed by 60 dB or more; switching modes doesn't click loudly or allocate.
-- [ ] **4.4 WFM stereo and RDS.** Pilot PLL, stereo decoding, RDS station name and radio text.
+- [x] **4.4 WFM stereo and RDS.** Pilot PLL, stereo decoding, RDS station name and radio text.
   *Check:* channel separation of 35 dB or more on the generated signal; exact RDS text, also with noise.
 - [ ] **4.5 The smaller options.** Tone squelch, noise blanker, auto notch, noise reduction, CW peak filter (plates J to J5).
   *Check:* a before-and-after measurement for each.
@@ -174,12 +174,19 @@ Made while planning, where the canvas leaves something open:
 | The second dial tunes the radio since step 4.2, and not only since 4.6 | Without it no station can be tuned in |
 | The app opens with one radio until step 5.1 | That step brings the keys to add and remove them |
 | The sidebar has a fixed width, and only the windows of the source and of the one radio, until step 5.1 | That step brings the splitter, the keys for the radios and the collapsed mode |
+| The radio's window has no stereo indicator | No plate shows one. The radio's status says whether it is stereo, for later use |
+| The Stereo and RDS boxes read "off" when they aren't ticked | Plate J shows "on" ticked, and the side panel on the controls page "off" unticked |
+| The RDS caption breaks into lines where it doesn't fit | Plate A shows one short line, but a radio text has up to 64 characters |
+| Each part of the station's name and radio text shows only once it has come twice the same | The check bits miss a few errors. A wrong character, even for a moment, looks broken |
+| The old radio text stays until the new one is complete | The canvas doesn't say. Half of each would be nonsense |
+| Any retuning forgets what came by RDS, but not stereo | The name must belong to the station heard. Stereo follows another station's pilot tone by itself, without a step in the audio |
 
 ## Checks for the user
 
 Things that can't be verified by a test or a screenshot. The list grows during the work.
 
 - [ ] Listen to each mode on real signals: clicks, AGC pumping, stereo image, squelch tails.
+- [ ] RDS of real stations: the name and text come, also those with accents, and a station that changes its name every few seconds looks right.
 - [ ] Unplug and replug the HackRF while it receives and while it records.
 - [ ] Feel of tuning, dragging, zooming and the wheel over the digits.
 - [ ] A real converter, if there is one.

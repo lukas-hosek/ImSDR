@@ -73,14 +73,75 @@ def de_emphasis(audio, rate, time_constant):
 	return result
 
 
-def receive_wfm(samples, rate, offset, filter_width=200_000, time_constant=50e-6):
-	"""A whole radio, with the mono audio of an FM station"""
-	channel_rate = 384_000
-	channel = down_convert(samples, rate, channel_rate, 140_000, offset)
-	channel = filter_band(channel, channel_rate, 30_000, -filter_width / 2, filter_width / 2)
-	levels = demodulate_fm(channel, channel_rate, 75_000)
-	audio = resampler.resample(levels, channel_rate, 48_000, 15_000, stopband=19_000)
-	return de_emphasis(audio, 48_000, time_constant).real
+WFM_CHANNEL_RATE = 384_000
+PILOT = 19_000
+PILOT_PIECE = 32
+PILOT_LOOP_BANDWIDTH = 10
+PILOT_SMOOTHING = 500
+PILOT_AVERAGE_CUTOFF = 5
+NOMINAL_PILOT = 0.09
+PILOT_FOR_STEREO = 0.03
+PILOT_FOR_MONO = 0.02
+STEREO_BLEND = 0.02
+
+
+def decode_stereo(multiplex, enabled=True):
+	"""Left and right as the real and the imaginary part, before the audio filter. The loop follows the pilot once for
+	each piece of 32 samples."""
+	rate = WFM_CHANNEL_RATE
+	piece_rate = rate / PILOT_PIECE
+	natural = 2 * np.pi * PILOT_LOOP_BANDWIDTH / piece_rate
+	phase_gain, frequency_gain = np.sqrt(2) * natural, natural ** 2
+	smoothing_share = 1 - np.exp(-2 * np.pi * PILOT_SMOOTHING / piece_rate)
+	average_share = 1 - np.exp(-2 * np.pi * PILOT_AVERAGE_CUTOFF / piece_rate)
+	turn = np.pi * 2 * PILOT / rate
+	difference_gain = np.float32(turn / np.sin(turn))
+	blend_step = np.float32(1 / (STEREO_BLEND * rate))
+	if not enabled:
+		return multiplex.astype(complex) * (1 + 1j)
+	phase = 0.0
+	frequency = 2 * np.pi * PILOT * PILOT_PIECE / rate
+	smoothed = average = 0j
+	stereo = False
+	blend = np.float32(0)
+	result = np.empty(len(multiplex), np.complex64)
+	steps = np.arange(PILOT_PIECE)
+	for start in range(0, len(multiplex), PILOT_PIECE):
+		piece = multiplex[start:start + PILOT_PIECE].astype(np.float64)
+		oscillator = np.exp(1j * (phase + frequency / PILOT_PIECE * steps[:len(piece)]))
+		# Step by step in single precision, as the decoder does
+		ramp = np.full(len(piece) + 1, blend_step if stereo else -blend_step, np.float32)
+		ramp[0] = blend
+		blends = np.clip(np.cumsum(ramp, dtype=np.float32)[1:], 0, 1)
+		blend = blends[-1]
+		doubled = (4 * oscillator.imag * oscillator.real).astype(np.float32)
+		difference = blends * difference_gain * doubled * piece.astype(np.float32)
+		result[start:start + len(piece)] = (piece + difference) + 1j * (piece - difference)
+		if len(piece) < PILOT_PIECE:
+			break
+		mixed = np.sum(piece * oscillator.conj()) / PILOT_PIECE
+		smoothed += smoothing_share * (mixed - smoothed)
+		pilot = 1j * smoothed
+		error = np.clip(pilot.imag / (NOMINAL_PILOT / 2), -1, 1)
+		frequency += frequency_gain * error
+		phase = np.remainder(phase + frequency + phase_gain * error, 2 * np.pi)
+		average += average_share * (pilot - average)
+		in_phase, crosswise = 2 * average.real, 2 * abs(average.imag)
+		if not stereo:
+			stereo = in_phase > PILOT_FOR_STEREO and crosswise < in_phase / 2
+		else:
+			stereo = in_phase > PILOT_FOR_MONO and crosswise < in_phase
+	return result
+
+
+def receive_wfm(samples, rate, offset, filter_width=200_000, time_constant=50e-6, stereo=True):
+	"""A whole radio, with the audio of an FM station: left in the real part, right in the imaginary part"""
+	channel = down_convert(samples, rate, WFM_CHANNEL_RATE, 140_000, offset)
+	channel = filter_band(channel, WFM_CHANNEL_RATE, 30_000, -filter_width / 2, filter_width / 2)
+	levels = demodulate_fm(channel, WFM_CHANNEL_RATE, 75_000)
+	channels = decode_stereo(levels, stereo)
+	audio = resampler.resample(channels, WFM_CHANNEL_RATE, 48_000, 15_000, stopband=19_000)
+	return de_emphasis(audio, 48_000, time_constant)
 
 
 AUDIO_RATE = 48_000

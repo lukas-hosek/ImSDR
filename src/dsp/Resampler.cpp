@@ -13,7 +13,6 @@
 namespace dsp
 {
 
-constexpr size_t kComplexPerVector = base::Float8::kSize / 2;
 // Between them, the coefficients are interpolated. The error of that is below -85 dB.
 constexpr int kFilterCount = 128;
 constexpr double kResamplerStopbandDb = 86;
@@ -31,7 +30,7 @@ Resampler::Resampler(double inputRate, double outputRate, double passband, doubl
 	assert(passband < stopband && stopband <= std::min(inputRate, outputRate) - passband);
 	const double cutoff = (passband + stopband) / 2 / inputRate;
 	const size_t length = static_cast<size_t>(KaiserLength(kResamplerStopbandDb, (stopband - passband) / inputRate));
-	_length = (length + kComplexPerVector - 1) / kComplexPerVector * kComplexPerVector;
+	_length = (length + base::Float8::kComplexSize - 1) / base::Float8::kComplexSize * base::Float8::kComplexSize;
 
 	_filters.Reset((kFilterCount + 1) * _length);
 	const double reach = static_cast<double>(_length) / 2;
@@ -79,7 +78,7 @@ std::complex<float> Resampler::Interpolate(double position) const
 
 	base::Float8 sumBefore;
 	base::Float8 sumAfter;
-	for (size_t k = 0; k < _length; k += kComplexPerVector)
+	for (size_t k = 0; k < _length; k += base::Float8::kComplexSize)
 	{
 		const base::Float8 samples = base::Float8::Load(&_samples[first + k]);
 		sumBefore = MultiplyAdd(samples, base::Float8::LoadTwice(before + k), sumBefore);

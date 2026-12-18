@@ -61,8 +61,36 @@ std::expected<void, std::string> RadioModule::LoadState(std::string_view json, S
 	return {};
 }
 
+void RadioModule::Update()
+{
+	_audioLevel = _processor.TakeAudioLevel();
+	_status = _processor.LatestStatus();
+}
+
+static std::string RdsTextWithoutEnd(std::span<const uint8_t> characters)
+{
+	std::string text = dsp::RdsToUtf8(characters);
+	text.erase(text.find_last_not_of(' ') + 1);
+	return text;
+}
+
+std::string RadioModule::StationName() const
+{
+	return _status.rds.hasStationName ? RdsTextWithoutEnd(_status.rds.stationName) : "";
+}
+
+std::string RadioModule::RadioText() const
+{
+	const dsp::RdsText& rds = _status.rds;
+	return rds.hasRadioText ? RdsTextWithoutEnd(std::span(rds.radioText).first(rds.radioTextLength)) : "";
+}
+
+// The name that the station sends, if it does
 std::string RadioModule::ProposeBookmarkName() const
 {
+	const std::string stationName = StationName();
+	if (!stationName.empty())
+		return stationName;
 	return std::format("{} {}", base::MegahertzText(_control.frequency), ModeName(Settings().mode));
 }
 

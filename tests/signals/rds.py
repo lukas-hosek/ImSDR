@@ -18,36 +18,39 @@ def check_word(information):
 	return remainder
 
 
-def group_bits(blocks):
-	"""Four 16-bit blocks to 104 bits, for a group of version A"""
+def group_bits(blocks, version_b=False):
+	"""Four 16-bit blocks to 104 bits. In version B, the third block repeats the station's code."""
 	bits = []
-	for information, offset in zip(blocks, ("A", "B", "C", "D")):
+	for information, offset in zip(blocks, ("A", "B", "C'" if version_b else "C", "D")):
 		word = information << 10 | (check_word(information) ^ OFFSET_WORDS[offset])
 		bits += [word >> shift & 1 for shift in range(25, -1, -1)]
 	return bits
 
 
-def station_bits(bit_count, program_id, station_name, radio_text, program_type=10):
-	"""Groups 0A (station name) and 2A (radio text) in turn"""
+def station_bits(bit_count, program_id, station_name, radio_text, program_type=10, text_flag=0, version_b=False):
+	"""Groups 0 (station name) and 2 (radio text) in turn. The text flag changes with each new text."""
 	name = station_name.ljust(8).encode("ascii")
 	text = radio_text.encode("ascii")
-	if len(text) < 64:
+	segment_length = 2 if version_b else 4
+	if len(text) < 16 * segment_length:
 		text += b"\r"
-	text = text.ljust(-(-len(text) // 4) * 4)
-	common = program_type << 5
+	text = text.ljust(-(-len(text) // segment_length) * segment_length)
+	common = program_type << 5 | int(version_b) << 11
 	bits = []
 	group = 0
 	while len(bits) < bit_count:
 		if group % 2 == 0:
 			segment = group // 2 % 4
 			music = 1 << 3
-			bits += group_bits([program_id, common | music | segment, NO_ALTERNATIVE_FREQUENCIES,
-				int.from_bytes(name[2 * segment:2 * segment + 2])])
+			third = program_id if version_b else NO_ALTERNATIVE_FREQUENCIES
+			bits += group_bits([program_id, common | music | segment, third,
+				int.from_bytes(name[2 * segment:2 * segment + 2])], version_b)
 		else:
-			segment = group // 2 % (len(text) // 4)
-			characters = text[4 * segment:4 * segment + 4]
-			bits += group_bits([program_id, 2 << 12 | common | segment,
-				int.from_bytes(characters[:2]), int.from_bytes(characters[2:])])
+			segment = group // 2 % (len(text) // segment_length)
+			characters = text[segment_length * segment:segment_length * (segment + 1)]
+			third = program_id if version_b else int.from_bytes(characters[:2])
+			bits += group_bits([program_id, 2 << 12 | common | text_flag << 4 | segment,
+				third, int.from_bytes(characters[-2:])], version_b)
 		group += 1
 	return np.array(bits[:bit_count])
 

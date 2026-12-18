@@ -13,7 +13,6 @@
 namespace dsp
 {
 
-constexpr size_t kComplexPerVector = base::Float8::kSize / 2;
 // A file with floats can contain anything. Some of the radio's filters would never get rid of an infinite value.
 constexpr float kHighestValue = 1e6f;
 
@@ -32,13 +31,13 @@ static void ConvertComponents(const Component* source, float scale, float offset
 	};
 
 	size_t i = 0;
-	for (; i + kComplexPerVector <= samples.size(); i += kComplexPerVector)
+	for (; i + base::Float8::kComplexSize <= samples.size(); i += base::Float8::kComplexSize)
 		convert(source + 2 * i, &samples[i]);
 
 	// The rest goes through arrays, so that nothing is read or written behind the end
 	const size_t rest = samples.size() - i;
 	std::array<Component, base::Float8::kSize> lastSource = {};
-	std::array<std::complex<float>, kComplexPerVector> lastSamples;
+	std::array<std::complex<float>, base::Float8::kComplexSize> lastSamples;
 	std::copy_n(source + 2 * i, 2 * rest, lastSource.begin());
 	convert(lastSource.data(), lastSamples.data());
 	std::copy_n(lastSamples.begin(), rest, samples.begin() + static_cast<std::ptrdiff_t>(i));

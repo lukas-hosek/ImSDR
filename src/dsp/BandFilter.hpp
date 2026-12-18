@@ -3,6 +3,7 @@
 #pragma once
 
 #include "base/AlignedBuffer.hpp"
+#include "dsp/FirFilter.hpp"
 
 #include <complex>
 #include <span>
@@ -20,18 +21,15 @@ public:
 
 	// In Hz, also negative. Each edge is in the middle of its transition, where the signal is halved.
 	void SetEdges(double low, double high);
-	void Process(std::span<std::complex<float>> samples);
-	void Reset(); // as if there had been silence before
+	void Process(std::span<std::complex<float>> samples) { _filter.Process(samples); }
+	void Reset() { _filter.Reset(); } // as if there had been silence before
 
 private:
 	double _sampleRate;
 	double _low = 0;
 	double _high = 0;
 	base::AlignedBuffer<float> _window;
-	// Of the filter: the real and the imaginary parts
-	base::AlignedBuffer<float> _real;
-	base::AlignedBuffer<float> _imaginary;
-	base::AlignedBuffer<std::complex<float>> _samples; // starts with those from the call before
+	FirFilter _filter;
 };
 
 } // namespace dsp

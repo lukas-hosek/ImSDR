@@ -33,6 +33,7 @@ private:
 	void DrawAutomaticGain(RadioSettings& settings);
 	void DrawVolume(RadioSettings& settings);
 	void DrawAudioLevel();
+	void DrawRds();
 	void DrawModeSettings(RadioSettings& settings);
 
 	RadioModule& _radio;
@@ -45,6 +46,8 @@ private:
 
 	// Popover
 	bevel::KeyGroup _wfmDeEmphasisKeys;
+	bevel::Checkbox _stereoBox{"stereo"};
+	bevel::Checkbox _rdsBox{"rds"};
 	bevel::KeyGroup _nfmDeEmphasisKeys;
 	bevel::Checkbox _subAudioBox{"sub-audio"};
 	bevel::KeyGroup _amDetectorKeys;

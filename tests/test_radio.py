@@ -215,12 +215,14 @@ def test_wfm_is_as_good_as_the_reference(run_dsp, carrier_to_noise, time_constan
 	rate, offset = 2_000_000, 400_000
 	signal = wfm_tone(1000, rate, offset=offset)
 	signal = signal + noise(len(signal)) / np.sqrt(2) * 10 ** (-carrier_to_noise / 20) * np.sqrt(rate / 200_000)
-	audio = receive(run_dsp, signal, rate, offset, de_emphasis=time_constant)[:, 0]
+	both = receive(run_dsp, signal, rate, offset, de_emphasis=time_constant)
 	expected = radio.receive_wfm(signal.astype(np.complex64), rate, offset, time_constant=time_constant / 1e6)
-	count = min(len(audio), len(expected))
-	assert abs(len(audio) - len(expected)) <= 1
+	count = min(len(both), len(expected))
+	assert abs(len(both) - len(expected)) <= 1
 	# It fades in at the start
-	assert np.abs(audio[4800:count] - expected[4800:count]).max() < 1e-5
+	assert np.abs(both[4800:count, 0] - expected[4800:count].real).max() < 1e-5
+	assert np.abs(both[4800:count, 1] - expected[4800:count].imag).max() < 1e-5
+	audio = both[:, 0]
 
 	level, rest = measure_tone(audio[4800:], 1000)
 	# The theory for FM with this deviation and filter. That is without the de-emphasis, which helps by almost 10 dB.
@@ -277,14 +279,16 @@ def test_radio_receives_the_generated_station(run_dsp, band_file):
 	samples = sigmf.from_bytes(band_file.with_suffix(".sigmf-data").read_bytes(), "ci16_le")
 	audio = receive(run_dsp, samples, band.SAMPLE_RATE, band.WFM.offset)
 	assert len(audio) == pytest.approx(band.DEFAULT_SECONDS * AUDIO_RATE, abs=1)
-	# The whole deviation is also for the pilot tone and the RDS, and each channel has half of the rest
-	expected = band.WFM.tones["amplitude"] * (1 - 0.09 - 0.05) / 2
-	rest = audio[4800:, 0]
-	for side in ("left", "right"):
-		amplitude, rest = split_tone(rest, band.WFM.tones[side])
+	# The whole deviation is also for the pilot tone and the RDS
+	expected = band.WFM.tones["amplitude"] * (1 - 0.09 - 0.05)
+	for channel, (side, other) in enumerate([("left", "right"), ("right", "left")]):
+		amplitude, rest = split_tone(audio[4800:, channel], band.WFM.tones[side])
 		assert db(amplitude / expected) == pytest.approx(0, abs=0.1)
-	# The pilot tone, the stereo signal and the RDS are gone
-	assert db(np.sqrt(np.mean(rest ** 2)) / expected) < -50
+		# In stereo, the other channel's tone is hardly there
+		crosstalk, rest = split_tone(rest, band.WFM.tones[other])
+		assert db(crosstalk / expected) < -50
+		# The pilot tone, what is left of the stereo signal, and the RDS are gone
+		assert db(np.sqrt(np.mean(rest ** 2)) / expected) < -55
 
 
 # NFM, AM, SSB and CW

@@ -43,7 +43,7 @@ From left to right, the top bar has the Play key, the source picker, the dial of
 - Quit cleanly when the window is closed
 
 ## A signal to look at
-`.venv/bin/python -m tests.signals.band <scratchpad>/band` writes a recording with one signal of every kind at 100 MHz. Pass its `.sigmf-meta` file to `start`, then click the Play key in the top left corner.
+`.venv/bin/python -m tests.signals.band <scratchpad>/band` writes a recording with one signal of every kind at 100 MHz. Pass its `.sigmf-meta` file to `start`, then click the Play key in the top left corner. The radio begins at 100 MHz. The player's span can't be moved, so tune the radio with the wheel over its dial's digits: the WFM station is at 99.4 MHz, six notches down on the 100 kHz digit. A few seconds later its window shows the RDS caption under the meter.
 
 ## Known quirks
 - The file dialog is a window of the desktop, not of the app. `shot` can't show it, and every command of `gui.py` takes the focus away from it. Open files with the argument instead.

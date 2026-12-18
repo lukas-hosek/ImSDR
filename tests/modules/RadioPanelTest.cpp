@@ -4,8 +4,11 @@
 #include "support/ImGuiTester.hpp"
 #include "support/Test.hpp"
 #include "support/TestContext.hpp"
+#include "support/TestStation.hpp"
 
+#include <chrono>
 #include <format>
+#include <thread>
 #include <imgui_bevel/Style.hpp>
 
 struct RadioPanelTester
@@ -172,12 +175,38 @@ TEST(RadioPanelHasAutomaticGainOnlyForAmplitudeModes)
 	}
 }
 
-TEST(RadioSettingsChangeDeEmphasis)
+// The station's name and radio text, under the meter
+TEST(RadioPanelShowsWhatTheStationSendsByRds)
+{
+	test::TestStation station(98.5e6, test::TestStation::Program::Broadcast);
+	RadioPanelTester tester;
+	tester.radio.SetInput(&station.stream);
+	tester.radio.SetCenter(test::TestStation::kFrequency, {});
+	station.Begin();
+	for (int i = 0; i < 250; ++i)
+	{
+		station.stream.Publish(station.NextBlock());
+		while (tester.radio.Health().fill > 0)
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+	tester.gui.Frame();
+	CHECK(tester.gui.ReadText().contains("RDS · TEST FM · Test 123"));
+	FindRows(tester);
+	station.End();
+	for (int i = 0; i < 2000 && tester.radio.Status().rds.hasStationName; ++i)
+	{
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		tester.gui.Frame();
+	}
+	CHECK(!tester.gui.ReadText().contains("RDS"));
+}
+
+TEST(RadioSettingsChangeDeEmphasisStereoAndRds)
 {
 	RadioPanelTester tester;
 	tester.showsSettings = true;
 	const std::vector<ImVec2> rows = tester.gui.FindControls({120, 0}, {120, 200});
-	CHECK_EQUAL(rows.size(), 1u);
+	CHECK_EQUAL(rows.size(), 3u);
 	const std::vector<ImVec2> keys = tester.gui.FindControls({110, rows[0].y}, {400, rows[0].y});
 	CHECK_EQUAL(keys.size(), modules::kWfmDeEmphases.size());
 	for (size_t i = 0; i < keys.size(); ++i)
@@ -193,7 +222,15 @@ TEST(RadioSettingsChangeDeEmphasis)
 		tester.gui.Frame();
 	CHECK(tester.gui.ReadText().contains("South Korea"));
 
-	tester.radio.SetSettings({.wfm = {.deEmphasis = 75}, .label = "Kitchen", .volume = 0.2f});
+	tester.gui.Click(rows[1]);
+	CHECK(!tester.radio.Settings().wfm.stereo);
+	CHECK(tester.radio.Settings().wfm.rds);
+	tester.gui.Click(rows[2]);
+	CHECK(!tester.radio.Settings().wfm.rds);
+	tester.gui.Click(rows[1]);
+	CHECK(tester.radio.Settings().wfm.stereo);
+
+	tester.radio.SetSettings({.wfm = {.deEmphasis = 75, .rds = false}, .label = "Kitchen", .volume = 0.2f});
 	const float buttonX = ImGui::GetIO().DisplaySize.x - 20;
 	const std::vector<ImVec2> buttons = tester.gui.FindControls({buttonX, 0}, {buttonX, 200});
 	CHECK_EQUAL(buttons.size(), 1u);

@@ -26,10 +26,15 @@ public:
 	const dsp::SignalLevel& AudioLevel() const { return _audioLevel; }
 	// Then the radio is silent
 	bool IsSpanTooNarrow() const;
+	// As of the last Update()
+	const RadioStatus& Status() const { return _status; }
+	// By RDS, without the spaces at the end. Empty while there is none.
+	std::string StationName() const;
+	std::string RadioText() const;
 
 	std::string_view TypeId() const override { return kTypeId; }
 	std::string Label() const override;
-	void Update() override { _audioLevel = _processor.TakeAudioLevel(); }
+	void Update() override;
 	std::string SaveState() const override;
 	std::expected<void, std::string> LoadState(std::string_view json, StateUse use) override;
 	std::string ProposeBookmarkName() const override;
@@ -51,6 +56,7 @@ private:
 	const int _number;
 	RadioControl _control; // the main thread's copy
 	dsp::SignalLevel _audioLevel;
+	RadioStatus _status;
 
 	const base::Ref<audio::MixerInput> _output;
 	RadioProcessor _processor;

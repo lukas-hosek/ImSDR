@@ -13,9 +13,13 @@
 #include "dsp/FrequencyShifter.hpp"
 #include "dsp/HalfbandDecimator.hpp"
 #include "dsp/NfmDemodulator.hpp"
+#include "dsp/RdsDecoder.hpp"
+#include "dsp/RdsDemodulator.hpp"
 #include "dsp/Resampler.hpp"
 #include "dsp/SampleConversion.hpp"
 #include "dsp/SignalLevel.hpp"
+#include "dsp/StereoDecoder.hpp"
+#include "dsp/WfmDemodulator.hpp"
 #include "io/SigMfReader.hpp"
 #include "modules/demods/radio/RadioChain.hpp"
 #include "modules/demods/radio/RadioSettingsJson.hpp"
@@ -23,6 +27,7 @@
 
 #include <algorithm>
 #include <array>
+#include <format>
 #include <ranges>
 #include <string_view>
 #include <vector>
@@ -147,17 +152,20 @@ static void RemoveEmphasis(const Arguments& arguments)
 
 // Everything a radio does, from the samples of the DSP stream to the audio
 // settings: the radio's, as JSON. Several, separated by |, take turns after every so many blocks.
+static modules::RadioSettings ParseRadioSettings(std::string_view text)
+{
+	auto parsed = modules::SettingsFromJson<modules::RadioSettings>(text);
+	if (!parsed)
+		throw std::runtime_error(parsed.error());
+	return modules::LimitRadioSettings(*parsed);
+}
+
 static void Receive(const Arguments& arguments)
 {
 	std::vector<modules::RadioSettings> settings;
 	const std::string texts = arguments.Text("settings");
 	for (const auto text : std::views::split(texts, '|'))
-	{
-		auto parsed = modules::SettingsFromJson<modules::RadioSettings>(std::string_view(text));
-		if (!parsed)
-			throw std::runtime_error(parsed.error());
-		settings.push_back(modules::LimitRadioSettings(*parsed));
-	}
+		settings.push_back(ParseRadioSettings(std::string_view(text)));
 	const int every = arguments.Integer("every");
 	modules::RadioChain chain({.sampleRate = arguments.Number("rate"), .maxBlockSamples = arguments.Integer("block")});
 	size_t blockCount = 0;
@@ -165,6 +173,98 @@ static void Receive(const Arguments& arguments)
 	{
 		const modules::RadioSettings& current = settings[blockCount++ / static_cast<size_t>(every) % settings.size()];
 		WriteBlock<audio::StereoSample>(chain.Process(samples, arguments.Number("offset"), current));
+	});
+}
+
+// What the tests learn about RDS
+struct RdsFound
+{
+	uint64_t bit = 0; // the last one before this state
+	int programId = 0;
+	std::string name; // empty while there is none
+	std::string text;
+};
+
+static RdsFound DescribeRds(const dsp::RdsText& rds)
+{
+	return {
+		.programId = rds.programId,
+		.name = rds.hasStationName ? dsp::RdsToUtf8(rds.stationName) : "",
+		.text = rds.hasRadioText ? dsp::RdsToUtf8(std::span(rds.radioText).first(rds.radioTextLength)) : "",
+	};
+}
+
+// From a radio over the whole signal, as JSON: what it found by RDS, the seconds after which the name and the text
+// were complete, and whether it was in stereo at the end
+static void ReceiveRds(const Arguments& arguments)
+{
+	const double rate = arguments.Number("rate");
+	const modules::RadioSettings settings = ParseRadioSettings(arguments.Text("settings"));
+	modules::RadioChain chain({.sampleRate = rate, .maxBlockSamples = arguments.Integer("block")});
+	uint64_t sampleCount = 0;
+	double nameAt = -1;
+	double textAt = -1;
+	ForEachBlock<Complex>(arguments, [&](std::span<const Complex> samples)
+	{
+		chain.Process(samples, arguments.Number("offset"), settings);
+		sampleCount += samples.size();
+		const double seconds = static_cast<double>(sampleCount) / rate;
+		if (nameAt < 0 && chain.Rds().hasStationName)
+			nameAt = seconds;
+		if (textAt < 0 && chain.Rds().hasRadioText)
+			textAt = seconds;
+	});
+	const RdsFound found = DescribeRds(chain.Rds());
+	const std::string json = std::format(
+		R"({{"programId":{},"name":{},"text":{},"nameAt":{},"textAt":{},"stereo":{}}})",
+		found.programId, modules::SettingsToJson(found.name), modules::SettingsToJson(found.text), nameAt, textAt,
+		chain.IsStereo());
+	WriteBlock<char>(json);
+}
+
+// The bits of RDS in a multiplex at the rate of a WFM channel, one byte each
+static void DemodulateRds(const Arguments& arguments)
+{
+	dsp::RdsDemodulator demodulator(dsp::WfmDemodulator::kChannelRate, arguments.Integer("block"));
+	ForEachBlock<float>(arguments, [&](std::span<const float> multiplex)
+	{
+		WriteBlock<uint8_t>(demodulator.Process(multiplex));
+	});
+}
+
+// Bits of RDS, one byte each, to a JSON list of each state of what was found
+static void DecodeRds(const Arguments& arguments)
+{
+	dsp::RdsDecoder decoder;
+	std::vector<RdsFound> states;
+	uint64_t bitCount = 0;
+	ForEachBlock<uint8_t>(arguments, [&](std::span<const uint8_t> bits)
+	{
+		for (const uint8_t bit : bits)
+		{
+			decoder.Process(std::span(&bit, 1));
+			++bitCount;
+			RdsFound found = DescribeRds(decoder.Text());
+			if (states.empty() || found.programId != states.back().programId || found.name != states.back().name
+				|| found.text != states.back().text)
+			{
+				found.bit = bitCount;
+				states.push_back(found);
+			}
+		}
+	});
+	WriteBlock<char>(modules::SettingsToJson(states));
+}
+
+// Left in the real part and right in the imaginary part, from a multiplex at the rate of a WFM channel
+static void DecodeStereo(const Arguments& arguments)
+{
+	dsp::StereoDecoder decoder(dsp::WfmDemodulator::kChannelRate);
+	ForEachBlock<float>(arguments, [&](std::span<const float> multiplex)
+	{
+		std::vector<Complex> channels(multiplex.size());
+		decoder.Process(multiplex, channels.data());
+		WriteBlock<Complex>(channels);
 	});
 }
 
@@ -258,13 +358,17 @@ static const Routines kRoutines = {
 	{"automatic_gain", ControlGain},
 	{"de_emphasis", RemoveEmphasis},
 	{"decimate", Decimate},
+	{"decode_rds", DecodeRds},
+	{"decode_stereo", DecodeStereo},
 	{"demodulate_am", DemodulateAm},
 	{"demodulate_fm", DemodulateFm},
 	{"demodulate_nfm", DemodulateNfm},
+	{"demodulate_rds", DemodulateRds},
 	{"down_convert", DownConvert},
 	{"measure_level", Measure},
 	{"read_sigmf", ReadSigMf},
 	{"receive", Receive},
+	{"receive_rds", ReceiveRds},
 	{"resample", Resample},
 	{"shift", Shift},
 };

@@ -19,6 +19,7 @@ class Float8 final
 {
 public:
 	static constexpr size_t kSize = 8;
+	static constexpr size_t kComplexSize = kSize / 2; // complex numbers of float
 
 	Float8() : _value(_mm256_setzero_ps()) {}
 	explicit Float8(float everywhere) : _value(_mm256_set1_ps(everywhere)) {}
