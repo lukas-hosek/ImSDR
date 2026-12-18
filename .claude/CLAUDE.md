@@ -59,6 +59,7 @@ The first version is being built on the branch `impl`, following `docs/plan.md`:
 - DSP routines have no scalar C++ version. Their reference is a Python/numpy implementation in `tests/`, which the tests compare with the C++ output. `imsdr_dsp_tool` runs one routine over a file for them (`tests/tools/DspTool.cpp`, fixture `run_dsp`). The references are in `tests/reference/`
 - `imsdr_gpu_tool` and `run_gpu` do the same for the GPU's compute shaders. Every such test runs on the real GPU and on `llvmpipe`, with Vulkan's validation on. The preset `thread` leaves them out
 - `build/tests/imsdr_hackrf_tool <seconds>` receives with the real HackRF and reports every lost sample. `tests/support/FakeHackRf.hpp` stands in for it in the tests
+- `imsdr_record_tool` records a known signal through a `RecordingWriter`. `tests/test_recording.py` kills it in the middle and fills its disk, a tmpfs of 1 MB in a user namespace that needs no root, and checks that the files can still be read. With `IMSDR_LARGE_TESTS=1` it also writes an RF64 file of 4.4 GB
 - `tests/support/AllocationCounter.hpp` counts the allocations of a thread. Use it to check that a processing thread doesn't allocate while it works
 - `tests/support/ImGuiTester.hpp` runs ImGui without a window, for tests that click, drag and type. It finds the controls along a line, reads the text and tells the colour at a point. imgui-bevel has no tests of its own, so its controls are tested here too
 - `build/tests/imsdr_benchmark` measures how much of a CPU core each DSP routine needs. Add new routines to it

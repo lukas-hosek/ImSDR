@@ -435,30 +435,81 @@ struct RecordingStart
 class RecordingWriter final
 {
 public:
+	explicit RecordingWriter(std::string threadName, FileOpener openFile = io::CreateRecordingFile); // tests open fakes
 	void SetTarget(const RecordingTarget& target); // for the next file
 
 	// Processing thread. None of these wait, allocate or touch a file.
-	void BeginFile(const RecordingStart& start);
+	void BeginFile(const RecordingStart& start); // ends the open file first
 	void BeginSegment(const RecordingStart& start);
 	bool Write(std::span<const std::byte> samples); // false if the buffer is full or the file failed
 	void EndFile();
 
 	void Update(); // fetches the status, which comes from the disk thread
-	const RecordingStatus& Status() const;
-	dsp::QueueHealth Health() const;
+	const RecordingStatus& Status() const; // requestId and Armed are the module's to fill in
+	dsp::QueueHealth Health() const; // since the file began
 
-	void Close(); // finish the open file, then end the thread
+	void Close(); // after the processing thread's last call: finishes the open file, then ends the thread
 	bool IsClosed() const;
 };
 
 }
 ```
 
-- The buffer holds 4 s of samples in the format that is written, so a slice needs far less of it than the full span. A few pieces of it always exist. The disk thread allocates the rest when a file begins, and frees it afterwards.
+- The buffer holds 4 s of samples in the format that is written, so a slice needs far less of it than the full span. It is made of pieces of about 1/16 s, from 64 KiB to 4 MiB. Four pieces of 64 KiB always exist. The disk thread makes the rest when a file begins, before it opens the file, and frees them once the processing thread has ended the file.
+- The processing thread fills a piece and passes it to the disk thread through an `SpscQueue`, and gets empty ones back through another. Both queues have room for every piece, so a push never fails. A piece carries what happens before its samples: the file or a segment begins. An empty piece carries that at once when a spare one is there, so the disk thread hears of a new file before its samples arrive.
+- `Write()` takes all the samples or none. A refused block counts as lost, and blocks refused one after another count as one gap, for `Health()` and `lostSamples`. The caller decides what a loss means: Radio's file continues, the recorder begins a segment.
+- Two `BeginSegment()` calls without samples between them become one: the later time and frequency, after the gaps of both.
+- When the file fails, `Write()` refuses everything until the next `BeginFile()`. The status is `Failed`, with the error, such as "Disk full, stopped", until then too. The module ends the recording when it sees it.
+- The status is `Recording` from `BeginFile()` on, `Finishing` from `EndFile()` until the last piece is on the disk, then `Off` or `Failed`. While it is `Recording` and the disk thread hasn't opened the file yet, the name is empty.
+- The disk thread flushes the file every second, and brings a WAV header up to date then, so a crash loses at most that and what was in the buffer.
 - A module is closed only when its writer is closed too.
 - A module's `Health()` covers its input queue and its writer: the fuller of the two, and the gaps of both.
 - The time in the metadata and in the file's name is that of the signal. A slice cut out of a file therefore keeps the time at which it was received.
-- An existing file is never overwritten. The new one gets a number at the end of its name.
+
+The files themselves:
+
+```cpp
+namespace io
+{
+
+enum class FileFormat { SigMf, Wav }; // WAV: 16-bit stereo, as RF64 beyond 4 GB
+
+struct RecordingFileSpec
+{
+	FileFormat format;
+	std::filesystem::path folder; // made if it doesn't exist
+	std::string name; // without the extension and the number that keeps it unique
+	dsp::SampleFormat sampleFormat;
+	double sampleRate;
+	std::string description; // SigMF only
+};
+
+// Every error is a short text for the user, such as "Disk full"
+class IRecordingFile
+{
+public:
+	virtual const std::filesystem::path& Path() const = 0; // of the file with the samples
+	virtual std::expected<void, std::string> BeginSegment(const SigMfCapture& capture) = 0; // WAV: nothing
+	virtual std::expected<void, std::string> Write(std::span<const std::byte> samples) = 0;
+	virtual std::expected<void, std::string> Flush() = 0; // so that a crash keeps what was written
+	virtual std::expected<void, std::string> Finish() = 0; // also after an error
+};
+
+std::expected<std::unique_ptr<IRecordingFile>, std::string> CreateRecordingFile(const RecordingFileSpec& spec,
+	const SigMfCapture& first);
+
+// "{date}_{label}_{freq}" gives "20261213_Radio 2_96600k"
+std::string ExpandRecordingName(std::string_view pattern, const RecordingNameFields& fields,
+	const std::chrono::time_zone* zone);
+
+}
+```
+
+- An existing file is never overwritten. The new one gets a number at the end of its name: "Name_2.wav". A SigMF name is taken if either of its files exists. The file is made with `std::ios::noreplace`, so a file that another program makes at the same moment is safe too.
+- `SigMfWriter` writes the metadata before the first sample, and again for each segment, through a `.part` file that then takes its place. So it is complete whenever the program stops, and a data file cut off in the middle of a sample can still be read.
+- `WavWriter`'s header always has room for RF64's sizes: a `JUNK` chunk that becomes `ds64` beyond 4 GB (EBU Tech 3306). `Finish()` goes by the size of the file, so after a full disk the header gives the whole frames that made it.
+- A failed write says "Disk full" when the disk has less than 1 MB left, and "Can't write the file" otherwise.
+- The name's fields: `{date}` is YYYYMMDD and `{time}` HHMM, in local time; `{label}` is the module's; `{freq}` is the RF centre in kHz with a "k", as in "96600k" or "446006.25k"; `{rate}` the sample rate with "k" or "M", as in "8M". Anything else stays as written. Characters that a file name can't have on Linux or Windows become "_", and dots and spaces at the end are dropped.
 
 ### Audio output
 
@@ -1017,8 +1068,8 @@ When the source stops or is unplugged, the run ends. Open recordings are finishe
 | `base/` | `TripleBuffer`, `Snapshot`, `SpscQueue`, `FixedString`, `Ref`, `RefCounted`, `SetUpCurrentThread()` |
 | `dsp/` | `Block`, `BlockPool`, `StreamReader`, `BlockStream`, `Converter`, front-end |
 | `audio/` | `Mixer`, `MixerInput`, `IAudioOut`, `SdlAudioOut` |
-| `io/` | The file formats: SigMF, later FLAC and WAV |
-| `modules/` | The interfaces, `ModuleRegistry`, `ProcessingThread`, `LevelRelay`, `SourcePipeline`, later `RecordingWriter` |
+| `io/` | The file formats: SigMF reading and writing, WAV and RF64 writing, recording names; later FLAC |
+| `modules/` | The interfaces, `ModuleRegistry`, `ProcessingThread`, `LevelRelay`, `SourcePipeline`, `RecordingWriter` |
 | `modules/panels/` | `IModulePanel`, `IPanelHost`, `PanelRegistry`, `DecimationKeys`, `ToMeter()` |
 | `modules/sources/hackrf/`, `modules/sources/player/`, `modules/demods/radio/` | Two libraries each: `imsdr_hackrf` without ImGui, `imsdr_hackrf_panel` with it |
 | `engine/` | `Receiver`. Uses the modules, never the panels |

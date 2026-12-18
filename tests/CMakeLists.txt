@@ -29,11 +29,12 @@ imsdr_add_test(dsp SOURCES dsp/ConverterTest.cpp dsp/BlockPoolTest.cpp dsp/Block
 imsdr_add_test(audio
 	SOURCES audio/MixerInputTest.cpp audio/MixerTest.cpp audio/SdlAudioOutTest.cpp
 	LIBRARIES imsdr_audio imsdr_sdl_audio SDL3::SDL3-static)
-imsdr_add_test(io SOURCES io/SigMfReaderTest.cpp LIBRARIES imsdr_io)
+imsdr_add_test(io SOURCES io/RecordingFileTest.cpp io/SigMfReaderTest.cpp LIBRARIES imsdr_io)
 imsdr_add_test(modules
 	SOURCES modules/FileEnvelopeTest.cpp modules/FrontEndProcessorTest.cpp modules/HackRfSourceTest.cpp
 		modules/PlayerSourceTest.cpp modules/ProcessingThreadStressTest.cpp modules/ProcessingThreadTest.cpp
-		modules/RadioTest.cpp modules/SourcePipelineTest.cpp support/AllocationCounter.cpp
+		modules/RadioTest.cpp modules/RecordingWriterTest.cpp modules/SourcePipelineTest.cpp
+		support/AllocationCounter.cpp
 	LIBRARIES imsdr_modules imsdr_hackrf imsdr_player imsdr_radio)
 imsdr_add_test(panels
 	SOURCES modules/HackRfPanelTest.cpp modules/PlayerPanelTest.cpp modules/RadioPanelTest.cpp
@@ -67,6 +68,11 @@ add_executable(imsdr_dsp_tool tools/DspTool.cpp)
 target_link_libraries(imsdr_dsp_tool PRIVATE imsdr_test_support imsdr_io imsdr_radio glaze)
 imsdr_set_compile_options(imsdr_dsp_tool)
 
+# Records a known signal, for the tests that kill it or fill its disk
+add_executable(imsdr_record_tool tools/RecordTool.cpp)
+target_link_libraries(imsdr_record_tool PRIVATE imsdr_test_support imsdr_modules)
+imsdr_set_compile_options(imsdr_record_tool)
+
 # The same for what runs on the GPU
 add_executable(imsdr_gpu_tool tools/GpuTool.cpp)
 target_link_libraries(imsdr_gpu_tool PRIVATE imsdr_test_support imsdr_gpu)
@@ -77,8 +83,12 @@ if(EXISTS ${test_python})
 	add_test(NAME python COMMAND ${test_python} -m pytest -q ${CMAKE_CURRENT_SOURCE_DIR})
 	list(JOIN test_launcher " " test_launcher_text)
 	# Without a command, the tests for that tool are skipped
-	set_tests_properties(python PROPERTIES ENVIRONMENT
-		"IMSDR_DSP_TOOL=${test_launcher_text} $<TARGET_FILE:imsdr_dsp_tool>;IMSDR_GPU_TOOL=${gpu_tool};${gpu_test_environment}")
+	set(python_test_environment
+		"IMSDR_DSP_TOOL=${test_launcher_text} $<TARGET_FILE:imsdr_dsp_tool>"
+		"IMSDR_GPU_TOOL=${gpu_tool}"
+		"IMSDR_RECORD_TOOL=${test_launcher_text} $<TARGET_FILE:imsdr_record_tool>"
+		${gpu_test_environment})
+	set_tests_properties(python PROPERTIES ENVIRONMENT "${python_test_environment}")
 else()
 	message(WARNING "No .venv, so the Python tests are left out. README.md says how to set it up")
 endif()

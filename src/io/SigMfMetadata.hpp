@@ -38,4 +38,7 @@ struct SigMfMetadata
 // The error is a short text for the user
 std::expected<SigMfMetadata, std::string> ParseSigMfMetadata(std::string_view json);
 
+// Only with standard fields. ParseSigMfMetadata() reads it back the same, except for trailingBytes.
+std::string FormatSigMfMetadata(const SigMfMetadata& metadata);
+
 } // namespace io

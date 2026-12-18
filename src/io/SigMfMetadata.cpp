@@ -27,6 +27,8 @@ struct SigMfGlobalJson
 	std::optional<uint64_t> trailingBytes;
 	std::optional<std::string> description;
 	std::optional<std::string> hardware;
+	std::optional<std::string> version;
+	std::optional<std::string> recorder;
 };
 
 struct SigMfCaptureJson
@@ -44,6 +46,14 @@ struct SigMfJson
 	std::vector<SigMfCaptureJson> captures;
 };
 
+// SigMF requires the annotations, even when there are none
+struct SigMfWriteJson
+{
+	SigMfGlobalJson global;
+	std::vector<SigMfCaptureJson> captures;
+	std::vector<int> annotations;
+};
+
 } // namespace io
 
 template <>
@@ -52,7 +62,7 @@ struct glz::meta<io::SigMfGlobalJson>
 	using T = io::SigMfGlobalJson;
 	static constexpr auto value = object("core:datatype", &T::dataType, "core:sample_rate", &T::sampleRate,
 		"core:num_channels", &T::channelCount, "core:trailing_bytes", &T::trailingBytes, "core:description",
-		&T::description, "core:hw", &T::hardware);
+		&T::description, "core:hw", &T::hardware, "core:version", &T::version, "core:recorder", &T::recorder);
 };
 
 template <>
@@ -66,17 +76,25 @@ struct glz::meta<io::SigMfCaptureJson>
 namespace io
 {
 
+struct SigMfDataType
+{
+	dsp::SampleFormat format;
+	std::string_view name;
+};
+
+constexpr std::array<SigMfDataType, 4> kSigMfDataTypes = {{
+	{dsp::SampleFormat::Ci8, "ci8"},
+	{dsp::SampleFormat::Cu8, "cu8"},
+	{dsp::SampleFormat::Ci16, "ci16_le"},
+	{dsp::SampleFormat::Cf32, "cf32_le"},
+}};
+
 static std::optional<dsp::SampleFormat> ParseDataType(std::string_view dataType)
 {
-	if (dataType == "ci8")
-		return dsp::SampleFormat::Ci8;
-	if (dataType == "cu8")
-		return dsp::SampleFormat::Cu8;
-	if (dataType == "ci16_le")
-		return dsp::SampleFormat::Ci16;
-	if (dataType == "cf32_le")
-		return dsp::SampleFormat::Cf32;
-	return std::nullopt;
+	const auto found = std::ranges::find(kSigMfDataTypes, dataType, &SigMfDataType::name);
+	if (found == kSigMfDataTypes.end())
+		return std::nullopt;
+	return found->format;
 }
 
 // ISO 8601 as SigMF prescribes it: "2026-01-31T12:34:56.123456Z", with any number of decimals.
@@ -169,6 +187,33 @@ std::expected<SigMfMetadata, std::string> ParseSigMfMetadata(std::string_view js
 		// The samples before it have no description. The same frequency is the best guess.
 		metadata.captures.insert(metadata.captures.begin(), {.frequency = metadata.captures[0].frequency});
 	return metadata;
+}
+
+std::string FormatSigMfMetadata(const SigMfMetadata& metadata)
+{
+	SigMfWriteJson file;
+	file.global.dataType = std::ranges::find(kSigMfDataTypes, metadata.format, &SigMfDataType::format)->name;
+	file.global.sampleRate = metadata.sampleRate;
+	file.global.version = "1.2.0";
+	file.global.recorder = "ImSDR";
+	if (!metadata.description.empty())
+		file.global.description = metadata.description;
+	if (!metadata.hardware.empty())
+		file.global.hardware = metadata.hardware;
+	for (const SigMfCapture& capture : metadata.captures)
+	{
+		file.captures.push_back({
+			.sampleStart = capture.firstSample,
+			.frequency = capture.frequency,
+			.globalIndex = capture.globalIndex,
+		});
+		if (capture.time)
+			file.captures.back().dateTime =
+				std::format("{:%FT%T}Z", std::chrono::floor<std::chrono::microseconds>(*capture.time));
+	}
+	std::string json;
+	static_cast<void>(glz::write<glz::opts{.prettify = true}>(file, json));
+	return json;
 }
 
 } // namespace io

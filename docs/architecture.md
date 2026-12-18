@@ -177,7 +177,10 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 - When the source stops or the disk is full, the recording ends and REC is released. The next start of the source doesn't record by itself.
 - Pressing REC while the source is stopped arms the recording: it starts with the first sample after Play.
 - While a baseband file is open, the recorder's capture mode and format and the slice's width and frequency are locked too.
-- An existing file is never overwritten.
+- An existing file is never overwritten: the new one gets "_2", "_3" and so on at the end of its name.
+- Names come from a pattern that each module has, such as "{date}_{label}_{freq}", which gives "20261213_Radio 2_96600k.wav". The fields are in `interfaces.md`, under "Writing files". The folder is made when a recording begins in it.
+- Each module that records has a disk thread with a buffer of 4 s. Writing never waits: when the buffer is full, a block is lost, as with any other queue.
+- A recording can be read whatever happens to the program: SigMF metadata is complete before the first sample and is replaced in one step for each segment, and every second the data goes to the system and a WAV header is brought up to date. A crash loses at most that second and what was in the buffer.
 - Baseband format: SigMF. FLAC and WAV/RF64 are optional extras.
 - Audio format: WAV first, 16-bit at 48 kHz, as RF64 beyond 4 GB. FLAC comes later and is then the default. The file is always stereo, because a radio can change between WFM and a mono mode while it records.
 - A radio can leave out everything while its squelch is closed. It stays one file, so the times of the single transmissions are lost.
@@ -341,6 +344,6 @@ The SDR and the sound card run on separate clocks that never match exactly, so e
 ## Files on disk
 
 - App state: `$XDG_CONFIG_HOME/imsdr/`, by default `~/.config/imsdr/`
-- Default recording folder: `~/ImSDR/Recordings`
+- Default recording folder: `~/ImSDR/Recordings`, made when the first recording begins
 - `cmake --install` puts the binary in `bin/`, the launcher's entry `data/imsdr.desktop` in `share/applications/` and the icon `data/imsdr.svg` in `share/icons/hicolor/scalable/apps/`. The entry finds the window by its class, `imsdr`, the app id that `platform::Window` gives SDL.
 - The window's own icon is drawn by `platform::RenderAppIcon` from the same strokes as the SVG, so no image library is needed; a test keeps the two the same. X11 gets it at 64 px, which the window manager scales, Wayland at 16 to 128 px to choose from.

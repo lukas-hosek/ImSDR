@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** 25 of 36 steps done. Next step: 6.1.
+**Progress:** 26 of 36 steps done. Next step: 6.2.
 
 ## Rules for the work
 
@@ -107,7 +107,7 @@ At the end, a file plays with a live spectrum and waterfall.
 
 ## Part 6: Recording
 
-- [ ] **6.1 `RecordingWriter`.** Disk thread, 4 s buffer, unique file names, name patterns, SigMF and WAV/RF64 writing.
+- [x] **6.1 `RecordingWriter`.** Disk thread, 4 s buffer, unique file names, name patterns, SigMF and WAV/RF64 writing.
   *Check:* a slow disk, a full disk (small `tmpfs`), a missing folder, a kill in the middle; files stay readable; RF64 beyond 4 GB.
 - [ ] **6.2 Radio recording.** REC key in all its states, recording only while the squelch is open (plates J, R).
   *Check:* every row of the event table in `interfaces.md`.
@@ -220,6 +220,11 @@ Made while planning, where the canvas leaves something open:
 | The files that are installed beside the binary live in `data/`, and `cmake --install` installs only them and the binary | The plan had no place for them; the dependencies are linked in, so nothing of theirs is needed |
 | The launcher entry is in AudioVideo, Audio and HamRadio, and passes a file it is given to the app | The app opens a recording given as its argument |
 | The waterfall's slower speeds read 1/2, 1/4 and 1/8 | The embedded font has ½ and ¼ but no ⅛; three keys in the same form read better than a mix |
+| `{freq}` in a name is kHz with a "k" and `{rate}` has its "k" or "M", `{date}` is YYYYMMDD and `{time}` HHMM, in local time | Plate Q's names, "20261213_Radio 2_96600k" and "0930_98000k_8M". So the recorder's pattern will be "{time}_{freq}_{rate}", without the "k" after `{freq}` that the Hybrid sidebar shows |
+| A taken name gets "_2", "_3" and so on | The canvas says only "a number at the end of its name" |
+| A missing recording folder is made | The default `~/ImSDR/Recordings` doesn't exist before the first recording |
+| A failed write says "Disk full" when less than 1 MB is left on the disk, and "Can't write the file" otherwise; ", stopped" follows | The standard library has no portable way to tell why a write failed |
+| A refused block counts as one gap, and refused blocks in a row as one | As the queues count theirs, so that the status bar's tooltip can show a writer like any other queue |
 
 ## Checks for the user
 
