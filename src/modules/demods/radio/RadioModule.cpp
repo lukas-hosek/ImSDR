@@ -109,6 +109,14 @@ Band RadioModule::GetBand() const
 	return {_control.frequency, edges.low, edges.high};
 }
 
+void RadioModule::SetEdge(BandEdge edge, double offset)
+{
+	RadioSettings settings = Settings();
+	SetBandEdge(settings, edge, offset);
+	if (settings != Settings())
+		SetSettings(settings);
+}
+
 void RadioModule::SetCenter(double hz, const dsp::Converter& converter)
 {
 	if (hz == _control.frequency && converter == _control.converter)

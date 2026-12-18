@@ -2,7 +2,7 @@
 
 A software-defined radio receiver for Linux, written in C++23 with [Dear ImGui](https://github.com/ocornut/imgui), Vulkan and [SDL3](https://github.com/libsdl-org/SDL).
 
-ImSDR is at an early stage: it plays baseband recordings in the SigMF format and shows their spectrum and waterfall. It also receives with the HackRF, and has all its settings. A radio receives WFM in stereo with the station name and radio text from RDS, NFM, AM, USB, LSB and CW, with squelch, tone squelch (CTCSS), automatic gain, a noise blanker, an automatic notch, noise reduction and a peak filter for CW.
+ImSDR is at an early stage: it plays baseband recordings in the SigMF format and shows their spectrum and waterfall. It also receives with the HackRF, and has all its settings. A radio receives WFM in stereo with the station name and radio text from RDS, NFM, AM, USB, LSB and CW, with squelch, tone squelch (CTCSS), automatic gain, a noise blanker, an automatic notch, noise reduction and a peak filter for CW. Its band can be dragged across the spectrum, and its edges set there.
 
 ## Requirements
 

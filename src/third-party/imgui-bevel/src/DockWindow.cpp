@@ -45,7 +45,7 @@ DockWindow::DockWindow(std::string id, std::vector<KeySpec> headerKeys)
 {
 }
 
-bool DockWindow::Begin(const char* title, const char* summary, bool& isOpen, uint32_t onMask)
+bool DockWindow::Begin(const char* title, const char* summary, bool& isOpen, uint32_t onMask, bool isSelected)
 {
 	// It draws its own frame. There is no padding above and below, so that a window without content ends with its
 	// header.
@@ -70,7 +70,7 @@ bool DockWindow::Begin(const char* title, const char* summary, bool& isOpen, uin
 		_clickedKey = _headerKeys.Render(onMask);
 		header.Max.x = left;
 	}
-	RenderHeader(header, title, summary, isOpen);
+	RenderHeader(header, title, summary, isOpen, isSelected);
 
 	// The header counts as an item, so that the window is as tall as it even without any content
 	ImVec2 contentStart(window->Pos.x + Scaled(kContentPaddingX), header.Max.y);
@@ -84,7 +84,8 @@ bool DockWindow::Begin(const char* title, const char* summary, bool& isOpen, uin
 	return true;
 }
 
-void DockWindow::RenderHeader(const ImRect& header, const char* title, const char* summary, bool& isOpen)
+void DockWindow::RenderHeader(
+	const ImRect& header, const char* title, const char* summary, bool& isOpen, bool isSelected)
 {
 	const Palette& colors = GetStyle().colors;
 	ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -97,6 +98,16 @@ void DockWindow::RenderHeader(const ImRect& header, const char* title, const cha
 		if (ImGui::ButtonBehavior(chevron, id, &hovered, &held))
 			isOpen = !isOpen;
 	}
+	// The rest of the header, for selecting the window
+	ImRect rest(ImVec2(chevron.Max.x, header.Min.y), header.Max);
+	ImGuiID restId = ImGui::GetID("header");
+	_isHeaderClicked = false;
+	if (rest.GetWidth() > 0.0f && ImGui::ItemAdd(rest, restId))
+	{
+		bool restHovered = false;
+		bool held = false;
+		_isHeaderClicked = ImGui::ButtonBehavior(rest, restId, &restHovered, &held);
+	}
 	float middle = header.GetCenter().y;
 	DrawChevron(
 		draw, ImVec2(header.Min.x + Scaled(kChevronCentre), middle), isOpen, hovered ? colors.text : colors.mutedText);
@@ -104,7 +115,8 @@ void DockWindow::RenderHeader(const ImRect& header, const char* title, const cha
 	float left = chevron.Max.x;
 	{
 		detail::ScopedFont font(detail::TextRole::SectionHeading);
-		draw->AddText(ImVec2(left, std::floor(middle - ImGui::GetFontSize() * 0.5f)), colors.mutedText, title);
+		draw->AddText(ImVec2(left, std::floor(middle - ImGui::GetFontSize() * 0.5f)),
+			isSelected ? colors.accentText : colors.mutedText, title);
 		left += std::ceil(ImGui::CalcTextSize(title).x) + Scaled(kTitleGap);
 	}
 	if (isOpen)

@@ -91,6 +91,8 @@ RadioPanel::RadioPanel(RadioModule& radio)
 	_toneOptions.push_back("Off");
 	for (const double tone : dsp::kCtcssTones)
 		_toneOptions.push_back(std::format("{:.1f} Hz", tone));
+	for (const double step : kSnapSteps)
+		_snapOptions.push_back(step < 1'000 ? std::format("{:g} Hz", step) : std::format("{:g} kHz grid", step / 1e3));
 }
 
 std::string RadioPanel::Title() const { return std::format("RADIO {}", _radio.Number()); }
@@ -189,6 +191,8 @@ void RadioPanel::DrawSettings()
 	RadioSettings settings = _radio.Settings();
 	DrawModeSettings(settings);
 	bevel::Form::Rule();
+	DrawRadioSettings(settings);
+	bevel::Form::Rule();
 	if (bevel::Form::ButtonRow("Kept per mode", _resetButton))
 		ResetCurrentMode(settings);
 	if (ImGui::IsItemHovered())
@@ -274,6 +278,19 @@ void RadioPanel::DrawNotch(bool& isOn)
 {
 	bevel::Form::Row("Notch", kRadioSettingsControlColumn);
 	_notchBox.Render(isOn, "auto");
+}
+
+void RadioPanel::DrawRadioSettings(RadioSettings& settings)
+{
+	bevel::Form::Section("RADIO");
+	bevel::Form::Row("Label", kRadioSettingsControlColumn);
+	_labelField.Render(settings.label, std::format("Radio {}", _radio.Number()).c_str());
+	bevel::Form::Row("Snap to", kRadioSettingsControlColumn);
+	double& snap = CurrentModeSettings(settings).snapHz;
+	const auto current = std::ranges::find(kSnapSteps, snap);
+	int selected = current == kSnapSteps.end() ? 0 : static_cast<int>(current - kSnapSteps.begin());
+	if (_snapList.Render(selected, _snapOptions))
+		snap = kSnapSteps[static_cast<size_t>(selected)];
 }
 
 void RegisterRadio(ModuleRegistry& modules, PanelRegistry& panels)

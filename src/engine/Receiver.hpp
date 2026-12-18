@@ -69,13 +69,19 @@ public:
 	// What it has begun is finished in the background
 	void RemoveDemodulator(modules::IDemodulator& demodulator);
 	std::span<const std::unique_ptr<modules::IDemodulator>> Demodulators() const { return _demodulators; }
-	modules::IDemodulator* SelectedDemodulator() { return _selectedDemodulator; } // null only if there is none
+	// The selected module is either the active source or a demodulator. A new demodulator is selected; when the
+	// selected one is removed, the last one that is left is, or the source.
+	void Select(const modules::IModule& module);
+	bool IsSelected(const modules::IModule& module) const;
+	modules::IDemodulator* SelectedDemodulator() { return _selectedDemodulator; } // null while the source is selected
 
 	bool HasSpan() const { return _source->SampleRate() > 0; } // not without a file
 	// Where the centre of a module's band can be, with the SDR following it
 	modules::FrequencyRange CenterRange(const modules::ITunable& tunable) const;
 	// If the band doesn't fit into the span there, the SDR is tuned just as far as it takes
 	void TuneBand(modules::ITunable& tunable, double centerHz);
+	// For dragging in the spectrum: the SDR stays, and the band stops at the edge of the span
+	void MoveBand(modules::ITunable& tunable, double centerHz);
 
 	// For the status bar, since the source started
 	float BufferFill() const; // of the fullest queue, 0 to 1
@@ -112,7 +118,7 @@ private:
 	base::Ref<dsp::StreamReader> _spectrumReader;
 	std::vector<std::unique_ptr<modules::IDemodulator>> _demodulators;
 	std::vector<std::unique_ptr<modules::IDemodulator>> _closingDemodulators;
-	modules::IDemodulator* _selectedDemodulator = nullptr;
+	modules::IDemodulator* _selectedDemodulator = nullptr; // null while the source is selected
 };
 
 } // namespace engine

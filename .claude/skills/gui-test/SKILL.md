@@ -27,6 +27,8 @@ $G stop                           # closes the window, then waits until the app 
 
 Coordinates are relative to the window's content, the same pixels as a full `shot`. They depend on the window size and DPI scale, so find them in a fresh shot.
 
+The radio's band lies over the spectrum, with a tag at the top. In every mode but WFM, its edges can be dragged once the view is zoomed in far enough (the wheel over the spectrum), and the selected radio has grips on them. A click on a window's header selects its module.
+
 From left to right, the top bar has the Play key, the source picker, the dial of the SDR, the converter's key and the dial of the radio. Below it is the sidebar with the windows of the active source and of the radio. Their chevrons fold them, and their cogs open more settings. The radio's window starts with a row of mode keys, WFM to CW; the cog's popover has the options of the current mode. The theme key is in the bottom right corner.
 
 ## Rules
@@ -43,7 +45,7 @@ From left to right, the top bar has the Play key, the source picker, the dial of
 - Quit cleanly when the window is closed
 
 ## A signal to look at
-`.venv/bin/python -m tests.signals.band <scratchpad>/band` writes a recording with one signal of every kind at 100 MHz. Pass its `.sigmf-meta` file to `start`, then click the Play key in the top left corner. The radio begins at 100 MHz. The player's span can't be moved, so tune the radio with the wheel over its dial's digits: the WFM station is at 99.4 MHz, six notches down on the 100 kHz digit. A few seconds later its window shows the RDS caption under the meter.
+`.venv/bin/python -m tests.signals.band <scratchpad>/band` writes a recording with one signal of every kind at 100 MHz. Pass its `.sigmf-meta` file to `start`, then click the Play key in the top left corner. The radio begins at 100 MHz. The player's span can't be moved, so tune the radio with the wheel over its dial's digits: the WFM station is at 99.4 MHz, six notches down on the 100 kHz digit. A click on the dial opens a field to type the frequency into (`key 9 9 period 4 Return`). Or drag the radio's tag at the top of the spectrum: it moves on the mode's grid, 100 kHz in WFM. A few seconds later its window shows the RDS caption under the meter.
 
 ## Known quirks
 - The file dialog is a window of the desktop, not of the app. `shot` can't show it, and every command of `gui.py` takes the focus away from it. Open files with the argument instead.

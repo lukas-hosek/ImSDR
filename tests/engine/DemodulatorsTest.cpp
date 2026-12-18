@@ -71,6 +71,44 @@ TEST(DemodulatorsGetTheLowestFreeNumber)
 	CHECK(tester.receiver.SelectedDemodulator() == nullptr);
 }
 
+TEST(SelectionIsTheSourceOrOneDemodulator)
+{
+	DemodulatorsTester tester;
+	CHECK(tester.receiver.IsSelected(tester.receiver.Source()));
+	FakeDemodulator& first = tester.Add();
+	FakeDemodulator& second = tester.Add();
+	CHECK(tester.receiver.IsSelected(second));
+	CHECK(!tester.receiver.IsSelected(tester.receiver.Source()));
+	tester.receiver.Select(first);
+	CHECK(tester.receiver.SelectedDemodulator() == &first);
+	CHECK(!tester.receiver.IsSelected(second));
+	tester.receiver.Select(tester.receiver.Source());
+	CHECK(tester.receiver.SelectedDemodulator() == nullptr);
+	CHECK(tester.receiver.IsSelected(tester.receiver.Source()));
+	// Another source stays selected
+	tester.receiver.SelectSource(kPlayer);
+	CHECK(tester.receiver.IsSelected(tester.receiver.Source()));
+	tester.receiver.Select(first);
+	tester.receiver.RemoveDemodulator(first);
+	CHECK(tester.receiver.SelectedDemodulator() == &second);
+	// One that is closing can't be selected
+	tester.receiver.Select(first);
+	CHECK(tester.receiver.SelectedDemodulator() == &second);
+}
+
+TEST(MovedBandsStopAtTheEdgeOfTheSpan)
+{
+	DemodulatorsTester tester;
+	FakeDemodulator& demodulator = tester.Add();
+	tester.receiver.MoveBand(demodulator, 100.5e6);
+	CHECK_EQUAL(demodulator.band.center, 100.5e6);
+	tester.receiver.MoveBand(demodulator, 120e6);
+	CHECK_EQUAL(demodulator.band.Highest(), 100e6 + kHalfSpan);
+	CHECK_EQUAL(tester.Sdr().tunerFrequency, 100e6);
+	tester.receiver.MoveBand(demodulator, 80e6);
+	CHECK_EQUAL(demodulator.band.Lowest(), 100e6 - kHalfSpan);
+}
+
 TEST(DemodulatorsStartInTheMiddleOfTheSpan)
 {
 	DemodulatorsTester tester;

@@ -124,3 +124,37 @@ TEST(SidebarShowsTheRadiosBelowTheSource)
 	receiver.RemoveDemodulator(*second);
 	CHECK_EQUAL(countWindows(), 1);
 }
+
+TEST(SidebarSelectsByTheHeaders)
+{
+	SidebarTester tester;
+	engine::Receiver& receiver = tester.receiver;
+	modules::IDemodulator* const radio = receiver.AddDemodulator(modules::RadioModule::kTypeId);
+	tester.gui.Frame();
+	// The middle of the source's header, away from its chevron and cog
+	const ImVec2 sourceHeader(SidebarTester::kLeft + 120, SidebarTester::kTop + 15);
+	tester.gui.Click(sourceHeader);
+	CHECK(receiver.IsSelected(receiver.Source()));
+	CHECK(receiver.SelectedDemodulator() == nullptr);
+	// Its body doesn't
+	tester.gui.Click({sourceHeader.x, sourceHeader.y + 30});
+	CHECK(receiver.IsSelected(receiver.Source()));
+	// The radio's header lies below the source's window
+	const std::vector<ImVec2> headers = tester.gui.FindControls(
+		{sourceHeader.x, sourceHeader.y + 30}, {sourceHeader.x, sourceHeader.y + 300});
+	bool isFound = false;
+	for (const ImVec2 control : headers)
+	{
+		tester.gui.Click(control);
+		if (receiver.IsSelected(*radio))
+		{
+			isFound = true;
+			break;
+		}
+	}
+	CHECK(isFound);
+	// The cog opens the settings, and selects nothing
+	tester.ClickCog();
+	CHECK(tester.gui.ReadText().contains("settings 1"));
+	CHECK(receiver.IsSelected(*radio));
+}

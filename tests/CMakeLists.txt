@@ -45,9 +45,9 @@ imsdr_add_test(engine
 if(NOT IMSDR_SANITIZER STREQUAL "thread")
 	imsdr_add_test(gpu SOURCES gpu/SpectrumAnalyzerTest.cpp LIBRARIES imsdr_gpu)
 	imsdr_add_test(ui
-		SOURCES ui/ConverterPickerTest.cpp ui/DockWindowTest.cpp ui/FrequencyAxisTest.cpp ui/FrequencyDialTest.cpp
-			ui/LevelMeterTest.cpp ui/LiveSpectrumTest.cpp ui/NumberFieldTest.cpp ui/PopoverTest.cpp ui/SidebarTest.cpp
-			ui/SpectrumViewTest.cpp
+		SOURCES ui/BandOverlayTest.cpp ui/ConverterPickerTest.cpp ui/DockWindowTest.cpp ui/FrequencyAxisTest.cpp
+			ui/FrequencyDialTest.cpp ui/LevelMeterTest.cpp ui/LiveSpectrumTest.cpp ui/NumberFieldTest.cpp
+			ui/PopoverTest.cpp ui/SidebarTest.cpp ui/SpectrumViewTest.cpp
 		LIBRARIES imsdr_ui imsdr_player imsdr_radio_panel)
 	set(gpu_test_environment "LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/support/gpu-driver-leaks.txt:print_suppressions=0")
 	set_tests_properties(gpu ui PROPERTIES

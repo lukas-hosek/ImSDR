@@ -4,6 +4,8 @@
 
 #include "dsp/Converter.hpp"
 
+#include <string>
+
 namespace modules
 {
 
@@ -20,7 +22,11 @@ struct Band
 	double Width() const { return highEdge - lowEdge; }
 };
 
-// A module that can be put on a frequency. The engine keeps its band inside the SDR's span.
+// One of the edges of a band as the spectrum shows it: Low is the one at the lower frequency
+enum class BandEdge { Low, High };
+
+// A module that can be put on a frequency. The engine keeps its band inside the SDR's span. Radios, decoders and the
+// recorder's slice look and behave the same in the spectrum and on the second dial.
 class ITunable
 {
 public:
@@ -30,6 +36,15 @@ public:
 	// With the converter that the frequency was calculated with: the module compares its own frequency with that of the
 	// blocks at the tuner, because those that are still in the queue may come from before a change.
 	virtual void SetCenter(double hz, const dsp::Converter& converter) = 0;
+
+	// Hz: the grid that dragging it in the spectrum snaps to
+	virtual double SnapStep() const = 0;
+	// Whether its edges can be dragged in the spectrum. Not where the width is fixed, as in WFM.
+	virtual bool CanSetEdges() const = 0;
+	// offset: from the centre. Limited to what the module allows; where both edges are the same, both move.
+	virtual void SetEdge(BandEdge edge, double offset) = 0;
+	// On the spectrum's tag, after the number: "USB"
+	virtual std::string ShortLabel() const = 0;
 };
 
 } // namespace modules

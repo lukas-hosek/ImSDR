@@ -32,6 +32,7 @@
 #include <imgui_bevel/Splitter.hpp>
 #include <imgui_bevel/StopSlider.hpp>
 #include <imgui_bevel/Style.hpp>
+#include <imgui_bevel/TextField.hpp>
 #include <imgui_bevel/ThemePicker.hpp>
 #include <imgui_bevel/ThemeRegistry.hpp>
 #include <imgui_impl_glfw.h>
@@ -159,6 +160,8 @@ private:
 	bevel::PushButton _reset{"Reset"};
 	bevel::DockWindow _output{"output"};
 	bevel::NumberField _gainField{"gain"};
+	bevel::TextField _nameField{"name"};
+	std::string _outputName;
 	bevel::LevelMeter _levelMeter{kMeterHeadroom};
 	bevel::ThemePicker _themePicker{"theme"};
 	bevel::Splitter _split{"split", bevel::SplitAxis::Horizontal};
@@ -169,6 +172,7 @@ private:
 	bool _dialLocked = false;
 	bool _running = true;
 	double _gain = 0.0;
+	bool _isOutputSelected = false;
 	bool _outputOpen = true;
 	// The wave's part of the height that both panes have together
 	float _waveShare = kWaveShare;
@@ -400,8 +404,11 @@ void Demo::RenderOutput()
 	// The column that the window is docked in
 	if (ImGui::BeginChild("dock", ImVec2(kDockWidth * bevel::DpiScale(), 0.0f)))
 	{
-		if (_output.Begin("OUTPUT", std::format("{:+g} dB", _gain).c_str(), _outputOpen))
+		if (_output.Begin("OUTPUT", std::format("{:+g} dB", _gain).c_str(), _outputOpen, 0, _isOutputSelected))
 		{
+			Form::Row("Name", kDockLabelColumn);
+			if (_nameField.Render(_outputName, "Speakers"))
+				Log("Name: " + _outputName);
 			Form::Row("Gain", kDockLabelColumn);
 			if (_gainField.Render(_gain, -kMaxGain, kMaxGain))
 				Log(std::format("Gain: {:+g} dB", _gain));
@@ -414,6 +421,9 @@ void Demo::RenderOutput()
 			Form::Caption("The gain in dB. Too much clips the signal.");
 		}
 		_output.End();
+		// A click on the header selects the window, and another one unselects it
+		if (_output.IsHeaderClicked())
+			_isOutputSelected = !_isOutputSelected;
 	}
 	ImGui::EndChild();
 }

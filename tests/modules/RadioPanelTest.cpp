@@ -7,6 +7,7 @@
 #include "support/TestContext.hpp"
 #include "support/TestStation.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <format>
 #include <thread>
@@ -207,8 +208,9 @@ TEST(RadioSettingsChangeDeEmphasisStereoAndRds)
 {
 	RadioPanelTester tester;
 	tester.showsSettings = true;
-	const std::vector<ImVec2> rows = tester.gui.FindControls({120, 0}, {120, 200});
-	CHECK_EQUAL(rows.size(), 3u);
+	// Those of the mode, then the label and the grid
+	const std::vector<ImVec2> rows = tester.gui.FindControls({120, 0}, {120, 300});
+	CHECK_EQUAL(rows.size(), 5u);
 	const std::vector<ImVec2> keys = tester.gui.FindControls({110, rows[0].y}, {400, rows[0].y});
 	CHECK_EQUAL(keys.size(), modules::kWfmDeEmphases.size());
 	for (size_t i = 0; i < keys.size(); ++i)
@@ -234,9 +236,9 @@ TEST(RadioSettingsChangeDeEmphasisStereoAndRds)
 
 	tester.radio.SetSettings({.wfm = {.deEmphasis = 75, .rds = false}, .label = "Kitchen", .volume = 0.2f});
 	const float buttonX = ImGui::GetIO().DisplaySize.x - 20;
-	const std::vector<ImVec2> buttons = tester.gui.FindControls({buttonX, 0}, {buttonX, 200});
-	CHECK_EQUAL(buttons.size(), 1u);
-	tester.gui.Click(buttons[0]);
+	const std::vector<ImVec2> buttons = tester.gui.FindControls({buttonX, 0}, {buttonX, 300});
+	CHECK_EQUAL(buttons.size(), 3u);
+	tester.gui.Click(buttons.back());
 	// Only what belongs to the mode
 	CHECK(tester.radio.Settings() == (modules::RadioSettings{.label = "Kitchen", .volume = 0.2f}));
 }
@@ -248,12 +250,12 @@ TEST(RadioSettingsHaveTheOptionsOfTheMode)
 	const auto rows = [&tester]
 	{
 		tester.gui.Frame();
-		return tester.gui.FindControls({120, 0}, {120, 200});
+		return tester.gui.FindControls({120, 0}, {120, 300});
 	};
 
 	tester.radio.SetSettings({.mode = modules::RadioMode::Nfm});
 	std::vector<ImVec2> found = rows();
-	CHECK_EQUAL(found.size(), 3u);
+	CHECK_EQUAL(found.size(), 5u);
 	tester.gui.Click(FindKeys(tester, found[0]).back());
 	CHECK(!tester.radio.Settings().nfm.deEmphasis);
 	// The list of tones, with off first
@@ -273,7 +275,7 @@ TEST(RadioSettingsHaveTheOptionsOfTheMode)
 
 	tester.radio.SetSettings({.mode = modules::RadioMode::Am});
 	found = rows();
-	CHECK_EQUAL(found.size(), 3u);
+	CHECK_EQUAL(found.size(), 5u);
 	tester.gui.Click(FindKeys(tester, found[0]).back());
 	CHECK(tester.radio.Settings().am.detector == modules::AmDetector::Sync);
 	tester.gui.Click(found[1]);
@@ -283,7 +285,7 @@ TEST(RadioSettingsHaveTheOptionsOfTheMode)
 
 	tester.radio.SetSettings({.mode = modules::RadioMode::Cw});
 	found = rows();
-	CHECK_EQUAL(found.size(), 3u);
+	CHECK_EQUAL(found.size(), 5u);
 	const std::vector<ImVec2> pitches = FindKeys(tester, found[0]);
 	CHECK_EQUAL(pitches.size(), modules::kCwPitches.size());
 	tester.gui.Click(pitches[0]);
@@ -295,7 +297,7 @@ TEST(RadioSettingsHaveTheOptionsOfTheMode)
 
 	tester.radio.SetSettings({.mode = modules::RadioMode::Usb, .ssb = {.common = {.agc = modules::AgcSpeed::Fast}}});
 	found = rows();
-	CHECK_EQUAL(found.size(), 3u);
+	CHECK_EQUAL(found.size(), 5u);
 	CHECK(tester.gui.ReadText().contains("USB / LSB"));
 	tester.gui.Click(found[0]);
 	CHECK(!tester.radio.Settings().ssb.noiseBlanker);
@@ -306,7 +308,39 @@ TEST(RadioSettingsHaveTheOptionsOfTheMode)
 	tester.gui.Click(reductions[2]);
 	CHECK(tester.radio.Settings().ssb.noiseReduction == modules::NoiseReduction::High);
 	const float buttonX = ImGui::GetIO().DisplaySize.x - 20;
-	tester.gui.Click(tester.gui.FindControls({buttonX, 0}, {buttonX, 200}).at(0));
+	tester.gui.Click(tester.gui.FindControls({buttonX, 0}, {buttonX, 300}).back());
 	CHECK(tester.radio.Settings().ssb == modules::SsbSettings{});
 	CHECK(tester.radio.Settings().mode == modules::RadioMode::Usb);
+}
+
+TEST(RadioSettingsHaveTheLabelAndTheGridOfTheMode)
+{
+	RadioPanelTester tester;
+	tester.showsSettings = true;
+	tester.gui.Frame();
+	CHECK(tester.gui.ReadText().contains("Radio 3"));
+	const std::vector<ImVec2> rows = tester.gui.FindControls({120, 0}, {120, 300});
+	CHECK_EQUAL(rows.size(), 5u);
+	const ImVec2 label = rows[3];
+	const ImVec2 grid = rows[4];
+	tester.gui.Click(label);
+	tester.gui.Type("Kitchen");
+	CHECK_EQUAL(tester.radio.Settings().label, "Kitchen");
+	tester.gui.Click({grid.x, grid.y + 100});
+	CHECK_EQUAL(tester.radio.Label(), "Kitchen");
+
+	CHECK_EQUAL(tester.radio.SnapStep(), 100e3);
+	tester.gui.Click(grid);
+	const std::vector<ImVec2> options = tester.gui.FindControls({130, grid.y + 14}, {130, grid.y + 400});
+	CHECK(options.size() >= 4u);
+	// The list is scrolled to show the current step, at its end
+	tester.gui.Click(options[0]);
+	const double picked = tester.radio.SnapStep();
+	CHECK(picked < 100e3 && std::ranges::contains(modules::kSnapSteps, picked));
+	// Each mode has its own
+	modules::RadioSettings settings = tester.radio.Settings();
+	settings.mode = modules::RadioMode::Nfm;
+	tester.radio.SetSettings(settings);
+	CHECK_EQUAL(tester.radio.SnapStep(), 12.5e3);
+	CHECK_EQUAL(tester.radio.Settings().wfm.common.snapHz, picked);
 }

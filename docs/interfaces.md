@@ -313,7 +313,7 @@ struct Band
 	double highEdge = 0;
 };
 
-enum class BandEdge { Low, High };
+enum class BandEdge { Low, High }; // Low is the one at the lower frequency
 
 class ITunable
 {
@@ -322,13 +322,13 @@ public:
 
 	virtual Band GetBand() const = 0;
 	virtual void SetCenter(double hz, const dsp::Converter& converter) = 0; // ignored while CanTune() is false
+	virtual double SnapStep() const = 0; // Hz: the grid for dragging the centre in the spectrum
+	virtual bool CanSetEdges() const = 0; // false for WFM and the slice
+	virtual void SetEdge(BandEdge edge, double offset) = 0; // offset from the centre, limited to what the mode allows
+	virtual std::string ShortLabel() const = 0; // on the spectrum's tag, after the number: "USB"
 
 	// Later
 	virtual bool CanTune() const { return true; } // false while tuning would damage a recording, as for the slice
-	virtual double SnapStep() const = 0;                     // grid for dragging, 0 = none
-	virtual bool CanSetEdges() const = 0;                    // false for WFM and the slice
-	virtual void SetEdge(BandEdge edge, double offset) = 0;  // limited to what the mode allows
-	virtual std::string ShortLabel() const = 0;              // on the spectrum tag
 };
 
 }
@@ -892,12 +892,11 @@ private:
 - `RadioSettings.hpp` also has what the panel and the chain share: `GetFilterEdges` (in LSB negative), the widths of the Filter keys and the edges that each sets, `ResetCurrentMode` and `LimitRadioSettings`, which brings every value read from JSON within the radio's limits.
 - `RadioSettingsJson.hpp` names the enums for Glaze. Only .cpp files include it.
 
+- Each mode keeps its own grid in `ModeSettings::snapHz`, one of `kSnapSteps`: 100 kHz in WFM, 12.5 kHz in NFM, 5 kHz in AM, 10 Hz in SSB and CW. `SetBandEdge()` turns a dragged edge into the mode's edges: one edge in SSB, both in the others, and none in WFM.
+
 Still to come, in the same pattern:
 
 ```cpp
-// In ModeSettings
-double snapHz = 12'500;
-
 // In RadioSettings, left alone by bookmarks
 std::filesystem::path recordingFolder;
 std::string recordingName = "{date}_{label}_{freq}";
@@ -931,7 +930,8 @@ void RadioPanel::DrawBody()
 
 - **Active source:** creates it, starts and stops it, and connects the spectrum, the demodulators and the recorder to its streams. There is always one: without any device it is the player. Play pressed while the source is still stopping is remembered, and the source starts as soon as it has stopped.
 - **Frequencies:** owns the SDR's tuner frequency, in whole Hz, and the converter, and calls `Tune()`. A new converter leaves the tuner where it is and changes the RF. With the player, it takes the centre frequency from the source instead, and passes an empty converter to all modules: a file already stores the RF. The converter key is greyed out, and the user's choice comes back with the next SDR.
-- **Demodulators:** adds them by their `TypeId()` in the middle of the span, knows which one is selected, gives them the new stream when the source changes, and removes them. `TuneBand()` tunes one of them, and the SDR with it as far as it takes.
+- **Demodulators:** adds them by their `TypeId()` in the middle of the span, gives them the new stream when the source changes, and removes them. `TuneBand()` tunes one of them, and the SDR with it as far as it takes; `MoveBand()`, for dragging in the spectrum, stops at the edge of the span and leaves the SDR where it is.
+- **Selection:** one module is selected, the active source or a demodulator (`Select()`, `IsSelected()`, `SelectedDemodulator()`). A new demodulator is selected. When the selected one is removed, the last one that is left is, or else the source. There is no deselect.
 - **Span rules:** keeps every band inside the span, through `ITunable`.
 - **SDR lock:** holds it as long as a module needs it, see below.
 - **Session and bookmarks:** stores each module as its `TypeId()`, its frequency and the JSON from `SaveState()`. A bookmark has the band in place of the frequency. A demodulator's number and a source's device id are stored with the session.

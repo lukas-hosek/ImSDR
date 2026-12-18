@@ -47,6 +47,7 @@ add_library(imgui_bevel STATIC
 	src/Splitter.cpp
 	src/FrequencyDial.cpp
 	src/NumberField.cpp
+	src/TextField.cpp
 	src/LevelMeter.cpp
 	src/Icons.cpp
 	src/ThemeRegistry.cpp

@@ -566,4 +566,70 @@ TEST(RadioTakesOnlyPossibleSettings)
 	CHECK(!radio.Settings().cw.common.squelch.has_value());
 	// A mode that doesn't exist changes nothing
 	CHECK(!radio.LoadState(R"({"mode":"Fm"})", StateUse::Session).has_value());
+
+	// A grid from the list, the nearest one
+	settings = load(
+		R"({"wfm":{"common":{"snapHz":90000}},"nfm":{"common":{"snapHz":0}},"am":{"common":{"snapHz":1e9}}})");
+	CHECK_EQUAL(settings.wfm.common.snapHz, 100'000.0);
+	CHECK_EQUAL(settings.nfm.common.snapHz, 10.0);
+	CHECK_EQUAL(settings.am.common.snapHz, 200'000.0);
+}
+
+TEST(RadioEdgesAreDraggedWithinTheirLimits)
+{
+	test::TestContext app;
+	RadioModule radio(app.context, 1);
+	radio.SetCenter(14.2e6, {});
+	const auto edges = [&radio] { return std::pair(radio.GetBand().lowEdge, radio.GetBand().highEdge); };
+	// WFM has a fixed choice of widths
+	CHECK(!radio.CanSetEdges());
+	radio.SetEdge(modules::BandEdge::High, 50e3);
+	CHECK(edges() == std::pair(-100e3, 100e3));
+
+	RadioSettings settings = radio.Settings();
+	settings.mode = modules::RadioMode::Usb;
+	radio.SetSettings(settings);
+	CHECK(radio.CanSetEdges());
+	CHECK_EQUAL(radio.ShortLabel(), "USB");
+	CHECK_EQUAL(radio.SnapStep(), 10.0);
+	radio.SetEdge(modules::BandEdge::High, 2'400.4);
+	CHECK(edges() == std::pair(300.0, 2'400.0));
+	radio.SetEdge(modules::BandEdge::Low, 500);
+	CHECK(edges() == std::pair(500.0, 2'400.0));
+	// Not past the other edge, and not below the carrier
+	radio.SetEdge(modules::BandEdge::Low, 2'500);
+	CHECK(edges() == std::pair(1'000.0, 2'400.0));
+	radio.SetEdge(modules::BandEdge::High, 900);
+	CHECK(edges() == std::pair(1'000.0, 1'200.0));
+	radio.SetEdge(modules::BandEdge::Low, -300);
+	CHECK(edges() == std::pair(0.0, 1'200.0));
+	radio.SetEdge(modules::BandEdge::High, 900);
+	CHECK(edges() == std::pair(0.0, 900.0));
+	// The other edge stays where it is
+	radio.SetEdge(modules::BandEdge::Low, 800);
+	CHECK(edges() == std::pair(700.0, 900.0));
+	radio.SetEdge(modules::BandEdge::High, 1e6);
+	CHECK(edges() == std::pair(700.0, 6'000.0));
+
+	// LSB mirrors it: its high edge is that of USB's low one
+	settings = radio.Settings();
+	settings.mode = modules::RadioMode::Lsb;
+	radio.SetSettings(settings);
+	radio.SetEdge(modules::BandEdge::High, -300);
+	CHECK(edges() == std::pair(-6'000.0, -300.0));
+	radio.SetEdge(modules::BandEdge::Low, -2'700);
+	CHECK(edges() == std::pair(-2'700.0, -300.0));
+	CHECK_EQUAL(radio.Settings().ssb.common.lowEdge, 300.0);
+
+	// Either edge sets both of the others, and the narrowest stays
+	settings = radio.Settings();
+	settings.mode = modules::RadioMode::Nfm;
+	radio.SetSettings(settings);
+	radio.SetEdge(modules::BandEdge::Low, -4'000);
+	CHECK(edges() == std::pair(-4'000.0, 4'000.0));
+	radio.SetEdge(modules::BandEdge::High, 100);
+	CHECK(edges() == std::pair(-1'500.0, 1'500.0));
+	radio.SetEdge(modules::BandEdge::High, std::numeric_limits<double>::quiet_NaN());
+	CHECK(edges() == std::pair(-1'500.0, 1'500.0));
+	CHECK_EQUAL(radio.GetBand().center, 14.2e6);
 }

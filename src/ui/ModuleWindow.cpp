@@ -24,13 +24,15 @@ ModuleWindow::ModuleWindow(const modules::IModule& module, std::unique_ptr<modul
 {
 }
 
-void ModuleWindow::Render(const ImRect& popoverArea)
+bool ModuleWindow::Render(const ImRect& popoverArea, bool isSelected)
 {
 	// Every window has the same controls
 	ImGui::PushID(&_module);
-	if (_window.Begin(_panel->Title().c_str(), _panel->Summary().c_str(), _isOpen, _settings.IsOpen() ? 1u : 0u))
+	if (_window.Begin(
+			_panel->Title().c_str(), _panel->Summary().c_str(), _isOpen, _settings.IsOpen() ? 1u : 0u, isSelected))
 		_panel->DrawBody();
 	_window.End();
+	const bool isHeaderClicked = _window.IsHeaderClicked();
 
 	if (_panel->HasSettings())
 	{
@@ -44,6 +46,7 @@ void ModuleWindow::Render(const ImRect& popoverArea)
 		}
 	}
 	ImGui::PopID();
+	return isHeaderClicked;
 }
 
 } // namespace ui

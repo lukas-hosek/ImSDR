@@ -13,6 +13,7 @@
 #include <imgui_bevel/LevelMeter.hpp>
 #include <imgui_bevel/PushButton.hpp>
 #include <imgui_bevel/StopSlider.hpp>
+#include <imgui_bevel/TextField.hpp>
 #include <string>
 #include <vector>
 
@@ -41,6 +42,7 @@ private:
 	void DrawToneSquelch(RadioSettings& settings);
 	void DrawNoiseBlanker(bool& isOn);
 	void DrawNotch(bool& isOn);
+	void DrawRadioSettings(RadioSettings& settings);
 
 	RadioModule& _radio;
 	bevel::KeyGroup _modeKeys;
@@ -65,6 +67,9 @@ private:
 	bevel::KeyGroup _noiseReductionKeys;
 	bevel::KeyGroup _cwPitchKeys;
 	bevel::Checkbox _peakFilterBox{"peak filter"};
+	bevel::TextField _labelField{"label"};
+	bevel::ComboBox _snapList{"snap"};
+	std::vector<std::string> _snapOptions; // of kSnapSteps
 	bevel::PushButton _resetButton{"Reset"};
 };
 

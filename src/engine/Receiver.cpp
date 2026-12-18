@@ -220,6 +220,25 @@ void Receiver::RemoveDemodulator(modules::IDemodulator& demodulator)
 		_selectedDemodulator = _demodulators.empty() ? nullptr : _demodulators.back().get();
 }
 
+void Receiver::Select(const modules::IModule& module)
+{
+	if (_isClosing)
+		return;
+	const auto found = std::ranges::find_if(_demodulators, [&module](const auto& demodulator)
+	{
+		return demodulator.get() == &module;
+	});
+	if (found != _demodulators.end())
+		_selectedDemodulator = found->get();
+	else if (&module == _source.get())
+		_selectedDemodulator = nullptr;
+}
+
+bool Receiver::IsSelected(const modules::IModule& module) const
+{
+	return _selectedDemodulator != nullptr ? &module == _selectedDemodulator : &module == _source.get();
+}
+
 modules::FrequencyRange Receiver::CenterRange(const modules::ITunable& tunable) const
 {
 	const modules::FrequencyRange range = _source->GetTunableRange();
@@ -238,6 +257,12 @@ void Receiver::TuneBand(modules::ITunable& tunable, double centerHz)
 		TuneSdr(CenterFrequency() + centerHz - nearest);
 	// The SDR may not have got that far
 	tunable.SetCenter(PlaceBand(band, centerHz, Span()), Converter());
+}
+
+void Receiver::MoveBand(modules::ITunable& tunable, double centerHz)
+{
+	if (HasSpan())
+		tunable.SetCenter(PlaceBand(tunable.GetBand(), centerHz, Span()), Converter());
 }
 
 void Receiver::KeepBandsInsideSpan()

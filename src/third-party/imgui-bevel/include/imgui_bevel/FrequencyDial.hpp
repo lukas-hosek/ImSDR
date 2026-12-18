@@ -19,6 +19,8 @@ enum class DialState
 	Locked,
 	// There is nothing to change: greyed out
 	Disabled,
+	// There is no frequency to show: greyed out, with dashes for the digits
+	Empty,
 };
 
 // A frequency in Hz as eleven digits in a well, up to 99.999 GHz. The mouse wheel over a digit steps it, with a carry

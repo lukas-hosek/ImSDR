@@ -3,6 +3,7 @@
 #include "ui/SpectrumView.hpp"
 
 #include "base/Decibels.hpp"
+#include "ui/Drawing.hpp"
 #include "ui/WaterfallPalette.hpp"
 
 #include <algorithm>
@@ -21,15 +22,12 @@ constexpr float kTraceWidth = 1.25f;
 constexpr float kMinSpectrumHeight = 80.0f;
 constexpr float kMinWaterfallHeight = 60.0f;
 constexpr float kMinTickSpacing = 80.0f;
-constexpr float kDashLength = 4.0f;
 
 constexpr double kZoomPerNotch = 1.25;
 constexpr float kLevelGridDb = 20;
 constexpr float kMinLevelRangeDb = 20;
 constexpr float kLowestLevelDb = -160;
 constexpr float kHighestLevelDb = 20;
-
-static float Scaled(float size) { return std::round(size * bevel::DpiScale()); }
 
 static ImU32 Mixed(ImU32 from, ImU32 to, float amount)
 {
@@ -91,8 +89,8 @@ void SpectrumViewSettings::SetMaxDb(float level)
 	maxDb = std::max(std::min(std::round(level), kHighestLevelDb), minDb + kMinLevelRangeDb);
 }
 
-std::optional<double> SpectrumView::Render(
-	ImVec2 size, const gpu::SpectrumRange& span, const gpu::SpectrumLine& trace, gpu::Waterfall& waterfall)
+SpectrumViewActions SpectrumView::Render(ImVec2 size, const gpu::SpectrumRange& span, const gpu::SpectrumLine& trace,
+	gpu::Waterfall& waterfall, std::span<const BandMarker> bands)
 {
 	const ImVec2 origin = ImFloor(ImGui::GetCursorScreenPos());
 	const ImRect well(origin, origin + ImFloor(size));
@@ -107,13 +105,13 @@ std::optional<double> SpectrumView::Render(
 	// What the spectrum and the waterfall share
 	const float regionsHeight = area.GetHeight() - axisHeight - bevel::Splitter::Thickness();
 	if (area.GetWidth() < 1 || regionsHeight < Scaled(kMinSpectrumHeight + kMinWaterfallHeight))
-		return std::nullopt;
+		return {};
 
 	ImGui::PushID("spectrum");
 	ImGui::PushFont(nullptr, kLabelFontSize);
 	// First, so that this frame is already laid out with the new zoom
 	HandleZoom(area, span);
-	const std::optional<double> draggedCenter = HandleDrag(area, span);
+	SpectrumViewActions actions{.sdrCenter = HandleDrag(area, span)};
 	const FrequencyAxis axis(_zoom.Visible(span), area.Min.x, area.GetWidth());
 	_ticks = span.sampleRate > 0 ? axis.Ticks(Scaled(kMinTickSpacing)) : std::vector<FrequencyTick>();
 
@@ -122,14 +120,18 @@ std::optional<double> SpectrumView::Render(
 	const float axisTop = area.Min.y + spectrumHeight;
 	const float splitterTop = axisTop + axisHeight;
 	const float waterfallTop = splitterTop + bevel::Splitter::Thickness();
-	RenderSpectrum(ImRect(area.Min, ImVec2(area.Max.x, axisTop)), axis, trace);
+	const ImRect spectrumArea(area.Min, ImVec2(area.Max.x, axisTop));
+	const ImRect waterfallArea(area.Min.x, waterfallTop, area.Max.x, area.Max.y);
+	RenderSpectrum(spectrumArea, axis, trace);
 	DrawFrequencyAxis(ImRect(area.Min.x, axisTop, area.Max.x, splitterTop), axis);
-	RenderWaterfall(ImRect(area.Min.x, waterfallTop, area.Max.x, area.Max.y), axis, waterfall);
+	RenderWaterfall(waterfallArea, axis, waterfall);
 	RenderSplitter(ImRect(area.Min.x, splitterTop, area.Max.x, waterfallTop), regionsHeight);
+	// Last, as they lie over everything, but give way to the items drawn before
+	actions.band = _bandOverlay.Render(spectrumArea, waterfallArea, axis, bands);
 	ImGui::PopFont();
 	ImGui::PopID();
 	ImGui::SetCursorScreenPos(afterwards);
-	return draggedCenter;
+	return actions;
 }
 
 void SpectrumView::HandleZoom(const ImRect& area, const gpu::SpectrumRange& span)
@@ -248,11 +250,8 @@ float SpectrumView::RenderLevelLimit(const char* id, const ImRect& area, bool is
 	if (ImGui::IsItemHovered() || isDragged)
 	{
 		ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
-		const float edge = bevel::Bevel::EdgeWidth();
-		const float y = isTop ? area.Min.y : area.Max.y - edge;
-		const float dash = Scaled(kDashLength);
-		for (float x = area.Min.x; x < area.Max.x; x += 2 * dash)
-			draw->AddRectFilled(ImVec2(x, y), ImVec2(x + dash, y + edge), colors.accentText);
+		const float y = isTop ? area.Min.y : area.Max.y - bevel::Bevel::EdgeWidth();
+		DrawDashedLine(draw, ImVec2(area.Min.x, y), area.GetWidth(), false, colors.accentText);
 		bevel::Bevel::DrawTag(draw, ImRect(min, min + size));
 		draw->AddText(min + padding, colors.accentText, text.c_str());
 	}

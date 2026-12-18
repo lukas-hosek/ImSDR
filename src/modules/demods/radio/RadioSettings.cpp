@@ -158,6 +158,8 @@ void SetFilterWidth(RadioSettings& settings, double width)
 	mode.highEdge = preset.high;
 }
 
+bool CanSetBandEdges(RadioMode mode) { return mode != RadioMode::Wfm; }
+
 static double FindNearest(std::span<const double> values, double wanted)
 {
 	return *std::ranges::min_element(values, {}, [wanted](double value) { return std::abs(value - wanted); });
@@ -190,9 +192,33 @@ static void LimitEdges(RadioMode mode, ModeSettings& settings, const ModeSetting
 	settings.lowEdge = -settings.highEdge;
 }
 
+void SetBandEdge(RadioSettings& settings, BandEdge edge, double offset)
+{
+	if (!CanSetBandEdges(settings.mode) || !std::isfinite(offset))
+		return;
+	ModeSettings& mode = CurrentModeSettings(settings);
+	offset = std::round(offset);
+	if (IsSideband(settings.mode))
+	{
+		// LSB keeps the edges of USB, mirrored
+		const bool isUsbLowEdge = (edge == BandEdge::Low) == (settings.mode == RadioMode::Usb);
+		if (settings.mode == RadioMode::Lsb)
+			offset = -offset;
+		// The other edge stays where it is
+		if (isUsbLowEdge)
+			mode.lowEdge = std::min(offset, mode.highEdge - GetEdgeLimits(settings.mode).narrowest);
+		else
+			mode.highEdge = offset;
+	}
+	else
+		mode.highEdge = std::abs(offset); // the limits mirror it to the low edge
+	LimitEdges(settings.mode, mode, ModeSettings());
+}
+
 static void LimitModeSettings(RadioMode mode, ModeSettings& settings, const ModeSettings& defaults)
 {
 	LimitEdges(mode, settings, defaults);
+	settings.snapHz = std::isfinite(settings.snapHz) ? FindNearest(kSnapSteps, settings.snapHz) : defaults.snapHz;
 	// In whole dB, as the slider sets it
 	if (settings.squelch && !std::isfinite(*settings.squelch))
 		settings.squelch.reset();

@@ -49,6 +49,13 @@ public:
 		band.center = hz;
 		converter = newConverter;
 	}
+	double SnapStep() const override { return 1000; }
+	bool CanSetEdges() const override { return true; }
+	void SetEdge(modules::BandEdge edge, double offset) override
+	{
+		(edge == modules::BandEdge::Low ? band.lowEdge : band.highEdge) = offset;
+	}
+	std::string ShortLabel() const override { return "FAKE"; }
 
 	static inline int instanceCount = 0;
 

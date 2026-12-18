@@ -42,6 +42,8 @@ constexpr double kMega = 1e6;
 
 float Scaled(float px) { return std::round(px * DpiScale()); }
 
+bool IsGreyedOut(DialState state) { return state == DialState::Disabled || state == DialState::Empty; }
+
 int64_t StepOf(int digit)
 {
 	int64_t step = 1;
@@ -279,7 +281,7 @@ void FrequencyDial::DrawLabel(ImDrawList* draw, const Layout& layout, DialState 
 void FrequencyDial::DrawDigits(ImDrawList* draw, const Layout& layout, int64_t hz, DialState state) const
 {
 	const Palette& colors = GetStyle().colors;
-	float alpha = state == DialState::Disabled ? kDisabledAlpha : 1.0f;
+	float alpha = IsGreyedOut(state) ? kDisabledAlpha : 1.0f;
 	ImU32 lit = WithAlpha(state == DialState::Locked ? colors.mutedText : colors.text, alpha);
 	ImU32 dimmed = WithAlpha(colors.sliderTick, alpha);
 	ImU32 point = WithAlpha(colors.mutedText, alpha);
@@ -298,7 +300,12 @@ void FrequencyDial::DrawDigits(ImDrawList* draw, const Layout& layout, int64_t h
 		ImVec2 position = digit.Min + ImVec2(padding, 0.0f);
 		const char* character = &text[static_cast<size_t>(index)];
 		ImU32 color = index < firstLit ? dimmed : lit;
-		if (hz < 0 && index == firstLit - 1)
+		if (state == DialState::Empty)
+		{
+			character = "-";
+			color = dimmed;
+		}
+		else if (hz < 0 && index == firstLit - 1)
 		{
 			character = "-";
 			color = lit;
@@ -332,7 +339,7 @@ void FrequencyDial::DrawHotDigit(ImDrawList* draw, const ImRect& digit)
 
 void FrequencyDial::DrawUnit(ImDrawList* draw, const Layout& layout, const char* unit, DialState state)
 {
-	ImU32 color = WithAlpha(GetStyle().colors.mutedText, state == DialState::Disabled ? kDisabledAlpha : 1.0f);
+	ImU32 color = WithAlpha(GetStyle().colors.mutedText, IsGreyedOut(state) ? kDisabledAlpha : 1.0f);
 	ImGui::PushFont(GetStyle().fonts.regular, kUnitSize);
 	float left = layout.well.Max.x - Bevel::EdgeWidth() - Scaled(kPaddingX) - std::ceil(ImGui::CalcTextSize(unit).x);
 	draw->AddText(ImVec2(left, CentredTop(layout.well, ImGui::GetFontSize())), color, unit);

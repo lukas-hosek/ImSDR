@@ -2,6 +2,8 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #pragma once
 
+#include "modules/ITunable.hpp"
+
 #include <array>
 #include <optional>
 #include <span>
@@ -25,6 +27,7 @@ struct ModeSettings
 	std::optional<float> squelch; // dB of the full scale, empty = off
 	// Not in WFM and NFM: the audio of FM doesn't depend on the strength of the signal
 	AgcSpeed agc = AgcSpeed::Slow;
+	double snapHz = 10; // the grid that dragging the radio in the spectrum snaps to, one of kSnapSteps
 
 	bool operator==(const ModeSettings&) const = default;
 };
@@ -32,7 +35,7 @@ struct ModeSettings
 // Each mode keeps its own, so that switching modes brings back what was used there last
 struct WfmSettings
 {
-	ModeSettings common{.lowEdge = -100'000, .highEdge = 100'000};
+	ModeSettings common{.lowEdge = -100'000, .highEdge = 100'000, .snapHz = 100'000};
 	double deEmphasis = 50; // µs, 0 = off
 	bool stereo = true; // while the station sends a pilot tone
 	bool rds = true;
@@ -42,7 +45,7 @@ struct WfmSettings
 
 struct NfmSettings
 {
-	ModeSettings common{.lowEdge = -6'250, .highEdge = 6'250};
+	ModeSettings common{.lowEdge = -6'250, .highEdge = 6'250, .snapHz = 12'500};
 	bool deEmphasis = true; // 750 µs
 	std::optional<double> toneSquelch; // Hz: opens only for this CTCSS tone
 	bool cutSubAudio = true; // below 300 Hz
@@ -52,7 +55,7 @@ struct NfmSettings
 
 struct AmSettings
 {
-	ModeSettings common{.lowEdge = -4'500, .highEdge = 4'500};
+	ModeSettings common{.lowEdge = -4'500, .highEdge = 4'500, .snapHz = 5'000};
 	AmDetector detector = AmDetector::Envelope;
 	bool noiseBlanker = false;
 	bool autoNotch = false; // it would also take away long notes of music
@@ -102,6 +105,10 @@ constexpr std::array<RadioMode, 6> kRadioModes = {
 	RadioMode::Wfm, RadioMode::Nfm, RadioMode::Am, RadioMode::Usb, RadioMode::Lsb, RadioMode::Cw};
 constexpr std::array<double, 3> kWfmDeEmphases = {50, 75, 0};
 constexpr std::array<double, 4> kCwPitches = {500, 600, 700, 800};
+// Hz: the grids of the Snap to list. 9 kHz and 10 kHz are those of AM broadcasting, 6.25 to 25 kHz the channels of
+// two-way radio.
+constexpr std::array<double, 12> kSnapSteps = {
+	10, 100, 1'000, 5'000, 6'250, 9'000, 10'000, 12'500, 25'000, 50'000, 100'000, 200'000};
 constexpr float kLowestSquelch = -130; // dB
 constexpr float kHighestSquelch = 0;
 
@@ -126,6 +133,11 @@ std::span<const double> FilterWidths(RadioMode mode);
 // The edges that a Filter key sets
 FilterEdges FilterPreset(RadioMode mode, double width);
 void SetFilterWidth(RadioSettings& settings, double width);
+// From the spectrum: one edge of the band as it is drawn, at an offset from the radio's frequency, so that in LSB the
+// low one is the upper edge of USB's. Within the mode's limits, in whole Hz; where the band is the same on both sides,
+// both edges move. WFM's width is fixed.
+void SetBandEdge(RadioSettings& settings, BandEdge edge, double offset);
+bool CanSetBandEdges(RadioMode mode);
 
 // With every value at one of those that the radio has
 RadioSettings LimitRadioSettings(RadioSettings settings);

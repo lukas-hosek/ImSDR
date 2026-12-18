@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** 18 of 36 steps done. Next step: 4.6.
+**Progress:** 19 of 36 steps done. Next step: 5.1.
 
 ## Rules for the work
 
@@ -90,7 +90,7 @@ At the end, a file plays with a live spectrum and waterfall.
   *Check:* channel separation of 35 dB or more on the generated signal; exact RDS text, also with noise.
 - [x] **4.5 The smaller options.** Tone squelch, noise blanker, auto notch, noise reduction, CW peak filter (plates J to J5).
   *Check:* a before-and-after measurement for each.
-- [ ] **4.6 Radio on the spectrum.** Bands, tags, centre lines, passband grips, snapping, the second dial, selection (plates G, L, M).
+- [x] **4.6 Radio on the spectrum.** Bands, tags, centre lines, passband grips, snapping, the second dial, selection (plates G, L, M).
   *Check:* plates; mouse tests for dragging, edges and limits.
 
 ## Part 5: Main window
@@ -170,7 +170,6 @@ Made while planning, where the canvas leaves something open:
 | The Filter keys of NFM are 8, 12.5, 16 and 25 kHz, those of CW 100, 250, 500 Hz and 1 kHz | The plates show keys only for WFM, AM and SSB. These are the usual channel widths |
 | The keys of SSB put the lower edge at 300 Hz and change only the upper one | The plate shows 300–2700 Hz, and voice has nothing below 300 Hz |
 | The squelch is the power in the filter in dB of the full scale, from −130 to 0 dB | The plates show values such as −112 dB without saying of what |
-| The radio's Label and "Snap to" follow in step 4.6 | Nothing uses them before that |
 | The second dial tunes the radio since step 4.2, and not only since 4.6 | Without it no station can be tuned in |
 | The app opens with one radio until step 5.1 | That step brings the keys to add and remove them |
 | The sidebar has a fixed width, and only the windows of the source and of the one radio, until step 5.1 | That step brings the splitter, the keys for the radios and the collapsed mode |
@@ -186,6 +185,13 @@ Made while planning, where the canvas leaves something open:
 | The tone squelch has all 51 CTCSS tones, in a list | The plate shows only the combo with Off |
 | The tone squelch opens only when its tone is 1.5 times stronger than any other | Otherwise a neighbour 3 Hz away opens for a moment while the filters rise. It costs about 0.1 s |
 | The checkbox of the peak filter reads "on" and "off" | Like Stereo and RDS |
+| "Snap to" offers 10 Hz, 100 Hz, 1, 5, 6.25, 9, 10, 12.5, 25, 50, 100 and 200 kHz | The plates show only each mode's default. These are the usual channel steps |
+| The grid applies to dragging a band's centre, not its edges, which round like the dragged picture | An edge on a 12.5 kHz grid would jump past every useful width |
+| The tag beside a dragged edge says its distance from the centre, "low 300 Hz", also where both edges move | Plate G shows only "high 2700 Hz" for USB |
+| Where the centre line and an edge are closer than their grab zones, the centre wins | At a wide zoom a CW band is a few pixels wide; zooming in reaches its edges |
+| Only the header selects a window, not its keys, chevron or body | The decisions say "clicking a window header" |
+| The bands lie over the spectrum's level labels, but the labels take the mouse first | Only a band at the far left edge meets them |
+| FrequencyDial got a state Empty, with dashes for the digits | The decisions want DEMOD and dashes while no band is selected |
 
 ## Checks for the user
 

@@ -155,7 +155,7 @@ TEST(DialTakesATypedFrequency)
 TEST(DialIgnoresTheUserUnlessItIsNormal)
 {
 	DialTester tester;
-	for (const DialState state : {DialState::Locked, DialState::Disabled})
+	for (const DialState state : {DialState::Locked, DialState::Disabled, DialState::Empty})
 	{
 		tester.state = state;
 		tester.gui.MoveTo(tester.Place(5));

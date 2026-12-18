@@ -18,10 +18,12 @@ public:
 	// The window, with its panel, has to be destroyed before the module
 	ModuleWindow(const modules::IModule& module, std::unique_ptr<modules::IModulePanel> panel);
 
+	const modules::IModule& Module() const { return _module; }
 	bool BelongsTo(const modules::IModule& module) const { return &_module == &module; }
 
 	// At the cursor, across the width that is left there. The popover opens at the left edge of its area.
-	void Render(const ImRect& popoverArea);
+	// Returns whether the user clicked its header, to select its module.
+	[[nodiscard]] bool Render(const ImRect& popoverArea, bool isSelected);
 
 private:
 	const modules::IModule& _module;

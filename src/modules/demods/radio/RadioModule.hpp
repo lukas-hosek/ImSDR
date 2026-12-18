@@ -48,6 +48,10 @@ public:
 
 	Band GetBand() const override;
 	void SetCenter(double hz, const dsp::Converter& converter) override;
+	double SnapStep() const override { return CurrentModeSettings(Settings()).snapHz; }
+	bool CanSetEdges() const override { return CanSetBandEdges(Settings().mode); }
+	void SetEdge(BandEdge edge, double offset) override;
+	std::string ShortLabel() const override { return ModeName(Settings().mode); }
 
 private:
 	void SendControl();

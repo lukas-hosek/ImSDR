@@ -3,6 +3,7 @@
 #pragma once
 
 #include "gpu/Waterfall.hpp"
+#include "ui/BandOverlay.hpp"
 #include "ui/FrequencyAxis.hpp"
 #include "ui/ImGuiImage.hpp"
 
@@ -39,16 +40,22 @@ struct SpectrumViewSettings
 	void SetMaxDb(float level);
 };
 
-// The spectrum, its axes and the waterfall
+// What the user did in the spectrum view in one frame
+struct SpectrumViewActions
+{
+	std::optional<double> sdrCenter; // Hz, RF, while the user drags the picture with the right button
+	std::optional<BandAction> band;
+};
+
+// The spectrum, its axes, the waterfall and the bands of the modules
 class SpectrumView final
 {
 public:
 	explicit SpectrumView(const gpu::Device& device) : _waterfallImage(device) {}
 
 	// At the cursor. span is what the source receives now; the trace and the waterfall may still be older.
-	// Returns the centre frequency that the user wants while they drag the picture with the right button.
-	[[nodiscard]] std::optional<double> Render(ImVec2 size, const gpu::SpectrumRange& span,
-		const gpu::SpectrumLine& trace, gpu::Waterfall& waterfall);
+	[[nodiscard]] SpectrumViewActions Render(ImVec2 size, const gpu::SpectrumRange& span,
+		const gpu::SpectrumLine& trace, gpu::Waterfall& waterfall, std::span<const BandMarker> bands);
 
 	SpectrumViewSettings settings;
 
@@ -69,6 +76,7 @@ private:
 	std::vector<TracePoint> _trace;
 	std::vector<ImVec2> _line;
 	bevel::Splitter _splitter{"split", bevel::SplitAxis::Horizontal};
+	BandOverlay _bandOverlay;
 	// Both as the drag of a limit began, because it changes the scale of the axis
 	float _draggedFromLevel = 0;
 	float _dragDbPerPixel = 0;

@@ -43,7 +43,10 @@ void Sidebar::Render(float height, const ImRect& popoverArea)
 	if (isVisible)
 	{
 		for (const std::unique_ptr<ModuleWindow>& window : _windows)
-			window->Render(popoverArea);
+		{
+			if (window->Render(popoverArea, _receiver.IsSelected(window->Module())))
+				_receiver.Select(window->Module());
+		}
 	}
 	ImGui::EndChild();
 }

@@ -58,10 +58,13 @@ void MainView::Render(ImVec2 position, ImVec2 size)
 		ImGui::SetCursorScreenPos(mainArea.Min);
 		_sidebar.Render(mainArea.GetHeight(), viewArea);
 		ImGui::SetCursorScreenPos(viewArea.Min);
-		const std::optional<double> center =
-			_spectrumView.Render(viewArea.GetSize(), span, _spectrum.Trace(), _spectrum.Waterfall());
-		if (center)
-			_receiver.TuneSdr(*center);
+		CollectBands();
+		const SpectrumViewActions actions =
+			_spectrumView.Render(viewArea.GetSize(), span, _spectrum.Trace(), _spectrum.Waterfall(), _bands);
+		if (actions.sdrCenter)
+			_receiver.TuneSdr(*actions.sdrCenter);
+		if (actions.band)
+			ApplyBandAction(*actions.band);
 		_statusBar.Render(statusBarPosition, size.x, _receiver, _sourcePicker.Error());
 	}
 	ImGui::End();
@@ -133,9 +136,55 @@ void MainView::RenderDemodulatorDial()
 	const modules::FrequencyRange range =
 		isTunable ? _receiver.CenterRange(*tunable) : modules::FrequencyRange{};
 	int64_t frequency = tunable != nullptr ? std::llround(tunable->GetBand().center) : 0;
-	if (_demodulatorDial.Render(frequency, std::llround(range.lowest), std::llround(range.highest),
-			isTunable ? bevel::DialState::Normal : bevel::DialState::Disabled))
+	const bevel::DialState state = tunable == nullptr ? bevel::DialState::Empty
+		: isTunable ? bevel::DialState::Normal : bevel::DialState::Disabled;
+	if (_demodulatorDial.Render(frequency, std::llround(range.lowest), std::llround(range.highest), state))
 		_receiver.TuneBand(*tunable, static_cast<double>(frequency));
+}
+
+void MainView::CollectBands()
+{
+	_bands.clear();
+	_bandOwners.clear();
+	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _receiver.Demodulators())
+	{
+		if (demodulator->AsTunable() != nullptr)
+			_bandOwners.push_back(demodulator.get());
+	}
+	// The number tells them apart only where there is more than one
+	const bool isNumbered = _bandOwners.size() > 1;
+	for (modules::IDemodulator* const owner : _bandOwners)
+	{
+		const modules::ITunable& tunable = *owner->AsTunable();
+		const modules::Band band = tunable.GetBand();
+		const std::string frequency = std::format("{:.3f}", band.center / 1e6);
+		_bands.push_back({
+			.band = band,
+			.tag = isNumbered ? std::format("{} · {} · {}", owner->Number(), tunable.ShortLabel(), frequency)
+				: std::format("{} · {}", tunable.ShortLabel(), frequency),
+			.snapStep = tunable.SnapStep(),
+			.isSelected = _receiver.IsSelected(*owner),
+			.canSetEdges = tunable.CanSetEdges(),
+		});
+	}
+}
+
+void MainView::ApplyBandAction(const BandAction& action)
+{
+	modules::IDemodulator& owner = *_bandOwners.at(action.marker);
+	modules::ITunable& tunable = *owner.AsTunable();
+	switch (action.kind)
+	{
+	case BandAction::Kind::Select:
+		_receiver.Select(owner);
+		break;
+	case BandAction::Kind::Move:
+		_receiver.MoveBand(tunable, action.center);
+		break;
+	case BandAction::Kind::SetEdge:
+		tunable.SetEdge(action.edge, action.offset);
+		break;
+	}
 }
 
 } // namespace ui

@@ -13,6 +13,7 @@
 #include <imgui.h>
 #include <imgui_bevel/FrequencyDial.hpp>
 #include <imgui_bevel/KeyGroup.hpp>
+#include <vector>
 
 namespace ui
 {
@@ -35,6 +36,9 @@ private:
 	void RenderPlayKey();
 	void RenderSdrDial();
 	void RenderDemodulatorDial();
+	// Those of the demodulators that can be tuned, in their order
+	void CollectBands();
+	void ApplyBandAction(const BandAction& action);
 
 	engine::Receiver& _receiver;
 	LiveSpectrum& _spectrum;
@@ -46,6 +50,8 @@ private:
 	Sidebar _sidebar;
 	SpectrumView _spectrumView;
 	StatusBar _statusBar;
+	std::vector<BandMarker> _bands;
+	std::vector<modules::IDemodulator*> _bandOwners; // of each of the bands
 };
 
 } // namespace ui
