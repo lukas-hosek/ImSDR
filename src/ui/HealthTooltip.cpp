@@ -12,7 +12,7 @@
 namespace ui
 {
 
-// At 1x scale, from plate P, but wide enough for "Baseband player" and for a hundred gaps, which it doesn't show
+// At 1x scale, from plate P. Wide enough for "Baseband player" and for a hundred gaps, which it doesn't show
 constexpr float kHealthTooltipWidth = 480.0f;
 constexpr float kHealthLabelWidth = 120.0f;
 constexpr float kHealthMeterWidth = 100.0f;

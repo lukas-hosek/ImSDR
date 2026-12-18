@@ -15,7 +15,6 @@ Read `src/third-party/imgui-bevel/.claude/skills/design-sync/SKILL.md` first. It
 - Control columns and the margins of rules that the panels share are in `src/modules/panels/IModulePanel.hpp`
 
 ## Where the app departs from the plates on purpose
-- The tooltip of Buffer and Dropped is 30 px wider than plate P, for "Baseband player" and for hundreds of gaps
-- The digits of a dial are a whole number of pixels apart, so a dial is up to 4 px narrower or wider
+Nowhere at 1x scale. At others, the digits of a dial are still a whole number of screen pixels apart, so a dial can be a few pixels narrower or wider than the plate would be at that scale.
 
-Keep this list up to date, and say so to the user when it grows.
+List every departure here, and tell the user about it.
