@@ -22,8 +22,8 @@ constexpr float kAccentAt = 0.7f;
 constexpr float kAccentAtWhenClipped = 0.6f;
 
 // How long a peak stays, and how much of the scale it then falls in a second
-constexpr double kHoldSeconds = 1.5;
-constexpr float kFallPerSecond = 0.5f;
+constexpr double kHoldSeconds = 0.75;
+constexpr float kFallPerSecond = 1.0f;
 
 void DrawGradient(ImDrawList* draw, const ImRect& rect, ImU32 left, ImU32 right, ImDrawFlags roundedCorners)
 {

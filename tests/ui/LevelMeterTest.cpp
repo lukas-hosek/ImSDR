@@ -89,19 +89,19 @@ TEST(LevelMeterHoldsThePeak)
 	LevelMeterTester tester;
 	tester.Show(0.1f, 0.8f);
 	CHECK_NEAR(tester.HeldPeak().value_or(0), 0.8, 0.011);
-	tester.Wait(1.4);
+	tester.Wait(0.7);
 	CHECK_NEAR(tester.HeldPeak().value_or(0), 0.8, 0.011);
 	// A lower one doesn't prolong it, a higher one replaces it at once
 	tester.Show(0.1f, 0.7f);
-	tester.Wait(0.5);
+	tester.Wait(0.25);
 	CHECK(tester.HeldPeak().value_or(1) < 0.7);
 	CHECK(tester.HeldPeak().value_or(0) > 0.5);
 	tester.Show(0.1f, 0.9f);
 	CHECK_NEAR(tester.HeldPeak().value_or(0), 0.9, 0.011);
-	tester.Wait(4);
+	tester.Wait(2);
 	CHECK_NEAR(tester.HeldPeak().value_or(0), 0.1, 0.011);
 	tester.Show(0, 0);
-	tester.Wait(4);
+	tester.Wait(2);
 	CHECK(!tester.HeldPeak());
 }
 
@@ -113,9 +113,9 @@ TEST(LevelMeterWarnsWhileThePeakIsAtFullScale)
 	tester.Show(0.5f, 1.2f);
 	CHECK(tester.IsWarning());
 	CHECK_NEAR(tester.EndOf(bevel::GetStyle().colors.warn).value_or(0), 1, 0.001);
-	tester.Wait(1.4);
+	tester.Wait(0.7);
 	CHECK(tester.IsWarning());
-	tester.Wait(0.2);
+	tester.Wait(0.1);
 	CHECK(!tester.IsWarning());
 }
 

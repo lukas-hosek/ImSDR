@@ -163,7 +163,7 @@ Made while planning, where the canvas leaves something open:
 | The user's converter presets are renamed and deleted like bookmarks, with a double click and a small × | Plate O only shows how they are saved |
 | "Save as preset…" adds the preset at once, as "LO 1278.5 MHz", ready to be named in the list, and is greyed out while the list already has the converter in use | As Bookmark+ does, so no dialog is needed |
 | "Reset" in the HackRF's popover resets all its settings, not only PPM | Plate I doesn't say which. A tooltip tells what it does |
-| The ADC meter holds the highest peak for 1.5 s, and takes the warning colour while that is at full scale | The canvas shows both looks, but no times. Clipping lasts for moments too short to see |
+| The ADC meter holds the highest peak for 0.75 s, and takes the warning colour while that is at full scale | The canvas shows both looks, but no times. Clipping lasts for moments too short to see |
 | The radio's Volume at its left end is "muted"; there is no other mute setting | That is how plate H shows it |
 | A new radio begins in the middle of the span | The canvas doesn't say |
 | The AGC keys are greyed out in WFM and NFM, and show the setting kept for the mode | Plate H shows AGC on Slow in WFM. The audio of FM is as loud as the deviation, whatever the signal's strength, so AGC would do nothing there |
