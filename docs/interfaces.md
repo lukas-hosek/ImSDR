@@ -553,6 +553,8 @@ public:
 	virtual double Duration() const = 0; // seconds
 	virtual double Position() const = 0;
 	virtual void Seek(double seconds) = 0;
+	// The level along the whole recording, from 0 to 1 at evenly spaced points. Empty until it is known.
+	virtual std::span<const float> Envelope() const = 0;
 };
 
 // A source that plays files. Which one is part of its settings.
@@ -633,9 +635,13 @@ public:
 - Whether the HackRF uses an external clock is asked every time the device is opened, so it is known as soon as the device is plugged in.
 - "Reset" in the HackRF's popover puts all settings of this device back to their defaults, also those in its window. It leaves the frequency alone, which belongs to the engine.
 - Choosing a source that plays files opens the file dialog first, also when that source is already active. The source only changes once a file is picked. Opening the file that is already open reads it again.
+- The player's popover can correct what a file's metadata says: its sample format, rate and centre frequency (`FileOverrides` in its settings). The player then reads the same bytes as if the metadata said so. Opening a file forgets them, also when it is the same file again. A change restarts the run where it was, like a change of decimation.
+- A file without samples, also one that a correction makes too short, can't be played: `Start()` refuses it, and the status says "The recording is empty".
+- The player's envelope, for the transport bar, comes from a thread of its own (`FileEnvelope`), which reads short pieces spread over the whole file. It reads the file again when the format is corrected.
+- The transport bar shows while the active source plays files, greyed out until it has one. Its Play key only starts, the scrub bar calls `Seek()`, and the eject key goes back to the first SDR in the source picker; without one it is greyed out.
 - A new source or a new file is stopped until the user presses Play.
 - A source's `Health()` is that of the raw queue in front of its front-end. Samples lost there are missing for everyone, but are counted only there. The source's row in the tooltip adds them to the hardware's gaps.
-- **While it is locked**, the HackRF refuses changes to the sample rate, decimation, baseband filter, centre frequency and PPM correction. Its panel greys them out and names the module that holds the lock. Gains, Preamp, Bias-T and DC block stay usable. The player refuses changes to the decimation and to its file's rate and centre, but can still jump: a file can be played again.
+- **While it is locked**, the HackRF refuses changes to the sample rate, decimation, baseband filter, centre frequency and PPM correction. Its panel greys them out and names the module that holds the lock. Gains, Preamp, Bias-T and DC block stay usable. The player refuses changes to the decimation and to its file's format, rate and centre, but can still jump: a file can be played again.
 - All libhackrf calls run on one device control thread, owned by the HackRF's provider (`HackRfControl`). It opens and sets up the device, looks for devices once a second, and polls the loss counter.
   - Each source has a `HackRfSession` there. The source sends it the whole state it wants in one message, and the session calls the device only for what differs. The session's report comes back the same way.
   - The device is open only while it receives, so that other programs can use it in the meantime. To show the firmware's version, it is opened for a moment once it is plugged in.
@@ -714,13 +720,23 @@ public:
 	virtual void DrawSettings() {}                     // the content of the cog's popover
 };
 
-using PanelFactory = std::unique_ptr<IModulePanel> (*)(IModule& module);
+// What a panel asks of the window that it is in, for what needs the operating system
+class IPanelHost
+{
+public:
+	virtual ~IPanelHost() = default;
+
+	// Lets the user pick a file for this source, which plays files and is the active one. Picked, it is opened.
+	virtual void AskForFile(const IModule& source) = 0;
+};
+
+using PanelFactory = std::unique_ptr<IModulePanel> (*)(IModule& module, IPanelHost& host);
 
 class PanelRegistry final
 {
 public:
 	void Add(std::string_view typeId, PanelFactory factory);
-	std::unique_ptr<IModulePanel> Create(IModule& module) const;
+	std::unique_ptr<IModulePanel> Create(IModule& module, IPanelHost& host) const;
 };
 
 }
@@ -1003,6 +1019,6 @@ When the source stops or is unplugged, the run ends. Open recordings are finishe
 | `audio/` | `Mixer`, `MixerInput`, `IAudioOut`, `SdlAudioOut` |
 | `io/` | The file formats: SigMF, later FLAC and WAV |
 | `modules/` | The interfaces, `ModuleRegistry`, `ProcessingThread`, `LevelRelay`, `SourcePipeline`, later `RecordingWriter` |
-| `modules/panels/` | `IModulePanel`, `PanelRegistry`, `DecimationKeys`, `ToMeter()` |
+| `modules/panels/` | `IModulePanel`, `IPanelHost`, `PanelRegistry`, `DecimationKeys`, `ToMeter()` |
 | `modules/sources/hackrf/`, `modules/sources/player/`, `modules/demods/radio/` | Two libraries each: `imsdr_hackrf` without ImGui, `imsdr_hackrf_panel` with it |
 | `engine/` | `Receiver`. Uses the modules, never the panels |

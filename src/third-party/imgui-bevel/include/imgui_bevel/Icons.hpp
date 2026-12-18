@@ -12,7 +12,11 @@ namespace bevel::icons
 // own painters can use it too.
 [[nodiscard]] float IconScale(const ImRect& key);
 
+// For playing something, back to its start, stopping it and taking it out
 void DrawPlay(ImDrawList* draw, const ImRect& key, ImU32 color);
+void DrawToStart(ImDrawList* draw, const ImRect& key, ImU32 color);
+void DrawStop(ImDrawList* draw, const ImRect& key, ImU32 color);
+void DrawEject(ImDrawList* draw, const ImRect& key, ImU32 color);
 // For settings
 void DrawCog(ImDrawList* draw, const ImRect& key, ImU32 color);
 // For adding

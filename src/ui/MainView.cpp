@@ -17,6 +17,9 @@
 namespace ui
 {
 
+// Between the waterfall and the transport bar, at 1x scale
+constexpr float kTransportBarGap = 8;
+
 // "RADIO 1", as in the title of the module's window
 static std::string DialLabel(const modules::IDemodulator& demodulator)
 {
@@ -32,7 +35,7 @@ MainView::MainView(const platform::Window& window, const gpu::Device& device, co
 	const modules::PanelRegistry& panels, engine::Receiver& receiver, LiveSpectrum& spectrum)
 	: _receiver(receiver), _spectrum(spectrum), _playKey("play", {{"play", bevel::icons::DrawPlay}}),
 	  _sourcePicker(window, registry, receiver), _sdrDial("sdr", "SDR"), _converterPicker(receiver),
-	  _sidebar(registry, panels, receiver), _spectrumView(device)
+	  _sidebar(registry, panels, _sourcePicker, receiver), _spectrumView(device), _transportBar(receiver)
 {
 }
 
@@ -54,16 +57,26 @@ void MainView::Render(ImVec2 position, ImVec2 size)
 		ImRect viewArea = mainArea;
 		viewArea.Min.x += _sidebar.Width();
 		RenderTopBar(mainArea);
+		// Under the waterfall while a file is played
+		const bool hasTransportBar = _receiver.Source().AsFileSource() != nullptr;
+		ImRect spectrumArea = viewArea;
+		if (hasTransportBar)
+			spectrumArea.Max.y -= TransportBar::Height() + Scaled(kTransportBarGap);
 		ImGui::SetCursorScreenPos(mainArea.Min);
 		_sidebar.Render(mainArea.GetHeight(), viewArea);
-		ImGui::SetCursorScreenPos(viewArea.Min);
+		ImGui::SetCursorScreenPos(spectrumArea.Min);
 		CollectBands();
 		const SpectrumViewActions actions =
-			_spectrumView.Render(viewArea.GetSize(), span, _spectrum.Trace(), _spectrum.Waterfall(), _bands);
+			_spectrumView.Render(spectrumArea.GetSize(), span, _spectrum.Trace(), _spectrum.Waterfall(), _bands);
 		if (actions.sdrCenter)
 			_receiver.TuneSdr(*actions.sdrCenter);
 		if (actions.band)
 			ApplyBandAction(*actions.band);
+		if (hasTransportBar)
+		{
+			ImGui::SetCursorScreenPos(ImVec2(viewArea.Min.x, viewArea.Max.y - TransportBar::Height()));
+			_transportBar.Render(viewArea.GetWidth(), _sourcePicker.FirstSdr());
+		}
 		_statusBar.Render(statusBarPosition, size.x, _receiver, _sourcePicker.Error());
 	}
 	ImGui::End();

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "modules/demods/radio/RadioPanel.hpp"
+#include "support/FakePanelHost.hpp"
 #include "support/FakeSource.hpp"
 #include "support/ImGuiTester.hpp"
 #include "support/Test.hpp"
@@ -35,12 +36,13 @@ private:
 
 static modules::PanelRegistry MakeSidebarPanels()
 {
+	using Panel = std::unique_ptr<modules::IModulePanel>;
 	modules::PanelRegistry panels;
-	panels.Add("fake", [](modules::IModule& module) -> std::unique_ptr<modules::IModulePanel>
+	panels.Add("fake", [](modules::IModule& module, modules::IPanelHost&) -> Panel
 	{
 		return std::make_unique<FakePanel>(dynamic_cast<test::FakeSource&>(module));
 	});
-	panels.Add(modules::RadioModule::kTypeId, [](modules::IModule& module) -> std::unique_ptr<modules::IModulePanel>
+	panels.Add(modules::RadioModule::kTypeId, [](modules::IModule& module, modules::IPanelHost&) -> Panel
 	{
 		return std::make_unique<modules::RadioPanel>(static_cast<modules::RadioModule&>(module));
 	});
@@ -91,7 +93,8 @@ struct SidebarTester
 	test::TestContext app;
 	engine::Receiver receiver{registry, app.context, kFirst};
 	float height = 600;
-	ui::Sidebar sidebar{registry, panels, receiver};
+	test::FakePanelHost host;
+	ui::Sidebar sidebar{registry, panels, host, receiver};
 	test::ImGuiTester gui{[this]
 	{
 		receiver.Update();

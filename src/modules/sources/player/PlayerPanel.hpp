@@ -9,26 +9,40 @@
 #include "modules/sources/player/PlayerSource.hpp"
 
 #include <imgui_bevel/Checkbox.hpp>
+#include <imgui_bevel/ComboBox.hpp>
+#include <imgui_bevel/NumberField.hpp>
+#include <imgui_bevel/PushButton.hpp>
+#include <vector>
 
 namespace modules
 {
 
+// The player's window, and a popover with what the file holds, which the user can correct
 class PlayerPanel final : public IModulePanel
 {
 public:
-	explicit PlayerPanel(PlayerSource& source) : _source(source) {}
+	PlayerPanel(PlayerSource& source, IPanelHost& host);
 
 	std::string Title() const override { return "BASEBAND PLAYER"; }
 	std::string Summary() const override;
 	bevel::IconPainter RailIcon() const override { return icons::DrawAntenna; }
 	void DrawBody() override;
+	bool HasSettings() const override { return true; }
+	void DrawSettings() override;
 
 private:
 	void DrawFile() const;
+	void DrawFormat(FileOverrides& overrides);
 
 	PlayerSource& _source;
+	IPanelHost& _host;
 	DecimationKeys _decimationKeys{PlayerSource::kMaxDecimation};
 	bevel::Checkbox _loopBox{"loop"};
+	bevel::ComboBox _formatList{"samples"};
+	std::vector<bevel::ComboOption> _formatOptions; // the first one is the file's own
+	bevel::NumberField _rateField{"rate"};
+	bevel::NumberField _centerField{"centre"};
+	bevel::PushButton _openButton{"Open…"};
 };
 
 void RegisterPlayer(ModuleRegistry& modules, PanelRegistry& panels);

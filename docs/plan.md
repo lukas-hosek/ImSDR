@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** 21 of 36 steps done. Next step: 5.3.
+**Progress:** 22 of 36 steps done. Next step: 5.4.
 
 ## Rules for the work
 
@@ -98,7 +98,7 @@ At the end, a file plays with a live spectrum and waterfall.
 - [x] **5.1 Sidebar.** SidePanel, Section and Rail in imgui-bevel, and the existing Splitter; adding and removing radios, collapsed mode, overfull column (plates A, B, H). `DockWindow` is the window of one module since step 3.3.
 - [x] **5.2 Engine rules.** Span rules, tunable range, numbering, closing modules in the background.
   *Check:* engine tests without a window for every case in `interfaces.md`.
-- [ ] **5.3 Transport bar.** ScrubBar, Play, Stop, loop, time readout; the player's popover with the file's samples, rate and centre (plate C).
+- [x] **5.3 Transport bar.** ScrubBar, Play, Stop, loop, time readout; the player's popover with the file's samples, rate and centre (plate C).
 - [ ] **5.4 Display popover.** FFT bins, window, averaging, line rate, palette, waterfall speed, frame cap (plate K).
 - [ ] **5.5 Status bar.** Buffer, Dropped, tooltip per module, amber warnings, theme key (plate P).
 - [ ] **5.6 App icon** and `.desktop` entry (plate W3).
@@ -115,7 +115,7 @@ At the end, a file plays with a live spectrum and waterfall.
   *Check:* a file copied through player and recorder is byte-identical; the metadata validates against the SigMF schema.
 - [ ] **6.4 Baseband recorder, Slice.** Slice extraction, tuning, drawing (plate E).
   *Check:* a slice of the generated band plays back in ImSDR with the same signals at the same RF.
-- [ ] **6.5 SDR lock** (plates F, R).
+- [ ] **6.5 SDR lock** (plates F, R). The panels grey out what is locked, the player's FILE popover too.
   *Check:* nothing in the UI or the engine can retune or restart while it is held.
 - [ ] **6.6 Quitting** with open recordings (plate Q).
 
@@ -200,6 +200,13 @@ Made while planning, where the canvas leaves something open:
 | A click on the sidebar's scrollbar beside the thumb brings the thumb's middle there | As ImGui's own scrollbars do |
 | A radio added to a full column is scrolled into view | It would otherwise appear out of sight at the end |
 | The source's rail key is the antenna also for the player | The canvas has only the live source's; it stands for the source's window |
+| The player's popover has Rate in MS/s and Centre in MHz, with the unit in the field | Plate C shows "8 000 000 S/s" and "98.000 000 MHz"; a field the user types into reads better in the units used everywhere else |
+| The scrub bar's envelope is the power of short pieces spread over the file, scaled from a little below the quietest to a little above the loudest | A whole band changes by a few dB at most, so a fixed scale showed a flat, full bar; pieces keep a file of gigabytes quick |
+| Eject goes back to the first SDR in the source picker, and is greyed out without one | The canvas doesn't say which; the player is the only other source |
+| Corrections in the player's popover are forgotten when a file is opened, and its note then says "Read from .sigmf-meta", otherwise "Changed here" | They belong to one reading of one file; the note tells where the values come from |
+| Play in the transport bar only starts; Stop stops | The top bar's Play toggles; two keys that toggle would be one key too many |
+| The transport bar shows whenever the player is the source, greyed out until it has a file | The view shouldn't jump when a file is opened |
+| The position takes the width of the length | So that the scrub bar doesn't move with the digits |
 
 ## Checks for the user
 

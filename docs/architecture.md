@@ -58,6 +58,7 @@ Main thread: UI, spectrum FFT, drawing
 |---|---|---|
 | USB (libhackrf's own) | Copies the transfer into a block and queues it, nothing else | Realtime |
 | Player, instead of the USB thread | Reads the file, and delivers the blocks at the rate at which they were received | Raised |
+| Envelope, for a file being played | Reads short pieces spread over the whole file once, for the level along it in the transport bar | Normal |
 | Front-end | Conversion, level, DC block, decimation; publishes the DSP stream | Raised |
 | One per demodulator | Its whole chain, up to the audio queue | Raised |
 | Recorder | Slice extraction and format conversion | Raised |

@@ -174,6 +174,33 @@ TEST(CapturesBehindTheEndAreDropped)
 	CHECK_EQUAL(reader->Metadata().captures.size(), 1u);
 }
 
+TEST(WrongMetadataCanBeCorrected)
+{
+	const test::TemporaryFolder folder;
+	const auto path = folder.Write("a.sigmf-meta", R"({"global": {"core:datatype": "ci8", "core:sample_rate": 1,
+		"core:trailing_bytes": 2}, "captures": [{"core:sample_start": 0}, {"core:sample_start": 3}]})");
+	folder.Write("a.sigmf-data", "0123456789");
+	auto reader = io::SigMfReader::Open(path);
+	CHECK_EQUAL(reader->SampleCount(), 4u);
+	io::SigMfMetadata metadata = reader->Metadata();
+	metadata.format = dsp::SampleFormat::Ci16;
+	metadata.sampleRate = 5;
+	reader->Reinterpret(metadata);
+	CHECK_EQUAL(reader->SampleCount(), 2u);
+	CHECK_EQUAL(reader->Metadata().sampleRate, 5.0);
+	CHECK_EQUAL(reader->Metadata().captures.size(), 1u);
+	std::array<std::byte, 4> sample{};
+	CHECK(reader->Read(1, sample));
+	CHECK(sample[0] == std::byte{'4'});
+
+	// The first capture gives the frequency, so it stays even without any sample
+	metadata.format = dsp::SampleFormat::Cf32;
+	metadata.trailingBytes = 4;
+	reader->Reinterpret(metadata);
+	CHECK_EQUAL(reader->SampleCount(), 0u);
+	CHECK_EQUAL(reader->Metadata().captures.size(), 1u);
+}
+
 TEST(FileLargerThan4Gigabytes)
 {
 	const test::TemporaryFolder folder;

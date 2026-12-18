@@ -51,6 +51,7 @@ add_library(imgui_bevel STATIC
 	src/NumberField.cpp
 	src/TextField.cpp
 	src/LevelMeter.cpp
+	src/ScrubBar.cpp
 	src/Icons.cpp
 	src/ThemeRegistry.cpp
 	src/ThemePicker.cpp

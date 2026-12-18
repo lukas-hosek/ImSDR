@@ -9,6 +9,7 @@
 #include "ui/SourcePicker.hpp"
 #include "ui/SpectrumView.hpp"
 #include "ui/StatusBar.hpp"
+#include "ui/TransportBar.hpp"
 
 #include <imgui.h>
 #include <imgui_bevel/FrequencyDial.hpp>
@@ -18,7 +19,7 @@
 namespace ui
 {
 
-// The SDR view: top bar, sidebar, spectrum and waterfall, status bar
+// The SDR view: top bar, sidebar, spectrum and waterfall, the transport bar of a file, status bar
 class MainView final
 {
 public:
@@ -49,6 +50,7 @@ private:
 	bevel::FrequencyDial _demodulatorDial{"demodulator"};
 	Sidebar _sidebar;
 	SpectrumView _spectrumView;
+	TransportBar _transportBar;
 	StatusBar _statusBar;
 	std::vector<BandMarker> _bands;
 	std::vector<modules::IDemodulator*> _bandOwners; // of each of the bands

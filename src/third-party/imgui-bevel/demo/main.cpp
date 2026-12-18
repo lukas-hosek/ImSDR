@@ -29,6 +29,7 @@
 #include <imgui_bevel/Popover.hpp>
 #include <imgui_bevel/PushButton.hpp>
 #include <imgui_bevel/Rail.hpp>
+#include <imgui_bevel/ScrubBar.hpp>
 #include <imgui_bevel/SegmentedControl.hpp>
 #include <imgui_bevel/SidePanel.hpp>
 #include <imgui_bevel/Splitter.hpp>
@@ -77,6 +78,10 @@ const std::array<std::string, 3> kLineOptions{"Thin", "Medium", "Thick"};
 constexpr std::array<int, 5> kAmplitudePercent{20, 40, 60, 80, 100};
 constexpr std::array<float, 4> kSpeeds{0.25f, 0.5f, 1.0f, 2.0f};
 constexpr int kMaxCycles = 8;
+// The take under the wave: a timeline that runs with the wave, with a few marked moments
+constexpr double kTakeSeconds = 90.0;
+constexpr std::array<double, 3> kTakeMarkers{21.0, 47.5, 70.0};
+constexpr int kTakeEnvelopePoints = 300;
 
 // A dark theme of the demo's own, registered beside the library's: a Palette names only what it changes from Navy
 constexpr bevel::Palette kTeal{
@@ -86,6 +91,20 @@ constexpr bevel::Palette kTeal{
 	.grabHighlight = IM_COL32(153, 246, 228, 255),
 	.grabShadow = IM_COL32(15, 118, 110, 255),
 };
+
+// A made-up level along the take, swelling and fading, so that the scrub bar has something to show
+std::vector<float> TakeEnvelope()
+{
+	std::vector<float> levels(kTakeEnvelopePoints);
+	for (int index = 0; index < kTakeEnvelopePoints; ++index)
+	{
+		float t = static_cast<float>(index) / static_cast<float>(kTakeEnvelopePoints - 1);
+		float swell = 0.55f + 0.3f * std::sin(2.0f * kPi * 2.5f * t);
+		float ripple = 0.12f * std::sin(2.0f * kPi * 23.0f * t) * std::sin(2.0f * kPi * 7.0f * t);
+		levels[static_cast<size_t>(index)] = std::clamp(swell + ripple, 0.0f, 1.0f);
+	}
+	return levels;
+}
 
 // The registered theme the command line asks for (the first without arguments), or nothing when it asks for anything
 // else
@@ -136,6 +155,12 @@ private:
 		PlayKey,
 		SettingsKey,
 	};
+	enum TakeKey
+	{
+		ToStartKey,
+		StopKey,
+		EjectKey,
+	};
 
 	void ApplyTheme();
 	void RenderFrame(float deltaSeconds);
@@ -144,6 +169,9 @@ private:
 	void RenderDock();
 	void RenderOutput();
 	void RenderWave(float deltaSeconds);
+	void RenderTake(float deltaSeconds);
+	// The take's row under the wave, at the current font
+	[[nodiscard]] static float TakeHeight();
 	void RenderLog();
 	void Log(std::string entry);
 	// The wave's height, -1..1, at time t in cycles
@@ -174,6 +202,10 @@ private:
 	bevel::LevelMeter _levelMeter{kMeterHeadroom};
 	bevel::ThemePicker _themePicker{"theme"};
 	bevel::Splitter _split{"split", bevel::SplitAxis::Horizontal};
+	bevel::KeyGroup _takeKeys{"takekeys",
+		{{"start", bevel::icons::DrawToStart}, {"stop", bevel::icons::DrawStop}, {"eject", bevel::icons::DrawEject}}};
+	bevel::ScrubBar _take{"take"};
+	std::vector<float> _takeEnvelope = TakeEnvelope();
 
 	size_t _themeIndex;
 	int _waveIndex = 0;
@@ -188,6 +220,8 @@ private:
 	float _waveShare = kWaveShare;
 	// Where the wave starts, in cycles
 	float _phase = 0.0f;
+	// Where the take is, in seconds
+	double _takePosition = 0.0;
 	WaveSettings _wave;
 	// Newest first
 	std::deque<std::string> _log;
@@ -302,7 +336,10 @@ void Demo::RenderFrame(float deltaSeconds)
 			RenderToolbar();
 			RenderDock();
 			ImGui::SameLine();
+			ImGui::BeginGroup();
 			RenderWave(deltaSeconds);
+			RenderTake(deltaSeconds);
+			ImGui::EndGroup();
 		}
 		float minPane = kMinPaneHeight * bevel::DpiScale();
 		ImGui::SetCursorPosY(top + waveHeight);
@@ -468,6 +505,7 @@ void Demo::RenderWave(float deltaSeconds)
 
 	ImVec2 min = ImGui::GetCursorScreenPos();
 	ImVec2 size = ImGui::GetContentRegionAvail();
+	size.y -= TakeHeight() + ImGui::GetStyle().ItemSpacing.y;
 	if (size.x <= 0.0f || size.y <= 0.0f)
 		return;
 	ImGui::Dummy(size);
@@ -523,6 +561,60 @@ void Demo::RenderWave(float deltaSeconds)
 	}
 	float lineWidth = static_cast<float>(_wave.lineIndex + 1) * 1.5f * scale;
 	draw->AddPolyline(points.data(), static_cast<int>(points.size()), colors.accent, ImDrawFlags_None, lineWidth);
+}
+
+float Demo::TakeHeight() { return std::max(bevel::KeyGroup::Height(), bevel::ScrubBar::Height()); }
+
+void Demo::RenderTake(float deltaSeconds)
+{
+	if (_running)
+		_takePosition = std::fmod(_takePosition + deltaSeconds, kTakeSeconds);
+
+	// The keys, the time and the scrub bar share one middle line
+	ImVec2 origin = ImGui::GetCursorScreenPos();
+	float right = origin.x + ImGui::GetContentRegionAvail().x;
+	float gap = ImGui::GetStyle().ItemSpacing.x;
+	auto topFor = [&](float height)
+	{
+		return std::round(origin.y + (TakeHeight() - height) * 0.5f);
+	};
+
+	ImGui::SetCursorScreenPos(ImVec2(origin.x, topFor(bevel::KeyGroup::Height())));
+	switch (_takeKeys.Render(0))
+	{
+	case ToStartKey:
+		_takePosition = 0.0;
+		Log("Take: back to the start");
+		break;
+	case StopKey:
+		_running = false;
+		_takePosition = 0.0;
+		Log("Stopped");
+		break;
+	case EjectKey:
+		Log("Take ejected");
+		break;
+	default:
+		break;
+	}
+	static constexpr std::array<const char*, 3> kTakeTooltips{"To the start", "Stop", "Eject"};
+	if (int hovered = _takeKeys.HoveredKey(); hovered >= 0)
+		ImGui::SetTooltip("%s", kTakeTooltips[static_cast<size_t>(hovered)]);
+
+	// The time keeps its width, so that the bar doesn't move with its digits
+	std::string length = bevel::ScrubBar::FormatTime(kTakeSeconds);
+	std::string time = bevel::ScrubBar::FormatTime(_takePosition) + " / " + length;
+	float left = origin.x + _takeKeys.Width() + gap;
+	ImGui::SetCursorScreenPos(ImVec2(left, topFor(ImGui::GetFontSize())));
+	ImGui::TextUnformatted(time.c_str());
+	left += ImGui::CalcTextSize((length + " / " + length).c_str()).x + gap;
+
+	ImGui::SetCursorScreenPos(ImVec2(left, topFor(bevel::ScrubBar::Height())));
+	ImGui::SetNextItemWidth(std::max(0.0f, right - left));
+	if (_take.Render(_takePosition, kTakeSeconds, _takeEnvelope, kTakeMarkers))
+		_phase = std::fmod(static_cast<float>(_takePosition) * kSpeeds[_wave.speedIndex], 1.0f);
+	if (ImGui::IsItemDeactivated())
+		Log("Take: " + bevel::ScrubBar::FormatTime(_takePosition));
 }
 
 float Demo::WaveValue(float t) const

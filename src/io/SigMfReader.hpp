@@ -21,16 +21,19 @@ public:
 
 	const SigMfMetadata& Metadata() const { return _metadata; }
 	uint64_t SampleCount() const { return _sampleCount; }
+	// For a file whose metadata is wrong: reads the same bytes as if it said this
+	void Reinterpret(SigMfMetadata metadata);
 
 	// Fills destination with raw samples from the given one on; false if they can't be read
 	bool Read(uint64_t firstSample, std::span<std::byte> destination);
 
 private:
-	SigMfReader(SigMfMetadata metadata, std::ifstream data, uint64_t sampleCount);
+	SigMfReader(SigMfMetadata metadata, std::ifstream data, uint64_t dataSize);
 
 	SigMfMetadata _metadata;
 	std::ifstream _data;
-	uint64_t _sampleCount;
+	uint64_t _dataSize; // bytes
+	uint64_t _sampleCount = 0;
 };
 
 } // namespace io

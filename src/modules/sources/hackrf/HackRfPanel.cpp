@@ -15,7 +15,6 @@
 namespace modules
 {
 
-constexpr float kSettingsControlColumn = 110.0f; // at 1x scale
 constexpr size_t kShownSerialLength = 12;
 
 // The meter of the analog-to-digital converter shows this many dB below its full scale. The last ones are too much
@@ -166,7 +165,7 @@ void HackRfPanel::DrawSettings()
 void RegisterHackRf(ModuleRegistry& modules, PanelRegistry& panels)
 {
 	modules.Add(std::make_unique<HackRfProvider>(std::make_unique<HackRfLibrary>()));
-	panels.Add(HackRfSource::kTypeId, [](IModule& module) -> std::unique_ptr<IModulePanel>
+	panels.Add(HackRfSource::kTypeId, [](IModule& module, IPanelHost&) -> std::unique_ptr<IModulePanel>
 	{
 		return std::make_unique<HackRfPanel>(static_cast<HackRfSource&>(module));
 	});

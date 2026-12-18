@@ -18,10 +18,15 @@ struct NumberFieldTester
 	bevel::NumberField field{"number"};
 	double value = 1.5;
 	int changeCount = 0;
+	// Where the field ends, and where the text that the user types does
+	float right = 0;
+	float textRight = 0;
 	test::ImGuiTester gui{[this]
 	{
+		right = ImGui::GetCursorScreenPos().x + 200;
 		ImGui::SetNextItemWidth(200);
 		changeCount += field.Render(value, -100, 100) ? 1 : 0;
+		textRight = ImGui::GetItemRectMax().x;
 	}};
 };
 
@@ -43,6 +48,19 @@ TEST(NumberFieldChangesWithEveryKey)
 	CHECK_EQUAL(tester.value, -2.2);
 	tester.Enter("+3");
 	CHECK_EQUAL(tester.value, 3);
+}
+
+TEST(NumberFieldLeavesRoomForItsUnit)
+{
+	NumberFieldTester tester;
+	tester.gui.Frame();
+	CHECK_EQUAL(tester.textRight, tester.right);
+	tester.field.SetUnit("MHz");
+	tester.gui.Frame();
+	// Three letters and a gap
+	CHECK(tester.textRight < tester.right - 20);
+	tester.Enter("7");
+	CHECK_EQUAL(tester.value, 7);
 }
 
 TEST(NumberFieldBringsTheOldNumberBack)

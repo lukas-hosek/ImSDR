@@ -42,16 +42,23 @@ bool NumberField::Render(double& value, double min, double max)
 
 	ImVec2 origin = ImGui::GetCursorScreenPos();
 	float width = ImGui::CalcItemWidth();
-	Bevel::DrawWell(
-		ImGui::GetWindowDrawList(), ImRect(origin, origin + ImVec2(width, Bevel::FieldHeight())), WellKind::Field);
+	ImDrawList* draw = ImGui::GetWindowDrawList();
+	Bevel::DrawWell(draw, ImRect(origin, origin + ImVec2(width, Bevel::FieldHeight())), WellKind::Field);
 
 	detail::ScopedFont font(detail::TextRole::FieldValue);
 	ImVec2 padding(std::round(kTextPadding * DpiScale()), (Bevel::FieldHeight() - ImGui::GetFontSize()) * 0.5f);
+	// The text ends before the unit
+	float unitWidth = _unit.empty() ? 0.0f : ImGui::CalcTextSize(_unit.c_str()).x;
+	if (!_unit.empty())
+	{
+		ImVec2 unitPos(origin.x + width - padding.x - unitWidth, origin.y + padding.y);
+		draw->AddText(ImFloor(unitPos), GetStyle().colors.mutedText, _unit.c_str());
+	}
 	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, padding);
 	ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
 	ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32_BLACK_TRANS);
 	ImGui::PushStyleColor(ImGuiCol_Text, GetStyle().colors.text);
-	ImGui::SetNextItemWidth(width);
+	ImGui::SetNextItemWidth(_unit.empty() ? width : width - unitWidth - padding.x);
 	bool hasChanged = ImGui::InputText(("##" + _id).c_str(), _text.data(), _text.size(),
 		ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_AutoSelectAll);
 	_isEditing = ImGui::IsItemActive();

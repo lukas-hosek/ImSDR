@@ -25,9 +25,10 @@ Colour themes switch at runtime. **Navy** is the default; **Crimson** (dark), **
 | `StopSlider` | A slider over a fixed number of stops that shows your text, with optional tick marks. |
 | `ComboBox` | A drop-down list in a sunken well. Its options can have a note and be greyed out. |
 | `FrequencyDial` | Eleven digits in a well, up to 99.999 GHz. The mouse wheel steps the digit under the mouse, with a carry, and a click lets the user type a frequency. It can be locked, with a padlock, or greyed out, with or without a frequency. |
-| `NumberField` | A well into which the user types a number, within limits. |
+| `NumberField` | A well into which the user types a number, within limits. A unit, such as MHz, can stand at its right end. |
 | `TextField` | A well into which the user types a line of text, with a hint while it is empty. |
 | `LevelMeter` | A well that fills up with the level, and a mark that holds the peak. At full scale it takes the palette's warning colour. |
+| `ScrubBar` | A timeline in a well, such as that of a recording. The part already played is tinted and a raised grab marks the position. A click jumps and a drag scrubs; over it, a tag shows the time under the mouse. It can show the level along the whole length, and markers. |
 | `Popover` | A raised panel with a notch that points at the key that opened it, holding a form or a list of `ListRow`s. Give it an area to stay in, the edge it sits on and the way it extends, or just the key it hangs from. |
 | `DockWindow` | A small raised window for a sidebar, holding a form. The chevron in its header folds it away, and the header then shows a summary. Keys, such as a cog, can stand in the header. A selected window has its title in the accent colour, and a click on the header can select it. |
 | `SidePanel` | A column of docked windows under a heading with a key that folds it. Headings with keys, such as one that adds a window, can stand between the windows. When they don't fit, they scroll together, with a scrollbar in the same style. |
@@ -36,7 +37,7 @@ Colour themes switch at runtime. **Navy** is the default; **Crimson** (dark), **
 | `EtchedPanel` | A child window framed by an etched groove. |
 | `Splitter` | The gap between two regions, with an etched grip. Dragging it moves the boundary, and a double click restores the default. |
 | `ThemePicker` | A key with a contrast icon that opens a list of the registered themes, each beside a sample key in its colours. |
-| `icons` | Painters for the keys' icons: play, cog, plus, cross, and chevrons that fold and unfold a panel. `IconScale` sizes your own icons the same way. |
+| `icons` | Painters for the keys' icons: play, back to the start, stop, eject, cog, plus, cross, and chevrons that fold and unfold a panel. `IconScale` sizes your own icons the same way. |
 | `Bevel` | The painter behind all of them, for drawing your own controls in the same style. |
 
 Each control is a member object: configure it once, then render it every frame with your state. Your code keeps the state; the control only shows it and reports changes.

@@ -7,6 +7,7 @@
 
 #include <cstring>
 #include <functional>
+#include <span>
 
 using namespace std::chrono_literals;
 using dsp::RunEnd;
@@ -245,6 +246,124 @@ TEST(DecimationRestartsTheRunWhereItWas)
 	CHECK(dsp.Runs()[1].bytes == after.bytes);
 }
 
+TEST(PlayerReadsTheFileAsTheUserSays)
+{
+	const test::TemporaryFolder folder;
+	const std::filesystem::path path = WriteNumberedFile(folder);
+	PlayerSource player;
+	PlayerSettings settings = {.file = path, .loop = false};
+	player.SetSettings(settings);
+	settings.overrides = {.format = dsp::SampleFormat::Ci8, .sampleRate = 100e3, .centerFrequency = 145e6};
+	player.SetSettings(settings);
+	CHECK_EQUAL(player.CenterFrequency(), 145e6);
+	CHECK_EQUAL(player.SampleRate(), 100e3);
+	// Twice as many samples at half the rate
+	CHECK_EQUAL(player.Duration(), 0.6);
+	CHECK(player.FileMetadata()->format == dsp::SampleFormat::Ci16);
+	CHECK_EQUAL(player.FileMetadata()->sampleRate, double(kSampleRate));
+	CHECK(player.PlayedMetadata()->format == dsp::SampleFormat::Ci8);
+
+	StreamCollector record(player.RecordStream());
+	player.Start();
+	UpdateUntil(player, [&record] { return record.TotalSamples() > 1000; });
+	player.Stop();
+	UpdateUntil(player, [&player] { return IsStopped(player); });
+	settings.overrides.sampleRate = 1;
+	player.SetSettings(settings);
+	CHECK_EQUAL(player.SampleRate(), PlayerSource::kMinSampleRate);
+	// A larger kind of sample makes the file shorter than where it stood
+	player.Seek(50);
+	settings.overrides.format = dsp::SampleFormat::Cf32;
+	player.SetSettings(settings);
+	CHECK_EQUAL(player.Duration(), 15.0);
+	CHECK_EQUAL(player.Position(), 15.0);
+
+	// Locked, they stay
+	player.SetLock("Baseband");
+	player.SetSettings({.file = path, .loop = false});
+	CHECK_EQUAL(player.CenterFrequency(), 145e6);
+	player.SetLock("");
+	// Another file, or the same once more, forgets them
+	player.OpenFile(path);
+	CHECK(player.Settings().overrides.IsEmpty());
+	CHECK_EQUAL(player.CenterFrequency(), 98e6);
+	CloseAndWait(player);
+	record.Close();
+	const StreamCollector::Run run = record.Runs()[0];
+	CHECK(run.stream.format == dsp::SampleFormat::Ci8);
+	CHECK_EQUAL(run.stream.sampleRate, 100e3);
+	CHECK_EQUAL(run.blocks[0].centerFrequency, 145e6);
+}
+
+TEST(OverridesRestartTheRunWhereItWas)
+{
+	const test::TemporaryFolder folder;
+	PlayerSource player;
+	PlayerSettings settings = {.file = WriteNumberedFile(folder), .loop = false};
+	player.SetSettings(settings);
+	StreamCollector record(player.RecordStream());
+	player.Start();
+	UpdateUntil(player, [&record] { return record.TotalSamples() > 5000; });
+	settings.overrides.centerFrequency = 145e6;
+	player.SetSettings(settings);
+	CHECK_EQUAL(player.CenterFrequency(), 98e6);
+	UpdateUntil(player, [&player] { return IsStopped(player); });
+	CHECK_EQUAL(player.CenterFrequency(), 145e6);
+	CloseAndWait(player);
+	record.Close();
+
+	CHECK_EQUAL(record.Runs().size(), 2u);
+	const StreamCollector::Run before = record.Runs()[0];
+	const StreamCollector::Run after = record.Runs()[1];
+	CHECK(before.ends == std::vector{RunEnd::Restarting});
+	CHECK_EQUAL(before.blocks[0].centerFrequency, 98e6);
+	CHECK_EQUAL(after.blocks[0].centerFrequency, 145e6);
+	// Nothing is missing between the two runs
+	CHECK_EQUAL(before.SampleCount() + after.SampleCount(), uint64_t(kFileSamples));
+	CHECK_EQUAL(Numbers(after)[0], Numbers(before).back() + 1);
+}
+
+TEST(PlayerMeasuresEveryFileItOpens)
+{
+	const test::TemporaryFolder folder;
+	const std::filesystem::path path = WriteNumberedFile(folder);
+	PlayerSource player;
+	const auto isRising = [&player](bool rising)
+	{
+		const std::span<const float> envelope = player.Envelope();
+		return !envelope.empty() && (envelope.front() < envelope.back()) == rising;
+	};
+	CHECK(player.Envelope().empty());
+	player.OpenFile(path);
+	// The numbers rise along the file
+	UpdateUntil(player, [&isRising] { return isRising(true); });
+
+	// The same file again, changed on the disk to fall along it
+	std::string data;
+	for (int32_t i = kFileSamples - 1; i >= 0; --i)
+		data.append(reinterpret_cast<const char*>(&i), sizeof(i));
+	folder.Write("numbers.sigmf-data", data);
+	player.OpenFile(path);
+	CHECK(player.Envelope().empty());
+	UpdateUntil(player, [&isRising] { return isRising(false); });
+	CloseAndWait(player);
+}
+
+TEST(PlayerDoesNotStartWithoutSamples)
+{
+	const test::TemporaryFolder folder;
+	folder.Write("tiny.sigmf-data", "1234");
+	const std::filesystem::path path =
+		folder.Write("tiny.sigmf-meta", R"({"global": {"core:datatype": "ci16_le", "core:sample_rate": 1e6}})");
+	PlayerSource player;
+	player.SetSettings({.file = path, .overrides = {.format = dsp::SampleFormat::Cf32}});
+	CHECK_EQUAL(player.Duration(), 0.0);
+	player.Start();
+	CHECK(IsStopped(player));
+	CHECK_EQUAL(std::string(player.GetStatus().error.View()), "The recording is empty");
+	CloseAndWait(player);
+}
+
 TEST(StopDuringARestartEndsTheRunForGood)
 {
 	const test::TemporaryFolder folder;
@@ -449,10 +568,17 @@ TEST(PlayerStateSurvivesSaving)
 	std::filesystem::create_directory(folder.Path() / "Žluť \"1\"");
 	const test::TemporaryFolder other;
 	PlayerSource player;
-	player.SetSettings({.file = folder.Path() / "Žluť \"1\"" / "x.sigmf-meta", .decimation = 8, .loop = false});
+	player.SetSettings({
+		.file = folder.Path() / "Žluť \"1\"" / "x.sigmf-meta",
+		.overrides = {.format = dsp::SampleFormat::Cu8, .sampleRate = 2.4e6, .centerFrequency = 433.92e6},
+		.decimation = 8,
+		.loop = false,
+	});
 	PlayerSource copy;
 	CHECK(copy.LoadState(player.SaveState(), modules::StateUse::Session).has_value());
 	CHECK(copy.Settings() == player.Settings());
+	// By name, so that the order of the formats may change
+	CHECK(player.SaveState().contains("\"Cu8\""));
 
 	// Missing fields get their defaults, unknown ones are ignored, and damaged state changes nothing
 	CHECK(copy.LoadState(R"({"decimation": 2, "unknown": [1]})", modules::StateUse::Session).has_value());

@@ -1,28 +1,42 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "modules/sources/player/PlayerPanel.hpp"
+#include "support/FakePanelHost.hpp"
 #include "support/ImGuiTester.hpp"
 #include "support/TemporaryFolder.hpp"
 #include "support/Test.hpp"
 
+// Draws either the window's content or that of the cog's popover
 struct PlayerPanelTester
 {
 	modules::PlayerSource source;
-	modules::PlayerPanel panel{source};
+	test::FakePanelHost host;
+	modules::PlayerPanel panel{source, host};
+	bool isSettings = false;
 	test::ImGuiTester gui{[this]
 	{
 		source.Update();
-		panel.DrawBody();
+		ImGui::BeginChild("panel", ImVec2(330, 500));
+		if (isSettings)
+			panel.DrawSettings();
+		else
+			panel.DrawBody();
+		ImGui::EndChild();
 	}};
 };
+
+static std::filesystem::path WriteBand(const test::TemporaryFolder& folder)
+{
+	folder.Write("band.sigmf-data", std::string(4000, '\0'));
+	return folder.Write("band.sigmf-meta", R"({
+		"global": {"core:datatype": "ci16_le", "core:sample_rate": 2400000},
+		"captures": [{"core:sample_start": 0, "core:frequency": 98.7e6}]})");
+}
 
 TEST(PlayerPanelDescribesTheFile)
 {
 	const test::TemporaryFolder folder;
-	folder.Write("band.sigmf-data", std::string(4000, '\0'));
-	const std::filesystem::path file = folder.Write("band.sigmf-meta", R"({
-		"global": {"core:datatype": "ci16_le", "core:sample_rate": 2400000},
-		"captures": [{"core:sample_start": 0, "core:frequency": 98.7e6}]})");
+	const std::filesystem::path file = WriteBand(folder);
 	PlayerPanelTester tester;
 	CHECK_EQUAL(tester.panel.Summary(), "no file");
 	CHECK(!tester.gui.ReadText().contains("MS/s"));
@@ -54,4 +68,50 @@ TEST(PlayerPanelSetsDecimationAndLoop)
 	tester.gui.Click(controls[1]);
 	CHECK(tester.source.Settings().loop);
 	CHECK_EQUAL(tester.source.Settings().decimation, 8);
+}
+
+TEST(PlayerPanelCorrectsWhatTheFileSays)
+{
+	const test::TemporaryFolder folder;
+	PlayerPanelTester tester;
+	tester.isSettings = true;
+	// The format, the rate and the centre
+	const std::vector<ImVec2> fields = tester.gui.FindControls({200, 0}, {200, 200});
+	CHECK_EQUAL(fields.size(), 3u);
+	// Without a file there is nothing to correct
+	tester.gui.Click(fields[1]);
+	tester.gui.Type("1");
+	CHECK(tester.source.Settings().overrides.IsEmpty());
+
+	tester.source.OpenFile(WriteBand(folder));
+	const std::string text = tester.gui.ReadText();
+	CHECK(text.contains("Rate { 2.4 }"));
+	CHECK(text.contains("Centre { 98.7 }"));
+	CHECK(text.contains("Read from .sigmf-meta"));
+	tester.gui.Click(fields[0]);
+	const std::vector<ImVec2> rows = tester.gui.FindControls({200, fields[0].y + 14}, {200, fields[0].y + 140});
+	CHECK_EQUAL(rows.size(), 5u);
+	tester.gui.Click(rows[2]);
+	CHECK(tester.source.Settings().overrides.format == dsp::SampleFormat::Cu8);
+	tester.gui.Click(fields[1]);
+	tester.gui.Type("1.2");
+	tester.gui.Key(ImGuiKey_Enter);
+	CHECK_EQUAL(tester.source.SampleRate(), 1.2e6);
+	tester.gui.Click(fields[2]);
+	tester.gui.Type("145.5");
+	tester.gui.Key(ImGuiKey_Enter);
+	CHECK_EQUAL(tester.source.CenterFrequency(), 145.5e6);
+	CHECK(tester.gui.ReadText().contains("Changed here"));
+
+	// The file's own format again
+	tester.gui.Click(fields[0]);
+	tester.gui.Click(rows[0]);
+	CHECK(!tester.source.Settings().overrides.format);
+	CHECK_EQUAL(tester.source.SampleRate(), 1.2e6);
+
+	const std::vector<ImVec2> buttons = tester.gui.FindControls({310, 0}, {310, 200});
+	CHECK(tester.host.askedForFile == nullptr);
+	tester.gui.Click(buttons.back());
+	CHECK(tester.host.askedForFile == &tester.source);
+	tester.source.Close();
 }

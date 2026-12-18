@@ -16,6 +16,14 @@
 #include <mutex>
 #include <stdexcept>
 
+// The names of the formats in the player's JSON
+template <>
+struct glz::meta<dsp::SampleFormat>
+{
+	using enum dsp::SampleFormat;
+	static constexpr auto value = glz::enumerate(Ci8, Cu8, Ci16, Cf32);
+};
+
 namespace modules
 {
 
@@ -50,24 +58,30 @@ void PlayerSource::SetSettings(const PlayerSettings& settings)
 	PlayerSettings next = settings;
 	const int decimation = std::clamp(next.decimation, 1, kMaxDecimation);
 	next.decimation = static_cast<int>(std::bit_floor(static_cast<unsigned>(decimation)));
+	if (next.overrides.sampleRate)
+		next.overrides.sampleRate = std::clamp(*next.overrides.sampleRate, kMinSampleRate, kMaxSampleRate);
 	if (!_lockHolder.empty())
 	{
 		next.file = _settings.file;
+		next.overrides = _settings.overrides;
 		next.decimation = _settings.decimation;
 	}
 	const bool isNewFile = next.file != _settings.file;
-	const bool isNewDecimation = next.decimation != _settings.decimation;
+	const bool isNewReading = next.overrides != _settings.overrides || next.decimation != _settings.decimation;
 	_settings = next;
 	_control.loop = _settings.loop;
 	SendControl();
 
 	if (isNewFile)
 		ChangeFile();
-	else if (isNewDecimation && _status.state == SourceState::Running)
+	else if (isNewReading && _status.state == SourceState::Running)
 	{
 		_isRestarting = true;
 		RequestEnd(dsp::RunEnd::Restarting);
 	}
+	// While stopping, Update applies them once the run has ended
+	else if (isNewReading && _status.state == SourceState::Stopped)
+		ApplyOverrides();
 }
 
 void PlayerSource::OpenFile(const std::filesystem::path& file)
@@ -76,6 +90,7 @@ void PlayerSource::OpenFile(const std::filesystem::path& file)
 		return;
 	// Also if it is the same file again: it may have changed on the disk, or couldn't be read before
 	_settings.file = file;
+	_settings.overrides = {};
 	ChangeFile();
 }
 
@@ -91,6 +106,8 @@ void PlayerSource::ReadFile()
 {
 	_hasNewFile = false;
 	_reader.reset();
+	// Even if it is the same file: it may have changed
+	_envelope.Clear();
 	_stoppedPosition = 0;
 	_status = {.state = SourceState::Unavailable, .device = kNoFile};
 	if (_settings.file.empty())
@@ -102,11 +119,29 @@ void PlayerSource::ReadFile()
 		return;
 	}
 	_reader = std::move(*reader);
+	_fileMetadata = _reader->Metadata();
 	_status.state = SourceState::Stopped;
-	_status.device = std::string_view(DescribeFile(_reader->Metadata()));
+	_status.device = std::string_view(DescribeFile(_fileMetadata));
+	ApplyOverrides();
+}
+
+void PlayerSource::ApplyOverrides()
+{
+	const FileOverrides& overrides = _settings.overrides;
+	io::SigMfMetadata metadata = _fileMetadata;
+	metadata.format = overrides.format.value_or(metadata.format);
+	metadata.sampleRate = overrides.sampleRate.value_or(metadata.sampleRate);
+	if (overrides.centerFrequency)
+	{
+		for (io::SigMfCapture& capture : metadata.captures)
+			capture.frequency = *overrides.centerFrequency;
+	}
+	_reader->Reinterpret(std::move(metadata));
+	_stoppedPosition = std::min(_stoppedPosition, _reader->SampleCount());
 	// All decimations divide it, so that every block gives a whole number of samples
 	const int samples = static_cast<int>(_reader->Metadata().sampleRate * kBlockSeconds);
 	_blockSamples = std::max(1, samples / kMaxDecimation) * kMaxDecimation;
+	_envelope.Measure(_settings.file, _reader->Metadata().format);
 }
 
 void PlayerSource::Start()
@@ -114,6 +149,12 @@ void PlayerSource::Start()
 	if (_status.state != SourceState::Stopped || _isClosing)
 		return;
 	_status.error = {};
+	// Possible where the overrides give a tiny file a larger kind of sample
+	if (_reader->SampleCount() == 0)
+	{
+		_status.error = "The recording is empty";
+		return;
+	}
 	if (_stoppedPosition >= _reader->SampleCount())
 		_stoppedPosition = 0;
 	BeginRun();
@@ -166,6 +207,8 @@ void PlayerSource::Update()
 		_stoppedPosition = PositionSample();
 		if (_progress.Get().hasFailed)
 			_status.error = "The file can't be read";
+		// Those that came while the thread was reading
+		ApplyOverrides();
 		if (_isRestarting && !_progress.Get().hasFailed && _stoppedPosition < _reader->SampleCount())
 			BeginRun();
 		else
@@ -188,6 +231,7 @@ void PlayerSource::Close()
 {
 	_isClosing = true;
 	_hasNewFile = false;
+	_envelope.Clear();
 	Stop();
 	if (_status.state == SourceState::Stopped || _status.state == SourceState::Unavailable)
 		_pipeline.Close();

@@ -46,6 +46,31 @@ void DrawPlay(ImDrawList* draw, const ImRect& key, ImU32 color)
 		centre + ImVec2(-3.5f, 4.5f) * scale, color);
 }
 
+void DrawToStart(ImDrawList* draw, const ImRect& key, ImU32 color)
+{
+	float scale = IconScale(key);
+	ImVec2 centre = key.GetCenter();
+	draw->AddRectFilled(centre + ImVec2(-5.0f, -5.0f) * scale, centre + ImVec2(-3.0f, 5.0f) * scale, color);
+	draw->AddTriangleFilled(centre + ImVec2(5.0f, -5.0f) * scale, centre + ImVec2(5.0f, 5.0f) * scale,
+		centre + ImVec2(-2.0f, 0.0f) * scale, color);
+}
+
+void DrawStop(ImDrawList* draw, const ImRect& key, ImU32 color)
+{
+	float scale = IconScale(key);
+	ImVec2 centre = key.GetCenter();
+	draw->AddRectFilled(centre + ImVec2(-4.0f, -4.0f) * scale, centre + ImVec2(4.0f, 4.0f) * scale, color);
+}
+
+void DrawEject(ImDrawList* draw, const ImRect& key, ImU32 color)
+{
+	float scale = IconScale(key);
+	ImVec2 centre = key.GetCenter();
+	draw->AddTriangleFilled(centre + ImVec2(-5.0f, 1.0f) * scale, centre + ImVec2(0.0f, -5.0f) * scale,
+		centre + ImVec2(5.0f, 1.0f) * scale, color);
+	draw->AddRectFilled(centre + ImVec2(-5.0f, 3.0f) * scale, centre + ImVec2(5.0f, 5.0f) * scale, color);
+}
+
 void DrawCog(ImDrawList* draw, const ImRect& key, ImU32 color)
 {
 	float scale = IconScale(key);

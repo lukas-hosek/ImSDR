@@ -51,19 +51,28 @@ std::expected<SigMfReader, std::string> SigMfReader::Open(const std::filesystem:
 	std::ifstream data(dataPath, std::ios::binary);
 	if (error || !data)
 		return std::unexpected("The data file can't be opened");
-	// A recording that was cut off can end in the middle of a sample
-	const uint64_t usedSize = size - std::min(size, metadata->trailingBytes);
-	const uint64_t sampleCount = usedSize / static_cast<uint64_t>(dsp::BytesPerSample(metadata->format));
-	if (sampleCount == 0)
+	SigMfReader reader(std::move(*metadata), std::move(data), size);
+	if (reader.SampleCount() == 0)
 		return std::unexpected("The recording is empty");
-	std::erase_if(metadata->captures,
-		[sampleCount](const SigMfCapture& capture) { return capture.firstSample >= sampleCount; });
-	return SigMfReader(std::move(*metadata), std::move(data), sampleCount);
+	return reader;
 }
 
-SigMfReader::SigMfReader(SigMfMetadata metadata, std::ifstream data, uint64_t sampleCount)
-	: _metadata(std::move(metadata)), _data(std::move(data)), _sampleCount(sampleCount)
+SigMfReader::SigMfReader(SigMfMetadata metadata, std::ifstream data, uint64_t dataSize)
+	: _data(std::move(data)), _dataSize(dataSize)
 {
+	Reinterpret(std::move(metadata));
+}
+
+void SigMfReader::Reinterpret(SigMfMetadata metadata)
+{
+	_metadata = std::move(metadata);
+	// A recording that was cut off can end in the middle of a sample
+	const uint64_t usedSize = _dataSize - std::min(_dataSize, _metadata.trailingBytes);
+	_sampleCount = usedSize / static_cast<uint64_t>(dsp::BytesPerSample(_metadata.format));
+	// The first one stays, as it gives the frequency of the whole file
+	const uint64_t sampleCount = std::max<uint64_t>(_sampleCount, 1);
+	std::erase_if(_metadata.captures,
+		[sampleCount](const SigMfCapture& capture) { return capture.firstSample >= sampleCount; });
 }
 
 bool SigMfReader::Read(uint64_t firstSample, std::span<std::byte> destination)

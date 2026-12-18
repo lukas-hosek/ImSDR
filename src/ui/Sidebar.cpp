@@ -22,9 +22,9 @@ constexpr float kMaxWidth = 600.0f;
 constexpr float kAddListWidth = 230.0f;
 constexpr float kAddRowHeight = 22.0f;
 
-Sidebar::Sidebar(
-	const modules::ModuleRegistry& registry, const modules::PanelRegistry& panels, engine::Receiver& receiver)
-	: _registry(registry), _panels(panels), _receiver(receiver), _width(kDefaultWidth),
+Sidebar::Sidebar(const modules::ModuleRegistry& registry, const modules::PanelRegistry& panels,
+	modules::IPanelHost& host, engine::Receiver& receiver)
+	: _registry(registry), _panels(panels), _host(host), _receiver(receiver), _width(kDefaultWidth),
 	  _addKey("add", {{.label = {}, .icon = bevel::icons::DrawPlus}}),
 	  _railAddKey("add", {{.label = {}, .icon = bevel::icons::DrawPlus}}), _addList("add list", kAddListWidth)
 {
@@ -43,7 +43,7 @@ void Sidebar::FollowModules()
 	modules::IIqSource& source = _receiver.Source();
 	if (_sourceWindow == nullptr || !_sourceWindow->BelongsTo(source))
 	{
-		std::unique_ptr<modules::IModulePanel> panel = _panels.Create(source);
+		std::unique_ptr<modules::IModulePanel> panel = _panels.Create(source, _host);
 		_sourceWindow = panel != nullptr ? std::make_unique<ModuleWindow>(source, std::move(panel)) : nullptr;
 	}
 
@@ -56,7 +56,7 @@ void Sidebar::FollowModules()
 		});
 		if (existing != previous.end())
 			_demodulatorWindows.push_back(std::move(*existing));
-		else if (std::unique_ptr<modules::IModulePanel> panel = _panels.Create(*demodulator))
+		else if (std::unique_ptr<modules::IModulePanel> panel = _panels.Create(*demodulator, _host))
 		{
 			_demodulatorWindows.push_back(
 				std::make_unique<ModuleWindow>(*demodulator, std::move(panel), demodulator->Number()));

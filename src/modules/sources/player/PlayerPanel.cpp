@@ -4,12 +4,24 @@
 
 #include "base/Paths.hpp"
 
+#include <algorithm>
+#include <array>
 #include <format>
 #include <imgui.h>
 #include <imgui_bevel/Form.hpp>
 
 namespace modules
 {
+
+// What the user can choose in place of the file's own format
+constexpr std::array kChosenFormats = {
+	dsp::SampleFormat::Ci8, dsp::SampleFormat::Cu8, dsp::SampleFormat::Ci16, dsp::SampleFormat::Cf32};
+
+PlayerPanel::PlayerPanel(PlayerSource& source, IPanelHost& host) : _source(source), _host(host)
+{
+	_rateField.SetUnit("MS/s");
+	_centerField.SetUnit("MHz");
+}
 
 std::string PlayerPanel::Summary() const
 {
@@ -35,7 +47,7 @@ void PlayerPanel::DrawFile() const
 		ImGui::TextUnformatted(base::ToUtf8(_source.File().filename()).c_str());
 		ImGui::PopTextWrapPos();
 	}
-	if (const io::SigMfMetadata* const metadata = _source.FileMetadata())
+	if (const io::SigMfMetadata* const metadata = _source.PlayedMetadata())
 	{
 		bevel::Form::Caption(std::format("{} · {:g} MS/s · centre {:.3f} MHz", dsp::NameOf(metadata->format),
 			metadata->sampleRate / 1e6, _source.CenterFrequency() / 1e6).c_str());
@@ -44,12 +56,60 @@ void PlayerPanel::DrawFile() const
 		bevel::Form::Caption(_source.GetStatus().error.CString());
 }
 
+void PlayerPanel::DrawSettings()
+{
+	PlayerSettings settings = _source.Settings();
+	FileOverrides& overrides = settings.overrides;
+	bevel::Form::Section("FILE");
+	const io::SigMfMetadata* const played = _source.PlayedMetadata();
+	ImGui::BeginDisabled(played == nullptr);
+	DrawFormat(overrides);
+	bevel::Form::Row("Rate", kSettingsControlColumn);
+	double rate = played != nullptr ? played->sampleRate / 1e6 : 0;
+	if (_rateField.Render(rate, PlayerSource::kMinSampleRate / 1e6, PlayerSource::kMaxSampleRate / 1e6))
+		overrides.sampleRate = rate * 1e6;
+	bevel::Form::Row("Centre", kSettingsControlColumn);
+	double center = _source.CenterFrequency() / 1e6;
+	if (_centerField.Render(center, 0, 1e5))
+		overrides.centerFrequency = center * 1e6;
+	ImGui::EndDisabled();
+	bevel::Form::Rule();
+
+	const bool isChanged = !overrides.IsEmpty();
+	if (bevel::Form::ButtonRow(isChanged ? "Changed here" : "Read from .sigmf-meta", _openButton))
+		_host.AskForFile(_source);
+	if (ImGui::IsItemHovered())
+		ImGui::SetTooltip("Another file, or this one again as it is");
+	if (settings != _source.Settings())
+		_source.SetSettings(settings);
+}
+
+void PlayerPanel::DrawFormat(FileOverrides& overrides)
+{
+	const io::SigMfMetadata* const file = _source.FileMetadata();
+	_formatOptions.clear();
+	_formatOptions.push_back(
+		{.label = file != nullptr ? std::format("{} · from SigMF", dsp::NameOf(file->format)) : "from SigMF"});
+	for (const dsp::SampleFormat format : kChosenFormats)
+		_formatOptions.push_back({.label = std::string(dsp::NameOf(format))});
+
+	const auto chosen = std::ranges::find(kChosenFormats, overrides.format.value_or(dsp::SampleFormat::Cf32));
+	const int selected = overrides.format ? static_cast<int>(chosen - kChosenFormats.begin()) + 1 : 0;
+	bevel::Form::Row("Samples", kSettingsControlColumn);
+	const int picked =
+		_formatList.Render(_formatOptions[static_cast<size_t>(selected)].label, selected, _formatOptions);
+	if (picked == 0)
+		overrides.format.reset();
+	else if (picked > 0)
+		overrides.format = kChosenFormats[static_cast<size_t>(picked - 1)];
+}
+
 void RegisterPlayer(ModuleRegistry& modules, PanelRegistry& panels)
 {
 	modules.Add(std::make_unique<PlayerProvider>());
-	panels.Add(PlayerSource::kTypeId, [](IModule& module) -> std::unique_ptr<IModulePanel>
+	panels.Add(PlayerSource::kTypeId, [](IModule& module, IPanelHost& host) -> std::unique_ptr<IModulePanel>
 	{
-		return std::make_unique<PlayerPanel>(static_cast<PlayerSource&>(module));
+		return std::make_unique<PlayerPanel>(static_cast<PlayerSource&>(module), host);
 	});
 }
 

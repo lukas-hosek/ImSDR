@@ -3,23 +3,29 @@
 #pragma once
 
 #include "engine/Receiver.hpp"
+#include "modules/panels/IPanelHost.hpp"
 #include "platform/OpenFileDialog.hpp"
 
 #include <imgui_bevel/ComboBox.hpp>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace ui
 {
 
-// The list of all sources in the top bar. Choosing one that plays files asks for the file first.
-class SourcePicker final
+// The list of all sources in the top bar. Choosing one that plays files asks for the file first. It also asks for one
+// for the panel of such a source.
+class SourcePicker final : public modules::IPanelHost
 {
 public:
 	SourcePicker(const platform::Window& window, const modules::ModuleRegistry& registry, engine::Receiver& receiver);
 
 	// At the cursor
 	void Render();
+	void AskForFile(const modules::IModule& source) override;
+	// The first device in the list that doesn't play files, as of the last Render. None while none is plugged in.
+	std::optional<engine::SourceId> FirstSdr() const;
 
 	// Why the file dialog couldn't be shown, until the next try
 	const std::string& Error() const { return _error; }

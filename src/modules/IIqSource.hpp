@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <vector>
 
 namespace modules
@@ -48,6 +49,8 @@ public:
 	virtual double Duration() const = 0; // seconds
 	virtual double Position() const = 0;
 	virtual void Seek(double seconds) = 0;
+	// The level along the whole recording, from 0 to 1 at evenly spaced points. Empty until it is known.
+	virtual std::span<const float> Envelope() const = 0;
 };
 
 // A source that plays files. Which one is part of its settings.

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <format>
+#include <ranges>
 #include <imgui_bevel/Style.hpp>
 
 namespace ui
@@ -31,6 +32,22 @@ void SourcePicker::Render()
 	const int picked = _list.Render(ActiveName(activeIndex), activeIndex, _options);
 	if (picked >= 0)
 		Pick(_entries[static_cast<size_t>(picked)]);
+}
+
+void SourcePicker::AskForFile(const modules::IModule& source)
+{
+	if (&source == &_receiver.Source() && _receiver.Source().AsFileSource() != nullptr)
+		Pick({_receiver.ActiveSource(), true});
+}
+
+std::optional<engine::SourceId> SourcePicker::FirstSdr() const
+{
+	for (const auto& [entry, option] : std::views::zip(_entries, _options))
+	{
+		if (!entry.playsFiles && option.enabled)
+			return entry.id;
+	}
+	return std::nullopt;
 }
 
 void SourcePicker::ListSources()

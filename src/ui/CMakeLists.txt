@@ -3,5 +3,5 @@
 imsdr_add_library(ui
 	SOURCES BandOverlay.cpp ConverterPicker.cpp Drawing.cpp FrequencyAxis.cpp ImGuiImage.cpp ImGuiLayer.cpp
 		LiveSpectrum.cpp MainView.cpp ModuleWindow.cpp Sidebar.cpp SourcePicker.cpp SpectrumView.cpp StatusBar.cpp
-		WaterfallPalette.cpp
+		TransportBar.cpp WaterfallPalette.cpp
 	PUBLIC imsdr_engine imsdr_panels imsdr_platform imsdr_gpu imgui imgui_bevel)

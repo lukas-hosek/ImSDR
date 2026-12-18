@@ -23,7 +23,8 @@ public:
 	virtual void DrawSettings() {} // the content of the cog's popover
 };
 
-// Where the controls of a panel begin, right of their labels. At 1x scale.
+// Where the controls of a panel begin, right of their labels, in its window and in its settings popover. At 1x scale.
 constexpr float kPanelControlColumn = 84.0f;
+constexpr float kSettingsControlColumn = 110.0f;
 
 } // namespace modules

@@ -2,7 +2,7 @@
 
 Software-defined radio receiver for Linux, in C++23 with Dear ImGui. The binary is `imsdr`. The first supported hardware is the HackRF; a baseband file player is the second source.
 
-Status: the app plays SigMF recordings or receives with the HackRF, can be tuned, also through a converter, and shows the spectrum and waterfall. The sidebar has the settings of the HackRF or the player, and those of the radios, which are added and removed there. It folds to a rail of keys that fly the windows out. A radio receives WFM in stereo with RDS, NFM, AM, USB, LSB and CW, with squelch, tone squelch, AGC, noise blanker, automatic notch, noise reduction and the CW peak filter. Each radio's band shows on the spectrum, where it can be dragged and its edges set. There is no recording or saved settings yet. Keep this file up to date as that changes.
+Status: the app plays SigMF recordings, with a transport bar to scrub through them and a popover that corrects their metadata, or receives with the HackRF, can be tuned, also through a converter, and shows the spectrum and waterfall. The sidebar has the settings of the HackRF or the player, and those of the radios, which are added and removed there. It folds to a rail of keys that fly the windows out. A radio receives WFM in stereo with RDS, NFM, AM, USB, LSB and CW, with squelch, tone squelch, AGC, noise blanker, automatic notch, noise reduction and the CW peak filter. Each radio's band shows on the spectrum, where it can be dragged and its edges set. There is no recording or saved settings yet. Keep this file up to date as that changes.
 
 The first version is being built on the branch `impl`, following `docs/plan.md`: the order of the steps, their checks, the rules for working through them, and the progress. Read it before continuing the implementation.
 
@@ -106,7 +106,7 @@ Linux comes first, but a Windows port is planned. Don't build Windows support ye
 ## imgui-bevel
 The user's own library of bevelled ImGui controls (github.com/lukas-hosek/imgui-bevel), a git subtree in `src/third-party/imgui-bevel`. It is actively developed here, on the library's `imsdr` branch.
 - Change it freely whenever ImSDR needs a new control, a fix or a new look, and commit it like any ImSDR file. Read its own `.claude/CLAUDE.md` first
-- New generic controls belong in the library, not in ImSDR. The canvas's `controls` page proposes those that ImSDR needs. FrequencyDial, Splitter, LevelMeter, SidePanel with its sections, and Rail are done, and DockWindow with Form takes the place of a module's window; ScrubBar is still missing
+- New generic controls belong in the library, not in ImSDR. The canvas's `controls` page proposes those that ImSDR needs. FrequencyDial, Splitter, LevelMeter, SidePanel with its sections, Rail and ScrubBar are done, and DockWindow with Form takes the place of a module's window
 - Keep it free of ImSDR: no ImSDR names, includes or examples
 - wifiscan also uses and develops it, on the `wifiscan` branch. The branches meet in `main`, so don't break the existing controls or the look of Navy
 - Publish only when the user asks: `git subtree push --prefix=src/third-party/imgui-bevel git@github.com:lukas-hosek/imgui-bevel.git imsdr`. Merging `imsdr` into `main` is a separate step, as the user says

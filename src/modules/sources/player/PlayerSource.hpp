@@ -6,20 +6,34 @@
 #include "io/SigMfReader.hpp"
 #include "modules/IIqSource.hpp"
 #include "modules/SourcePipeline.hpp"
+#include "modules/sources/player/FileEnvelope.hpp"
 
 #include <atomic>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <thread>
 
 namespace modules
 {
 
+// What the user says about a file whose metadata is wrong. Unset: as the metadata says.
+struct FileOverrides
+{
+	std::optional<dsp::SampleFormat> format;
+	std::optional<double> sampleRate; // Hz
+	std::optional<double> centerFrequency; // Hz, RF
+
+	bool IsEmpty() const { return !format && !sampleRate && !centerFrequency; }
+	bool operator==(const FileOverrides& other) const = default;
+};
+
 struct PlayerSettings
 {
 	int version = 1;
 	std::filesystem::path file; // empty: none
+	FileOverrides overrides; // forgotten when a file is opened
 	int decimation = 1;
 	bool loop = true;
 
@@ -32,14 +46,18 @@ class PlayerSource final : public IIqSource, public IFileSource, public ITranspo
 public:
 	static constexpr std::string_view kTypeId = "player";
 	static constexpr int kMaxDecimation = 16;
+	// For a sample rate given by the user
+	static constexpr double kMinSampleRate = 1e3;
+	static constexpr double kMaxSampleRate = 100e6;
 
 	PlayerSource();
 
 	const PlayerSettings& Settings() const { return _settings; }
-	// Another file or decimation is ignored while the source is locked
+	// Another file, overrides or decimation are ignored while the source is locked
 	void SetSettings(const PlayerSettings& settings);
-	// What the file holds, null without one that can be played
-	const io::SigMfMetadata* FileMetadata() const { return _reader ? &_reader->Metadata() : nullptr; }
+	// What the file says it holds, and what is played with the overrides. Null without a file that can be played.
+	const io::SigMfMetadata* FileMetadata() const { return _reader ? &_fileMetadata : nullptr; }
+	const io::SigMfMetadata* PlayedMetadata() const { return _reader ? &_reader->Metadata() : nullptr; }
 	const std::string& LockHolder() const { return _lockHolder; }
 
 	std::string_view TypeId() const override { return kTypeId; }
@@ -72,6 +90,7 @@ public:
 	double Duration() const override;
 	double Position() const override;
 	void Seek(double seconds) override;
+	std::span<const float> Envelope() const override { return _envelope.Levels(); }
 
 private:
 	// To the playing thread
@@ -94,6 +113,8 @@ private:
 	void SendControl();
 	void ChangeFile();
 	void ReadFile();
+	// Only while the playing thread doesn't use the reader
+	void ApplyOverrides();
 	void BeginRun();
 	void RequestEnd(dsp::RunEnd end);
 
@@ -106,19 +127,21 @@ private:
 	std::string _lockHolder;
 	SourceStatus _status;
 	bool _isClosing = false;
-	bool _isRestarting = false; // the run ends only to begin again with another decimation
+	bool _isRestarting = false; // the run ends only to begin again with other settings
 	bool _hasNewFile = false; // to be opened once the old one is no longer played
 	uint64_t _stoppedPosition = 0; // while nothing is played
 	Control _control; // the main thread's copy
 
-	// While a run is going, only the playing thread reads the samples. The rest of it never changes.
+	// While a run is going, only the playing thread reads the samples. The rest of it changes only between runs.
 	std::optional<io::SigMfReader> _reader;
+	io::SigMfMetadata _fileMetadata; // as the file says
 	int _blockSamples = 0;
 	base::TripleBuffer<Control> _controlToThread;
 	base::TripleBuffer<Progress> _progress;
 	std::atomic<dsp::RunEnd> _runEnd = dsp::RunEnd::Stopped;
 	uint64_t _sentSamples = 0; // playing thread only
 
+	FileEnvelope _envelope;
 	SourcePipeline _pipeline;
 	std::jthread _thread; // last, so that it ends before anything it uses
 };

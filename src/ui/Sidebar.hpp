@@ -3,6 +3,7 @@
 #pragma once
 
 #include "engine/Receiver.hpp"
+#include "modules/panels/IPanelHost.hpp"
 #include "ui/ModuleWindow.hpp"
 
 #include <imgui.h>
@@ -22,7 +23,8 @@ namespace ui
 class Sidebar final
 {
 public:
-	Sidebar(const modules::ModuleRegistry& registry, const modules::PanelRegistry& panels, engine::Receiver& receiver);
+	Sidebar(const modules::ModuleRegistry& registry, const modules::PanelRegistry& panels, modules::IPanelHost& host,
+		engine::Receiver& receiver);
 
 	// In screen px, with the splitter or the gap right of it: where the view begins
 	[[nodiscard]] float Width() const;
@@ -42,6 +44,7 @@ private:
 
 	const modules::ModuleRegistry& _registry;
 	const modules::PanelRegistry& _panels;
+	modules::IPanelHost& _host;
 	engine::Receiver& _receiver;
 	std::unique_ptr<ModuleWindow> _sourceWindow;
 	std::vector<std::unique_ptr<ModuleWindow>> _demodulatorWindows; // in the order of the demodulators

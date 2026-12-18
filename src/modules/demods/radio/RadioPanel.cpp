@@ -14,7 +14,6 @@
 namespace modules
 {
 
-constexpr float kRadioSettingsControlColumn = 110.0f; // at 1x scale
 constexpr int kVolumeSteps = 100;
 constexpr float kAudioMeterRange = 50.0f; // dB
 constexpr int kSquelchStops = static_cast<int>(kHighestSquelch - kLowestSquelch) + 2; // and off
@@ -203,7 +202,7 @@ void RadioPanel::DrawSettings()
 
 void RadioPanel::DrawModeSettings(RadioSettings& settings)
 {
-	constexpr float kColumn = kRadioSettingsControlColumn;
+	constexpr float kColumn = kSettingsControlColumn;
 	switch (settings.mode)
 	{
 	case RadioMode::Wfm:
@@ -260,7 +259,7 @@ void RadioPanel::DrawModeSettings(RadioSettings& settings)
 
 void RadioPanel::DrawToneSquelch(RadioSettings& settings)
 {
-	bevel::Form::Row("Tone squelch", kRadioSettingsControlColumn);
+	bevel::Form::Row("Tone squelch", kSettingsControlColumn);
 	std::optional<double>& tone = settings.nfm.toneSquelch;
 	const auto current = tone ? std::ranges::find(dsp::kCtcssTones, *tone) : dsp::kCtcssTones.end();
 	int selected = current == dsp::kCtcssTones.end() ? 0 : static_cast<int>(current - dsp::kCtcssTones.begin()) + 1;
@@ -270,22 +269,22 @@ void RadioPanel::DrawToneSquelch(RadioSettings& settings)
 
 void RadioPanel::DrawNoiseBlanker(bool& isOn)
 {
-	bevel::Form::Row("Blanker", kRadioSettingsControlColumn);
+	bevel::Form::Row("Blanker", kSettingsControlColumn);
 	_blankerBox.Render(isOn, "noise blanker");
 }
 
 void RadioPanel::DrawNotch(bool& isOn)
 {
-	bevel::Form::Row("Notch", kRadioSettingsControlColumn);
+	bevel::Form::Row("Notch", kSettingsControlColumn);
 	_notchBox.Render(isOn, "auto");
 }
 
 void RadioPanel::DrawRadioSettings(RadioSettings& settings)
 {
 	bevel::Form::Section("RADIO");
-	bevel::Form::Row("Label", kRadioSettingsControlColumn);
+	bevel::Form::Row("Label", kSettingsControlColumn);
 	_labelField.Render(settings.label, std::format("Radio {}", _radio.Number()).c_str());
-	bevel::Form::Row("Snap to", kRadioSettingsControlColumn);
+	bevel::Form::Row("Snap to", kSettingsControlColumn);
 	double& snap = CurrentModeSettings(settings).snapHz;
 	const auto current = std::ranges::find(kSnapSteps, snap);
 	int selected = current == kSnapSteps.end() ? 0 : static_cast<int>(current - kSnapSteps.begin());
@@ -296,7 +295,7 @@ void RadioPanel::DrawRadioSettings(RadioSettings& settings)
 void RegisterRadio(ModuleRegistry& modules, PanelRegistry& panels)
 {
 	modules.Add(RadioModule::Type());
-	panels.Add(RadioModule::kTypeId, [](IModule& module) -> std::unique_ptr<IModulePanel>
+	panels.Add(RadioModule::kTypeId, [](IModule& module, IPanelHost&) -> std::unique_ptr<IModulePanel>
 	{
 		return std::make_unique<RadioPanel>(static_cast<RadioModule&>(module));
 	});
