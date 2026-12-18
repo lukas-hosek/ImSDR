@@ -115,3 +115,29 @@ TEST(PlayerPanelCorrectsWhatTheFileSays)
 	CHECK(tester.host.askedForFile == &tester.source);
 	tester.source.Close();
 }
+
+TEST(PlayerPanelGreysOutWhatIsLocked)
+{
+	const test::TemporaryFolder folder;
+	PlayerPanelTester tester;
+	tester.source.OpenFile(WriteBand(folder));
+	const std::vector<ImVec2> controls = tester.gui.FindControls({100, 25}, {100, 200});
+	CHECK_EQUAL(controls.size(), 2u);
+	CHECK(!tester.gui.ReadText().contains("Locked"));
+	tester.source.SetLock("Baseband");
+	CHECK(!tester.gui.CanUse(controls[0]));
+	CHECK(tester.gui.CanUse(controls[1])); // Loop
+	CHECK(tester.gui.ReadText().contains("Locked while Baseband records"));
+
+	tester.isSettings = true;
+	const std::vector<ImVec2> fields = tester.gui.FindControls({200, 0}, {200, 200});
+	CHECK_EQUAL(fields.size(), 3u);
+	const ImVec2 openButton = tester.gui.FindControls({310, 0}, {310, 200}).back();
+	for (const ImVec2 field : fields)
+		CHECK(!tester.gui.CanUse(field));
+	CHECK(tester.gui.CanUse(openButton));
+	tester.source.SetLock("");
+	for (const ImVec2 field : fields)
+		CHECK(tester.gui.CanUse(field));
+	tester.source.Close();
+}

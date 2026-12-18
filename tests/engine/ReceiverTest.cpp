@@ -361,8 +361,8 @@ TEST(ReceiverOpensFiles)
 	CHECK(receiver.IsRunning());
 	receiver.OpenFile(kPlayer, file);
 	CHECK(!receiver.IsRunning());
-	while (receiver.Source().GetStatus().state != SourceState::Stopped)
-		receiver.Update();
+	CHECK(test::UpdateUntil(
+		receiver, [&] { return receiver.Source().GetStatus().state == SourceState::Stopped; }));
 	receiver.Update();
 	CHECK(!receiver.IsRunning());
 
@@ -492,32 +492,103 @@ TEST(LockedReceiverKeepsItsTuning)
 {
 	ReceiverTester tester;
 	Receiver receiver(tester.registry, tester.app.context, kFirst);
+	modules::BasebandRecorder& recorder = receiver.Recorder();
 	const dsp::Converter converter = {Mixing::LoMinusSdr, 10e9};
 	receiver.SetConverter(converter);
 	receiver.TuneSdr(9e9);
 	const double center = receiver.CenterFrequency();
-	receiver.Source().SetLock("Baseband");
+	FakeSource& source = tester.Active(receiver);
+	source.status.state = SourceState::Running;
+	receiver.Update();
+	CHECK(receiver.CanTune());
+	CHECK_EQUAL(receiver.LockHolder(), "");
+
+	// From the press on, also within the same frame
+	recorder.SetRecording(true);
+	CHECK_EQUAL(receiver.LockHolder(), "Baseband");
+	const int tuneCount = source.tuneCount;
+	receiver.TuneSdr(8e9);
+	source.SetLock("");
+	receiver.SetConverter({});
+	CHECK_EQUAL(source.tuneCount, tuneCount);
+	CHECK_EQUAL(receiver.CenterFrequency(), center);
+	CHECK(receiver.Converter() == converter);
 	CHECK(!receiver.CanTune());
 	CHECK_EQUAL(receiver.CenterRange().lowest, center);
 	CHECK_EQUAL(receiver.CenterRange().highest, center);
-	const int tuneCount = tester.Active(receiver).tuneCount;
-	receiver.TuneSdr(8e9);
-	receiver.SetConverter({});
-	CHECK_EQUAL(tester.Active(receiver).tuneCount, tuneCount);
-	CHECK_EQUAL(receiver.CenterFrequency(), center);
-	CHECK(receiver.Converter() == converter);
+	recorder.SetRecording(false);
+	receiver.Update();
+	CHECK_EQUAL(source.lockHolder, "");
+	CHECK(receiver.CanTune());
 
 	// Just below a power of two, the width of the span isn't exact
-	receiver.Source().SetLock("");
 	receiver.TuneSdr(1e9);
 	for (int tenth = 0; tenth < 10; ++tenth)
 	{
 		receiver.SetConverter({Mixing::SdrPlusLo, 0x1p33 - 1 - receiver.TunerFrequency() + tenth * 0.1});
-		receiver.Source().SetLock("Baseband");
+		source.SetLock("Baseband");
 		CHECK(!receiver.CanTune());
-		receiver.Source().SetLock("");
+		source.SetLock("");
 		CHECK(receiver.CanTune());
 	}
+}
+
+// Armed, everything can still change. Play then begins the lock, and any end of the recording ends it.
+TEST(ArmedRecordingLocksTheSdrWithPlay)
+{
+	ReceiverTester tester;
+	Receiver receiver(tester.registry, tester.app.context, kFirst);
+	FakeSource& source = tester.Active(receiver);
+	receiver.Recorder().SetRecording(true);
+	receiver.Update();
+	CHECK_EQUAL(source.lockHolder, "");
+	receiver.TuneSdr(433e6);
+	CHECK_EQUAL(receiver.CenterFrequency(), 433e6);
+	for (const SourceState state : {SourceState::Starting, SourceState::Running})
+	{
+		source.status.state = state;
+		receiver.Update();
+		CHECK_EQUAL(source.lockHolder, "Baseband");
+		receiver.TuneSdr(100e6);
+		CHECK_EQUAL(receiver.CenterFrequency(), 433e6);
+	}
+	receiver.Stop();
+	receiver.Update();
+	CHECK_EQUAL(source.lockHolder, "");
+	receiver.TuneSdr(100e6);
+	CHECK_EQUAL(receiver.CenterFrequency(), 100e6);
+
+	// Another source isn't locked by a recording of the last one
+	source.status.state = SourceState::Running;
+	receiver.Recorder().SetRecording(true);
+	receiver.Update();
+	CHECK_EQUAL(source.lockHolder, "Baseband");
+	receiver.SelectSource(kSecond);
+	receiver.Update();
+	CHECK_EQUAL(tester.Active(receiver).lockHolder, "");
+}
+
+TEST(AnotherFileEndsARecordingOfTheLastOne)
+{
+	using State = modules::RecordingStatus::State;
+	const test::TemporaryFolder folder;
+	RecordingReceiverTester tester;
+	Receiver receiver(tester.registry, tester.app.context, kFirst);
+	receiver.OpenFile(kPlayer, WriteRecording(folder, "a"));
+	const modules::BasebandRecorder& recorder = receiver.Recorder();
+	receiver.Recorder().SetRecording(true);
+	receiver.Start();
+	CHECK(test::UpdateUntil(receiver, [&] { return recorder.GetRecordingStatus().state == State::Recording; }));
+	CHECK(!receiver.Recorder().CanTune());
+
+	const std::filesystem::path other = WriteRecording(folder, "b");
+	receiver.OpenFile(kPlayer, other);
+	CHECK(receiver.Source().AsFileSource()->File() == other);
+	CHECK(test::UpdateUntil(receiver, [&] { return recorder.GetRecordingStatus().state == State::Off; }));
+	CHECK(recorder.GetRecordingStatus().bytes > 0);
+	CHECK_EQUAL(tester.disk->finishCount, 1);
+	CHECK_EQUAL(receiver.LockHolder(), "");
+	CHECK(!receiver.IsRunning());
 }
 
 TEST(ReceiverKeepsTheTuningForTheNextSdr)

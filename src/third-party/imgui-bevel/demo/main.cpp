@@ -22,6 +22,7 @@
 #include <imgui_bevel/EtchedPanel.hpp>
 #include <imgui_bevel/Form.hpp>
 #include <imgui_bevel/FrequencyDial.hpp>
+#include <imgui_bevel/GreyedOut.hpp>
 #include <imgui_bevel/Icons.hpp>
 #include <imgui_bevel/KeyGroup.hpp>
 #include <imgui_bevel/LevelMeter.hpp>
@@ -488,14 +489,20 @@ void Demo::RenderOutput()
 	if (_nameField.Render(_outputName, "Speakers"))
 		Log("Name: " + _outputName);
 	Form::Row("Gain", kDockLabelColumn);
-	if (_gainField.Render(_gain, -kMaxGain, kMaxGain))
-		Log(std::format("Gain: {:+g} dB", _gain));
+	{
+		// Together with the dial, see RenderSettings
+		bevel::GreyedOut greyedOut(_dialLocked);
+		if (_gainField.Render(_gain, -kMaxGain, kMaxGain))
+			Log(std::format("Gain: {:+g} dB", _gain));
+	}
 	Form::Row("Level", kDockLabelColumn);
 	float peak = _running ? std::abs(WaveValue(_phase)) * std::pow(10.0f, static_cast<float>(_gain) / 20.0f) : 0.0f;
 	float decibels = 20.0f * std::log10(std::max(peak, 1e-6f));
 	float shown = 1.0f + decibels / kMeterRange;
 	_levelMeter.Render(shown - 3.0f / kMeterRange, shown);
 	Form::Caption("The gain in dB. Too much clips the signal.");
+	if (_dialLocked)
+		Form::LockNote("The gain is locked with the dial");
 }
 
 void Demo::RenderWave(float deltaSeconds)

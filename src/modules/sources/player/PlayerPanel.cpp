@@ -3,12 +3,14 @@
 #include "modules/sources/player/PlayerPanel.hpp"
 
 #include "base/Paths.hpp"
+#include "modules/panels/RecordingText.hpp"
 
 #include <algorithm>
 #include <array>
 #include <format>
 #include <imgui.h>
 #include <imgui_bevel/Form.hpp>
+#include <imgui_bevel/GreyedOut.hpp>
 
 namespace modules
 {
@@ -32,9 +34,11 @@ void PlayerPanel::DrawBody()
 {
 	PlayerSettings settings = _source.Settings();
 	DrawFile();
-	_decimationKeys.Render(settings.decimation);
+	_decimationKeys.Render(settings.decimation, IsLocked());
 	bevel::Form::Row("Loop", kPanelControlColumn);
 	_loopBox.Render(settings.loop, settings.loop ? "on" : "off");
+	if (IsLocked())
+		bevel::Form::LockNote(LockText(_source.LockHolder()).c_str());
 	if (settings != _source.Settings())
 		_source.SetSettings(settings);
 }
@@ -62,17 +66,21 @@ void PlayerPanel::DrawSettings()
 	FileOverrides& overrides = settings.overrides;
 	bevel::Form::Section("FILE");
 	const io::SigMfMetadata* const played = _source.PlayedMetadata();
-	ImGui::BeginDisabled(played == nullptr);
 	DrawFormat(overrides);
 	bevel::Form::Row("Rate", kSettingsControlColumn);
-	double rate = played != nullptr ? played->sampleRate / 1e6 : 0;
-	if (_rateField.Render(rate, PlayerSource::kMinSampleRate / 1e6, PlayerSource::kMaxSampleRate / 1e6))
-		overrides.sampleRate = rate * 1e6;
+	{
+		const bevel::GreyedOut greyedOut(!CanCorrectFile());
+		double rate = played != nullptr ? played->sampleRate / 1e6 : 0;
+		if (_rateField.Render(rate, PlayerSource::kMinSampleRate / 1e6, PlayerSource::kMaxSampleRate / 1e6))
+			overrides.sampleRate = rate * 1e6;
+	}
 	bevel::Form::Row("Centre", kSettingsControlColumn);
-	double center = _source.CenterFrequency() / 1e6;
-	if (_centerField.Render(center, 0, 1e5))
-		overrides.centerFrequency = center * 1e6;
-	ImGui::EndDisabled();
+	{
+		const bevel::GreyedOut greyedOut(!CanCorrectFile());
+		double center = _source.CenterFrequency() / 1e6;
+		if (_centerField.Render(center, 0, 1e5))
+			overrides.centerFrequency = center * 1e6;
+	}
 	bevel::Form::Rule();
 
 	const bool isChanged = !overrides.IsEmpty();
@@ -96,6 +104,7 @@ void PlayerPanel::DrawFormat(FileOverrides& overrides)
 	const auto chosen = std::ranges::find(kChosenFormats, overrides.format.value_or(dsp::SampleFormat::Cf32));
 	const int selected = overrides.format ? static_cast<int>(chosen - kChosenFormats.begin()) + 1 : 0;
 	bevel::Form::Row("Samples", kSettingsControlColumn);
+	const bevel::GreyedOut greyedOut(!CanCorrectFile());
 	const int picked =
 		_formatList.Render(_formatOptions[static_cast<size_t>(selected)].label, selected, _formatOptions);
 	if (picked == 0)

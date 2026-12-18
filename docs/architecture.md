@@ -178,7 +178,7 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 - A radio's audio file continues when the sample rate or decimation changes, because its own rate stays the same.
 - When the source stops or the disk is full, the recording ends and REC is released. The next start of the source doesn't record by itself.
 - Pressing REC while the source is stopped arms the recording: it starts with the first sample after Play.
-- While a baseband file is open, the recorder's capture mode and format and the slice's width and frequency are locked too.
+- While the baseband recorder records, its capture mode and format and the slice's width and frequency are locked too.
 - An existing file is never overwritten: the new one gets "_2", "_3" and so on at the end of its name.
 - Names come from a pattern that each module has, such as "{date}_{label}_{freq}", which gives "20261213_Radio 2_96600k.wav". The fields are in `interfaces.md`, under "Writing files". The folder is made when a recording begins in it.
 - Each module that records has a disk thread with a buffer of 4 s. Writing never waits: when the buffer is full, a block is lost, as with any other queue.

@@ -9,6 +9,7 @@
 #include <format>
 #include <imgui.h>
 #include <imgui_bevel/Form.hpp>
+#include <imgui_bevel/GreyedOut.hpp>
 #include <imgui_bevel/Style.hpp>
 #include <vector>
 
@@ -44,7 +45,8 @@ void BasebandPanel::DrawBody()
 	BasebandSettings settings = _recorder.Settings();
 	DrawRecording();
 	const bool isSlice = settings.capture == BasebandCapture::Slice;
-	const int clicked = bevel::Form::KeyRow("Capture", _captureKeys, isSlice ? 0b10 : 0b01, kPanelControlColumn);
+	const int clicked = bevel::Form::KeyRow(
+		"Capture", _captureKeys, isSlice ? 0b10 : 0b01, kPanelControlColumn, IsLocked() ? ~0u : 0u);
 	if (clicked >= 0)
 		settings.capture = clicked == 1 ? BasebandCapture::Slice : BasebandCapture::Full;
 	if (isSlice)
@@ -95,11 +97,15 @@ void BasebandPanel::DrawSlice(BasebandSettings& settings)
 	bevel::Form::Row("Centre", kPanelControlColumn);
 	// In whole Hz, as any error would show as a long row of digits
 	double megahertz = std::round(_recorder.GetBand().center) / 1e6;
-	if (_centerField.Render(megahertz, 0, kHighestSliceMegahertz))
-		_host.MoveBand(_recorder, std::round(megahertz * 1e6));
+	{
+		const bevel::GreyedOut greyedOut(IsLocked());
+		if (_centerField.Render(megahertz, 0, kHighestSliceMegahertz))
+			_host.MoveBand(_recorder, std::round(megahertz * 1e6));
+	}
 
 	const auto current = std::ranges::find(kSliceWidths, settings.sliceWidth) - kSliceWidths.begin();
-	const int clicked = bevel::Form::KeyRow("Width", _widthKeys, 1u << current, kPanelControlColumn);
+	const int clicked =
+		bevel::Form::KeyRow("Width", _widthKeys, 1u << current, kPanelControlColumn, IsLocked() ? ~0u : 0u);
 	if (clicked >= 0)
 		settings.sliceWidth = kSliceWidths.at(static_cast<size_t>(clicked));
 
@@ -184,6 +190,7 @@ void BasebandPanel::DrawFormat(BasebandSettings& settings)
 		if (RecordedFormat(formats[i], stream, isRaw) == fileFormat && (formats[i] == settings.format || !isRaw))
 			current = static_cast<int>(i);
 	bevel::Form::Row("Format", kPanelControlColumn);
+	const bevel::GreyedOut greyedOut(IsLocked());
 	if (_formatList.Render(current, labels))
 		settings.format = formats[static_cast<size_t>(current)];
 }

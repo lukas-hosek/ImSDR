@@ -45,4 +45,6 @@ std::string TimeLeftText(double seconds)
 	return "over 100 h left";
 }
 
+std::string LockText(std::string_view holder) { return std::format("Locked while {} records", holder); }
+
 } // namespace modules

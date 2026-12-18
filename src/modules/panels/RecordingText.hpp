@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 namespace modules
 {
@@ -14,5 +15,7 @@ std::string RecordingTimeText(double seconds);
 std::string ByteCountText(uint64_t bytes);
 // How long a disk lasts: "51 min left", "3 h 20 min left", "under 1 min left"
 std::string TimeLeftText(double seconds);
+// Why something can't be changed: "Locked while Baseband records". See IIqSource::SetLock().
+std::string LockText(std::string_view holder);
 
 } // namespace modules

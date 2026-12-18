@@ -4,6 +4,7 @@
 
 #include "base/FrequencyText.hpp"
 #include "modules/panels/LevelScale.hpp"
+#include "modules/panels/RecordingText.hpp"
 #include "modules/sources/hackrf/HackRfLibrary.hpp"
 
 #include <algorithm>
@@ -11,6 +12,7 @@
 #include <format>
 #include <imgui.h>
 #include <imgui_bevel/Form.hpp>
+#include <imgui_bevel/GreyedOut.hpp>
 
 namespace modules
 {
@@ -70,8 +72,10 @@ void HackRfPanel::DrawBody()
 	bevel::Form::Rule();
 	DrawSampleRate(settings);
 	DrawFilter(settings);
-	_decimationKeys.Render(settings.decimation);
+	_decimationKeys.Render(settings.decimation, IsLocked());
 	bevel::Form::Caption(DescribeSpan(settings).c_str());
+	if (IsLocked())
+		bevel::Form::LockNote(LockText(_source.LockHolder()).c_str());
 	if (settings != _source.Settings())
 		_source.SetSettings(settings);
 }
@@ -116,6 +120,7 @@ void HackRfPanel::DrawAdcLevel()
 void HackRfPanel::DrawSampleRate(HackRfSettings& settings)
 {
 	bevel::Form::Row("Rate", kPanelControlColumn);
+	const bevel::GreyedOut greyedOut(IsLocked());
 	const auto current = std::ranges::find(kHackRfSampleRates, settings.sampleRate);
 	int stop = static_cast<int>(current - kHackRfSampleRates.begin());
 	if (_rateSlider.Render(stop, static_cast<int>(kHackRfSampleRates.size()),
@@ -126,6 +131,7 @@ void HackRfPanel::DrawSampleRate(HackRfSettings& settings)
 void HackRfPanel::DrawFilter(HackRfSettings& settings)
 {
 	bevel::Form::Row("Filter", kPanelControlColumn);
+	const bevel::GreyedOut greyedOut(IsLocked());
 	HackRfSettings automatic = settings;
 	automatic.filterWidth = 0;
 	_filterOptions.front().note = base::MegahertzText(HackRfFilterWidth(automatic));
@@ -150,11 +156,14 @@ void HackRfPanel::DrawSettings()
 	// The HackRF changes to an external clock by itself
 	bevel::Form::TextRow("Clock", _source.Report().hasExternalClock ? "CLKIN" : "Internal", kSettingsControlColumn);
 	bevel::Form::Row("PPM", kSettingsControlColumn);
-	_ppmField.Render(settings.ppm, -kHackRfMaxPpm, kHackRfMaxPpm);
+	{
+		const bevel::GreyedOut greyedOut(IsLocked());
+		_ppmField.Render(settings.ppm, -kHackRfMaxPpm, kHackRfMaxPpm);
+	}
 	bevel::Form::Rule();
 
 	const std::string firmware(_source.Report().firmware.View());
-	if (bevel::Form::ButtonRow(firmware.empty() ? "" : ("fw " + firmware).c_str(), _resetButton))
+	if (bevel::Form::ButtonRow(firmware.empty() ? "" : ("fw " + firmware).c_str(), _resetButton, IsLocked()))
 		settings = {};
 	if (ImGui::IsItemHovered())
 		ImGui::SetTooltip("All settings of this HackRF back to their defaults");

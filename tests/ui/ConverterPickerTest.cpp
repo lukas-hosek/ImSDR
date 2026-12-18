@@ -95,3 +95,32 @@ TEST(ConverterKeyIsOffWithAFile)
 	tester.ClickKey();
 	CHECK(tester.IsOpen());
 }
+
+// The popover still opens, and says why
+TEST(ConverterIsGreyedOutWhileTheSdrIsLocked)
+{
+	ConverterPickerTester tester;
+	dynamic_cast<test::FakeSource&>(tester.receiver.Source()).status.state = modules::SourceState::Running;
+	tester.ClickKey();
+	CHECK(!tester.gui.ReadText().contains("Locked"));
+	tester.receiver.Recorder().SetRecording(true);
+	CHECK(tester.gui.ReadText().contains("Locked while Baseband records"));
+	tester.ClickRow(3);
+	tester.EnterLo("1278.5", 5);
+	tester.ClickMixing(1, 5);
+	CHECK(tester.receiver.Converter() == dsp::Converter());
+	// Not even a look of one that can be clicked
+	const float row = ConverterPickerTester::kListTop + 11;
+	CHECK(!tester.gui.CanUse({200, row}));
+	const ImVec2 lo(150, ConverterPickerTester::kListTop + 22 * 5 + 45);
+	tester.gui.Click(lo);
+	CHECK_EQUAL(ImGui::GetActiveID(), 0u);
+	CHECK(tester.gui.FindControls({90, row + 22 * 5 + 65}, {320, row + 22 * 5 + 65}).empty());
+
+	tester.receiver.Recorder().SetRecording(false);
+	tester.gui.Click(lo);
+	CHECK(ImGui::GetActiveID() != 0);
+	tester.gui.Key(ImGuiKey_Escape);
+	tester.ClickRow(3);
+	CHECK(tester.receiver.Converter() == (dsp::Converter{Mixing::SdrPlusLo, 9750e6}));
+}

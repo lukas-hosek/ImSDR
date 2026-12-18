@@ -74,6 +74,7 @@ public:
 	}
 	std::string ShortLabel() const override { return "FAKE"; }
 	bool CanRecord() const override { return canRecord; }
+	bool NeedsSdrLock() const override { return needsSdrLock; }
 	void SetRecording(bool on) override { recordingPresses.push_back(on); }
 	modules::RecordingStatus GetRecordingStatus() const override { return recording; }
 	std::filesystem::path RecordingFolder() const override { return recordingFolder; }
@@ -89,6 +90,7 @@ public:
 	bool isTunable = true;
 	bool isRecordable = false;
 	bool canRecord = true;
+	bool needsSdrLock = false;
 	modules::RecordingStatus recording;
 	std::vector<bool> recordingPresses; // on or off
 	std::filesystem::path recordingFolder;

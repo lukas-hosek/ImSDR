@@ -32,6 +32,7 @@ public:
 	void DrawSettings() override;
 
 private:
+	bool IsLocked() const { return !_source.LockHolder().empty(); }
 	void DrawGains(HackRfSettings& settings);
 	void DrawSwitches(HackRfSettings& settings);
 	void DrawAdcLevel();

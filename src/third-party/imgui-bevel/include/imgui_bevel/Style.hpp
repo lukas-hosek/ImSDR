@@ -34,6 +34,9 @@ inline constexpr float kListSelectedAlpha = 0.14f;
 inline constexpr float kListActiveAlpha = 0.22f;
 inline constexpr float kListHoveredAlpha = 10.0f / 255.0f;
 
+// Of a field, a list or a dial that can't be used at the moment
+inline constexpr float kGreyedOutAlpha = 0.35f;
+
 struct Style
 {
 	Palette colors;

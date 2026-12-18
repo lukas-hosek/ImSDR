@@ -20,7 +20,7 @@ Colour themes switch at runtime. **Navy** is the default; **Crimson** (dark), **
 |---|---|
 | `KeyGroup` | A row of keys in a trough, with text or icons. You decide which keys are latched on, which are greyed out, and what a click does. `SetHeight` fits it into a smaller row, such as a status line, and `SetVertical` stands the keys one above the other. An icon key can carry a small badge, such as a number, and a coloured dot in its corner, such as one that says that something records. A text key can have a small icon before its label. Keys can be painted in the warning colour, such as one whose action has failed. |
 | `SegmentedControl` | A `KeyGroup` with exactly one key on, such as a choice of view. |
-| `PushButton` | A raised key standing on its own. |
+| `PushButton` | A raised key standing on its own. It can be greyed out. |
 | `Checkbox` | A sunken box with a check mark, then a caption. |
 | `StopSlider` | A slider over a fixed number of stops that shows your text, with optional tick marks. |
 | `ComboBox` | A drop-down list in a sunken well. Its options can have a note, a strip of colours, such as those of a colour map, and be greyed out. |
@@ -33,7 +33,8 @@ Colour themes switch at runtime. **Navy** is the default; **Crimson** (dark), **
 | `DockWindow` | A small raised window for a sidebar, holding a form. The chevron in its header folds it away, and the header then shows a summary. Keys, such as a cog, can stand in the header. A selected window has its title in the accent colour, and a click on the header can select it. The summary can also read as news, upright in the accent or warning colour, and then shows while the window is open too. The header's keys can change. |
 | `SidePanel` | A column of docked windows under a heading with a key that folds it. Headings with keys, such as one that adds a window, can stand between the windows. When they don't fit, they scroll together, with a scrollbar in the same style. The last ones can stand at the bottom of the column while there is room. |
 | `Rail` | A side panel folded to a narrow strip of icon keys, such as one for each window, which can fly the window out as a popover. The last keys can stand at its bottom. |
-| `Form` | The layout inside a popover or a docked window: headings, also with keys at their right end, labelled rows of controls, keys or text, rows without a label that give the control the whole width, small print and etched rules. A row can end with its unit, or with a small mark that explains it in a tooltip. |
+| `Form` | The layout inside a popover or a docked window: headings, also with keys at their right end, labelled rows of controls, keys or text, rows without a label that give the control the whole width, small print and etched rules. A note with a padlock says why something can't be changed. A row can end with its unit, or with a small mark that explains it in a tooltip. |
+| `GreyedOut` | Greys out whatever is drawn while it exists, such as a slider, a field or a list that can't be used at the moment. |
 | `EtchedPanel` | A child window framed by an etched groove. |
 | `Splitter` | The gap between two regions, with an etched grip. Dragging it moves the boundary, and a double click restores the default. |
 | `ThemePicker` | A key with a contrast icon that opens a list of the registered themes, each beside a sample key in its colours. |

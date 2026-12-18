@@ -298,8 +298,10 @@ TEST(TuningABandStopsAtTheSpanWhileTheSdrIsLocked)
 {
 	DemodulatorsTester tester;
 	FakeDemodulator& demodulator = tester.Add();
-	tester.Sdr().isLocked = true;
+	demodulator.isRecordable = true;
+	demodulator.needsSdrLock = true;
 	tester.receiver.TuneBand(demodulator, 110e6);
+	CHECK_EQUAL(tester.Sdr().lockHolder, "Demodulator");
 	CHECK_EQUAL(demodulator.band.center, 103.9e6);
 	CHECK_EQUAL(tester.Sdr().tunerFrequency, 100e6);
 	CHECK_EQUAL(tester.receiver.CenterRange(demodulator).lowest, 96.1e6);

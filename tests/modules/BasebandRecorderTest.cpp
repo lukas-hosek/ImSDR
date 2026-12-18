@@ -352,6 +352,32 @@ TEST(BasebandSkipsWhatDoesNotHoldTheSlice)
 	CHECK_EQUAL(*captures[2].globalIndex, captures[2].firstSample + 1500);
 }
 
+// The user can move it as soon as the source has stopped, when the last blocks of the file are still in the queue
+TEST(BasebandKeepsTheSliceOfAnOpenFileInPlace)
+{
+	BasebandProcessorTester tester(dsp::SampleFormat::Cf32, 1, 8, kSliceControl);
+	const std::vector<std::complex<float>> samples = MakeSliceTestSamples(20);
+	tester.Press();
+	for (size_t block = 0; block < 20; ++block)
+	{
+		tester.Process(SliceTestBlock(samples, block));
+		// With the second one, half of the slice is outside the span
+		tester.control.sliceCenter = block < 10 ? 100.1e6 : 99.5e6;
+		tester.processor.SetControl(tester.control);
+	}
+	const std::vector<std::byte> file = tester.FileBytes();
+	CHECK_NEAR(double(file.size()) / 4, 5000, 3);
+	CHECK_NEAR(ToneInCi16File(file, 30e3, 250e3), 0.5, 0.005);
+	CHECK_EQUAL(tester.disk->captures.size(), 1u);
+
+	// The next file begins where the slice is now
+	tester.control.sliceCenter = 100.1e6;
+	tester.Press();
+	tester.Process(SliceTestBlock(samples, 0));
+	tester.FileBytes();
+	CHECK_NEAR(tester.disk->captures[0].frequency, 100.1e6, 1e-3);
+}
+
 // Whatever interrupts the signal shows in the file as a new capture segment
 TEST(BasebandBeginsASegmentAfterEveryGap)
 {
@@ -799,4 +825,60 @@ TEST(BasebandRecorderSavesItsSettings)
 	tester.source.tunerFrequency = 98e6;
 	recorder.SetInput(&tester.source);
 	CHECK_EQUAL(recorder.ProposeBookmarkName(), "98 MHz Baseband");
+}
+
+TEST(BasebandRecorderLocksItsSettingsWhileItRecords)
+{
+	using enum modules::SourceState;
+	BasebandRecorderTester tester;
+	BasebandRecorder& recorder = tester.recorder;
+	const modules::BasebandSettings slice = {.capture = modules::BasebandCapture::Slice, .sliceWidth = 500'000,
+		.format = modules::BasebandFormat::Ci16};
+	const modules::BasebandSettings other = {.sliceWidth = 250'000, .format = modules::BasebandFormat::Cf32,
+		.recordingFolder = tester.folder.Path() / "other", .recordingName = "{label}"};
+	const std::string otherJson = [&]
+	{
+		recorder.SetSettings(other);
+		return recorder.SaveState();
+	}();
+	recorder.SetRecording(true);
+	CHECK(!recorder.NeedsSdrLock()); // nothing to lock without a source
+	recorder.SetInput(&tester.source);
+
+	for (const bool isOn : {false, true})
+	{
+		for (const modules::SourceState state : {Unavailable, Stopped, Starting, Running, Stopping})
+		{
+			tester.source.status.state = Stopped;
+			recorder.SetSettings(slice);
+			recorder.SetCenter(100e6, {});
+			recorder.SetRecording(isOn);
+			tester.source.status.state = state;
+			const bool isLocked = isOn && (state == Starting || state == Running);
+			CHECK_EQUAL(recorder.NeedsSdrLock(), isLocked);
+			CHECK_EQUAL(recorder.CanTune(), !isLocked);
+
+			recorder.SetCenter(101e6, {});
+			CHECK_EQUAL(recorder.GetBand().center, isLocked ? 100e6 : 101e6);
+			CHECK_EQUAL(recorder.LoadState(otherJson, modules::StateUse::Session).has_value(), !isLocked);
+			CHECK_EQUAL(recorder.LoadState(otherJson, modules::StateUse::Bookmark).has_value(), !isLocked);
+			CHECK_EQUAL(recorder.Settings() == slice, isLocked);
+			// The folder and the name are for the next file anyway
+			recorder.SetSettings(other);
+			modules::BasebandSettings expected = other;
+			if (isLocked)
+			{
+				expected.capture = slice.capture;
+				expected.sliceWidth = slice.sliceWidth;
+				expected.format = slice.format;
+			}
+			CHECK(recorder.Settings() == expected);
+		}
+	}
+	// The release ends it at once, even if the file isn't finished yet
+	tester.source.status.state = Running;
+	CHECK(recorder.NeedsSdrLock());
+	recorder.SetRecording(false);
+	CHECK(!recorder.NeedsSdrLock());
+	tester.source.status.state = Stopped;
 }

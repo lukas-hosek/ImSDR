@@ -57,6 +57,11 @@ void BasebandProcessor::ApplySettings()
 {
 	if (_control.Fetch())
 		_recording.Follow(_control.Get().recording);
+	// Once the source has stopped, the slice can be moved again, while the last blocks of its file still wait here
+	if (_recording.IsFileOpen())
+		return;
+	_sliceCenter = _control.Get().sliceCenter;
+	_converter = _control.Get().converter;
 }
 
 void BasebandProcessor::StreamStarted(const dsp::StreamInfo& stream)
@@ -97,7 +102,7 @@ void BasebandProcessor::Process(const dsp::Block& block)
 		_fileFormat = RecordedFormat(_control.Get().format, _recorded, _isAsReceived);
 		_recording.Begin(Describe(info, sliceOffset));
 	}
-	// The SDR is locked while it records, so a retuned block only comes from before that
+	// The SDR is locked while it records, but a retune from just before may still be on its way
 	else if (_recording.IsFileOpen() && (_skippedSamples > 0 || info.samplesLost || info.jumped || info.retuned))
 		_writer.BeginSegment(Describe(info, sliceOffset));
 	_skippedSamples = 0;
@@ -123,9 +128,8 @@ void BasebandProcessor::StreamEnded(dsp::RunEnd)
 
 double BasebandProcessor::SliceOffset(const dsp::BlockInfo& block) const
 {
-	const BasebandControl& control = _control.Get();
 	// As the block's own converter labels it, see RadioProcessor
-	return block.converter.ToRf(control.converter.ToTuner(control.sliceCenter)) - block.centerFrequency;
+	return block.converter.ToRf(_converter.ToTuner(_sliceCenter)) - block.centerFrequency;
 }
 
 bool BasebandProcessor::IsSliceInside(double offset) const

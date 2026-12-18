@@ -13,7 +13,7 @@ class DecimationKeys final
 public:
 	explicit DecimationKeys(int highest);
 
-	void Render(int& decimation);
+	void Render(int& decimation, bool isLocked);
 
 private:
 	bevel::KeyGroup _keys;

@@ -69,7 +69,7 @@ bool StopSlider::Render(int& index, int stopCount, const std::string& text)
 		return false;
 
 	// As ImGui::SliderScalar does it: a click makes the slider the active item, which SliderBehavior then drags
-	bool hovered = ImGui::ItemHoverable(well, id, ImGuiItemFlags_None);
+	bool hovered = ImGui::ItemHoverable(well, id, ImGui::GetItemFlags());
 	if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left, ImGuiInputFlags_None, id))
 	{
 		ImGui::SetKeyOwner(ImGuiKey_MouseLeft, id);

@@ -31,6 +31,7 @@ public:
 	bool ShowsRecording() const override { return true; }
 
 private:
+	bool IsLocked() const { return _recorder.NeedsSdrLock(); }
 	// How long it has recorded, and how much, or why not
 	void DrawRecording() const;
 	void DrawSlice(BasebandSettings& settings);

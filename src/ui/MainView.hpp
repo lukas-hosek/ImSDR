@@ -41,6 +41,8 @@ private:
 	void RenderPlayKey();
 	void RenderSdrDial();
 	void RenderDemodulatorDial();
+	// Over a locked dial: which module locks it
+	void ExplainLock(const bevel::FrequencyDial& dial, bevel::DialState state) const;
 	void RenderDisplayPopover(const ImRect& popoverArea);
 	// Those of the demodulators that can be tuned, in their order, then the recorder's slice
 	void CollectBands();

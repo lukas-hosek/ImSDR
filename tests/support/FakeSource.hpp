@@ -99,7 +99,7 @@ public:
 	modules::SourceStatus GetStatus() const override { return status; }
 	modules::FrequencyRange GetTunableRange() const override
 	{
-		if (isLocked)
+		if (!lockHolder.empty())
 			return {CenterFrequency() - SampleRate() / 2, CenterFrequency() + SampleRate() / 2};
 		const auto [lowest, highest] =
 			std::minmax({converter.ToRf(tunerRange.lowest), converter.ToRf(tunerRange.highest)});
@@ -113,7 +113,7 @@ public:
 	}
 	double CenterFrequency() const override { return converter.ToRf(tunerFrequency); }
 	double SampleRate() const override { return sampleRate; }
-	void SetLock(std::string_view holder) override { isLocked = !holder.empty(); }
+	void SetLock(std::string_view holder) override { lockHolder = holder; }
 	std::string DescribeHardware() const override { return "Fake radio"; }
 	dsp::StreamInfo RecordStreamInfo() const override { return recordStreamInfo; }
 	dsp::BlockStream& DspStream() override { return dspProducer.Stream(); }
@@ -147,7 +147,7 @@ public:
 		.format = dsp::SampleFormat::Ci8, .sampleRate = 8e6, .maxBlockSamples = 1000};
 	double tunerFrequency = 0;
 	dsp::Converter converter;
-	bool isLocked = false;
+	std::string lockHolder;
 	int tuneCount = 0;
 	int updateCount = 0;
 	bool isClosing = false;

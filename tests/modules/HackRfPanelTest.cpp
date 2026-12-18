@@ -185,3 +185,32 @@ TEST(HackRfPanelSetsPpmAndResetsEverything)
 	tester.gui.Click(buttons.back());
 	CHECK(tester.Settings() == HackRfSettings());
 }
+
+TEST(HackRfPanelGreysOutWhatIsLocked)
+{
+	HackRfPanelTester tester;
+	const std::vector<ImVec2> controls = tester.ControlsFromTheTop();
+	const ImVec2 decimationKey = tester.KeysBeside(controls[HackRfPanelTester::kDecimation]).at(2);
+	const auto checkLocked = [&](bool isLocked)
+	{
+		for (const int control : {HackRfPanelTester::kRate, HackRfPanelTester::kFilter})
+			CHECK_EQUAL(tester.gui.CanUse(controls[static_cast<size_t>(control)]), !isLocked);
+		CHECK_EQUAL(tester.gui.CanUse(decimationKey), !isLocked);
+		for (const int control : {HackRfPanelTester::kLna, HackRfPanelTester::kVga, HackRfPanelTester::kSwitches})
+			CHECK(tester.gui.CanUse(controls[static_cast<size_t>(control)]));
+		CHECK_EQUAL(tester.gui.ReadText().contains("Locked while Baseband records"), isLocked);
+	};
+	checkLocked(false);
+	tester.source.SetLock("Baseband");
+	checkLocked(true);
+
+	tester.isSettings = true;
+	tester.source.SetLock("");
+	const ImVec2 ppm = tester.gui.FindControls({130, 0}, {130, 400}).at(0);
+	const ImVec2 reset = tester.gui.FindControls({310, 0}, {310, 400}).at(1);
+	CHECK(tester.gui.CanUse(ppm));
+	CHECK(tester.gui.CanUse(reset));
+	tester.source.SetLock("Baseband");
+	CHECK(!tester.gui.CanUse(ppm));
+	CHECK(!tester.gui.CanUse(reset));
+}

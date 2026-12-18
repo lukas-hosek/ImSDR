@@ -41,6 +41,7 @@ add_library(imgui_bevel STATIC
 	src/StopSlider.cpp
 	src/ComboBox.cpp
 	src/Form.cpp
+	src/GreyedOut.cpp
 	src/Popover.cpp
 	src/DockWindow.cpp
 	src/SidePanel.cpp

@@ -22,11 +22,11 @@ DecimationKeys::DecimationKeys(int highest) : _keys("decimation", MakeDecimation
 {
 }
 
-void DecimationKeys::Render(int& decimation)
+void DecimationKeys::Render(int& decimation, bool isLocked)
 {
 	// Each key stands for one more power of two, so the decimation is also the mask of its key
-	const int picked =
-		bevel::Form::KeyRow("Decimate", _keys, static_cast<uint32_t>(decimation), kPanelControlColumn);
+	const int picked = bevel::Form::KeyRow(
+		"Decimate", _keys, static_cast<uint32_t>(decimation), kPanelControlColumn, isLocked ? ~0u : 0u);
 	if (picked >= 0)
 		decimation = 1 << picked;
 }

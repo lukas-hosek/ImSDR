@@ -31,6 +31,8 @@ public:
 	void DrawSettings() override;
 
 private:
+	bool IsLocked() const { return !_source.LockHolder().empty(); }
+	bool CanCorrectFile() const { return _source.PlayedMetadata() != nullptr && !IsLocked(); }
 	void DrawFile() const;
 	void DrawFormat(FileOverrides& overrides);
 

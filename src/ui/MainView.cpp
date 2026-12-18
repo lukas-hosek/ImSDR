@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "ui/MainView.hpp"
 
+#include "modules/panels/RecordingText.hpp"
 #include "ui/Drawing.hpp"
 
 #include <algorithm>
@@ -144,6 +145,7 @@ void MainView::RenderSdrDial()
 	int64_t frequency = std::llround(_receiver.CenterFrequency());
 	if (_sdrDial.Render(frequency, std::llround(range.lowest), std::llround(range.highest), state))
 		_receiver.TuneSdr(static_cast<double>(frequency));
+	ExplainLock(_sdrDial, state);
 }
 
 void MainView::RenderDemodulatorDial()
@@ -157,9 +159,17 @@ void MainView::RenderDemodulatorDial()
 		isTunable ? _receiver.CenterRange(*tunable) : modules::FrequencyRange{};
 	int64_t frequency = tunable != nullptr ? std::llround(tunable->GetBand().center) : 0;
 	const bevel::DialState state = tunable == nullptr ? bevel::DialState::Empty
-		: isTunable ? bevel::DialState::Normal : bevel::DialState::Disabled;
+		: !isTunable ? bevel::DialState::Disabled
+		: tunable->CanTune() ? bevel::DialState::Normal : bevel::DialState::Locked;
 	if (_demodulatorDial.Render(frequency, std::llround(range.lowest), std::llround(range.highest), state))
 		_receiver.TuneBand(*tunable, static_cast<double>(frequency));
+	ExplainLock(_demodulatorDial, state);
+}
+
+void MainView::ExplainLock(const bevel::FrequencyDial& dial, bevel::DialState state) const
+{
+	if (state == bevel::DialState::Locked && dial.IsHovered())
+		ImGui::SetTooltip("%s", modules::LockText(_receiver.LockHolder()).c_str());
 }
 
 void MainView::RenderDisplayPopover(const ImRect& popoverArea)
@@ -195,6 +205,7 @@ void MainView::CollectBands()
 			.tag = std::format("{}{} · {:.3f}", number, tunable->ShortLabel(), band.center / 1e6),
 			.snapStep = tunable->SnapStep(),
 			.isSelected = _receiver.IsSelected(owner),
+			.canMove = tunable->CanTune(),
 			.canSetEdges = tunable->CanSetEdges(),
 		});
 	};

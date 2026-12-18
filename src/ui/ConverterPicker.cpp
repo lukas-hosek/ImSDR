@@ -2,15 +2,16 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "ui/ConverterPicker.hpp"
 
-#include "ui/Drawing.hpp"
-
 #include "engine/ConverterPreset.hpp"
+#include "modules/panels/RecordingText.hpp"
+#include "ui/Drawing.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <format>
 #include <imgui_bevel/Bevel.hpp>
+#include <imgui_bevel/GreyedOut.hpp>
 #include <imgui_bevel/Style.hpp>
 
 namespace ui
@@ -104,11 +105,17 @@ void ConverterPicker::Render(const ImRect& popoverArea)
 	const ImVec2 anchor = _key.KeyRect(0).GetCenter();
 	if (!_popover.Begin(popoverArea, bevel::PopoverEdge::Top, anchor, bevel::PopoverHint::Right))
 		return;
+	const std::string lockHolder = _receiver.LockHolder();
 	bevel::Form::Section("CONVERTER");
-	RenderPresets();
+	{
+		const bevel::GreyedOut greyedOut(!lockHolder.empty());
+		RenderPresets();
+	}
 	bevel::Form::Rule();
 	bevel::Form::Section("MANUAL");
-	RenderManual();
+	RenderManual(!lockHolder.empty());
+	if (!lockHolder.empty())
+		bevel::Form::LockNote(modules::LockText(lockHolder).c_str());
 	_popover.End();
 }
 
@@ -171,14 +178,14 @@ void ConverterPicker::RenderPreset(
 		_receiver.SetConverter(converter);
 }
 
-void ConverterPicker::RenderManual()
+void ConverterPicker::RenderManual(bool isLocked)
 {
 	dsp::Converter converter = _receiver.Converter();
 	bool hasChanged = false;
 
 	bevel::Form::Row("LO", kControlColumn, kLoDialHeight);
 	int64_t lo = std::llround(converter.loFrequency);
-	if (_loDial.Render(lo, 0, kHighestLo))
+	if (_loDial.Render(lo, 0, kHighestLo, isLocked ? bevel::DialState::Disabled : bevel::DialState::Normal))
 	{
 		converter.loFrequency = static_cast<double>(lo);
 		hasChanged = true;
@@ -188,7 +195,7 @@ void ConverterPicker::RenderManual()
 
 	const MixingText* const current = FindMixingText(converter.mixing);
 	const uint32_t onMask = current != nullptr ? 1u << (current - kMixingTexts.data()) : 0u;
-	const int picked = bevel::Form::KeyRow("RF =", _mixingKeys, onMask, kControlColumn);
+	const int picked = bevel::Form::KeyRow("RF =", _mixingKeys, onMask, kControlColumn, isLocked ? ~0u : 0u);
 	if (picked >= 0)
 	{
 		converter.mixing = kMixingTexts[static_cast<size_t>(picked)].mixing;

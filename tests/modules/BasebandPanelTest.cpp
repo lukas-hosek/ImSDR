@@ -216,3 +216,27 @@ TEST(BasebandPanelShowsTheRecording)
 	CHECK(tester.gui.ReadText().contains("Disk full, stopped"));
 	CHECK(test::ImGuiTester::Extent(colors.warn, news).GetWidth() > 50);
 }
+
+TEST(BasebandPanelGreysOutWhatIsLocked)
+{
+	BasebandPanelTester tester;
+	modules::BasebandRecorder& recorder = tester.recorder;
+	recorder.SetSettings({.capture = modules::BasebandCapture::Slice});
+	tester.gui.Frame();
+	// The capture keys, the centre, the width keys, the format, the folder and the name
+	const std::vector<ImVec2> rows = tester.Rows();
+	CHECK_EQUAL(rows.size(), 6u);
+	const auto canUse = [&]
+	{
+		std::vector<bool> canUse;
+		for (const ImVec2 row : rows)
+			canUse.push_back(tester.gui.CanUse(row));
+		return canUse;
+	};
+	recorder.SetRecording(true);
+	CHECK((canUse() == std::vector<bool>{true, true, true, true, true, true}));
+	tester.source.status.state = modules::SourceState::Running;
+	CHECK((canUse() == std::vector<bool>{false, false, false, false, true, true}));
+	recorder.SetRecording(false);
+	CHECK((canUse() == std::vector<bool>{true, true, true, true, true, true}));
+}

@@ -31,7 +31,7 @@ public:
 	static void Unit(const char* text);
 
 	// A note in italics at the left and a button at the right end, such as Reset. Returns true when it is clicked.
-	static bool ButtonRow(const char* note, PushButton& button);
+	static bool ButtonRow(const char* note, PushButton& button, bool isDisabled = false);
 
 	static void Section(const char* title);
 	// A section heading with keys at its right end, such as the cog of what the form belongs to. It takes the width of
@@ -40,6 +40,8 @@ public:
 		const char* title, KeyGroup& keys, uint32_t onMask = 0, uint32_t warningMask = 0, uint32_t disabledMask = 0);
 	// Small print that says more about the rows above it. Breaks into lines where needed.
 	static void Caption(const char* text);
+	// The same behind a padlock: why some of the rows above it can't be changed at the moment
+	static void LockNote(const char* text);
 	static void Rule();
 
 	// The font, the colour and the spacing. Popover and DockWindow do this for their content.

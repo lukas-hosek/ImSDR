@@ -105,6 +105,23 @@ TEST(ClickOnlySelects)
 	CHECK_EQUAL(tester.markers[1].band.highEdge, 5'000.0);
 }
 
+TEST(LockedBandIsOnlySelected)
+{
+	BandOverlayTester tester;
+	tester.gui.MoveTo({803, 200});
+	CHECK_EQUAL(ImGui::GetMouseCursor(), ImGuiMouseCursor_Hand);
+	tester.markers[1].canMove = false;
+	tester.gui.Frame();
+	CHECK_EQUAL(ImGui::GetMouseCursor(), ImGuiMouseCursor_Arrow);
+	tester.gui.Press();
+	tester.gui.MoveTo({700, 200});
+	tester.gui.MoveTo({600, 200});
+	tester.gui.Release();
+	CHECK(tester.markers[1].isSelected);
+	CHECK_EQUAL(tester.actions.size(), 1u);
+	CHECK_EQUAL(tester.markers[1].band.center, 100.06e6);
+}
+
 TEST(BandsAreDraggedOnTheirGrid)
 {
 	BandOverlayTester tester;

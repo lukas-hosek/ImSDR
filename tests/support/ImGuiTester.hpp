@@ -142,6 +142,14 @@ public:
 		return middles;
 	}
 
+	// Whether a control lies there that isn't greyed out
+	bool CanUse(ImVec2 position)
+	{
+		MoveTo(position);
+		const ImGuiContext& context = *ImGui::GetCurrentContext();
+		return context.HoveredId != 0 && !context.HoveredIdIsDisabled;
+	}
+
 	// All text in this frame that isn't drawn directly into a draw list
 	std::string ReadText()
 	{

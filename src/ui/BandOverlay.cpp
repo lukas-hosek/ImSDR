@@ -99,8 +99,10 @@ std::optional<BandAction> BandOverlay::Render(const ImRect& spectrum, const ImRe
 				DrawMarker(spectrum, waterfall, axis, marker);
 		}
 	}
-	if (hovered)
-		ImGui::SetMouseCursor(isOnEdge ? ImGuiMouseCursor_ResizeEW : ImGuiMouseCursor_Hand);
+	if (isOnEdge)
+		ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+	else if (hovered && markers[hovered->marker].canMove)
+		ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 	if (isOnEdge)
 		DrawEdgeTag(spectrum, axis, markers[hovered->marker], hovered->part);
 	return action;
@@ -165,6 +167,8 @@ std::optional<BandAction> BandOverlay::Drag(const FrequencyAxis& axis, std::span
 	const float x = ImGui::GetIO().MousePos.x;
 	if (_dragged->part == Part::Center)
 	{
+		if (!marker.canMove)
+			return std::nullopt;
 		const double moved = _draggedFromCenter + axis.FrequencyAt(x) - axis.FrequencyAt(_draggedFromX);
 		const double step = std::max(marker.snapStep, 1.0);
 		const double center = std::round(moved / step) * step;

@@ -31,6 +31,7 @@ public:
 	// finished, and REC released.
 	void SetInput(IIqSource* source);
 	const BasebandSettings& Settings() const { return _settings; }
+	// The capture mode, the width and the format stay as they are while it records, see NeedsSdrLock()
 	void SetSettings(const BasebandSettings& settings);
 
 	// What would be recorded now. Without a sample rate, there is nothing to record.
@@ -56,6 +57,7 @@ public:
 	// The slice. It has its place in the span also while the whole span is recorded, where AsTunable() is null.
 	Band GetBand() const override;
 	void SetCenter(double hz, const dsp::Converter& converter) override;
+	bool CanTune() const override { return !NeedsSdrLock(); }
 	double SnapStep() const override { return kSliceSnapStep; }
 	bool CanSetEdges() const override { return false; }
 	void SetEdge(BandEdge, double) override {}
@@ -66,6 +68,9 @@ public:
 	RecordingStatus GetRecordingStatus() const override { return _recording.Status(); }
 	std::filesystem::path RecordingFolder() const override;
 	void SetRecordingFolder(const std::filesystem::path& folder) override;
+	// What the user has asked for decides, not how far the recording has got: there is no moment after the press of REC
+	// in which something could still be changed. Armed, everything can be.
+	bool NeedsSdrLock() const override;
 
 private:
 	// Hz: a raster that most VHF and UHF channels fit into

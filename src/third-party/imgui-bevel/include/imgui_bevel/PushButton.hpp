@@ -14,8 +14,8 @@ public:
 	// The label doubles as the ImGui id, so it must be unique within the window
 	explicit PushButton(std::string label) : _label(std::move(label)) {}
 
-	// At the cursor; returns true when clicked
-	bool Render();
+	// At the cursor; returns true when clicked. Greyed out, it can't be hovered or clicked.
+	bool Render(bool isDisabled = false);
 
 	[[nodiscard]] ImVec2 Size() const;
 

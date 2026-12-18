@@ -21,6 +21,7 @@ struct BandMarker
 	std::string tag; // "1 · USB · 14.200"
 	double snapStep = 1; // Hz, for dragging the centre
 	bool isSelected = false;
+	bool canMove = true;
 	bool canSetEdges = false;
 };
 
@@ -37,8 +38,8 @@ struct BandAction
 };
 
 // The bands over the spectrum and the waterfall: a passband, a centre line and a tag each, and grips on the edges of
-// the selected one. A click on the tag or the centre line selects, and dragging them moves the band; dragging an edge
-// sets it, and selects too.
+// the selected one. A click on the tag or the centre line selects, and dragging them moves the band if it can be moved;
+// dragging an edge sets it, and selects too.
 class BandOverlay final
 {
 public:

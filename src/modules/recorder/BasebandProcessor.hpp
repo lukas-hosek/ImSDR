@@ -24,7 +24,7 @@ struct BasebandControl
 {
 	BasebandCapture capture = BasebandCapture::Full; // counts from the next run on, as the width does
 	int sliceWidth = 0;
-	double sliceCenter = 0; // Hz, RF
+	double sliceCenter = 0; // Hz, RF. Doesn't move while a file is open.
 	dsp::Converter converter; // that the frequency was calculated with
 	BasebandFormat format = BasebandFormat::Native;
 	RecordingRequest recording;
@@ -71,6 +71,8 @@ private:
 	dsp::StreamInfo _recorded; // the same, or the slice
 	bool _isAsReceived = true;
 	dsp::SampleFormat _fileFormat = dsp::SampleFormat::Ci16; // of the open file
+	double _sliceCenter = 0; // Hz, RF
+	dsp::Converter _converter;
 	uint64_t _skippedSamples = 0; // of the input, since the last block that was written
 	std::optional<dsp::DownConverter> _slicer; // none for the whole span
 	base::AlignedBuffer<std::complex<float>> _slice;

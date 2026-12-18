@@ -4,7 +4,7 @@ How sources, demodulators and the baseband recorder connect to the rest of ImSDR
 
 This file describes the current state, not its history. When an interface changes during implementation, change it here too.
 
-Status: "Building blocks", `IModule`, "Audio output", "Sources", "Demodulators", "Panels" and "Registration" are implemented, and so are the Radio with its six modes and its recording, `RecordingWriter`, the baseband recorder, and `engine::Receiver` with the active source, the demodulators, the recorder and the span rules. The SDR lock, sessions, bookmarks and what is marked as "later" are a draft.
+Status: "Building blocks", `IModule`, "Audio output", "Sources", "Demodulators", "Panels" and "Registration" are implemented, and so are the Radio with its six modes and its recording, `RecordingWriter`, the baseband recorder, and `engine::Receiver` with the active source, the demodulators, the recorder, the span rules and the SDR lock. Sessions, bookmarks and what is marked as "later" are a draft.
 
 ## Overview
 
@@ -328,8 +328,6 @@ public:
 	virtual bool CanSetEdges() const = 0; // false for WFM and the slice
 	virtual void SetEdge(BandEdge edge, double offset) = 0; // offset from the centre, limited to what the mode allows
 	virtual std::string ShortLabel() const = 0; // on the spectrum's tag, after the number: "USB"
-
-	// Later
 	virtual bool CanTune() const { return true; } // false while tuning would damage a recording, as for the slice
 };
 
@@ -750,7 +748,7 @@ public:
 - `HackRfSource::AdcLevel()` is for the meter in its window: the level at the device's converter, before the DC block and the decimation. The front-end measures every block, and the source fetches the result in `Update()`, with the highest peak since the last frame, so that the meter shows even the shortest clipping.
 - Whether the HackRF uses an external clock is asked every time the device is opened, so it is known as soon as the device is plugged in.
 - "Reset" in the HackRF's popover puts all settings of this device back to their defaults, also those in its window. It leaves the frequency alone, which belongs to the engine.
-- Choosing a source that plays files opens the file dialog first, also when that source is already active. The source only changes once a file is picked. Opening the file that is already open reads it again.
+- Choosing a source that plays files opens the file dialog first, also when that source is already active. The source only changes once a file is picked. Opening the file that is already open reads it again. Another file stops the source like another source does, so it also ends a recording.
 - The player's popover can correct what a file's metadata says: its sample format, rate and centre frequency (`FileOverrides` in its settings). The player then reads the same bytes as if the metadata said so. Opening a file forgets them, also when it is the same file again. A change restarts the run where it was, like a change of decimation.
 - A file without samples, also one that a correction makes too short, can't be played: `Start()` refuses it, and the status says "The recording is empty".
 - The player's envelope, for the transport bar, comes from a thread of its own (`FileEnvelope`), which reads short pieces spread over the whole file. It reads the file again when the format is corrected.
@@ -864,17 +862,15 @@ public:
 - **If the slice is wider than the span**, `CanRecord()` is false, and an armed recording is released.
 - **A block that doesn't hold the whole slice** is skipped like lost samples. That happens right after a retune, and in a played file whose centre moves.
 - **A mirrored stream** is turned upright: `dsp::SwapIq()` swaps I and Q of the raw bytes, without a conversion.
-- **A capture segment begins** after samples that were lost, in the hardware, in the recorder's queue or because its disk was too slow, and after a jump in a played file. `core:global_index` counts what the recorder itself lost; the hardware doesn't say how many samples it loses. A retuned block begins one too, which the SDR lock will make impossible.
+- **A capture segment begins** after samples that were lost, in the hardware, in the recorder's queue or because its disk was too slow, and after a jump in a played file. `core:global_index` counts what the recorder itself lost; the hardware doesn't say how many samples it loses. A retuned block begins one too: the lock allows no retune, but one from just before the press of REC can still be on its way.
 - **Every end of a run ends the file,** because a file has one sample rate. With another source, an armed recording is released, and a running one is finished with what is still queued.
 - **The description** is the source's `DescribeHardware()` with the decimation: "HackRF One, LNA 24 dB, VGA 30 dB, DC block; RF = SDR + 9750 MHz; decimated by 4; cut out of a span of 2 MHz".
 - **A bookmark of a slice** sets its width and switches to Slice. The format, folder and name stay, and the engine sets the frequency.
 
-The rest of this section, the lock, is still to come:
-
-- **While it records**, it needs the SDR lock, and its own capture mode and format and the slice's width and frequency are locked too. A stray click or drag can't damage a long recording.
-- **One condition decides all of this:** REC is on, and the source is starting or running. `NeedsSdrLock()` and `CanTune()` both return it, so the two locks always start and end together. It looks at what the main thread has asked for, not at the status, so there is no moment after the press in which something could still be changed.
+- **While it records**, it needs the SDR lock, and its own capture mode and format and the slice's width and frequency are locked too. Folder and Name only count for the next file, so they stay usable. A stray click or drag can't damage a long recording.
+- **One condition decides all of this:** REC is on, and the source is starting or running. `NeedsSdrLock()` and `CanTune()` both return it, so the two locks always start and end together. It looks at what the main thread has asked for, not at the status, so there is no moment after the press in which something could still be changed. While the recording is only armed, everything can be.
 - **The recorder enforces its lock itself.** `SetCenter()` is ignored, `SetSettings()` keeps the locked fields as they are, and `LoadState()` fails. The UI only shows it: a padlock on the dial, greyed out controls, and a slice that can be selected but not dragged in the spectrum.
-- **The processing thread knows nothing about the lock.** Its offset simply never changes, so the oscillator and filters run through without a jump.
+- **The processing thread knows nothing about the lock,** but it keeps the slice of an open file where it is. Once the source has stopped, the slice can be moved again, while the last blocks of its file are still in the queue.
 
 ## Panels
 
@@ -1183,7 +1179,7 @@ The source's `GetTunableRange()` is the only limit for tuning. The engine and th
 
 ### SDR lock
 
-The SDR is locked while any module's `NeedsSdrLock()` is true: from the press of REC, or from Play if the recording was armed, until REC is released. Several modules can hold the lock at once. The engine asks them and updates the source's lock before every tuning request, so no request slips through within a frame.
+The SDR is locked while any module's `NeedsSdrLock()` is true: from the press of REC, or from Play if the recording was armed, until REC is released. Several modules can hold the lock at once. The engine asks them and updates the source's lock once per frame and before every tuning request, so no request slips through within a frame. `Receiver::LockHolder()` tells the UI the label of a module that holds it, for "Locked while Baseband records": in the source's window, in the converter's popover, and as the tooltip of the locked dials.
 
 While the SDR is locked:
 
@@ -1192,7 +1188,7 @@ While the SDR is locked:
 - **The source refuses** everything else that would interrupt the samples, see `SetLock()`.
 - **The module that records** locks its own tuning through `CanTune()`, if that would damage its recording as well. The engine's lock is only about the source.
 - **The converter** can't be changed. It belongs to the engine, so the engine refuses it, not the source. The popover still opens, with everything greyed out.
-- **Stopping or switching the source** is still possible, and finishes the recording.
+- **Stopping or switching the source,** or opening another file, is still possible, and finishes the recording.
 
 ### Removing a module
 

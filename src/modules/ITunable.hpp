@@ -36,6 +36,9 @@ public:
 	// With the converter that the frequency was calculated with: the module compares its own frequency with that of the
 	// blocks at the tuner, because those that are still in the queue may come from before a change.
 	virtual void SetCenter(double hz, const dsp::Converter& converter) = 0;
+	// False while tuning would damage a recording. SetCenter() is ignored then, and the module needs the SDR lock too,
+	// see IRecordable, so the converter can't change behind its back.
+	virtual bool CanTune() const { return true; }
 
 	// Hz: the grid that dragging it in the spectrum snaps to
 	virtual double SnapStep() const = 0;

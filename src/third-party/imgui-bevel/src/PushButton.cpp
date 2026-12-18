@@ -24,7 +24,7 @@ ImVec2 PushButton::Size() const
 	return ImVec2(std::round(width), Bevel::FieldHeight());
 }
 
-bool PushButton::Render()
+bool PushButton::Render(bool isDisabled)
 {
 	ImGuiWindow* window = ImGui::GetCurrentWindow();
 	if (window->SkipItems)
@@ -39,9 +39,9 @@ bool PushButton::Render()
 
 	bool hovered = false;
 	bool held = false;
-	bool pressed = ImGui::ButtonBehavior(rect, id, &hovered, &held);
+	bool pressed = !isDisabled && ImGui::ButtonBehavior(rect, id, &hovered, &held);
 
-	KeyLook look = Bevel::LookOf(false, hovered, held && hovered, false);
+	KeyLook look = Bevel::LookOf(false, hovered, held && hovered, isDisabled);
 	Bevel::DrawKey(window->DrawList, rect, look, true);
 
 	// Unlike a toggle's muted label, a push button's reads as an action, so it starts bright

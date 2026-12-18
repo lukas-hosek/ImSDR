@@ -63,6 +63,9 @@ public:
 	const dsp::Converter& Converter() const; // the one in use
 	// The tuner stays where it is, only the RF changes: that of the SDR and of everything tuned inside its span
 	void SetConverter(const dsp::Converter& converter);
+	// The label of a module that records and needs samples without interruptions. Until it is done, nothing can change
+	// the frequency, the sample rate or the converter. Empty if there is none.
+	std::string LockHolder() const;
 
 	// Adds one of the given kind in the middle of the span and selects it. It gets the lowest number that no other one
 	// of its kind has. Null if the registry doesn't know the kind.
@@ -109,6 +112,8 @@ private:
 	std::unique_ptr<modules::IIqSource> CreateSource(const SourceId& id);
 	bool IsSdr() const { return _source->AsFileSource() == nullptr; }
 	void Tune(double tunerHz);
+	// Before anything that the lock refuses, as a module may have begun to need it since the last frame
+	void UpdateLock();
 	modules::FrequencyRange Span() const;
 	// Of the demodulators and the recorder. The recorder's slice is here also while it records the whole span.
 	std::vector<modules::ITunable*> Tunables();

@@ -20,6 +20,7 @@ constexpr ImVec2 kItemSpacing{8.0f, 6.0f};
 constexpr float kInfoDiameter = 16.0f;
 constexpr float kInfoGap = 8.0f;
 constexpr float kUnitGap = 8.0f;
+constexpr float kLockNoteGap = 6.0f;
 constexpr float kInfoTextWidth = 240.0f;
 
 constexpr int kStyleVarCount = 2;
@@ -158,7 +159,7 @@ void Form::Info(const char* text)
 	}
 }
 
-bool Form::ButtonRow(const char* note, PushButton& button)
+bool Form::ButtonRow(const char* note, PushButton& button, bool isDisabled)
 {
 	ImGui::AlignTextToFramePadding();
 	ImGui::PushStyleColor(ImGuiCol_Text, GetStyle().colors.mutedText);
@@ -168,7 +169,7 @@ bool Form::ButtonRow(const char* note, PushButton& button)
 	ImGui::PopFont();
 	ImGui::PopStyleColor();
 	ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - button.Size().x);
-	return button.Render();
+	return button.Render(isDisabled);
 }
 
 void Form::Unit(const char* text)
@@ -194,6 +195,19 @@ void Form::Caption(const char* text)
 	ImGui::TextUnformatted(text);
 	ImGui::PopTextWrapPos();
 	ImGui::PopStyleColor();
+}
+
+void Form::LockNote(const char* text)
+{
+	{
+		detail::ScopedFont font(detail::TextRole::Caption);
+		ImVec2 origin = ImGui::GetCursorScreenPos();
+		ImVec2 size(Bevel::PadlockSize(), ImGui::GetFontSize());
+		ImGui::Dummy(size);
+		Bevel::DrawPadlock(ImGui::GetWindowDrawList(), ImFloor(origin + size * 0.5f), GetStyle().colors.valueText);
+	}
+	ImGui::SameLine(0.0f, std::round(kLockNoteGap * DpiScale()));
+	Caption(text);
 }
 
 void Form::Rule()

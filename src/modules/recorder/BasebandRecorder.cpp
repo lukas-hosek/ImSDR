@@ -49,11 +49,26 @@ void BasebandRecorder::SetInput(IIqSource* source)
 	_source = source;
 }
 
+bool BasebandRecorder::NeedsSdrLock() const
+{
+	if (_source == nullptr || !_recording.Request().on)
+		return false;
+	const SourceState state = _source->GetStatus().state;
+	return state == SourceState::Starting || state == SourceState::Running;
+}
+
 void BasebandRecorder::SetSettings(const BasebandSettings& settings)
 {
-	_settings = settings;
-	_settings.sliceWidth = *std::ranges::min_element(kSliceWidths, {},
+	BasebandSettings next = settings;
+	next.sliceWidth = *std::ranges::min_element(kSliceWidths, {},
 		[wanted = int64_t{settings.sliceWidth}](int width) { return std::abs(width - wanted); });
+	if (NeedsSdrLock())
+	{
+		next.capture = _settings.capture;
+		next.sliceWidth = _settings.sliceWidth;
+		next.format = _settings.format;
+	}
+	_settings = next;
 	SendControl();
 }
 
@@ -78,7 +93,7 @@ Band BasebandRecorder::GetBand() const
 
 void BasebandRecorder::SetCenter(double hz, const dsp::Converter& converter)
 {
-	if (hz == _sliceCenter && converter == _converter)
+	if (!CanTune() || (hz == _sliceCenter && converter == _converter))
 		return;
 	_sliceCenter = hz;
 	_converter = converter;
@@ -104,6 +119,8 @@ std::expected<void, std::string> BasebandRecorder::LoadState(std::string_view js
 	const std::expected<BasebandSettings, std::string> settings = SettingsFromJson<BasebandSettings>(json);
 	if (!settings)
 		return std::unexpected(settings.error());
+	if (NeedsSdrLock())
+		return std::unexpected("A recording is running");
 	if (use == StateUse::Session)
 		SetSettings(*settings);
 	// A bookmark of the whole span only tunes the SDR, which the engine does

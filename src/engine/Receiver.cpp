@@ -104,7 +104,9 @@ void Receiver::OpenFile(const SourceId& id, const std::filesystem::path& file)
 	modules::IFileSource* const player = _source->AsFileSource();
 	if (player == nullptr || id != _sourceId || _isClosing)
 		return;
-	_isStartWaiting = false;
+	// Like another source, another file ends a recording, and so its lock
+	Stop();
+	UpdateLock();
 	player->OpenFile(file);
 }
 
@@ -146,8 +148,22 @@ bool Receiver::CanTune() const
 	return _source->GetTunableRange().Width() > _source->SampleRate() + kTolerance;
 }
 
+std::string Receiver::LockHolder() const
+{
+	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _demodulators)
+	{
+		const modules::IRecordable* const recordable = demodulator->AsRecordable();
+		if (recordable != nullptr && recordable->NeedsSdrLock())
+			return demodulator->Label();
+	}
+	return _recorder.NeedsSdrLock() ? _recorder.Label() : std::string();
+}
+
+void Receiver::UpdateLock() { _source->SetLock(LockHolder()); }
+
 void Receiver::TuneSdr(double centerHz)
 {
+	UpdateLock();
 	if (CanTune())
 		Tune(_converter.ToTuner(centerHz));
 }
@@ -156,6 +172,7 @@ const dsp::Converter& Receiver::Converter() const { return IsSdr() ? _converter 
 
 void Receiver::SetConverter(const dsp::Converter& converter)
 {
+	UpdateLock();
 	if (!CanTune())
 		return;
 	const dsp::Converter previous = std::exchange(_converter, converter);
@@ -351,6 +368,7 @@ void Receiver::Update()
 	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _demodulators)
 		demodulator->Update();
 	_recorder.Update();
+	UpdateLock();
 	KeepBandsInsideSpan();
 
 	UpdateClosing(_closingSources);

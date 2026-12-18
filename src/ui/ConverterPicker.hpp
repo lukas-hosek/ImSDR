@@ -25,7 +25,7 @@ private:
 	void RenderKey();
 	void RenderPresets();
 	void RenderPreset(std::string_view name, std::string_view note, const dsp::Converter& converter, bool isSelected);
-	void RenderManual();
+	void RenderManual(bool isLocked);
 
 	engine::Receiver& _receiver;
 	bevel::KeyGroup _key;
