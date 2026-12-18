@@ -48,14 +48,20 @@ Receiver::Receiver(const modules::ModuleRegistry& registry, modules::ModuleConte
 		Tune(_tunerFrequency);
 }
 
+modules::ISourceProvider* Receiver::FindProvider(const SourceId& id) const
+{
+	const auto& providers = _registry.Sources();
+	const auto found = std::ranges::find_if(providers, [&id](const auto& provider)
+	{
+		return provider->TypeId() == id.typeId;
+	});
+	return found != providers.end() ? found->get() : nullptr;
+}
+
 std::unique_ptr<modules::IIqSource> Receiver::CreateSource(const SourceId& id)
 {
-	for (const std::unique_ptr<modules::ISourceProvider>& provider : _registry.Sources())
-	{
-		if (provider->TypeId() == id.typeId)
-			return provider->Create(_context, id.deviceId);
-	}
-	return nullptr;
+	modules::ISourceProvider* const provider = FindProvider(id);
+	return provider != nullptr ? provider->Create(_context, id.deviceId) : nullptr;
 }
 
 void Receiver::ConnectSpectrum(const base::Ref<dsp::StreamReader>& reader)
@@ -76,7 +82,7 @@ void Receiver::SelectSource(const SourceId& id)
 		return;
 	if (const auto saved = _savedSources.find(id); saved != _savedSources.end())
 	{
-		// Can't fail: the same kind of source wrote it
+		// It can only fail if the saved session is damaged. The source keeps its defaults then.
 		static_cast<void>(next->LoadState(saved->second, modules::StateUse::Session));
 	}
 
@@ -212,11 +218,11 @@ std::vector<modules::ITunable*> Receiver::Tunables()
 	return tunables;
 }
 
-modules::IDemodulator* Receiver::AddDemodulator(std::string_view typeId)
+modules::IDemodulator* Receiver::CreateDemodulator(std::string_view typeId, int number)
 {
 	const std::span<const modules::DemodulatorType> types = _registry.Demodulators();
 	const auto type = std::ranges::find(types, typeId, &modules::DemodulatorType::typeId);
-	if (type == types.end() || _isClosing)
+	if (type == types.end())
 		return nullptr;
 	const auto isTaken = [this, typeId](int number)
 	{
@@ -225,20 +231,29 @@ modules::IDemodulator* Receiver::AddDemodulator(std::string_view typeId)
 			return demodulator->TypeId() == typeId && demodulator->Number() == number;
 		});
 	};
-	int number = 1;
-	while (isTaken(number))
-		++number;
-
+	if (number < 1 || isTaken(number))
+	{
+		number = 1;
+		while (isTaken(number))
+			++number;
+	}
 	_demodulators.push_back(type->create(_context, number));
-	modules::IDemodulator& demodulator = *_demodulators.back();
-	if (modules::ITunable* const tunable = demodulator.AsTunable())
+	return _demodulators.back().get();
+}
+
+modules::IDemodulator* Receiver::AddDemodulator(std::string_view typeId)
+{
+	modules::IDemodulator* const demodulator = _isClosing ? nullptr : CreateDemodulator(typeId, 1);
+	if (demodulator == nullptr)
+		return nullptr;
+	if (modules::ITunable* const tunable = demodulator->AsTunable())
 	{
 		const double center = HasSpan() ? CenterFrequency() : tunable->GetBand().center;
 		tunable->SetCenter(center, Converter());
 	}
-	demodulator.SetInput(&_source->DspStream());
-	_selected = &demodulator;
-	return &demodulator;
+	demodulator->SetInput(&_source->DspStream());
+	_selected = demodulator;
+	return demodulator;
 }
 
 void Receiver::RemoveDemodulator(modules::IDemodulator& demodulator)

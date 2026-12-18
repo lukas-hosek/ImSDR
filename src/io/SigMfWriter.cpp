@@ -2,6 +2,9 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "io/SigMfWriter.hpp"
 
+#include "io/DiskSpace.hpp"
+#include "io/TextFile.hpp"
+
 #include <system_error>
 #include <utility>
 
@@ -47,7 +50,7 @@ std::expected<void, std::string> SigMfWriter::BeginSegment(const SigMfCapture& c
 		_metadata.captures.back() = capture;
 	else
 		_metadata.captures.push_back(capture);
-	return ReplaceMetadata();
+	return ReplaceTextFile(_metadataPath, FormatSigMfMetadata(_metadata));
 }
 
 std::expected<void, std::string> SigMfWriter::Write(std::span<const std::byte> samples)
@@ -72,25 +75,6 @@ std::expected<void, std::string> SigMfWriter::Finish()
 	_data.close();
 	if (_data.fail())
 		return std::unexpected(WriteFailure());
-	return {};
-}
-
-std::expected<void, std::string> SigMfWriter::ReplaceMetadata()
-{
-	std::filesystem::path partPath = _metadataPath;
-	partPath += ".part";
-	std::ofstream file(partPath, std::ios::binary | std::ios::trunc);
-	file << FormatSigMfMetadata(_metadata);
-	file.close();
-	std::error_code error;
-	if (file)
-		std::filesystem::rename(partPath, _metadataPath, error);
-	if (!file || error)
-	{
-		std::string failure = WriteFailure();
-		std::filesystem::remove(partPath, error);
-		return std::unexpected(std::move(failure));
-	}
 	return {};
 }
 

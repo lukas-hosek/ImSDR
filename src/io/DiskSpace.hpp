@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <string>
 
 namespace io
 {
@@ -21,5 +22,8 @@ std::filesystem::path ExistingFolderAbove(std::filesystem::path folder);
 
 // Also of a folder that doesn't exist yet. Empty if the system can't tell. May wait for a network drive.
 std::optional<DiskSpace> GetDiskSpace(const std::filesystem::path& folder);
+
+// For the user: why writing to a file in this folder has just failed
+std::string DescribeWriteFailure(const std::filesystem::path& folder);
 
 } // namespace io

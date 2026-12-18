@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #pragma once
 
+#include "app/Session.hpp"
 #include "audio/SdlAudioOut.hpp"
 #include "engine/Receiver.hpp"
 #include "gpu/Device.hpp"
@@ -17,6 +18,8 @@
 #include "ui/QuitDialog.hpp"
 
 #include <filesystem>
+#include <string>
+#include <vector>
 
 namespace app
 {
@@ -45,9 +48,16 @@ public:
 	void Run();
 
 private:
+	// Also what the options say. Whatever of it can't be read has its defaults.
+	void RestoreSession(const Options& options);
+	void SaveSession() const;
 	void RenderFrame();
 	// Doesn't wait for anything. Recordings stay readable, but may lack their last seconds.
 	[[noreturn]] static void QuitNow();
+
+	const SessionFile _sessionFile;
+	std::vector<std::string> _sessionProblems; // from loading it
+	const Session _session; // as it was loaded
 
 	// Each one uses those above it, so they have to be destroyed from the bottom up
 	platform::Window _window;

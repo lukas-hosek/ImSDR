@@ -9,6 +9,7 @@
 #include <imgui.h>
 #include <imgui_bevel/ThemePicker.hpp>
 #include <string>
+#include <string_view>
 
 namespace ui
 {
@@ -24,6 +25,11 @@ public:
 	// area, with the spectrum's queue apart from the modules'.
 	void Render(ImVec2 position, float width, const engine::Receiver& receiver, const dsp::QueueHealth& spectrum,
 		const std::string& error, const ImRect& tooltipArea);
+
+	// The bar has the theme, because the user picks it there
+	[[nodiscard]] const std::string& ThemeName() const;
+	// Keeps the current one if there is none with this name
+	void SetTheme(std::string_view name);
 
 private:
 	void MeasureCpuLoad();

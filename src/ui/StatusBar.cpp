@@ -52,6 +52,17 @@ StatusBar::StatusBar() : _measuredAt(std::chrono::steady_clock::now()), _measure
 	bevel::ApplyTheme(bevel::Themes()[_themeIndex]);
 }
 
+const std::string& StatusBar::ThemeName() const { return bevel::Themes()[_themeIndex].name; }
+
+void StatusBar::SetTheme(std::string_view name)
+{
+	const bevel::Theme* const theme = bevel::FindTheme(name);
+	if (theme == nullptr)
+		return;
+	_themeIndex = static_cast<size_t>(theme - bevel::Themes().data());
+	bevel::ApplyTheme(*theme);
+}
+
 float StatusBar::Height() { return std::round(kHeight * bevel::DpiScale()); }
 
 void StatusBar::Render(ImVec2 position, float width, const engine::Receiver& receiver, const dsp::QueueHealth& spectrum,

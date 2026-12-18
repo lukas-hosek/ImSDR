@@ -19,6 +19,17 @@
 namespace ui
 {
 
+// What the user changes about the sidebar itself
+struct SidebarState
+{
+	float width = 330; // of the column, at 1x scale
+	bool isFolded = false;
+	// Which of the windows are open rather than folded to their headers. A window that isn't here is open.
+	bool isSourceOpen = true;
+	std::vector<bool> areDemodulatorsOpen; // in their order
+	bool isRecorderOpen = true;
+};
+
 // The column of windows with the settings of the modules: first the active source, then the demodulators, which can be
 // added and removed there, and at the bottom the baseband recorder. Folded, it is a rail of keys that fly the windows
 // out.
@@ -32,6 +43,9 @@ public:
 	[[nodiscard]] float Width() const;
 	// At the cursor. Popovers open at the left edge of their area, which is what lies right of the sidebar.
 	void Render(float height, const ImRect& popoverArea);
+
+	[[nodiscard]] SidebarState GetState() const;
+	void SetState(const SidebarState& state);
 
 private:
 	void FollowModules();

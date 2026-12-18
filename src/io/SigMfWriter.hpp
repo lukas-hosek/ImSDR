@@ -29,8 +29,6 @@ private:
 	SigMfWriter(std::filesystem::path dataPath, std::filesystem::path metadataPath, std::ofstream data,
 		SigMfMetadata metadata);
 
-	// Through a second file that then takes its place, so that the metadata is never half written
-	std::expected<void, std::string> ReplaceMetadata();
 	std::string WriteFailure() const;
 
 	std::filesystem::path _dataPath;

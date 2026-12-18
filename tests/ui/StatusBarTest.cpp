@@ -93,3 +93,17 @@ TEST(StatusBarTooltipHasARowPerModule)
 	const std::string text = tester.gui.ReadText();
 	CHECK(text.contains("Fake 50 % 1 gap, 210 ms\nRadio 1 0 % 0\nRadio 2 0 % 0\nBaseband 0 % 0\nSpectrum"));
 }
+
+TEST(StatusBarTakesItsThemeByName)
+{
+	StatusBarTester tester;
+	CHECK_EQUAL(tester.bar->ThemeName(), "Navy");
+	tester.bar->SetTheme("Daylight");
+	CHECK_EQUAL(tester.bar->ThemeName(), "Daylight");
+	CHECK(bevel::GetStyle().isLight);
+	// Such as one that only a newer version has
+	tester.bar->SetTheme("Ultraviolet");
+	CHECK_EQUAL(tester.bar->ThemeName(), "Daylight");
+	tester.bar->SetTheme("Navy");
+	CHECK(!bevel::GetStyle().isLight);
+}

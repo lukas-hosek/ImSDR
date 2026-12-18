@@ -13,14 +13,23 @@ union SDL_Event;
 namespace platform
 {
 
+// How the window comes back at the next start
+struct WindowState
+{
+	// At 1x scale, while it isn't maximised. The default is the size that the UI is designed for.
+	float width = 1440;
+	float height = 900;
+	bool isMaximized = false;
+};
+
 // The application's one window. All window chrome goes through here: v1 uses the system's title bar, and a custom one
 // may replace it later.
 class Window final
 {
 public:
-	// width and height are at 1x scale; the window grows with the display's scale but never past its usable area.
-	// It starts hidden, so it doesn't show up before there is something to draw.
-	Window(const std::string& title, int width, int height);
+	// The window grows with the display's scale, but never past its usable area. It starts hidden, so it doesn't show
+	// up before there is something to draw.
+	Window(const std::string& title, const WindowState& state);
 	~Window();
 	Window(const Window&) = delete;
 	Window& operator=(const Window&) = delete;
@@ -35,6 +44,7 @@ public:
 	// Whether the user, or the system, has asked to close the window since the last call
 	[[nodiscard]] bool TakeCloseRequest() noexcept { return std::exchange(_closeRequested, false); }
 	[[nodiscard]] bool IsMinimized() const;
+	[[nodiscard]] WindowState GetState() const;
 	// The drawable size in physical pixels
 	[[nodiscard]] VkExtent2D PixelSize() const;
 	// How much larger than 1x the UI has to be drawn, in the window's own coordinates
@@ -53,6 +63,9 @@ private:
 	void SetIcon();
 
 	SDL_Window* _window = nullptr;
+	// Its size while it isn't maximised, in its own coordinates
+	int _restoredWidth;
+	int _restoredHeight;
 	bool _closeRequested = false;
 };
 

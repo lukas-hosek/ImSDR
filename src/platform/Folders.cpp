@@ -5,6 +5,7 @@
 #include "base/Paths.hpp"
 
 #include <SDL3/SDL_filesystem.h>
+#include <cstdlib>
 
 namespace platform
 {
@@ -16,11 +17,22 @@ std::filesystem::path HomeFolder()
 	return home == nullptr ? std::filesystem::path() : base::PathFromUtf8(home).parent_path();
 }
 
-std::filesystem::path DefaultRecordingFolder()
+// Of what belongs to the user
+static std::filesystem::path BaseFolder()
 {
 	const std::filesystem::path home = HomeFolder();
-	return (home.empty() ? std::filesystem::current_path() : home) / "ImSDR" / "Recordings";
+	return home.empty() ? std::filesystem::current_path() : home;
 }
+
+std::filesystem::path ConfigFolder()
+{
+	// By the XDG specification, a relative path doesn't count
+	const char* const configured = std::getenv("XDG_CONFIG_HOME");
+	const std::filesystem::path folder = configured != nullptr ? configured : "";
+	return (folder.is_absolute() ? folder : BaseFolder() / ".config") / "imsdr";
+}
+
+std::filesystem::path DefaultRecordingFolder() { return BaseFolder() / "ImSDR" / "Recordings"; }
 
 std::string DescribeFolder(const std::filesystem::path& folder)
 {

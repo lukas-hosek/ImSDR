@@ -30,7 +30,7 @@ imsdr_add_test(audio
 	SOURCES audio/MixerInputTest.cpp audio/MixerTest.cpp audio/SdlAudioOutTest.cpp
 	LIBRARIES imsdr_audio imsdr_sdl_audio SDL3::SDL3-static)
 imsdr_add_test(io
-	SOURCES io/DiskSpaceTest.cpp io/RecordingFileTest.cpp io/SigMfReaderTest.cpp
+	SOURCES io/DiskSpaceTest.cpp io/RecordingFileTest.cpp io/SigMfReaderTest.cpp io/TextFileTest.cpp
 	LIBRARIES imsdr_io)
 imsdr_add_test(modules
 	SOURCES modules/BasebandRecorderTest.cpp modules/FileEnvelopeTest.cpp modules/FrontEndProcessorTest.cpp
@@ -44,7 +44,7 @@ imsdr_add_test(panels
 		modules/RadioPanelTest.cpp modules/RecordingTextTest.cpp
 	LIBRARIES imsdr_hackrf_panel imsdr_player_panel imsdr_radio_panel imsdr_recorder_panel)
 imsdr_add_test(engine
-	SOURCES engine/DemodulatorsTest.cpp engine/ReceiverTest.cpp
+	SOURCES engine/DemodulatorsTest.cpp engine/ReceiverStateTest.cpp engine/ReceiverTest.cpp
 	LIBRARIES imsdr_engine imsdr_player imsdr_radio)
 # ThreadSanitizer can't see into the GPU drivers, and reports false races between their threads
 if(NOT IMSDR_SANITIZER STREQUAL "thread")
@@ -55,7 +55,7 @@ if(NOT IMSDR_SANITIZER STREQUAL "thread")
 			ui/GreyedOutTest.cpp ui/HealthTooltipTest.cpp ui/LevelMeterTest.cpp ui/LiveSpectrumTest.cpp
 			ui/ModuleWindowTest.cpp ui/NumberFieldTest.cpp ui/PopoverTest.cpp ui/QuitDialogTest.cpp
 			ui/ScrubBarTest.cpp ui/SidePanelTest.cpp ui/SidebarTest.cpp ui/SpectrumViewTest.cpp ui/StatusBarTest.cpp
-			ui/TransportBarTest.cpp
+			ui/TransportBarTest.cpp ui/ViewStateTest.cpp
 		LIBRARIES imsdr_ui imsdr_player imsdr_radio_panel imsdr_recorder_panel)
 	set(gpu_test_environment "LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/support/gpu-driver-leaks.txt:print_suppressions=0")
 	set_tests_properties(gpu ui PROPERTIES
@@ -68,6 +68,7 @@ imsdr_add_test(platform
 	SOURCES platform/AppIconTest.cpp platform/FoldersTest.cpp platform/ProcessTest.cpp platform/ThreadsTest.cpp
 	LIBRARIES imsdr_platform)
 target_compile_definitions(test_platform PRIVATE IMSDR_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
+imsdr_add_test(app SOURCES app/SessionTest.cpp LIBRARIES imsdr_app)
 
 # Runs one DSP routine over a file, so that pytest can compare it with the numpy reference
 add_executable(imsdr_dsp_tool tools/DspTool.cpp)

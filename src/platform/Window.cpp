@@ -8,6 +8,7 @@
 #include <SDL3/SDL_vulkan.h>
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstring>
 #include <format>
 #include <stdexcept>
@@ -17,6 +18,9 @@ namespace platform
 
 // The most common rate, for a display that doesn't tell its own
 constexpr float kUnknownRefreshRate = 60.0f;
+// So that a saved size can't hide the window
+constexpr float kMinSavedSize = 200.0f;
+constexpr float kMaxSavedSize = 20000.0f;
 
 // On X11 the window manager gets only the first size, and scales it. A compositor on Wayland picks the one that fits.
 constexpr int kWindowIconSize = 64;
@@ -42,7 +46,7 @@ static SDL_Surface* CreateWindowIconSurface(int size)
 	throw std::runtime_error(std::format("{}: {}", action, SDL_GetError()));
 }
 
-Window::Window(const std::string& title, int width, int height)
+Window::Window(const std::string& title, const WindowState& state)
 {
 	// The identifier becomes the window class, by which desktops match the window to its .desktop entry
 	SDL_SetAppMetadata(title.c_str(), nullptr, "imsdr");
@@ -55,17 +59,18 @@ Window::Window(const std::string& title, int width, int height)
 	float scale = SDL_GetDisplayContentScale(display);
 	if (scale <= 0.0f)
 		scale = 1.0f;
-	width = static_cast<int>(static_cast<float>(width) * scale);
-	height = static_cast<int>(static_cast<float>(height) * scale);
+	_restoredWidth = static_cast<int>(std::lround(std::clamp(state.width, kMinSavedSize, kMaxSavedSize) * scale));
+	_restoredHeight = static_cast<int>(std::lround(std::clamp(state.height, kMinSavedSize, kMaxSavedSize) * scale));
 	SDL_Rect usable;
 	if (SDL_GetDisplayUsableBounds(display, &usable))
 	{
-		width = std::min(width, usable.w);
-		height = std::min(height, usable.h);
+		_restoredWidth = std::min(_restoredWidth, usable.w);
+		_restoredHeight = std::min(_restoredHeight, usable.h);
 	}
 
-	_window = SDL_CreateWindow(title.c_str(), width, height,
-		SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+	_window = SDL_CreateWindow(title.c_str(), _restoredWidth, _restoredHeight,
+		SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN | SDL_WINDOW_HIGH_PIXEL_DENSITY |
+			(state.isMaximized ? SDL_WINDOW_MAXIMIZED : 0));
 	if (_window == nullptr)
 	{
 		const std::string error = SDL_GetError();
@@ -108,12 +113,29 @@ bool Window::PollEvent(SDL_Event& event)
 		return false;
 	if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
 		_closeRequested = true;
+	// The system says that the window is maximised before it tells the new size
+	constexpr SDL_WindowFlags kOtherSize = SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MINIMIZED;
+	if (event.type == SDL_EVENT_WINDOW_RESIZED && (SDL_GetWindowFlags(_window) & kOtherSize) == 0)
+	{
+		_restoredWidth = event.window.data1;
+		_restoredHeight = event.window.data2;
+	}
 	return true;
 }
 
 void Window::WaitForEvent(int timeoutMilliseconds) { SDL_WaitEventTimeout(nullptr, timeoutMilliseconds); }
 
 bool Window::IsMinimized() const { return (SDL_GetWindowFlags(_window) & SDL_WINDOW_MINIMIZED) != 0; }
+
+WindowState Window::GetState() const
+{
+	const float scale = UiScale();
+	return {
+		.width = static_cast<float>(_restoredWidth) / scale,
+		.height = static_cast<float>(_restoredHeight) / scale,
+		.isMaximized = (SDL_GetWindowFlags(_window) & SDL_WINDOW_MAXIMIZED) != 0,
+	};
+}
 
 VkExtent2D Window::PixelSize() const
 {

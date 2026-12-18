@@ -12,6 +12,7 @@
 #include "ui/SpectrumView.hpp"
 #include "ui/StatusBar.hpp"
 #include "ui/TransportBar.hpp"
+#include "ui/ViewState.hpp"
 
 #include <imgui.h>
 #include <imgui_bevel/FrequencyDial.hpp>
@@ -34,6 +35,10 @@ public:
 	// How many of the display's refreshes each frame waits, as the user set it
 	[[nodiscard]] int RefreshesPerFrame() const { return _refreshesPerFrame; }
 
+	// What the session keeps. Set it when the receiver has its modules, as the sidebar has a window for each.
+	[[nodiscard]] ViewState GetState() const;
+	void SetState(const ViewState& state);
+
 private:
 	[[nodiscard]] static float TopBarHeight();
 	// mainArea is what lies between the top bar and the status bar
@@ -44,6 +49,8 @@ private:
 	// Over a locked dial: which module locks it
 	void ExplainLock(const bevel::FrequencyDial& dial, bevel::DialState state) const;
 	void RenderDisplayPopover(const ImRect& popoverArea);
+	[[nodiscard]] DisplaySettings GetDisplaySettings() const;
+	void SetDisplaySettings(const DisplaySettings& settings);
 	// Those of the demodulators that can be tuned, in their order, then the recorder's slice
 	void CollectBands();
 	void ApplyBandAction(const BandAction& action);

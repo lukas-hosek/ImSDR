@@ -38,6 +38,7 @@ struct SpectrumViewSettings
 
 	void SetMinDb(float level);
 	void SetMaxDb(float level);
+	void SetLevels(float min, float max);
 };
 
 // What the user did in the spectrum view in one frame

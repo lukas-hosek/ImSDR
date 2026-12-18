@@ -174,7 +174,7 @@ void MainView::ExplainLock(const bevel::FrequencyDial& dial, bevel::DialState st
 
 void MainView::RenderDisplayPopover(const ImRect& popoverArea)
 {
-	DisplaySettings settings{_spectrum.Settings(), _spectrumView.settings.palette, _refreshesPerFrame};
+	DisplaySettings settings = GetDisplaySettings();
 	const DisplaySettings before = settings;
 	const DisplayFacts facts{
 		.sampleRate = _receiver.Source().SampleRate(),
@@ -182,11 +182,44 @@ void MainView::RenderDisplayPopover(const ImRect& popoverArea)
 		.waterfallRows = _spectrumView.WaterfallRows(),
 	};
 	_displayPopover.Render(popoverArea, settings, facts);
-	if (settings == before)
-		return;
+	if (settings != before)
+		SetDisplaySettings(settings);
+}
+
+DisplaySettings MainView::GetDisplaySettings() const
+{
+	return {_spectrum.Settings(), _spectrumView.settings.palette, _refreshesPerFrame};
+}
+
+void MainView::SetDisplaySettings(const DisplaySettings& settings)
+{
 	_spectrum.SetSettings(settings.spectrum);
 	_spectrumView.settings.palette = settings.palette;
 	_refreshesPerFrame = settings.refreshesPerFrame;
+}
+
+ViewState MainView::GetState() const
+{
+	const SpectrumViewSettings& spectrumView = _spectrumView.settings;
+	return {
+		.theme = _statusBar.ThemeName(),
+		.display = GetDisplaySettings(),
+		.minDb = spectrumView.minDb,
+		.maxDb = spectrumView.maxDb,
+		.spectrumShare = spectrumView.spectrumShare,
+		.sidebar = _sidebar.GetState(),
+	};
+}
+
+void MainView::SetState(const ViewState& state)
+{
+	_statusBar.SetTheme(state.theme);
+	DisplaySettings display = state.display;
+	display.Validate();
+	SetDisplaySettings(display);
+	_spectrumView.settings.SetLevels(state.minDb, state.maxDb);
+	_spectrumView.settings.spectrumShare = std::clamp(state.spectrumShare, 0.0f, 1.0f);
+	_sidebar.SetState(state.sidebar);
 }
 
 void MainView::CollectBands()

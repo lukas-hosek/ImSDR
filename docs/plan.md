@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** 31 of 36 steps done. Next step: 7.1.
+**Progress:** 32 of 36 steps done. Next step: 7.2.
 
 ## Rules for the work
 
@@ -121,7 +121,7 @@ At the end, a file plays with a live spectrum and waterfall.
 
 ## Part 7: Saved state
 
-- [ ] **7.1 Session.** All module states, frequencies, window size, sidebar, display settings, settings per device.
+- [x] **7.1 Session.** All module states, frequencies, window size, sidebar, display settings, settings per device.
   *Check:* a restart looks the same; broken, older and newer files never stop the app.
 - [ ] **7.2 Bookmarks.** Spectrum bookmarks, tags and list, proposed names, greyed out rows; the player's bookmarks (plates C, N).
   *Check:* the rules of the canvas's bookmarks note, each in a test.
@@ -155,7 +155,7 @@ Made while planning, where the canvas leaves something open:
 | Switching the source or file doesn't start the new one | Plugging a device back in doesn't either |
 | The HackRF's clock is shown, not chosen | Plate I has the keys Internal and CLKIN. The firmware switches to an external clock by itself, and libhackrf has no call to change that |
 | The HackRF is open only while it receives | The canvas doesn't say. This way other programs can use it while ImSDR is stopped |
-| ImSDR starts with the first HackRF that is plugged in | The canvas says only what happens without one. From step 7.1 on, the saved session decides |
+| ImSDR starts with the source of the last session. If that SDR isn't plugged in, or at the first start, with the first HackRF that is | The canvas says only what happens without one: it starts with the player |
 | The pointer over the spectrum is the normal arrow, not a crosshair | ImGui has no crosshair |
 | Another source starts with an empty spectrum and waterfall | The canvas doesn't say. Its levels and its time have nothing to do with those of the source before |
 | The same happens when a converter begins or stops to mirror | The picture can't stay as it is then, because left and right are swapped |
@@ -247,6 +247,9 @@ Made while planning, where the canvas leaves something open:
 | A locked slice can still be selected in the spectrum, but has the normal cursor and doesn't move | Selecting changes no recording, and the second dial then shows the padlock too |
 | The dialog for quitting comes after 0.3 s, and closes with the app | The note says "noticeable time", and the window closes by itself |
 | If a recording fails while the app quits, the dialog shows the error, but doesn't hold up the app for it | The note closes the window once the files are written. The file stays usable, as after "Quit now" |
+| The session is saved once, when the user quits | The canvas only says that it is restored. After a crash, ImSDR starts as it was before the last start |
+| Zoom, scroll positions and the place in a file aren't kept, and Play and REC are never on after a start | They belong to what was being looked at. The canvas doesn't let receiving restart by itself either |
+| What can't be read from the session is told on stderr, and a copy is kept beside it | A message in the window would stand in the way of something the user can't change |
 
 ## Checks for the user
 

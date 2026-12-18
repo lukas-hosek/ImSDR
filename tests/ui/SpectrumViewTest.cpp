@@ -108,6 +108,23 @@ TEST(LevelLimitsStayApartAndInWholeDb)
 	CHECK_EQUAL(settings.minDb, -160);
 }
 
+TEST(LevelsFromAFileStayInTheirRange)
+{
+	const auto levels = [](float min, float max)
+	{
+		ui::SpectrumViewSettings settings;
+		settings.SetLevels(min, max);
+		return std::pair(settings.minDb, settings.maxDb);
+	};
+	// Also where neither limit could be set alone, beside the default of the other
+	CHECK((levels(-155, -115) == std::pair(-155.0f, -115.0f)));
+	CHECK((levels(-10, 15) == std::pair(-10.0f, 15.0f)));
+	CHECK((levels(-60.4f, -20.4f) == std::pair(-60.0f, -20.0f)));
+	CHECK((levels(-20, -60) == std::pair(-80.0f, -60.0f)));
+	CHECK((levels(1e30f, -1e30f) == std::pair(-160.0f, -140.0f)));
+	CHECK((levels(-1e30f, 1e30f) == std::pair(-160.0f, 20.0f)));
+}
+
 TEST(PalettesRunThroughTheirStops)
 {
 	for (const WaterfallPalette& palette : WaterfallPalettes())

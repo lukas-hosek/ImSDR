@@ -138,7 +138,7 @@ public:
 
 	FakeProducer dspProducer;
 	const std::string deviceId;
-	std::string state = "default";
+	std::string state = "{}";
 	modules::SourceStatus status;
 	dsp::QueueHealth health;
 	modules::FrequencyRange tunerRange = {1e6, 6e9};
@@ -161,11 +161,14 @@ private:
 class FakeProvider final : public modules::ISourceProvider
 {
 public:
-	explicit FakeProvider(std::set<FakeSource*>& instances) : _instances(instances) {}
+	FakeProvider(std::set<FakeSource*>& instances, std::vector<modules::SourceDevice> devices)
+		: _instances(instances), _devices(std::move(devices))
+	{
+	}
 
 	std::string_view TypeId() const override { return "fake"; }
 	std::string_view Name() const override { return "Fake"; }
-	std::vector<modules::SourceDevice> Devices() const override { return {}; }
+	std::vector<modules::SourceDevice> Devices() const override { return _devices; }
 	std::unique_ptr<modules::IIqSource> Create(modules::ModuleContext&, std::string_view deviceId) override
 	{
 		return std::make_unique<FakeSource>(std::string(deviceId), _instances);
@@ -173,13 +176,15 @@ public:
 
 private:
 	std::set<FakeSource*>& _instances;
+	const std::vector<modules::SourceDevice> _devices;
 };
 
-// The kinds of sources that an app with one kind of SDR has
-inline modules::ModuleRegistry MakeSources(std::set<FakeSource*>& instances)
+// The kinds of sources that an app with one kind of SDR has. The devices are those that are plugged in.
+inline modules::ModuleRegistry MakeSources(
+	std::set<FakeSource*>& instances, std::vector<modules::SourceDevice> devices = {})
 {
 	modules::ModuleRegistry registry;
-	registry.Add(std::make_unique<FakeProvider>(instances));
+	registry.Add(std::make_unique<FakeProvider>(instances, std::move(devices)));
 	registry.Add(std::make_unique<modules::PlayerProvider>());
 	return registry;
 }

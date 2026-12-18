@@ -108,6 +108,12 @@ public:
 	// module, but count once, for the source.
 	dsp::QueueHealth SourceHealth() const;
 
+	// All modules with their settings, and what everything is tuned to, as JSON
+	std::string SaveState() const;
+	// For a new receiver. What can't be read keeps its default, and the result says what and why. A source that isn't
+	// there leaves the one that is active, but keeps its settings.
+	std::vector<std::string> LoadState(std::string_view json);
+
 	// Once per frame, before the UI is drawn
 	void Update();
 
@@ -119,12 +125,16 @@ public:
 	bool IsClosed() const;
 
 private:
+	modules::ISourceProvider* FindProvider(const SourceId& id) const; // null if there is none
 	std::unique_ptr<modules::IIqSource> CreateSource(const SourceId& id);
+	bool IsAvailable(const SourceId& id) const; // such as a device that is plugged in
 	bool IsSdr() const { return _source->AsFileSource() == nullptr; }
 	void Tune(double tunerHz);
 	// Before anything that the lock refuses, as a module may have begun to need it since the last frame
 	void UpdateLock();
 	modules::FrequencyRange Span() const;
+	// Null if the registry doesn't know the kind. Another number if this one is taken.
+	modules::IDemodulator* CreateDemodulator(std::string_view typeId, int number);
 	// Of the demodulators and the recorder. The recorder's slice is here also while it records the whole span.
 	std::vector<modules::ITunable*> Tunables();
 	modules::IDemodulator* FindDemodulator(const modules::IModule& module) const; // null if it isn't one

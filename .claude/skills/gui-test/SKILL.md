@@ -39,7 +39,7 @@ From left to right, the top bar has the Play key, the source picker, the dial of
 - **Not while the screen is locked.** A shot would capture the lock screen, and keys would go into its password field. Every command but `stop`, `geometry`, `diff` and `wait` refuses then; wait until the user unlocks it.
 - It moves the user's real pointer and takes the focus, so keep runs short. Always `release` what you `press`, and `stop` at the end.
 - **The app is silent**: `start` sets `SDL_AUDIO_DRIVER` to `dummy`, unless it is set already. To check what would be heard, set it to `disk` and `SDL_AUDIO_DISK_OUTPUT_FILE` to a file in the scratchpad: that gets the samples as 32-bit floats, 48 kHz stereo.
-- **Saved state is separate**: `start` sets `XDG_CONFIG_HOME` to `build/gui-test/config`. Delete that folder for a first-run state. It also sets `HOME` to `build/gui-test/home`, so recordings go to `build/gui-test/home/ImSDR/Recordings`, and a folder shows as `~/ImSDR/Recordings` as it would for the user.
+- **Saved state is separate**: `start` sets `XDG_CONFIG_HOME` to `build/gui-test/config`. Delete that folder for a first-run state: otherwise the app starts as it was left, also with its window size and the file it played. `session.json` there tells exactly what is set. It also sets `HOME` to `build/gui-test/home`, so recordings go to `build/gui-test/home/ImSDR/Recordings`, and a folder shows as `~/ImSDR/Recordings` as it would for the user.
 
 ## What the app has to do for this to work
 - Title its window exactly `ImSDR`

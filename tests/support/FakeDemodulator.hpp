@@ -41,8 +41,12 @@ public:
 	std::string_view TypeId() const override { return _typeId; }
 	std::string Label() const override { return "Demodulator"; }
 	void Update() override { ++updateCount; }
-	std::string SaveState() const override { return ""; }
-	std::expected<void, std::string> LoadState(std::string_view, modules::StateUse) override { return {}; }
+	std::string SaveState() const override { return state; }
+	std::expected<void, std::string> LoadState(std::string_view json, modules::StateUse) override
+	{
+		state = json;
+		return {};
+	}
 	std::string ProposeBookmarkName() const override { return ""; }
 	modules::ITunable* AsTunable() override { return isTunable ? this : nullptr; }
 	modules::IRecordable* AsRecordable() override { return isRecordable ? this : nullptr; }
@@ -82,6 +86,7 @@ public:
 
 	static inline int instanceCount = 0;
 
+	std::string state = "{}";
 	modules::Band band = {.center = 50e6, .lowEdge = -100e3, .highEdge = 100e3};
 	double widestEdge = 1e9;
 	dsp::Converter converter;

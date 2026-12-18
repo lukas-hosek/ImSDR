@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "app/App.hpp"
 
+#include "base/Paths.hpp"
 #include "modules/demods/radio/RadioPanel.hpp"
 #include "modules/recorder/BasebandPanel.hpp"
 #include "modules/sources/hackrf/HackRfPanel.hpp"
@@ -9,18 +10,21 @@
 #include "platform/Folders.hpp"
 
 #include <SDL3/SDL_events.h>
+#include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
+#include <expected>
+#include <format>
 #include <imgui.h>
 #include <imgui_bevel/Style.hpp>
 #include <imgui_internal.h>
+#include <iterator>
+#include <utility>
 
 namespace app
 {
 
-// At 1x scale: the size that the UI is designed for
-constexpr int kWindowWidth = 1440;
-constexpr int kWindowHeight = 900;
 constexpr int kMinimizedPollMilliseconds = 100;
 
 static const engine::SourceId kPlayer = {std::string(modules::PlayerSource::kTypeId), ""};
@@ -47,8 +51,18 @@ static engine::SourceId FindFirstSource(const modules::ModuleRegistry& registry)
 	return kPlayer;
 }
 
+static Session LoadSession(const SessionFile& file, std::vector<std::string>& problems)
+{
+	std::expected<Session, std::string> session = file.Load();
+	if (session)
+		return std::move(*session);
+	problems.push_back(std::move(session.error()));
+	return {};
+}
+
 App::App(const Options& options)
-	: _window("ImSDR", kWindowWidth, kWindowHeight),
+	: _sessionFile(platform::ConfigFolder() / "session.json"), _session(LoadSession(_sessionFile, _sessionProblems)),
+	  _window("ImSDR", _session.window),
 	  _instance(_window.RequiredVulkanExtensions(), options.vulkanValidation),
 	  _surface(_instance, _window.CreateVulkanSurface(_instance.Handle())), _device(_instance, _surface),
 	  _swapchain(_device, _surface), _imgui(_window, _instance, _device, _swapchain), _modules(RegisterModules()),
@@ -59,11 +73,43 @@ App::App(const Options& options)
 	  _mainView(_window, _device, _modules.registry, _modules.panels, _receiver, _spectrum)
 {
 	_receiver.ConnectSpectrum(_spectrum.Reader());
+	RestoreSession(options);
+}
+
+void App::RestoreSession(const Options& options)
+{
+	std::vector<std::string> problems = std::move(_sessionProblems);
+	if (!_session.receiver.empty())
+		std::ranges::move(_receiver.LoadState(_session.receiver), std::back_inserter(problems));
 	if (!options.file.empty())
-		// Absolute, because the file dialog and the saved session use it too
+		// Absolute, because the file dialog and the next session use it too
 		_receiver.OpenFile(kPlayer, std::filesystem::absolute(options.file));
-	// After the file, so that it starts in the middle of its span
-	_receiver.AddDemodulator(modules::RadioModule::kTypeId);
+	// At the first start, or when nothing is left of the session. After the file, so that it starts in the middle of
+	// its span.
+	const bool hasSession = !_session.receiver.empty() && problems.empty();
+	if (!hasSession && _receiver.Demodulators().empty())
+		_receiver.AddDemodulator(modules::RadioModule::kTypeId);
+	if (!_session.view.empty())
+	{
+		if (const std::expected<ui::ViewState, std::string> view = ui::ViewStateFromJson(_session.view))
+			_mainView.SetState(*view);
+		else
+			problems.push_back(std::format("The settings of the window can't be read: {}", view.error()));
+	}
+
+	if (problems.empty())
+		return;
+	for (const std::string& problem : problems)
+		std::fprintf(stderr, "imsdr: %s\n", problem.c_str());
+	if (const std::filesystem::path copy = _sessionFile.KeepCopy(); !copy.empty())
+		std::fprintf(stderr, "imsdr: A copy of the last session is in %s\n", base::ToUtf8(copy).c_str());
+}
+
+void App::SaveSession() const
+{
+	const Session session = {_window.GetState(), ui::ViewStateToJson(_mainView.GetState()), _receiver.SaveState()};
+	if (const std::expected<void, std::string> result = _sessionFile.Save(session); !result)
+		std::fprintf(stderr, "imsdr: The session can't be saved: %s\n", result.error().c_str());
 }
 
 void App::Run()
@@ -78,6 +124,7 @@ void App::Run()
 		{
 			if (_receiver.IsClosing())
 				QuitNow();
+			SaveSession();
 			_receiver.Close();
 		}
 

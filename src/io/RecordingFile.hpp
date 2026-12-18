@@ -57,7 +57,4 @@ std::expected<std::unique_ptr<IRecordingFile>, std::string> CreateRecordingFile(
 using RecordingFileOpener = std::expected<std::unique_ptr<IRecordingFile>, std::string> (*)(
 	const RecordingFileSpec& spec, const SigMfCapture& first);
 
-// For the writers: why writing to a file in this folder failed
-std::string DescribeWriteFailure(const std::filesystem::path& folder);
-
 } // namespace io

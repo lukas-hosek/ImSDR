@@ -3,6 +3,8 @@
 #include "platform/Folders.hpp"
 #include "support/Test.hpp"
 
+#include <cstdlib>
+
 TEST(RecordingsGoIntoTheHomeFolder)
 {
 	const std::filesystem::path home = platform::HomeFolder();
@@ -21,4 +23,22 @@ TEST(FoldersInTheHomeFolderBeginWithATilde)
 	CHECK_EQUAL(platform::DescribeFolder("/mnt/disk/Recordings"), "/mnt/disk/Recordings");
 	const std::filesystem::path beside = home.parent_path() / (home.filename().string() + "2");
 	CHECK_EQUAL(platform::DescribeFolder(beside), beside.generic_string());
+}
+
+TEST(SettingsGoWhereTheSystemWantsThem)
+{
+	const char* const configured = std::getenv("XDG_CONFIG_HOME");
+	const std::string before = configured != nullptr ? configured : "";
+	setenv("XDG_CONFIG_HOME", "/somewhere/else", 1);
+	CHECK_EQUAL(platform::ConfigFolder().generic_string(), "/somewhere/else/imsdr");
+	const std::filesystem::path usual = platform::HomeFolder() / ".config" / "imsdr";
+	for (const char* const ignored : {"", "relative"})
+	{
+		setenv("XDG_CONFIG_HOME", ignored, 1);
+		CHECK(platform::ConfigFolder() == usual);
+	}
+	unsetenv("XDG_CONFIG_HOME");
+	CHECK(platform::ConfigFolder() == usual);
+	if (configured != nullptr)
+		setenv("XDG_CONFIG_HOME", before.c_str(), 1);
 }

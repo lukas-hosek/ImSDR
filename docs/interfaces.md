@@ -4,7 +4,7 @@ How sources, demodulators and the baseband recorder connect to the rest of ImSDR
 
 This file describes the current state, not its history. When an interface changes during implementation, change it here too.
 
-Status: "Building blocks", `IModule`, "Audio output", "Sources", "Demodulators", "Panels" and "Registration" are implemented, and so are the Radio with its six modes and its recording, `RecordingWriter`, the baseband recorder, and `engine::Receiver` with the active source, the demodulators, the recorder, the span rules and the SDR lock. Sessions, bookmarks and what is marked as "later" are a draft.
+Status: "Building blocks", `IModule`, "Audio output", "Sources", "Demodulators", "Panels" and "Registration" are implemented, and so are the Radio with its six modes and its recording, `RecordingWriter`, the baseband recorder, and `engine::Receiver` with the active source, the demodulators, the recorder, the span rules, the SDR lock and its part of the session. Bookmarks and what is marked as "later" are a draft.
 
 ## Overview
 
@@ -1150,7 +1150,7 @@ void RadioPanel::DrawBody()
 - **Selection:** one module is selected, the active source, a demodulator or the recorder (`Select()`, `IsSelected()`, `Selected()`). A new demodulator is selected. When the selected one is removed, the last one that is left is, or else the source. There is no deselect.
 - **Span rules:** keeps every band inside the span, through `ITunable`.
 - **SDR lock:** holds it as long as a module needs it, see below.
-- **Session and bookmarks:** stores each module as its `TypeId()`, its frequency and the JSON from `SaveState()`. A bookmark has the band in place of the frequency. A demodulator's number and a source's device id are stored with the session.
+- **Session and bookmarks:** stores each module as its `TypeId()`, its frequency and the JSON from `SaveState()`. A bookmark has the band in place of the frequency. A demodulator's number and a source's device id are stored with the session. `SaveState()` and `LoadState()` of the receiver are in `ReceiverState.cpp`; what can't be read keeps its default, and `LoadState()` returns what that was and why.
 - **Closing modules:** see below.
 
 Once per frame, before the UI is drawn, the engine
@@ -1217,6 +1217,7 @@ When the source stops or is unplugged, the run ends. Open recordings are finishe
 | `io/` | The file formats: SigMF reading and writing, WAV and RF64 writing, recording names; later FLAC |
 | `modules/` | The interfaces, `ModuleRegistry`, `ProcessingThread`, `LevelRelay`, `SourcePipeline`, `RecordingWriter` |
 | `modules/panels/` | `IModulePanel`, `IPanelHost`, `PanelRegistry`, `DecimationKeys`, `ToMeter()` |
-| `platform/` | The window, the file and folder dialog, the home and default recording folders (`Folders.hpp`), threads |
+| `platform/` | The window, the file and folder dialog, the home, config and default recording folders (`Folders.hpp`), threads |
 | `modules/sources/hackrf/`, `modules/sources/player/`, `modules/demods/radio/` | Two libraries each: `imsdr_hackrf` without ImGui, `imsdr_hackrf_panel` with it |
 | `engine/` | `Receiver`. Uses the modules, never the panels |
+| `app/` | `App` with the main loop, and `SessionFile` |

@@ -21,6 +21,9 @@ struct DisplaySettings
 	int palette = 0; // of WaterfallPalettes()
 	int refreshesPerFrame = 1; // of the display, that each frame waits; 1 is vsync
 
+	// What the popover doesn't offer gets its default. For settings from a file, which may be damaged.
+	void Validate();
+
 	bool operator==(const DisplaySettings&) const = default;
 };
 

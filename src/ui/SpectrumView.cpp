@@ -89,6 +89,12 @@ void SpectrumViewSettings::SetMaxDb(float level)
 	maxDb = std::max(std::min(std::round(level), kHighestLevelDb), minDb + kMinLevelRangeDb);
 }
 
+void SpectrumViewSettings::SetLevels(float min, float max)
+{
+	maxDb = std::clamp(std::round(max), kLowestLevelDb + kMinLevelRangeDb, kHighestLevelDb);
+	minDb = std::clamp(std::round(min), kLowestLevelDb, maxDb - kMinLevelRangeDb);
+}
+
 SpectrumViewActions SpectrumView::Render(ImVec2 size, const gpu::SpectrumRange& span, const gpu::SpectrumLine& trace,
 	gpu::Waterfall& waterfall, std::span<const BandMarker> bands)
 {

@@ -391,3 +391,61 @@ TEST(SidebarRailHasTheRecorderAtTheBottom)
 	CHECK(!tester.gui.ReadText().contains("Capture"));
 	CHECK(tester.gui.ReadText().contains("Volume"));
 }
+
+TEST(SidebarComesBackAsItWas)
+{
+	const ui::SidebarState state = {
+		.width = 400,
+		.isSourceOpen = false,
+		.areDemodulatorsOpen = {false, true, false},
+		.isRecorderOpen = false,
+	};
+	// Before the first frame, with the modules that were just added
+	SidebarTester tester(MakeSidebarPanelsWithRecorder());
+	for (int number = 1; number <= 3; ++number)
+		tester.receiver.AddDemodulator(modules::RadioModule::kTypeId);
+	tester.sidebar.SetState(state);
+	tester.gui.Frame();
+	tester.gui.Frame();
+	const ui::SidebarState same = tester.sidebar.GetState();
+	CHECK_EQUAL(same.width, 400);
+	CHECK(!same.isFolded);
+	CHECK(!same.isSourceOpen);
+	CHECK(same.areDemodulatorsOpen == state.areDemodulatorsOpen);
+	CHECK(!same.isRecorderOpen);
+	const std::string text = tester.gui.ReadText();
+	CHECK(!text.contains("body 1"));
+	CHECK(!text.contains("Capture"));
+	const size_t volume = text.find("Volume");
+	CHECK(volume != std::string::npos);
+	CHECK(text.find("Volume", volume + 1) == std::string::npos);
+
+	tester.sidebar.SetState({.isFolded = true});
+	CHECK(tester.sidebar.GetState().isFolded);
+	CHECK_EQUAL(tester.sidebar.Width(), bevel::Rail::Width() + bevel::Splitter::Thickness());
+}
+
+// Only a demodulator that the user adds is scrolled into view
+TEST(SidebarStartsAtItsTop)
+{
+	SidebarTester tester;
+	for (int number = 1; number <= 8; ++number)
+		tester.receiver.AddDemodulator(modules::RadioModule::kTypeId);
+	tester.sidebar.SetState({.areDemodulatorsOpen = std::vector<bool>(8, true)});
+	for (int frame = 0; frame < 5; ++frame)
+		tester.gui.Frame();
+	CHECK(tester.Column().ScrollMax.y > 0);
+	CHECK_EQUAL(tester.Column().Scroll.y, 0);
+}
+
+TEST(SidebarLimitsAStateFromAFile)
+{
+	SidebarTester tester;
+	tester.receiver.AddDemodulator(modules::RadioModule::kTypeId);
+	// More windows than there are
+	tester.sidebar.SetState({.width = 1e30f, .areDemodulatorsOpen = {false, true, true}});
+	CHECK_EQUAL(tester.sidebar.GetState().width, 600);
+	CHECK((tester.sidebar.GetState().areDemodulatorsOpen == std::vector<bool>{false}));
+	tester.sidebar.SetState({.width = -1});
+	CHECK_EQUAL(tester.sidebar.GetState().width, 300);
+}

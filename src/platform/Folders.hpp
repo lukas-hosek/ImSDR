@@ -10,6 +10,8 @@ namespace platform
 
 // The user's own folder. Empty if the system doesn't say.
 std::filesystem::path HomeFolder();
+// Where ImSDR keeps its settings: ~/.config/imsdr, unless XDG_CONFIG_HOME names another folder. May not exist yet.
+std::filesystem::path ConfigFolder();
 // Where recordings go until the user picks another folder: ~/ImSDR/Recordings
 std::filesystem::path DefaultRecordingFolder();
 // For the screen, with "~" for the home folder: "~/ImSDR/Recordings"

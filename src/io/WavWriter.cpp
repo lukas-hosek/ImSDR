@@ -2,6 +2,8 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "io/WavWriter.hpp"
 
+#include "io/DiskSpace.hpp"
+
 #include <system_error>
 #include <utility>
 

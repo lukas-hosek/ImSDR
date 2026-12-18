@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <format>
 #include <imgui_bevel/Form.hpp>
@@ -95,6 +96,27 @@ static bool RenderChoiceRow(const char* label, bevel::KeyGroup& keys, std::span<
 		return false;
 	value = values[static_cast<size_t>(picked)];
 	return true;
+}
+
+static void ValidateChoice(int& value, std::span<const int> choices, int defaultValue)
+{
+	if (!std::ranges::contains(choices, value))
+		value = defaultValue;
+}
+
+void DisplaySettings::Validate()
+{
+	const DisplaySettings defaults;
+	int& size = spectrum.transform.size;
+	if (size < gpu::SpectrumAnalyzer::kMinSize || size > gpu::SpectrumAnalyzer::kMaxSize ||
+		!std::has_single_bit(static_cast<uint32_t>(size)))
+		size = defaults.spectrum.transform.size;
+	ValidateChoice(spectrum.transform.lineRate, kLineRates, defaults.spectrum.transform.lineRate);
+	ValidateChoice(spectrum.averagedLines, kAveragedLines, defaults.spectrum.averagedLines);
+	ValidateChoice(spectrum.linesPerRow, kLinesPerRow, defaults.spectrum.linesPerRow);
+	ValidateChoice(refreshesPerFrame, kRefreshesPerFrame, defaults.refreshesPerFrame);
+	if (palette < 0 || palette >= static_cast<int>(WaterfallPalettes().size()))
+		palette = defaults.palette;
 }
 
 DisplayPopover::DisplayPopover()

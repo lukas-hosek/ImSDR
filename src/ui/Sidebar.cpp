@@ -16,7 +16,7 @@ namespace ui
 {
 
 // At 1x scale
-constexpr float kDefaultWidth = 330.0f;
+constexpr float kDefaultWidth = SidebarState().width;
 // The radio's mode keys need it
 constexpr float kMinWidth = 300.0f;
 constexpr float kMaxWidth = 600.0f;
@@ -39,6 +39,34 @@ float Sidebar::Width() const
 {
 	const float column = _isFolded ? bevel::Rail::Width() : std::round(_width * bevel::DpiScale());
 	return column + bevel::Splitter::Thickness();
+}
+
+SidebarState Sidebar::GetState() const
+{
+	SidebarState state = {
+		.width = _width,
+		.isFolded = _isFolded,
+		.isSourceOpen = _sourceWindow == nullptr || _sourceWindow->IsOpen(),
+		.isRecorderOpen = _recorderWindow == nullptr || _recorderWindow->IsOpen(),
+	};
+	for (const std::unique_ptr<ModuleWindow>& window : _demodulatorWindows)
+		state.areDemodulatorsOpen.push_back(window->IsOpen());
+	return state;
+}
+
+void Sidebar::SetState(const SidebarState& state)
+{
+	_width = std::clamp(state.width, kMinWidth, kMaxWidth);
+	_isFolded = state.isFolded;
+	// The windows of modules that were added just now
+	FollowModules();
+	if (_sourceWindow != nullptr)
+		_sourceWindow->SetOpen(state.isSourceOpen);
+	const size_t count = std::min(_demodulatorWindows.size(), state.areDemodulatorsOpen.size());
+	for (size_t index = 0; index < count; ++index)
+		_demodulatorWindows[index]->SetOpen(state.areDemodulatorsOpen[index]);
+	if (_recorderWindow != nullptr)
+		_recorderWindow->SetOpen(state.isRecorderOpen);
 }
 
 std::unique_ptr<ModuleWindow> Sidebar::MakeWindow(modules::IModule& module, int number) const

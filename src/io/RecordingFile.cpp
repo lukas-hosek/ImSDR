@@ -15,18 +15,7 @@
 namespace io
 {
 
-// The system keeps a little room for itself, and a write fails when less is left than it needs
-constexpr uintmax_t kNearlyFullBytes = uintmax_t{1} << 20;
 constexpr int kMaxNameNumber = 9999;
-
-std::string DescribeWriteFailure(const std::filesystem::path& folder)
-{
-	std::error_code error;
-	const std::filesystem::space_info space = std::filesystem::space(folder, error);
-	if (!error && space.available < kNearlyFullBytes)
-		return "Disk full";
-	return "Can't write the file";
-}
 
 // The first is the one with the samples. With +=, because a name may contain dots.
 static std::vector<std::filesystem::path> PathsOfRecording(FileFormat format, const std::filesystem::path& stem)

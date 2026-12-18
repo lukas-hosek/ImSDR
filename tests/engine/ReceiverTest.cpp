@@ -106,7 +106,7 @@ TEST(ReceiverKeepsTheSettingsOfEveryDevice)
 	Receiver receiver(tester.registry, tester.app.context, kFirst);
 	tester.Active(receiver).state = "first";
 	receiver.SelectSource(kSecond);
-	CHECK_EQUAL(tester.Active(receiver).state, "default");
+	CHECK_EQUAL(tester.Active(receiver).state, "{}");
 	tester.Active(receiver).state = "second";
 	receiver.SelectSource(kFirst);
 	CHECK_EQUAL(tester.Active(receiver).state, "first");

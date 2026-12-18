@@ -35,6 +35,9 @@ public:
 	const modules::IModule& Module() const { return _module; }
 	bool BelongsTo(const modules::IModule& module) const { return &_module == &module; }
 	std::string Title() const { return _panel->Title(); }
+	// Or folded to its header
+	bool IsOpen() const { return _isOpen; }
+	void SetOpen(bool isOpen) { _isOpen = isOpen; }
 	// With a red dot while the module records
 	bevel::KeySpec RailKey() const;
 

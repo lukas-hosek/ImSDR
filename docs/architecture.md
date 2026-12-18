@@ -341,11 +341,24 @@ The SDR and the sound card run on separate clocks that never match exactly, so e
 - Never reuse a field name. When a setting changes its type, unit or meaning, add a new field and let the old one be ignored.
 - Enum names are fixed once released. An unknown name is an error, so the whole module would fall back to its defaults.
 - A file that can't be parsed never stops the app: the module falls back to its defaults.
+- Numbers from a file are limited like those from the UI: by the module's `SetSettings()`, by `Sidebar::SetState()`, `DisplaySettings::Validate()` and so on.
 - Each device has its own settings, stored by serial number. The PPM correction of one HackRF is wrong for another.
+
+### The session
+
+`session.json` holds what ImSDR remembers from one start to the next. `app::SessionFile` reads it before the window is made, and writes it once, when the user quits and before anything is closed. It has three parts:
+
+- **The window** (`platform::WindowState`): its size at 1x scale, while it isn't maximised, and whether it is. The system decides where it goes.
+- **The view** (`ui::ViewState`): theme, spectrum and waterfall settings, level range, frame cap, the split between spectrum and waterfall, and the sidebar with its width and which windows are open. The palette is stored by name. Zoom and scroll positions aren't kept.
+- **The receiver** (`engine::Receiver::SaveState()`): the active source, the settings of all sources that were ever used, the SDR's tuner frequency, the converter, the demodulators and the recorder. The player's file is in its settings. Neither receiving nor recording starts by itself.
+
+The states of the view, the receiver and each module are embedded as they are, and are parsed one by one. So one that is damaged, or of a newer version, loses only itself. ImSDR then says on stderr what it couldn't read, and keeps a copy as `session.json.broken`, because the next session replaces the file. A source that isn't there today, such as a HackRF that isn't plugged in, keeps its settings in the session, and the first SDR that is there takes its place, or else the player.
+
+At the first start, and when the receiver's part can't be read, there is one radio. A file named on the command line replaces the session's source.
 
 ## Files on disk
 
-- App state: `$XDG_CONFIG_HOME/imsdr/`, by default `~/.config/imsdr/`
+- App state: `$XDG_CONFIG_HOME/imsdr/`, by default `~/.config/imsdr/`, which `platform::ConfigFolder()` knows. `session.json` is replaced through a second file (`io::ReplaceTextFile()`), so it is never half written
 - Default recording folder: `~/ImSDR/Recordings`, made when the first recording begins. `platform::DefaultRecordingFolder()` has it, with the home folder that SDL gives
 - `cmake --install` puts the binary in `bin/`, the launcher's entry `data/imsdr.desktop` in `share/applications/` and the icon `data/imsdr.svg` in `share/icons/hicolor/scalable/apps/`. The entry finds the window by its class, `imsdr`, the app id that `platform::Window` gives SDL.
 - The window's own icon is drawn by `platform::RenderAppIcon` from the same strokes as the SVG, so no image library is needed; a test keeps the two the same. X11 gets it at 64 px, which the window manager scales, Wayland at 16 to 128 px to choose from.
