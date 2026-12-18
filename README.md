@@ -2,7 +2,7 @@
 
 A software-defined radio receiver for Linux, written in C++23 with [Dear ImGui](https://github.com/ocornut/imgui), Vulkan and [SDL3](https://github.com/libsdl-org/SDL).
 
-![ImSDR plays a recording with a WFM station, whose name and text it shows](docs/screenshot.png)
+![ImSDR receives the FM band with a HackRF: two WFM radios, one showing the station name and song from RDS, over the spectrum and waterfall](docs/screenshot.png)
 
 ## Features
 
