@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** 20 of 36 steps done. Next step: 5.2.
+**Progress:** 21 of 36 steps done. Next step: 5.3.
 
 ## Rules for the work
 
@@ -96,7 +96,7 @@ At the end, a file plays with a live spectrum and waterfall.
 ## Part 5: Main window
 
 - [x] **5.1 Sidebar.** SidePanel, Section and Rail in imgui-bevel, and the existing Splitter; adding and removing radios, collapsed mode, overfull column (plates A, B, H). `DockWindow` is the window of one module since step 3.3.
-- [ ] **5.2 Engine rules.** Span rules, tunable range, numbering, closing modules in the background.
+- [x] **5.2 Engine rules.** Span rules, tunable range, numbering, closing modules in the background.
   *Check:* engine tests without a window for every case in `interfaces.md`.
 - [ ] **5.3 Transport bar.** ScrubBar, Play, Stop, loop, time readout; the player's popover with the file's samples, rate and centre (plate C).
 - [ ] **5.4 Display popover.** FFT bins, window, averaging, line rate, palette, waterfall speed, frame cap (plate K).

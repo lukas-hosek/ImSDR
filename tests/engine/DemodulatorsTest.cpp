@@ -20,6 +20,7 @@ static modules::ModuleRegistry MakeKinds(std::set<FakeSource*>& sources)
 {
 	modules::ModuleRegistry registry = test::MakeSources(sources);
 	registry.Add(FakeDemodulator::Type());
+	registry.Add(FakeDemodulator::Type<FakeDemodulator::kOtherTypeId>());
 	return registry;
 }
 
@@ -69,6 +70,19 @@ TEST(DemodulatorsGetTheLowestFreeNumber)
 	tester.receiver.RemoveDemodulator(third);
 	tester.receiver.RemoveDemodulator(first);
 	CHECK(tester.receiver.SelectedDemodulator() == nullptr);
+}
+
+TEST(EveryKindOfDemodulatorIsNumberedOnItsOwn)
+{
+	DemodulatorsTester tester;
+	FakeDemodulator& first = tester.Add();
+	const modules::IDemodulator& other = *tester.receiver.AddDemodulator(FakeDemodulator::kOtherTypeId);
+	CHECK_EQUAL(other.TypeId(), FakeDemodulator::kOtherTypeId);
+	CHECK_EQUAL(other.Number(), 1);
+	CHECK_EQUAL(tester.Add().Number(), 2);
+	tester.receiver.RemoveDemodulator(first);
+	CHECK_EQUAL(tester.Add().Number(), 1);
+	CHECK_EQUAL(tester.receiver.AddDemodulator(FakeDemodulator::kOtherTypeId)->Number(), 2);
 }
 
 TEST(SelectionIsTheSourceOrOneDemodulator)
@@ -211,11 +225,18 @@ TEST(BandsStayInsideTheSpan)
 	tester.receiver.Update();
 	CHECK_EQUAL(demodulator.band.center, 93e6);
 
+	// So does a lower sample rate
+	tester.Sdr().sampleRate = 4e6;
+	tester.receiver.Update();
+	CHECK_EQUAL(demodulator.band.center, 91e6);
+	CHECK_EQUAL(tester.Sdr().tunerFrequency, 90e6);
+	tester.Sdr().sampleRate = 8e6;
+
 	// If it can't fit, only its centre stays inside
 	demodulator.band.lowEdge = -5e6;
 	demodulator.band.highEdge = 5e6;
 	tester.receiver.Update();
-	CHECK_EQUAL(demodulator.band.center, 93e6);
+	CHECK_EQUAL(demodulator.band.center, 91e6);
 	tester.receiver.TuneSdr(80e6);
 	tester.receiver.Update();
 	CHECK_EQUAL(demodulator.band.center, 84e6);
@@ -307,6 +328,23 @@ TEST(ReceiverCountsTheLossesOfItsDemodulators)
 	CHECK_EQUAL(tester.receiver.DroppedCount(), 6u);
 	tester.Sdr().health.fill = 0.7f;
 	CHECK_EQUAL(tester.receiver.BufferFill(), 0.7f);
+}
+
+TEST(DemodulatorsStayReadyWhenTheSourceStops)
+{
+	DemodulatorsTester tester;
+	const FakeDemodulator& demodulator = tester.Add();
+	tester.receiver.Start();
+	// As if it was unplugged
+	tester.Sdr().status = {.state = modules::SourceState::Stopped, .error = "The device was unplugged"};
+	tester.receiver.Update();
+	CHECK(!tester.receiver.IsRunning());
+	CHECK(!demodulator.isClosing);
+	CHECK(demodulator.input == &tester.Sdr().DspStream());
+	CHECK_EQUAL(tester.receiver.Demodulators().size(), 1u);
+	tester.receiver.Start();
+	CHECK(tester.receiver.IsRunning());
+	CHECK(demodulator.input == &tester.Sdr().DspStream());
 }
 
 TEST(ReceiverClosesItsDemodulators)

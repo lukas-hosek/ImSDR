@@ -17,22 +17,26 @@ namespace test
 class FakeDemodulator final : public modules::IDemodulator, public modules::ITunable
 {
 public:
-	explicit FakeDemodulator(int number) : _number(number) { ++instanceCount; }
+	FakeDemodulator(std::string_view typeId, int number) : _typeId(typeId), _number(number) { ++instanceCount; }
 	~FakeDemodulator() override { --instanceCount; }
 
-	static constexpr modules::DemodulatorType Type(std::string_view typeId = "demodulator")
+	static constexpr std::string_view kTypeId = "demodulator";
+	static constexpr std::string_view kOtherTypeId = "other"; // a second kind, numbered on its own
+
+	template <const std::string_view& typeId = kTypeId>
+	static constexpr modules::DemodulatorType Type()
 	{
 		return {
 			.typeId = typeId,
 			.name = "Demodulator",
 			.create = [](modules::ModuleContext&, int number) -> std::unique_ptr<modules::IDemodulator>
 			{
-				return std::make_unique<FakeDemodulator>(number);
+				return std::make_unique<FakeDemodulator>(typeId, number);
 			},
 		};
 	}
 
-	std::string_view TypeId() const override { return "demodulator"; }
+	std::string_view TypeId() const override { return _typeId; }
 	std::string Label() const override { return "Demodulator"; }
 	void Update() override { ++updateCount; }
 	std::string SaveState() const override { return ""; }
@@ -82,6 +86,7 @@ public:
 	bool canClose = false;
 
 private:
+	const std::string_view _typeId;
 	const int _number;
 };
 

@@ -65,7 +65,7 @@ public:
 		converter = newConverter;
 	}
 	double CenterFrequency() const override { return converter.ToRf(tunerFrequency); }
-	double SampleRate() const override { return 8e6; }
+	double SampleRate() const override { return sampleRate; }
 	void SetLock(std::string_view holder) override { isLocked = !holder.empty(); }
 	std::string DescribeHardware() const override { return ""; }
 	dsp::BlockStream& DspStream() override { return _dspStream; }
@@ -90,6 +90,7 @@ public:
 	modules::SourceStatus status;
 	dsp::QueueHealth health;
 	modules::FrequencyRange tunerRange = {1e6, 6e9};
+	double sampleRate = 8e6;
 	double tunerFrequency = 0;
 	dsp::Converter converter;
 	bool isLocked = false;

@@ -307,6 +307,24 @@ TEST(ReceiverOpensFiles)
 
 using Mixing = dsp::Converter::Mixing;
 
+TEST(ReceiverMovesTheRadiosIntoTheSpanOfAFile)
+{
+	const test::TemporaryFolder folder;
+	ReceiverTester tester;
+	Receiver receiver(tester.registry, tester.app.context, kFirst);
+	modules::ITunable& radio = *receiver.AddDemodulator(modules::RadioModule::kTypeId)->AsTunable();
+	receiver.TuneBand(radio, 103e6);
+	receiver.OpenFile(kPlayer, WriteRecording(folder, "a"));
+	receiver.Update();
+	CHECK_EQUAL(radio.GetBand().Highest(), 98.5e6);
+
+	// Back on the SDR, it stays there
+	receiver.SelectSource(kFirst);
+	receiver.Update();
+	CHECK_EQUAL(radio.GetBand().Highest(), 98.5e6);
+	CHECK_EQUAL(receiver.CenterFrequency(), 100e6);
+}
+
 TEST(ReceiverTunesWithinTheRangeOfTheSdr)
 {
 	ReceiverTester tester;
@@ -329,6 +347,15 @@ TEST(ReceiverTunesWithinTheRangeOfTheSdr)
 	receiver.TuneSdr(7e9);
 	receiver.SelectSource(kSecond);
 	CHECK_EQUAL(receiver.CenterFrequency(), 1.7e9);
+
+	// A range no wider than the span can't be tuned at all
+	tester.Active(receiver).tunerRange = {1.7e9, 1.7e9};
+	CHECK(!receiver.CanTune());
+	CHECK_EQUAL(receiver.CenterRange().lowest, 1.7e9);
+	CHECK_EQUAL(receiver.CenterRange().highest, 1.7e9);
+	const int tuneCount = tester.Active(receiver).tuneCount;
+	receiver.TuneSdr(1e9);
+	CHECK_EQUAL(tester.Active(receiver).tuneCount, tuneCount);
 }
 
 TEST(ReceiverTunesThroughEveryKindOfConverter)
