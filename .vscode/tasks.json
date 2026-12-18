@@ -7,16 +7,23 @@
 			"command": "cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
 			"group": "build",
 			"problemMatcher": [],
-			"presentation": { "reveal": "always" }
+			"presentation": {
+				"reveal": "always"
+			}
 		},
 		{
 			"label": "CMake Build",
 			"type": "shell",
 			"command": "cmake --build build -j$(nproc)",
-			"group": { "kind": "build", "isDefault": true },
+			"group": {
+				"kind": "build",
+				"isDefault": true
+			},
 			"problemMatcher": "$gcc",
 			"dependsOn": "CMake Configure",
-			"presentation": { "reveal": "always" }
+			"presentation": {
+				"reveal": "always"
+			}
 		},
 		{
 			"label": "CMake Clean",
@@ -24,13 +31,18 @@
 			"command": "cmake --build build --target clean",
 			"group": "build",
 			"problemMatcher": [],
-			"presentation": { "reveal": "always" }
+			"presentation": {
+				"reveal": "always"
+			}
 		},
 		{
 			"label": "CMake Rebuild",
 			"group": "build",
 			"problemMatcher": [],
-			"dependsOn": ["CMake Clean", "CMake Build"],
+			"dependsOn": [
+				"CMake Clean",
+				"CMake Build"
+			],
 			"dependsOrder": "sequence"
 		}
 	]

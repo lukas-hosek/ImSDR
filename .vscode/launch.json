@@ -2,11 +2,27 @@
 	"version": "0.2.0",
 	"configurations": [
 		{
-			"name": "Debug ImSDR",
+			"name": "Debug ImSDR (Vulkan Validation)",
 			"type": "cppdbg",
 			"request": "launch",
 			"program": "${workspaceFolder}/build/imsdr",
 			"args": ["--vulkan-validation"],
+			"stopAtEntry": false,
+			"cwd": "${workspaceFolder}",
+			"externalConsole": false,
+			"MIMode": "gdb",
+			"setupCommands": [
+				{ "text": "-enable-pretty-printing", "ignoreFailures": true }
+			],
+			"preLaunchTask": "CMake Build",
+			"miDebuggerPath": "/usr/bin/gdb"
+		},
+		{
+			"name": "Debug ImSDR",
+			"type": "cppdbg",
+			"request": "launch",
+			"program": "${workspaceFolder}/build/imsdr",
+			"args": [],
 			"stopAtEntry": false,
 			"cwd": "${workspaceFolder}",
 			"externalConsole": false,
