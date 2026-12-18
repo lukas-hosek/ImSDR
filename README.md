@@ -75,7 +75,8 @@ If you cloned without the submodules, fetch them with `git submodule update --in
 
 In the spectrum and the waterfall:
 
-- The wheel zooms, and a drag with the right button tunes the SDR
+- The wheel zooms. Once zoomed in, a drag with the middle button or the scroll bar under the frequencies shows another part
+- A drag with the right button tunes the SDR
 - Drag a radio by the tag at its top, and the edges of its band by their grips
 - Drag the levels at the top and bottom of the scale to change the range of colours
 - Click a bookmark's tag to go there

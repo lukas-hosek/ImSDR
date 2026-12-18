@@ -2,6 +2,7 @@
 // imgui-bevel - copyright (c) 2026 Lukas Hosek
 #pragma once
 #include "KeyGroup.hpp"
+#include "ScrollBar.hpp"
 #include <cstdint>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -33,21 +34,19 @@ public:
 	void AlignRestToBottom();
 
 private:
-	void RenderScrollbar(ImGuiWindow& column, const ImRect& track);
+	void RenderScrollbar(ImGuiWindow& column);
 
 	std::string _id;
 	KeyGroup _foldKey;
 	// Of the last frame: whether the windows were taller than the column, so that the scrollbar takes its room
 	bool _isOverfull{false};
-	ImRect _scrollbar;
+	ScrollBar _scrollbar{"scrollbar", ScrollAxis::Vertical};
 	// The room left above the windows at the bottom, and where they began, in the column
 	float _roomAboveRest{0.0f};
 	float _restTop{-1.0f};
 	// Of the last frame, as the windows at the bottom are placed before they are drawn
 	float _restHeight{0.0f};
 	ImGuiWindow* _column{nullptr};
-	// Between the top of the thumb and the mouse where the drag began
-	float _grabOffset{0.0f};
 };
 
 } // namespace bevel

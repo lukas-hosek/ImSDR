@@ -239,37 +239,3 @@ Not started. The tone squelch moves from the popover of the radio's cog into its
 ### Plates
 
 The NFM radio's window, and J2 without its row. The user changes them after v1. Until then, the plates are right.
-
-## Panning the spectrum
-
-Not started. After zooming in with the wheel, nothing moves the visible part. A drag with the right button does, but it retunes the SDR, and it does nothing for a file or while the SDR is locked. The only other way is to zoom out and in again at another place.
-
-### Decisions
-
-- **A drag with the middle button pans**, anywhere in the spectrum, the axis and the waterfall. The frequency under the mouse stays under it. The SDR isn't retuned, so it also works for a file and while the SDR is locked.
-- **A scroll bar lies below the labels of the frequency axis**, above the splitter. It stands for the whole span, its thumb for the visible part, and dragging the thumb pans.
-- **The scroll bar is always there.** When everything is visible, the thumb fills it. So the layout never jumps, and it shows at a glance whether the picture is zoomed in.
-
-### Behaviour
-
-Proposals, where nothing was said:
-
-- Both ways stop at the ends of the span. If the mouse goes on and comes back, the picture only moves again once the frequency that was grabbed is under it.
-- A click beside the thumb brings the middle of the thumb there, as in the sidebar's scroll bar.
-- The thumb is at least 20 px long, also as in the sidebar. 50 kHz of 20 MHz would otherwise be about 3 px.
-- The wheel zooms over the scroll bar, too, as everywhere else in the view. It is ignored while the middle button is down, because pressing the wheel easily turns it a little.
-- While one button drags, the others don't begin another drag.
-- Retuning the SDR keeps the visible part at the same place in the span, as it does today.
-- The picture doesn't follow a radio that is tuned out of the visible part with its dial. That was considered and left out for now.
-
-### In the code
-
-- `ui::FrequencyZoom` has all that is needed except a method that moves the visible part, with the limits that `Magnify()` has. The middle button and the scroll bar both call it.
-- `SpectrumView` handles the middle button beside `HandleDrag()`, and takes the scroll bar's height, about 12 px, from the spectrum and the waterfall.
-- The scroll bar belongs in imgui-bevel. `SidePanel::RenderScrollbar()` already draws and handles a vertical one for itself. It becomes a control of its own that lies either way, and the side panel uses it, so that there is only one.
-- The waterfall needs nothing: it draws its history for any range.
-- Tests: `FrequencyZoom` stops at both ends and keeps its width. In the view, the grabbed frequency stays under the mouse, the thumb fills the bar without a zoom, and panning never retunes the SDR.
-
-### Plates
-
-Plate L, the shared spectrum, gets the scroll bar, and plate M's list of mouse actions the middle button. The user changes them after v1. Until then, leave them as they are.

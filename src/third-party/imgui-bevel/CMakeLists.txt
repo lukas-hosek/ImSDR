@@ -48,6 +48,7 @@ add_library(imgui_bevel STATIC
 	src/Rail.cpp
 	src/EtchedPanel.cpp
 	src/Splitter.cpp
+	src/ScrollBar.cpp
 	src/FrequencyDial.cpp
 	src/NumberField.cpp
 	src/TextField.cpp

@@ -79,6 +79,31 @@ TEST(ZoomStaysInsideTheSpan)
 	CHECK_NEAR(zoom.Visible(kSpan).Width(), FrequencyZoom::kMinWidth, 1);
 }
 
+TEST(VisiblePartMovesWithinTheSpan)
+{
+	FrequencyZoom zoom;
+	zoom.Magnify(4, 98e6, kSpan);
+	const auto checkRange = [&zoom](double lowest)
+	{
+		CHECK_NEAR(zoom.Visible(kSpan).lowest, lowest, 1);
+		CHECK_NEAR(zoom.Visible(kSpan).Width(), 2e6, 1);
+	};
+	zoom.MoveTo(95.5e6, kSpan);
+	checkRange(95.5e6);
+	zoom.MoveTo(90e6, kSpan);
+	checkRange(94e6);
+	zoom.MoveTo(101e6, kSpan);
+	checkRange(100e6);
+	// The whole span has nowhere to go, also where its ends are no round numbers
+	constexpr gpu::SpectrumRange kOdd{.centerFrequency = 10'489'550'000.1, .sampleRate = 8e6 / 3};
+	FrequencyZoom whole;
+	const modules::FrequencyRange before = whole.Visible(kOdd);
+	whole.MoveTo(0, kOdd);
+	CHECK_EQUAL(whole.Visible(kOdd).lowest, before.lowest);
+	whole.MoveTo(20e9, kOdd);
+	CHECK_EQUAL(whole.Visible(kOdd).highest, before.highest);
+}
+
 TEST(ZoomMovesAlongWithARetune)
 {
 	FrequencyZoom zoom;

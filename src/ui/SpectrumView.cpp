@@ -23,7 +23,6 @@ constexpr float kMinSpectrumHeight = 80.0f;
 constexpr float kMinWaterfallHeight = 60.0f;
 constexpr float kMinTickSpacing = 80.0f;
 
-constexpr double kZoomPerNotch = 1.25;
 constexpr float kLevelGridDb = 20;
 constexpr float kMinLevelRangeDb = 20;
 constexpr float kLowestLevelDb = -160;
@@ -109,27 +108,30 @@ SpectrumViewActions SpectrumView::Render(ImVec2 size, const gpu::SpectrumRange& 
 	area.Expand(-bevel::Bevel::EdgeWidth());
 	const float axisHeight = Scaled(kFrequencyAxisHeight);
 	// What the spectrum and the waterfall share
-	const float regionsHeight = area.GetHeight() - axisHeight - bevel::Splitter::Thickness();
+	const float regionsHeight =
+		area.GetHeight() - axisHeight - bevel::ScrollBar::Thickness() - bevel::Splitter::Thickness();
 	if (area.GetWidth() < 1 || regionsHeight < Scaled(kMinSpectrumHeight + kMinWaterfallHeight))
 		return {};
 
 	ImGui::PushID("spectrum");
 	ImGui::PushFont(nullptr, kLabelFontSize);
-	// First, so that this frame is already laid out with the new zoom
-	HandleZoom(area, span);
-	SpectrumViewActions actions{.sdrCenter = HandleDrag(area, span)};
-	const FrequencyAxis axis(_zoom.Visible(span), area.Min.x, area.GetWidth());
-	_ticks = span.sampleRate > 0 ? axis.Ticks(Scaled(kMinTickSpacing)) : std::vector<FrequencyTick>();
-
 	const float spectrumHeight = std::clamp(std::round(regionsHeight * settings.spectrumShare),
 		Scaled(kMinSpectrumHeight), regionsHeight - Scaled(kMinWaterfallHeight));
 	const float axisTop = area.Min.y + spectrumHeight;
-	const float splitterTop = axisTop + axisHeight;
+	const float scrollBarTop = axisTop + axisHeight;
+	const float splitterTop = scrollBarTop + bevel::ScrollBar::Thickness();
 	const float waterfallTop = splitterTop + bevel::Splitter::Thickness();
 	const ImRect spectrumArea(area.Min, ImVec2(area.Max.x, axisTop));
 	const ImRect waterfallArea(area.Min.x, waterfallTop, area.Max.x, area.Max.y);
+
+	// First, so that this frame is already drawn with the new range
+	SpectrumViewActions actions{.sdrCenter = _navigation.HandleMouse(area, span)};
+	RenderScrollBar(ImRect(area.Min.x, scrollBarTop, area.Max.x, splitterTop), span);
+	const FrequencyAxis axis(_navigation.Visible(span), area.Min.x, area.GetWidth());
+	_ticks = span.sampleRate > 0 ? axis.Ticks(Scaled(kMinTickSpacing)) : std::vector<FrequencyTick>();
+
 	RenderSpectrum(spectrumArea, axis, trace);
-	DrawFrequencyAxis(ImRect(area.Min.x, axisTop, area.Max.x, splitterTop), axis);
+	DrawFrequencyAxis(ImRect(area.Min.x, axisTop, area.Max.x, scrollBarTop), axis);
 	RenderWaterfall(waterfallArea, axis, waterfall);
 	RenderSplitter(ImRect(area.Min.x, splitterTop, area.Max.x, waterfallTop), regionsHeight);
 	// Last, as they lie over everything, but give way to the items drawn before
@@ -140,34 +142,6 @@ SpectrumViewActions SpectrumView::Render(ImVec2 size, const gpu::SpectrumRange& 
 	ImGui::PopID();
 	ImGui::SetCursorScreenPos(afterwards);
 	return actions;
-}
-
-void SpectrumView::HandleZoom(const ImRect& area, const gpu::SpectrumRange& span)
-{
-	const float notches = ImGui::GetIO().MouseWheel;
-	if (notches == 0 || span.sampleRate <= 0 || !ImGui::IsWindowHovered() ||
-		!ImGui::IsMouseHoveringRect(area.Min, area.Max))
-		return;
-	const FrequencyAxis before(_zoom.Visible(span), area.Min.x, area.GetWidth());
-	_zoom.Magnify(std::pow(kZoomPerNotch, notches), before.FrequencyAt(ImGui::GetIO().MousePos.x), span);
-}
-
-std::optional<double> SpectrumView::HandleDrag(const ImRect& area, const gpu::SpectrumRange& span)
-{
-	if (ImGui::IsMouseClicked(ImGuiMouseButton_Right) && span.sampleRate > 0 && ImGui::IsWindowHovered() &&
-		ImGui::IsMouseHoveringRect(area.Min, area.Max))
-	{
-		_draggedCenter = span.centerFrequency;
-		return std::nullopt;
-	}
-	if (!ImGui::IsMouseDown(ImGuiMouseButton_Right))
-		_draggedCenter.reset();
-	if (!_draggedCenter || ImGui::GetIO().MouseDelta.x == 0)
-		return std::nullopt;
-
-	const double hzPerPixel = _zoom.Visible(span).Width() / static_cast<double>(area.GetWidth());
-	*_draggedCenter -= static_cast<double>(ImGui::GetIO().MouseDelta.x) * hzPerPixel;
-	return RoundForDragging(*_draggedCenter, hzPerPixel);
 }
 
 void SpectrumView::RenderSpectrum(const ImRect& area, const FrequencyAxis& axis, const gpu::SpectrumLine& trace)
@@ -291,6 +265,14 @@ void SpectrumView::DrawFrequencyAxis(const ImRect& area, const FrequencyAxis& ax
 		if (left >= area.Min.x + Scaled(2) && left + width < unitLeft - Scaled(6))
 			draw->AddText(ImVec2(left, textTop), colors.valueText, tick.label.c_str());
 	}
+}
+
+void SpectrumView::RenderScrollBar(const ImRect& area, const gpu::SpectrumRange& span)
+{
+	// Shows in the corners of the scroll bar
+	ImGui::GetWindowDrawList()->AddRectFilled(area.Min, area.Max, bevel::GetStyle().colors.background);
+	ImGui::SetCursorScreenPos(area.Min);
+	_navigation.RenderScrollBar(area.GetWidth(), span);
 }
 
 void SpectrumView::RenderSplitter(const ImRect& area, float regionsHeight)

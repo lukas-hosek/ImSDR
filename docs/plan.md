@@ -256,6 +256,7 @@ Made while planning, where the canvas leaves something open:
 | A place is stored as a fraction of the length, and the list shows it as minutes and seconds | It stays at the same sample when the sample rate is corrected |
 | A greyed-out bookmark says in its tooltip what is in its way | As all that is locked does |
 | If the bookmarks can't be saved, the status bar says so | Unlike a session that can't be saved, the user can do something about it at once |
+| The middle button and a scroll bar under the frequency axis move the visible part of the span | Nothing did after zooming in. The user decided it after the plates; L still needs the scroll bar, and M the middle button |
 
 ## Checks for the user
 
@@ -265,6 +266,6 @@ Things that can't be verified by a test or a screenshot. The list grows during t
 - [ ] Listen to the noise blanker, notch and noise reduction on real interference, and the tone squelch with a real two-way radio.
 - [ ] RDS of real stations: the name and text come, also those with accents, and a station that changes its name every few seconds looks right.
 - [ ] Unplug and replug the HackRF while it receives and while it records.
-- [ ] Feel of tuning, dragging, zooming and the wheel over the digits.
+- [ ] Feel of tuning, dragging, zooming, panning and the wheel over the digits.
 - [ ] A real converter, if there is one.
 - [ ] After `sudo cmake --install build`, ImSDR is in the application menu with the Peak icon, and its window's button in the panel has the same icon. The window's icon was checked through X11 only, as screenshots show only the app's window.

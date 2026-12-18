@@ -47,10 +47,14 @@ public:
 	[[nodiscard]] modules::FrequencyRange Visible(const gpu::SpectrumRange& span) const;
 	// Shows 1 / factor of what it showed before. The given frequency stays where it is, unless an edge is in the way.
 	void Magnify(double factor, double frequency, const gpu::SpectrumRange& span);
+	// Shows as much as before, from this frequency on, or as close to it as the span's ends allow
+	void MoveTo(double lowest, const gpu::SpectrumRange& span);
 
 	static constexpr double kMinWidth = 50'000; // Hz
 
 private:
+	[[nodiscard]] double WidthIn(const gpu::SpectrumRange& span) const;
+
 	double _width = 0; // Hz; 0 is the whole span, whatever its width
 	double _offset = 0; // Hz, from the span's centre to the centre of the visible part
 };

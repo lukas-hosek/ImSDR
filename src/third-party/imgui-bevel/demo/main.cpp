@@ -32,6 +32,7 @@
 #include <imgui_bevel/Popover.hpp>
 #include <imgui_bevel/PushButton.hpp>
 #include <imgui_bevel/Rail.hpp>
+#include <imgui_bevel/ScrollBar.hpp>
 #include <imgui_bevel/ScrubBar.hpp>
 #include <imgui_bevel/SegmentedControl.hpp>
 #include <imgui_bevel/SidePanel.hpp>
@@ -196,6 +197,7 @@ private:
 
 	bevel::KeyGroup _waveKeys{"wavekeys", {{"play", bevel::icons::DrawPlay}, {"settings", bevel::icons::DrawCog}}};
 	bevel::SegmentedControl _waveToggle{"wave", kWaveLabels};
+	bevel::ScrollBar _waveScroll{"wavescroll", bevel::ScrollAxis::Horizontal};
 	bevel::FrequencyDial _dial{"dial", "TUNE"};
 	bevel::Popover _settings{"settings", kPopoverWidth};
 	bevel::StopSlider _amplitude{"amplitude", true};
@@ -246,6 +248,8 @@ private:
 	float _waveShare = kWaveShare;
 	// Where the wave starts, in cycles
 	float _phase = 0.0f;
+	// The first of the cycles that are visible, out of the most there can be
+	double _firstCycle = 0.0;
 	// Where the take is, in seconds
 	double _takePosition = 0.0;
 	WaveSettings _wave;
@@ -537,11 +541,13 @@ void Demo::RenderWave(float deltaSeconds)
 
 	ImVec2 min = ImGui::GetCursorScreenPos();
 	ImVec2 size = ImGui::GetContentRegionAvail();
-	size.y -= TakeHeight() + ImGui::GetStyle().ItemSpacing.y;
+	size.y -= TakeHeight() + bevel::ScrollBar::Thickness() + 2.0f * ImGui::GetStyle().ItemSpacing.y;
 	if (size.x <= 0.0f || size.y <= 0.0f)
 		return;
 	ImGui::Dummy(size);
 	ImVec2 max = min + size;
+	_firstCycle = std::min(_firstCycle, static_cast<double>(kMaxCycles - _wave.cycles));
+	_waveScroll.Render(_firstCycle, _wave.cycles, kMaxCycles, size.x);
 
 	ImDrawList* draw = ImGui::GetWindowDrawList();
 	const bevel::Palette& colors = bevel::GetStyle().colors;
@@ -574,7 +580,7 @@ void Demo::RenderWave(float deltaSeconds)
 	for (int segment = 0; segment <= segments; ++segment)
 	{
 		float fraction = static_cast<float>(segment) / static_cast<float>(segments);
-		float t = static_cast<float>(_wave.cycles) * fraction + _phase;
+		float t = static_cast<float>(_wave.cycles) * fraction + static_cast<float>(_firstCycle) + _phase;
 		points.emplace_back(min.x + size.x * fraction, middle - amplitude * WaveValue(t));
 	}
 

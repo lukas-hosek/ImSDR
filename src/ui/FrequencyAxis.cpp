@@ -53,10 +53,15 @@ double RoundForDragging(double frequency, double hzPerPixel)
 	return std::round(frequency / step) * step;
 }
 
+double FrequencyZoom::WidthIn(const gpu::SpectrumRange& span) const
+{
+	// The span may have become narrower since the last zoom
+	return _width > 0 ? std::min(_width, span.sampleRate) : span.sampleRate;
+}
+
 modules::FrequencyRange FrequencyZoom::Visible(const gpu::SpectrumRange& span) const
 {
-	const double width = _width > 0 ? std::min(_width, span.sampleRate) : span.sampleRate;
-	// The span may have become narrower since the last zoom
+	const double width = WidthIn(span);
 	const double maxOffset = (span.sampleRate - width) / 2;
 	const double centre = span.centerFrequency + std::clamp(_offset, -maxOffset, maxOffset);
 	return {centre - width / 2, centre + width / 2};
@@ -67,10 +72,15 @@ void FrequencyZoom::Magnify(double factor, double frequency, const gpu::Spectrum
 	const modules::FrequencyRange before = Visible(span);
 	const double width = std::clamp(before.Width() / factor, std::min(kMinWidth, span.sampleRate), span.sampleRate);
 	const double position = (frequency - before.lowest) / before.Width();
-	const double maxOffset = (span.sampleRate - width) / 2;
-	const double offset = frequency + (0.5 - position) * width - span.centerFrequency;
-	_offset = std::clamp(offset, -maxOffset, maxOffset);
 	_width = width < span.sampleRate ? width : 0;
+	MoveTo(frequency - position * width, span);
+}
+
+void FrequencyZoom::MoveTo(double lowest, const gpu::SpectrumRange& span)
+{
+	const double width = WidthIn(span);
+	const double maxOffset = (span.sampleRate - width) / 2;
+	_offset = std::clamp(lowest + width / 2 - span.centerFrequency, -maxOffset, maxOffset);
 }
 
 } // namespace ui

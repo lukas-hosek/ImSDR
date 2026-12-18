@@ -38,6 +38,7 @@ Colour themes switch at runtime. **Navy** is the default; **Crimson** (dark), **
 | `GreyedOut` | Greys out whatever is drawn while it exists, such as a slider, a field or a list that can't be used at the moment. |
 | `EtchedPanel` | A child window framed by an etched groove. |
 | `Splitter` | The gap between two regions, with an etched grip. Dragging it moves the boundary, and a double click restores the default. |
+| `ScrollBar` | A trough with a raised thumb, lying or upright, for a view that shows only a part of something, such as a zoomed plot. Dragging the thumb moves the view, and a click beside it brings it there. The thumb fills the trough while everything is visible. |
 | `ThemePicker` | A key with a contrast icon that opens a list of the registered themes, each beside a sample key in its colours. |
 | `icons` | Painters for the keys' icons: play, back to the start, stop, eject, cog, plus, cross, a bookmark and one with a plus, a record dot and its ring, and chevrons that fold and unfold a panel. `IconScale` sizes your own icons the same way. |
 | `Bevel` | The painter behind all of them, for drawing your own controls in the same style. |

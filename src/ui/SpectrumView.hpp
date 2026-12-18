@@ -7,6 +7,7 @@
 #include "ui/BookmarkTags.hpp"
 #include "ui/FrequencyAxis.hpp"
 #include "ui/ImGuiImage.hpp"
+#include "ui/SpectrumNavigation.hpp"
 
 #include <imgui.h>
 #include <imgui_bevel/Splitter.hpp>
@@ -50,7 +51,7 @@ struct SpectrumViewActions
 	std::optional<size_t> bookmark; // the index of the tag that was clicked
 };
 
-// The spectrum, its axes, the waterfall, the bands of the modules and the bookmarks
+// The spectrum, its axes and scroll bar, the waterfall, the bands of the modules and the bookmarks
 class SpectrumView final
 {
 public:
@@ -67,18 +68,17 @@ public:
 	SpectrumViewSettings settings;
 
 private:
-	void HandleZoom(const ImRect& area, const gpu::SpectrumRange& span);
-	[[nodiscard]] std::optional<double> HandleDrag(const ImRect& area, const gpu::SpectrumRange& span);
 	void RenderSpectrum(const ImRect& area, const FrequencyAxis& axis, const gpu::SpectrumLine& trace);
 	void DrawTrace(ImDrawList* draw, const ImRect& area, const FrequencyAxis& axis, const gpu::SpectrumLine& trace);
 	void DrawLevelGrid(ImDrawList* draw, const ImRect& area) const;
 	// Returns the new level while the user drags the label
 	[[nodiscard]] float RenderLevelLimit(const char* id, const ImRect& area, bool isTop, float level);
 	void DrawFrequencyAxis(const ImRect& area, const FrequencyAxis& axis) const;
+	void RenderScrollBar(const ImRect& area, const gpu::SpectrumRange& span);
 	void RenderSplitter(const ImRect& area, float regionsHeight);
 	void RenderWaterfall(const ImRect& area, const FrequencyAxis& axis, gpu::Waterfall& waterfall);
 
-	FrequencyZoom _zoom;
+	SpectrumNavigation _navigation;
 	std::vector<FrequencyTick> _ticks;
 	std::vector<TracePoint> _trace;
 	std::vector<ImVec2> _line;
@@ -89,8 +89,6 @@ private:
 	// Both as the drag of a limit began, because it changes the scale of the axis
 	float _draggedFromLevel = 0;
 	float _dragDbPerPixel = 0;
-
-	std::optional<double> _draggedCenter; // Hz, not rounded; none while the right button isn't down
 
 	ImGuiImage _waterfallImage;
 	// What the image shows
