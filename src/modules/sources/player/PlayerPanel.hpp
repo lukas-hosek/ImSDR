@@ -5,6 +5,7 @@
 #include "modules/ModuleRegistry.hpp"
 #include "modules/panels/DecimationKeys.hpp"
 #include "modules/panels/PanelRegistry.hpp"
+#include "modules/panels/RailIcons.hpp"
 #include "modules/sources/player/PlayerSource.hpp"
 
 #include <imgui_bevel/Checkbox.hpp>
@@ -19,6 +20,7 @@ public:
 
 	std::string Title() const override { return "BASEBAND PLAYER"; }
 	std::string Summary() const override;
+	bevel::IconPainter RailIcon() const override { return icons::DrawAntenna; }
 	void DrawBody() override;
 
 private:

@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #pragma once
 
+#include <imgui_bevel/KeyGroup.hpp>
 #include <string>
 
 namespace modules
@@ -16,6 +17,7 @@ public:
 
 	virtual std::string Title() const = 0; // "RADIO 1"
 	virtual std::string Summary() const = 0; // shown while collapsed
+	virtual bevel::IconPainter RailIcon() const = 0; // its key in the folded sidebar
 	virtual void DrawBody() = 0;
 	virtual bool HasSettings() const { return false; } // whether the header has a cog
 	virtual void DrawSettings() {} // the content of the cog's popover

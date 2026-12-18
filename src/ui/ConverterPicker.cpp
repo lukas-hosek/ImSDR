@@ -2,6 +2,8 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "ui/ConverterPicker.hpp"
 
+#include "ui/Drawing.hpp"
+
 #include "engine/ConverterPreset.hpp"
 
 #include <algorithm>
@@ -87,19 +89,6 @@ static void DrawConverterIcon(ImDrawList* draw, const ImRect& key, ImU32 color)
 	draw->AddCircle(centre, 5.8f * scale, color, 0, thickness);
 	draw->AddLine(centre - arm, centre + arm, color, thickness);
 	draw->AddLine(centre + ImVec2(arm.x, -arm.y), centre + ImVec2(-arm.x, arm.y), color, thickness);
-}
-
-// In the middle of a row
-static void DrawCell(const ImRect& row, float left, ImU32 color, std::string_view text)
-{
-	const float top = std::floor(row.GetCenter().y - ImGui::GetFontSize() / 2);
-	ImGui::GetWindowDrawList()->AddText(
-		ImVec2(std::floor(left), top), color, text.data(), text.data() + text.size());
-}
-
-static float TextWidth(std::string_view text)
-{
-	return ImGui::CalcTextSize(text.data(), text.data() + text.size()).x;
 }
 
 ConverterPicker::ConverterPicker(engine::Receiver& receiver)

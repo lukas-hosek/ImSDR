@@ -1,3 +1,5 @@
 # SPDX-License-Identifier: MIT
 # ImSDR - copyright (c) 2026 Lukas Hosek
-imsdr_add_library(panels SOURCES DecimationKeys.cpp PanelRegistry.cpp PUBLIC imsdr_modules imgui imgui_bevel)
+imsdr_add_library(panels
+	SOURCES DecimationKeys.cpp PanelRegistry.cpp RailIcons.cpp
+	PUBLIC imsdr_modules imgui imgui_bevel)

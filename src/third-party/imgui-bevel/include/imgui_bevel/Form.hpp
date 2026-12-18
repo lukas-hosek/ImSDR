@@ -32,6 +32,9 @@ public:
 	static bool ButtonRow(const char* note, PushButton& button);
 
 	static void Section(const char* title);
+	// A section heading with keys at its right end, such as the cog of what the form belongs to. It takes the width of
+	// SetNextItemWidth, and otherwise the rest of the line. The masks and the result are those of KeyGroup::Render.
+	static int Section(const char* title, KeyGroup& keys, uint32_t onMask = 0);
 	// Small print that says more about the rows above it. Breaks into lines where needed.
 	static void Caption(const char* text);
 	static void Rule();

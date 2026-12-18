@@ -708,6 +708,7 @@ public:
 
 	virtual std::string Title() const = 0;   // "RADIO 1"
 	virtual std::string Summary() const = 0; // shown while collapsed
+	virtual bevel::IconPainter RailIcon() const = 0; // its key in the folded sidebar: an antenna, a wave
 	virtual void DrawBody() = 0;
 	virtual bool HasSettings() const { return false; } // whether the header has a cog
 	virtual void DrawSettings() {}                     // the content of the cog's popover
@@ -725,7 +726,7 @@ public:
 }
 ```
 
-The sidebar draws what all modules share: header, REC key, cog, close key, popover frame and the icon in the collapsed sidebar. This is in `ui::ModuleWindow`, around a `bevel::DockWindow`. A panel only draws its own controls, laid out with `bevel::Form`. Rows that several panels have are classes in `modules/panels/`, such as `DecimationKeys`. `ToMeter()` in `LevelScale.hpp` gives all meters the same scale. A short explanation goes behind a row's control with `Form::Info()`. The spectrum draws the bands from `ITunable`, so no module draws on it.
+The sidebar draws what all modules share: header, REC key, cog, close key, popover frame and the key in the folded sidebar, with a demodulator's number on it. This is in `ui::ModuleWindow`, around a `bevel::DockWindow`; folded, it flies the same body out as a popover, under a title row with the header's keys but not the close key. A panel only draws its own controls, laid out with `bevel::Form`. Rows that several panels have are classes in `modules/panels/`, such as `DecimationKeys`. `ToMeter()` in `LevelScale.hpp` gives all meters the same scale. A short explanation goes behind a row's control with `Form::Info()`. The spectrum draws the bands from `ITunable`, so no module draws on it.
 
 ## Registration
 
@@ -978,7 +979,7 @@ While the SDR is locked:
 
 ### Removing a module
 
-1. The user presses ×. The sidebar destroys the panel and the engine calls `Close()`.
+1. The user presses ×. The sidebar destroys the window with its panel first, as it refers to the module, and then asks the engine to remove the module. The engine calls `Close()`.
 2. The engine moves the module to a list of closing modules. Its number is free again.
 3. The module works off its queue, writes the file's metadata and closes the file.
 4. The engine destroys it once it is closed.

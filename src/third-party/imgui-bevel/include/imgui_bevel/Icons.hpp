@@ -8,8 +8,19 @@
 namespace bevel::icons
 {
 
+// How large to draw an icon in key: 1 in a toolbar key at 1x scale. The icons are drawn for a 15 px font, and an app's
+// own painters can use it too.
+[[nodiscard]] float IconScale(const ImRect& key);
+
 void DrawPlay(ImDrawList* draw, const ImRect& key, ImU32 color);
 // For settings
 void DrawCog(ImDrawList* draw, const ImRect& key, ImU32 color);
+// For adding
+void DrawPlus(ImDrawList* draw, const ImRect& key, ImU32 color);
+// For removing or closing
+void DrawCross(ImDrawList* draw, const ImRect& key, ImU32 color);
+// For folding a panel at the left edge, and for unfolding it
+void DrawChevronsLeft(ImDrawList* draw, const ImRect& key, ImU32 color);
+void DrawChevronsRight(ImDrawList* draw, const ImRect& key, ImU32 color);
 
 } // namespace bevel::icons

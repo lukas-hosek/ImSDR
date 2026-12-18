@@ -19,6 +19,8 @@ struct KeySpec
 {
 	std::string label;
 	IconPainter icon{nullptr};
+	// Small text in the bottom right corner of an icon key, such as a number that tells keys with the same icon apart
+	std::string badge{};
 };
 
 // A row of keys sitting in a sunken trough, such as the segments of a SegmentedControl or a play toggle and a
@@ -28,9 +30,16 @@ class KeyGroup
 public:
 	KeyGroup(std::string id, std::vector<KeySpec> keys);
 
+	// Across the screen: of the row, or of the trough when the keys stand one above the other
 	[[nodiscard]] float Width() const;
-	// The trough's height for the current font: the font size plus room above and below
+	// The trough's height for the current font: the font size plus room above and below. Keys that stand one above
+	// the other are in a trough as wide.
 	[[nodiscard]] static float Height();
+
+	// Replaces the keys, such as when what they stand for comes and goes
+	void SetKeys(std::vector<KeySpec> keys);
+	// Stands the keys one above the other, such as in a Rail
+	void SetVertical(bool isVertical) noexcept { _isVertical = isVertical; }
 
 	// Sets the trough's height in screen px, such as a line's height to fit a key into a status line; 0 (the default)
 	// takes Height(). Keys get narrower with it: an icon key stays square.
@@ -46,9 +55,13 @@ public:
 	[[nodiscard]] ImRect KeyRect(size_t index) const;
 
 private:
+	// Across the trough, which is its height in a row
 	[[nodiscard]] float TroughHeight() const;
+	// Along the trough, which is its width in a row
+	[[nodiscard]] float TroughLength() const;
 	[[nodiscard]] float KeyWidth(const KeySpec& key) const;
 	void DrawKeyContent(ImDrawList* draw, const KeySpec& key, const ImRect& rect, ImVec2 offset, ImU32 color) const;
+	static void DrawBadge(ImDrawList* draw, const std::string& badge, const ImRect& rect, ImU32 color);
 
 	std::string _id;
 	std::vector<KeySpec> _keys;
@@ -56,6 +69,7 @@ private:
 	int _hoveredKey{-1};
 	// 0: Height()
 	float _height{0.0f};
+	bool _isVertical{false};
 };
 
 } // namespace bevel

@@ -2,6 +2,8 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "ui/MainView.hpp"
 
+#include "ui/Drawing.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -14,9 +16,6 @@
 
 namespace ui
 {
-
-// At 1x scale
-constexpr float kToolbarFontSize = 15.0f;
 
 // "RADIO 1", as in the title of the module's window
 static std::string DialLabel(const modules::IDemodulator& demodulator)
@@ -33,7 +32,7 @@ MainView::MainView(const platform::Window& window, const gpu::Device& device, co
 	const modules::PanelRegistry& panels, engine::Receiver& receiver, LiveSpectrum& spectrum)
 	: _receiver(receiver), _spectrum(spectrum), _playKey("play", {{"play", bevel::icons::DrawPlay}}),
 	  _sourcePicker(window, registry, receiver), _sdrDial("sdr", "SDR"), _converterPicker(receiver),
-	  _sidebar(panels, receiver), _spectrumView(device)
+	  _sidebar(registry, panels, receiver), _spectrumView(device)
 {
 }
 
@@ -53,7 +52,7 @@ void MainView::Render(ImVec2 position, ImVec2 size)
 		const ImRect mainArea(ImVec2(origin.x, origin.y + TopBarHeight() + padding.y),
 			ImVec2(position.x + size.x - padding.x, statusBarPosition.y - padding.y));
 		ImRect viewArea = mainArea;
-		viewArea.Min.x += Sidebar::Width() + bevel::Splitter::Thickness();
+		viewArea.Min.x += _sidebar.Width();
 		RenderTopBar(mainArea);
 		ImGui::SetCursorScreenPos(mainArea.Min);
 		_sidebar.Render(mainArea.GetHeight(), viewArea);

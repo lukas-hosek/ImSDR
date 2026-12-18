@@ -5,6 +5,7 @@
 #include "modules/ModuleRegistry.hpp"
 #include "modules/demods/radio/RadioModule.hpp"
 #include "modules/panels/PanelRegistry.hpp"
+#include "modules/panels/RailIcons.hpp"
 
 #include <array>
 #include <imgui_bevel/Checkbox.hpp>
@@ -27,6 +28,7 @@ public:
 
 	std::string Title() const override;
 	std::string Summary() const override;
+	bevel::IconPainter RailIcon() const override { return icons::DrawWave; }
 	void DrawBody() override;
 	bool HasSettings() const override { return true; }
 	void DrawSettings() override;

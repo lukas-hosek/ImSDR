@@ -7,6 +7,12 @@
 #include "support/TestContext.hpp"
 #include "ui/Sidebar.hpp"
 
+#include <imgui_bevel/Icons.hpp>
+#include <imgui_bevel/Rail.hpp>
+#include <imgui_bevel/Splitter.hpp>
+#include <stdexcept>
+#include <string_view>
+
 static const engine::SourceId kFirst = {"fake", "1"};
 static const engine::SourceId kSecond = {"fake", "2"};
 static const engine::SourceId kWithoutPanel = {std::string(modules::PlayerSource::kTypeId), ""};
@@ -18,6 +24,7 @@ public:
 
 	std::string Title() const override { return "FAKE " + _source.deviceId; }
 	std::string Summary() const override { return "summary " + _source.deviceId; }
+	bevel::IconPainter RailIcon() const override { return bevel::icons::DrawCog; }
 	void DrawBody() override { ImGui::TextUnformatted(("body " + _source.deviceId).c_str()); }
 	bool HasSettings() const override { return true; }
 	void DrawSettings() override { ImGui::TextUnformatted(("settings " + _source.deviceId).c_str()); }
@@ -49,22 +56,47 @@ static modules::ModuleRegistry MakeSidebarModules(std::set<test::FakeSource*>& f
 
 struct SidebarTester
 {
-	void ClickCog() { gui.Click({kLeft + ui::Sidebar::Width() - 16, kTop + 15}); }
+	void ClickCog() { gui.Click({kLeft + kColumnWidth - 16, kSourceHeaderY}); }
+	// Down the right edge of the column, where the keys of the headings are, with the controls of open windows
+	std::vector<ImVec2> RightKeys()
+	{
+		const float x = kLeft + kColumnWidth - 18;
+		return gui.FindControls({x, kTop}, {x, kTop + height});
+	}
+	// The first row of the list that a key opened
+	ImVec2 FirstRow(ImVec2 key)
+	{
+		const std::vector<ImVec2> rows = gui.FindControls({500, key.y - 40}, {500, key.y + 40});
+		return rows.empty() ? ImVec2() : rows.front();
+	}
+	ImGuiWindow& Column() const
+	{
+		for (ImGuiWindow* const window : ImGui::GetCurrentContext()->Windows)
+		{
+			if (std::string_view(window->Name).starts_with("test/column_"))
+				return *window;
+		}
+		throw std::runtime_error("no column");
+	}
 
 	static constexpr float kLeft = 10;
 	static constexpr float kTop = 50;
+	static constexpr float kColumnWidth = 330;
+	// Under the column's heading
+	static constexpr float kSourceHeaderY = kTop + 24 + 8 + 15;
 
 	std::set<test::FakeSource*> fakes;
 	const modules::ModuleRegistry registry = MakeSidebarModules(fakes);
 	const modules::PanelRegistry panels = MakeSidebarPanels();
 	test::TestContext app;
 	engine::Receiver receiver{registry, app.context, kFirst};
-	ui::Sidebar sidebar{panels, receiver};
+	float height = 600;
+	ui::Sidebar sidebar{registry, panels, receiver};
 	test::ImGuiTester gui{[this]
 	{
 		receiver.Update();
 		ImGui::SetCursorPos({kLeft, kTop});
-		sidebar.Render(600, ImRect(400, kTop, 990, 650));
+		sidebar.Render(height, ImRect(400, kTop, 990, 650));
 	}};
 };
 
@@ -132,7 +164,7 @@ TEST(SidebarSelectsByTheHeaders)
 	modules::IDemodulator* const radio = receiver.AddDemodulator(modules::RadioModule::kTypeId);
 	tester.gui.Frame();
 	// The middle of the source's header, away from its chevron and cog
-	const ImVec2 sourceHeader(SidebarTester::kLeft + 120, SidebarTester::kTop + 15);
+	const ImVec2 sourceHeader(SidebarTester::kLeft + 120, SidebarTester::kSourceHeaderY);
 	tester.gui.Click(sourceHeader);
 	CHECK(receiver.IsSelected(receiver.Source()));
 	CHECK(receiver.SelectedDemodulator() == nullptr);
@@ -164,4 +196,129 @@ TEST(SidebarSelectsByTheHeaders)
 	tester.ClickCog();
 	CHECK(tester.gui.ReadText().contains("settings 1"));
 	CHECK(receiver.IsSelected(*radio));
+}
+
+TEST(SidebarAddsAndRemovesRadios)
+{
+	SidebarTester tester;
+	engine::Receiver& receiver = tester.receiver;
+	tester.gui.Frame();
+	// The keys of the column's heading, of the source's window and of the heading over the demodulators
+	std::vector<ImVec2> keys = tester.RightKeys();
+	CHECK_EQUAL(keys.size(), 3u);
+	if (keys.size() < 3)
+		return;
+	for (int count = 1; count <= 2; ++count)
+	{
+		tester.gui.Click(keys[2]);
+		tester.gui.Click(tester.FirstRow(keys[2]));
+		CHECK_EQUAL(receiver.Demodulators().size(), static_cast<size_t>(count));
+		CHECK(!ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup));
+	}
+	CHECK(receiver.IsSelected(*receiver.Demodulators()[1]));
+	CHECK_EQUAL(receiver.Demodulators()[1]->Number(), 2);
+
+	// The cross in the header of the first radio's window
+	keys = tester.RightKeys();
+	CHECK(keys.size() > 4);
+	tester.gui.Click(keys.at(3));
+	CHECK_EQUAL(receiver.Demodulators().size(), 1u);
+	CHECK_EQUAL(receiver.Demodulators()[0]->Number(), 2);
+	const std::string text = tester.gui.ReadText();
+	CHECK_EQUAL(text.find("Volume"), text.rfind("Volume"));
+	// The source has none
+	CHECK(text.contains("body 1"));
+}
+
+TEST(SidebarFoldsToARailThatFliesWindowsOut)
+{
+	SidebarTester tester;
+	engine::Receiver& receiver = tester.receiver;
+	receiver.AddDemodulator(modules::RadioModule::kTypeId);
+	tester.gui.Frame();
+	const float columnWidth = tester.sidebar.Width();
+	tester.gui.Click(tester.RightKeys().at(0));
+	CHECK_EQUAL(tester.sidebar.Width(), bevel::Rail::Width() + bevel::Splitter::Thickness());
+	std::string text = tester.gui.ReadText();
+	CHECK(!text.contains("body 1"));
+	CHECK(!text.contains("Volume"));
+
+	// Down the rail: the key that unfolds it, one for each window, and the add key
+	const float middle = SidebarTester::kLeft + bevel::Rail::Width() / 2;
+	std::vector<ImVec2> keys =
+		tester.gui.FindControls({middle, SidebarTester::kTop}, {middle, SidebarTester::kTop + 300});
+	CHECK_EQUAL(keys.size(), 4u);
+	if (keys.size() < 4)
+		return;
+	tester.gui.Click(keys[1]);
+	text = tester.gui.ReadText();
+	CHECK(text.contains("body 1"));
+	CHECK(receiver.IsSelected(receiver.Source()));
+	// Its cog opens the settings beside it, and it stays
+	const std::vector<ImVec2> cogs = tester.gui.FindControls({690, keys[1].y - 40}, {690, keys[1].y + 40});
+	CHECK(!cogs.empty());
+	if (!cogs.empty())
+		tester.gui.Click(cogs.front());
+	text = tester.gui.ReadText();
+	CHECK(text.contains("settings 1"));
+	CHECK(text.contains("body 1"));
+	tester.gui.Key(ImGuiKey_Escape);
+
+	// The radio's key flies the radio out, and selects it
+	tester.gui.Click(keys[2]);
+	text = tester.gui.ReadText();
+	CHECK(text.contains("Volume"));
+	CHECK(!text.contains("body 1"));
+	CHECK(receiver.IsSelected(*receiver.Demodulators()[0]));
+	// A click outside closes it
+	tester.gui.Click({800, 640});
+	CHECK(!tester.gui.ReadText().contains("Volume"));
+
+	// The add key adds a radio, which gets a key too
+	tester.gui.Click(keys[3]);
+	tester.gui.Click(tester.FirstRow(keys[3]));
+	CHECK_EQUAL(receiver.Demodulators().size(), 2u);
+	keys = tester.gui.FindControls({middle, SidebarTester::kTop}, {middle, SidebarTester::kTop + 300});
+	CHECK_EQUAL(keys.size(), 5u);
+
+	// Unfolded, it is as wide as before
+	tester.gui.Click(keys.at(0));
+	CHECK_EQUAL(tester.sidebar.Width(), columnWidth);
+	CHECK(tester.gui.ReadText().contains("body 1"));
+}
+
+TEST(SidebarWidthIsSetWithTheSplitter)
+{
+	SidebarTester tester;
+	const float splitter = SidebarTester::kLeft + SidebarTester::kColumnWidth + bevel::Splitter::Thickness() / 2;
+	const float y = SidebarTester::kTop + 300;
+	CHECK_EQUAL(tester.sidebar.Width(), SidebarTester::kColumnWidth + bevel::Splitter::Thickness());
+	tester.gui.MoveTo({splitter, y});
+	tester.gui.Press();
+	tester.gui.MoveTo({splitter + 100, y});
+	tester.gui.Release();
+	CHECK_EQUAL(tester.sidebar.Width(), SidebarTester::kColumnWidth + 100 + bevel::Splitter::Thickness());
+	// Between limits
+	tester.gui.MoveTo({splitter + 100, y});
+	tester.gui.Press();
+	tester.gui.MoveTo({splitter + 600, y});
+	CHECK_EQUAL(tester.sidebar.Width(), 600 + bevel::Splitter::Thickness());
+	tester.gui.MoveTo({0, y});
+	tester.gui.Release();
+	CHECK_EQUAL(tester.sidebar.Width(), 300 + bevel::Splitter::Thickness());
+}
+
+TEST(SidebarShowsARadioThatIsAddedToAFullColumn)
+{
+	SidebarTester tester;
+	tester.height = 300;
+	tester.receiver.AddDemodulator(modules::RadioModule::kTypeId);
+	tester.gui.Frame();
+	tester.gui.Frame();
+	CHECK_EQUAL(tester.Column().Scroll.y, 0.0f);
+	tester.receiver.AddDemodulator(modules::RadioModule::kTypeId);
+	tester.gui.Frame();
+	tester.gui.Frame();
+	CHECK(tester.Column().Scroll.y > 0);
+	CHECK_EQUAL(tester.Column().Scroll.y, tester.Column().ScrollMax.y);
 }

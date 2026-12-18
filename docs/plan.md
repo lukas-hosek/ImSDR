@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** 19 of 36 steps done. Next step: 5.1.
+**Progress:** 20 of 36 steps done. Next step: 5.2.
 
 ## Rules for the work
 
@@ -95,7 +95,7 @@ At the end, a file plays with a live spectrum and waterfall.
 
 ## Part 5: Main window
 
-- [ ] **5.1 Sidebar.** SidePanel, Section and Rail in imgui-bevel, and the existing Splitter; adding and removing radios, collapsed mode, overfull column (plates A, B, H). `DockWindow` is the window of one module since step 3.3.
+- [x] **5.1 Sidebar.** SidePanel, Section and Rail in imgui-bevel, and the existing Splitter; adding and removing radios, collapsed mode, overfull column (plates A, B, H). `DockWindow` is the window of one module since step 3.3.
 - [ ] **5.2 Engine rules.** Span rules, tunable range, numbering, closing modules in the background.
   *Check:* engine tests without a window for every case in `interfaces.md`.
 - [ ] **5.3 Transport bar.** ScrubBar, Play, Stop, loop, time readout; the player's popover with the file's samples, rate and centre (plate C).
@@ -193,6 +193,13 @@ Made while planning, where the canvas leaves something open:
 | The bands lie over the spectrum's level labels, but the labels take the mouse first | Only a band at the far left edge meets them |
 | A band moves only once the mouse has gone ImGui's drag threshold, 6 px | A click must only select, also a band off its grid, which the grid would move |
 | FrequencyDial got a state Empty, with dashes for the digits | The decisions want DEMOD and dashes while no band is selected |
+| The + key's list shows only the kinds of demodulator that exist, Radio for now | Plate A also shows LRPT, HRPT and LRIT greyed out as "later", which a user can do nothing with |
+| The sidebar is 300 to 600 px wide, 330 by default | The radio's mode keys need 300; the plates give 330 |
+| A window flown out of the rail has the keys of its header but not ×, and is 310 px wide | As plate B; the rail can't remove a module |
+| A rail key selects its module, and shows the title as a tooltip | The canvas's own prototype selects it; the rail's icons alone don't tell the radios apart well |
+| A click on the sidebar's scrollbar beside the thumb brings the thumb's middle there | As ImGui's own scrollbars do |
+| A radio added to a full column is scrolled into view | It would otherwise appear out of sight at the end |
+| The source's rail key is the antenna also for the player | The canvas has only the live source's; it stands for the source's window |
 
 ## Checks for the user
 

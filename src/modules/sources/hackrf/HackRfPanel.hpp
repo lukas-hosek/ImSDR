@@ -5,6 +5,7 @@
 #include "modules/ModuleRegistry.hpp"
 #include "modules/panels/DecimationKeys.hpp"
 #include "modules/panels/PanelRegistry.hpp"
+#include "modules/panels/RailIcons.hpp"
 #include "modules/sources/hackrf/HackRfSource.hpp"
 
 #include <imgui_bevel/ComboBox.hpp>
@@ -25,6 +26,7 @@ public:
 
 	std::string Title() const override { return "HACKRF ONE"; }
 	std::string Summary() const override;
+	bevel::IconPainter RailIcon() const override { return icons::DrawAntenna; }
 	void DrawBody() override;
 	bool HasSettings() const override { return true; }
 	void DrawSettings() override;

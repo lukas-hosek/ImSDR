@@ -43,6 +43,8 @@ add_library(imgui_bevel STATIC
 	src/Form.cpp
 	src/Popover.cpp
 	src/DockWindow.cpp
+	src/SidePanel.cpp
+	src/Rail.cpp
 	src/EtchedPanel.cpp
 	src/Splitter.cpp
 	src/FrequencyDial.cpp

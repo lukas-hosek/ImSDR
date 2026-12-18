@@ -13,6 +13,15 @@ constexpr float kDashLength = 4.0f; // at 1x scale
 
 float Scaled(float size) { return std::round(size * bevel::DpiScale()); }
 
+void DrawCell(const ImRect& row, float left, ImU32 color, std::string_view text)
+{
+	const float top = std::floor(row.GetCenter().y - ImGui::GetFontSize() / 2);
+	ImGui::GetWindowDrawList()->AddText(
+		ImVec2(std::floor(left), top), color, text.data(), text.data() + text.size());
+}
+
+float TextWidth(std::string_view text) { return ImGui::CalcTextSize(text.data(), text.data() + text.size()).x; }
+
 void DrawDashedLine(ImDrawList* draw, ImVec2 start, float length, bool isVertical, ImU32 color)
 {
 	const float edge = bevel::Bevel::EdgeWidth();

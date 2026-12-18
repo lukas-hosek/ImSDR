@@ -28,7 +28,9 @@
 #include <imgui_bevel/NumberField.hpp>
 #include <imgui_bevel/Popover.hpp>
 #include <imgui_bevel/PushButton.hpp>
+#include <imgui_bevel/Rail.hpp>
 #include <imgui_bevel/SegmentedControl.hpp>
+#include <imgui_bevel/SidePanel.hpp>
 #include <imgui_bevel/Splitter.hpp>
 #include <imgui_bevel/StopSlider.hpp>
 #include <imgui_bevel/Style.hpp>
@@ -139,6 +141,7 @@ private:
 	void RenderFrame(float deltaSeconds);
 	void RenderToolbar();
 	void RenderSettings();
+	void RenderDock();
 	void RenderOutput();
 	void RenderWave(float deltaSeconds);
 	void RenderLog();
@@ -158,7 +161,13 @@ private:
 	bevel::Checkbox _dialLock{"diallock"};
 	bevel::StopSlider _speed{"speed", true};
 	bevel::PushButton _reset{"Reset"};
+	bevel::SidePanel _dock{"dock"};
+	bevel::KeyGroup _addKey{"add", {{.label = {}, .icon = bevel::icons::DrawPlus}}};
 	bevel::DockWindow _output{"output"};
+	bevel::Rail _rail{"rail"};
+	bevel::KeyGroup _railKeys{"windows", {{.label = {}, .icon = bevel::icons::DrawCog}}};
+	bevel::Popover _flyout{"flyout", kDockWidth};
+	bevel::KeyGroup _noKeys{"nokeys", {}};
 	bevel::NumberField _gainField{"gain"};
 	bevel::TextField _nameField{"name"};
 	std::string _outputName;
@@ -174,6 +183,7 @@ private:
 	double _gain = 0.0;
 	bool _isOutputSelected = false;
 	bool _outputOpen = true;
+	bool _isDockFolded = false;
 	// The wave's part of the height that both panes have together
 	float _waveShare = kWaveShare;
 	// Where the wave starts, in cycles
@@ -290,7 +300,7 @@ void Demo::RenderFrame(float deltaSeconds)
 		{
 			bevel::EtchedPanel pane("wave", ImVec2(0.0f, waveHeight));
 			RenderToolbar();
-			RenderOutput();
+			RenderDock();
 			ImGui::SameLine();
 			RenderWave(deltaSeconds);
 		}
@@ -398,34 +408,57 @@ void Demo::RenderSettings()
 		Log(_wave.Describe());
 }
 
-void Demo::RenderOutput()
+void Demo::RenderDock()
 {
-	using bevel::Form;
-	// The column that the window is docked in
-	if (ImGui::BeginChild("dock", ImVec2(kDockWidth * bevel::DpiScale(), 0.0f)))
+	float height = ImGui::GetContentRegionAvail().y;
+	if (_isDockFolded)
 	{
-		if (_output.Begin("OUTPUT", std::format("{:+g} dB", _gain).c_str(), _outputOpen, 0, _isOutputSelected))
+		// Folded, the window flies out of the rail beside it
+		_railKeys.SetVertical(true);
+		_rail.Begin(height, _isDockFolded);
+		if (_rail.Keys(_railKeys, _flyout.IsOpen() ? 1u : 0u) == 0)
+			_flyout.Open();
+		ImVec2 anchor = _railKeys.KeyRect(0).GetCenter();
+		ImRect area(ImGui::GetWindowPos() + ImVec2(bevel::Rail::Width() + bevel::Splitter::Thickness(), 0.0f),
+			ImGui::GetMainViewport()->WorkPos + ImGui::GetMainViewport()->WorkSize);
+		if (_flyout.Begin(area, bevel::PopoverEdge::Left, anchor, bevel::PopoverHint::Bottom))
 		{
-			Form::Row("Name", kDockLabelColumn);
-			if (_nameField.Render(_outputName, "Speakers"))
-				Log("Name: " + _outputName);
-			Form::Row("Gain", kDockLabelColumn);
-			if (_gainField.Render(_gain, -kMaxGain, kMaxGain))
-				Log(std::format("Gain: {:+g} dB", _gain));
-			Form::Row("Level", kDockLabelColumn);
-			float peak =
-				_running ? std::abs(WaveValue(_phase)) * std::pow(10.0f, static_cast<float>(_gain) / 20.0f) : 0.0f;
-			float decibels = 20.0f * std::log10(std::max(peak, 1e-6f));
-			float shown = 1.0f + decibels / kMeterRange;
-			_levelMeter.Render(shown - 3.0f / kMeterRange, shown);
-			Form::Caption("The gain in dB. Too much clips the signal.");
+			bevel::Form::Section("OUTPUT", _noKeys);
+			RenderOutput();
+			_flyout.End();
 		}
+		_rail.End();
+		return;
+	}
+	if (_dock.Begin("DOCK", ImVec2(kDockWidth * bevel::DpiScale(), height), _isDockFolded))
+	{
+		if (_dock.Section("WINDOWS", _addKey) == 0)
+			Log("Add a window");
+		if (_output.Begin("OUTPUT", std::format("{:+g} dB", _gain).c_str(), _outputOpen, 0, _isOutputSelected))
+			RenderOutput();
 		_output.End();
 		// A click on the header selects the window, and another one unselects it
 		if (_output.IsHeaderClicked())
 			_isOutputSelected = !_isOutputSelected;
 	}
-	ImGui::EndChild();
+	_dock.End();
+}
+
+void Demo::RenderOutput()
+{
+	using bevel::Form;
+	Form::Row("Name", kDockLabelColumn);
+	if (_nameField.Render(_outputName, "Speakers"))
+		Log("Name: " + _outputName);
+	Form::Row("Gain", kDockLabelColumn);
+	if (_gainField.Render(_gain, -kMaxGain, kMaxGain))
+		Log(std::format("Gain: {:+g} dB", _gain));
+	Form::Row("Level", kDockLabelColumn);
+	float peak = _running ? std::abs(WaveValue(_phase)) * std::pow(10.0f, static_cast<float>(_gain) / 20.0f) : 0.0f;
+	float decibels = 20.0f * std::log10(std::max(peak, 1e-6f));
+	float shown = 1.0f + decibels / kMeterRange;
+	_levelMeter.Render(shown - 3.0f / kMeterRange, shown);
+	Form::Caption("The gain in dB. Too much clips the signal.");
 }
 
 void Demo::RenderWave(float deltaSeconds)
