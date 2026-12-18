@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "engine/Receiver.hpp"
+
+#include "engine/SavedFrequency.hpp"
 #include "modules/SettingsJson.hpp"
 
 #include <algorithm>
@@ -22,9 +24,6 @@ namespace engine
 {
 
 using modules::StateUse;
-
-// What the dials can show, in Hz. A converter can make the RF negative. Anything beyond is a damaged file.
-constexpr double kHighestSavedFrequency = 99'999'999'999;
 
 struct SavedSource
 {
@@ -70,8 +69,6 @@ static void LoadModuleState(modules::IModule& module, const glz::raw_json& setti
 	if (const std::expected<void, std::string> result = module.LoadState(settings.str, StateUse::Session); !result)
 		problems.push_back(std::format("The settings of {} can't be read: {}", module.Label(), result.error()));
 }
-
-static double LimitSavedFrequency(double hz) { return std::clamp(hz, -kHighestSavedFrequency, kHighestSavedFrequency); }
 
 std::string Receiver::SaveState() const
 {
@@ -149,12 +146,12 @@ std::vector<std::string> Receiver::LoadState(std::string_view json)
 			tunable->SetCenter(LimitSavedFrequency(state.frequency), Converter());
 		demodulator->SetInput(&_source->DspStream());
 		if (state.isSelected)
-			_selected = demodulator;
+			MakeSelected(*demodulator);
 	}
 	LoadModuleState(_recorder, saved->recorder.settings, problems);
 	_recorder.SetCenter(LimitSavedFrequency(saved->recorder.sliceFrequency), Converter());
 	if (saved->recorder.isSelected)
-		_selected = &_recorder;
+		MakeSelected(_recorder);
 	return problems;
 }
 

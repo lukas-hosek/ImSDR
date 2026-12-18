@@ -44,7 +44,7 @@ private:
 	IPanelHost& _host;
 	bevel::KeyGroup _captureKeys{"capture", {{"Full"}, {"Slice"}}};
 	bevel::NumberField _centerField{"center"};
-	bevel::KeyGroup _widthKeys{"width", {{"250k"}, {"500k"}, {"1M"}, {"2M"}, {"4M"}}}; // kSliceWidths
+	bevel::KeyGroup _widthKeys; // kSliceWidths
 	bevel::LevelMeter _diskMeter{0};
 	bevel::ComboBox _formatList{"format"};
 	RecordingRows _recordingRows;

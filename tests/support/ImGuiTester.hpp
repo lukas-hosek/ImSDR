@@ -7,6 +7,7 @@
 #include <cmath>
 #include <functional>
 #include <imgui.h>
+#include <imgui_bevel/Bevel.hpp>
 #include <imgui_bevel/DefaultFonts.hpp>
 #include <imgui_bevel/Style.hpp>
 #include <imgui_internal.h>
@@ -199,6 +200,14 @@ public:
 			}
 		}
 		return extent;
+	}
+
+	// The row of a list that is tinted as the one picked last, -1 without one
+	static int MarkedRow(const ImRect& list, float rowHeight)
+	{
+		const ImU32 tint = bevel::WithAlpha(bevel::GetStyle().colors.accent, bevel::kListSelectedAlpha);
+		const ImRect marked = Extent(tint, list);
+		return marked.Min.y < marked.Max.y ? static_cast<int>((marked.GetCenter().y - list.Min.y) / rowHeight) : -1;
 	}
 
 private:

@@ -4,6 +4,7 @@
 
 #include "gpu/Waterfall.hpp"
 #include "ui/BandOverlay.hpp"
+#include "ui/BookmarkTags.hpp"
 #include "ui/FrequencyAxis.hpp"
 #include "ui/ImGuiImage.hpp"
 
@@ -46,9 +47,10 @@ struct SpectrumViewActions
 {
 	std::optional<double> sdrCenter; // Hz, RF, while the user drags the picture with the right button
 	std::optional<BandAction> band;
+	std::optional<size_t> bookmark; // the index of the tag that was clicked
 };
 
-// The spectrum, its axes, the waterfall and the bands of the modules
+// The spectrum, its axes, the waterfall, the bands of the modules and the bookmarks
 class SpectrumView final
 {
 public:
@@ -56,7 +58,8 @@ public:
 
 	// At the cursor. span is what the source receives now; the trace and the waterfall may still be older.
 	[[nodiscard]] SpectrumViewActions Render(ImVec2 size, const gpu::SpectrumRange& span,
-		const gpu::SpectrumLine& trace, gpu::Waterfall& waterfall, std::span<const BandMarker> bands);
+		const gpu::SpectrumLine& trace, gpu::Waterfall& waterfall, std::span<const BandMarker> bands,
+		std::span<const BookmarkTag> bookmarks);
 
 	// As of the last frame
 	[[nodiscard]] float WaterfallRows() const { return _waterfallRows; }
@@ -82,6 +85,7 @@ private:
 	bevel::Splitter _splitter{"split", bevel::SplitAxis::Horizontal};
 	float _waterfallRows = 0;
 	BandOverlay _bandOverlay;
+	BookmarkTags _bookmarkTags;
 	// Both as the drag of a limit began, because it changes the scale of the axis
 	float _draggedFromLevel = 0;
 	float _dragDbPerPixel = 0;

@@ -164,6 +164,7 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 - A band can be wider than the whole span: 2 MS/s decimated by 16 leaves 125 kHz, less than any WFM filter. The radio is then silent and its summary says why. A slice that doesn't fit can't be recorded.
 - The HackRF doesn't say which sample is the first on a new frequency. Around a retune, up to one USB transfer of samples may be marked with the wrong one: 6.5 ms at 20 MS/s, 65 ms at 2 MS/s.
 - Bookmarks store the band in absolute RF and the module's state, and nothing about the converter. Applying one to a radio changes only what belongs to the signal; label, volume and recording settings stay.
+- The spectrum shows a bookmark as a tag at the bottom, with its name, which applies it with a click. Where it lies on a band, it gets the mouse first. Tags in the outer 2 % of the view aren't drawn, as they would reach too far beyond its edge.
 
 ## Recording
 
@@ -356,9 +357,18 @@ The states of the view, the receiver and each module are embedded as they are, a
 
 At the first start, and when the receiver's part can't be read, there is one radio. A file named on the command line replaces the session's source.
 
+### Bookmarks
+
+`engine::BookmarkStore` keeps all bookmarks of the user in a file of their own, `bookmarks.json`, and replaces it with every change. So a crash loses none, and a damaged session can't take them along. There are two kinds:
+
+- **Signals**, for the spectrum, in the order in which they were added: a radio, a slice or only the centre frequency ("Baseband"), each with its name, a description for the list such as "Radio · WFM", its band and the module's state.
+- **Places in recordings**, for the player, kept by the path of the recording and in the order of time. A place is a fraction of the recording's length, so it stays right if the user corrects the sample rate. The recordings themselves aren't changed.
+
+Each bookmark is parsed on its own, as in the session. One that can't be read is left out and told on stderr, and the file is copied to `bookmarks.json.broken`, because the next change replaces it. If the file can't be written, the status bar says so until a change is saved.
+
 ## Files on disk
 
-- App state: `$XDG_CONFIG_HOME/imsdr/`, by default `~/.config/imsdr/`, which `platform::ConfigFolder()` knows. `session.json` is replaced through a second file (`io::ReplaceTextFile()`), so it is never half written
+- App state: `$XDG_CONFIG_HOME/imsdr/`, by default `~/.config/imsdr/`, which `platform::ConfigFolder()` knows. `session.json` and `bookmarks.json` are replaced through a second file (`io::ReplaceOwnFile()`), so they are never half written
 - Default recording folder: `~/ImSDR/Recordings`, made when the first recording begins. `platform::DefaultRecordingFolder()` has it, with the home folder that SDL gives
 - `cmake --install` puts the binary in `bin/`, the launcher's entry `data/imsdr.desktop` in `share/applications/` and the icon `data/imsdr.svg` in `share/icons/hicolor/scalable/apps/`. The entry finds the window by its class, `imsdr`, the app id that `platform::Window` gives SDL.
 - The window's own icon is drawn by `platform::RenderAppIcon` from the same strokes as the SVG, so no image library is needed; a test keeps the two the same. X11 gets it at 64 px, which the window manager scales, Wayland at 16 to 128 px to choose from.

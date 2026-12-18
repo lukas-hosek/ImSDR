@@ -26,6 +26,9 @@ void DrawCross(ImDrawList* draw, const ImRect& key, ImU32 color);
 // For recording: a dot, and a ring for a recording that waits to begin
 void DrawRecord(ImDrawList* draw, const ImRect& key, ImU32 color);
 void DrawRecordRing(ImDrawList* draw, const ImRect& key, ImU32 color);
+// For a list of bookmarks, and for adding one
+void DrawBookmark(ImDrawList* draw, const ImRect& key, ImU32 color);
+void DrawBookmarkPlus(ImDrawList* draw, const ImRect& key, ImU32 color);
 // For folding a panel at the left edge, and for unfolding it
 void DrawChevronsLeft(ImDrawList* draw, const ImRect& key, ImU32 color);
 void DrawChevronsRight(ImDrawList* draw, const ImRect& key, ImU32 color);

@@ -27,7 +27,16 @@ static std::string SampleRateText(double rate)
 	return rate >= 1e6 ? std::format("{:.4g} MS/s", rate / 1e6) : std::format("{:.4g} kS/s", rate / 1e3);
 }
 
-BasebandPanel::BasebandPanel(BasebandRecorder& recorder, IPanelHost& host) : _recorder(recorder), _host(host)
+static std::vector<bevel::KeySpec> MakeSliceWidthKeys()
+{
+	std::vector<bevel::KeySpec> keys;
+	for (const int width : kSliceWidths)
+		keys.push_back({SliceWidthName(width)});
+	return keys;
+}
+
+BasebandPanel::BasebandPanel(BasebandRecorder& recorder, IPanelHost& host)
+	: _recorder(recorder), _host(host), _widthKeys("width", MakeSliceWidthKeys())
 {
 	_centerField.SetUnit("MHz");
 }

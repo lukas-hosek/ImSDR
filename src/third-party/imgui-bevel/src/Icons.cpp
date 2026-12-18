@@ -33,6 +33,16 @@ void DrawChevrons(ImDrawList* draw, const ImRect& key, ImU32 color, float direct
 	}
 }
 
+// A ribbon with a notch at its bottom
+void DrawRibbon(ImDrawList* draw, ImVec2 centre, float halfWidth, float scale, ImU32 color)
+{
+	const std::array<ImVec2, 5> points{ImVec2(-halfWidth, -6.0f), ImVec2(halfWidth, -6.0f), ImVec2(halfWidth, 6.0f),
+		ImVec2(0.0f, 2.5f), ImVec2(-halfWidth, 6.0f)};
+	for (const ImVec2& point : points)
+		draw->PathLineTo(centre + point * scale);
+	draw->PathFillConcave(color);
+}
+
 } // namespace
 
 float IconScale(const ImRect& key) { return (key.GetHeight() - kRoomAroundFont * DpiScale()) / kDesignFontSize; }
@@ -113,6 +123,22 @@ void DrawRecordRing(ImDrawList* draw, const ImRect& key, ImU32 color)
 {
 	float scale = IconScale(key);
 	draw->AddCircle(key.GetCenter(), 2.6f * scale, color, 0, 1.4f * scale);
+}
+
+void DrawBookmark(ImDrawList* draw, const ImRect& key, ImU32 color)
+{
+	DrawRibbon(draw, key.GetCenter(), 4.0f, IconScale(key), color);
+}
+
+void DrawBookmarkPlus(ImDrawList* draw, const ImRect& key, ImU32 color)
+{
+	float scale = IconScale(key);
+	ImVec2 centre = key.GetCenter();
+	DrawRibbon(draw, centre + ImVec2(-2.5f, 0.0f) * scale, 3.5f, scale, color);
+	ImVec2 plus = centre + ImVec2(5.0f, -2.0f) * scale;
+	constexpr float kPlusLineWidth = 1.6f;
+	draw->AddLine(plus - ImVec2(3.0f, 0.0f) * scale, plus + ImVec2(3.0f, 0.0f) * scale, color, kPlusLineWidth * scale);
+	draw->AddLine(plus - ImVec2(0.0f, 3.0f) * scale, plus + ImVec2(0.0f, 3.0f) * scale, color, kPlusLineWidth * scale);
 }
 
 void DrawChevronsLeft(ImDrawList* draw, const ImRect& key, ImU32 color) { DrawChevrons(draw, key, color, 1.0f); }

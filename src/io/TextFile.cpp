@@ -54,4 +54,20 @@ std::expected<void, std::string> ReplaceTextFile(const std::filesystem::path& pa
 	return {};
 }
 
+std::expected<void, std::string> ReplaceOwnFile(const std::filesystem::path& path, std::string_view text)
+{
+	std::error_code ignored; // Writing fails then, and tells why
+	std::filesystem::create_directories(path.parent_path(), ignored);
+	return ReplaceTextFile(path, text);
+}
+
+std::filesystem::path KeepBrokenCopy(const std::filesystem::path& path)
+{
+	std::filesystem::path copy = path;
+	copy += ".broken";
+	std::error_code error;
+	std::filesystem::copy_file(path, copy, std::filesystem::copy_options::overwrite_existing, error);
+	return error ? std::filesystem::path() : copy;
+}
+
 } // namespace io

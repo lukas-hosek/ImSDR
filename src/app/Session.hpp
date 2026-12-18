@@ -28,9 +28,7 @@ public:
 	// Without a file, as at the first start, the session is empty
 	std::expected<Session, std::string> Load() const;
 	std::expected<void, std::string> Save(const Session& session) const;
-	// Beside the file, for one that couldn't be read completely: the next Save() would lose the rest of it. Returns
-	// where the copy is, empty if it can't be made.
-	std::filesystem::path KeepCopy() const;
+	const std::filesystem::path& Path() const { return _path; }
 
 private:
 	const std::filesystem::path _path;

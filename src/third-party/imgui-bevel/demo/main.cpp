@@ -2,8 +2,9 @@
 // imgui-bevel - copyright (c) 2026 Lukas Hosek
 //
 // The demo: every control in one window. A toolbar drives a waveform and ends in a theme picker, a settings popover
-// edits the wave, a docked window beside it has a level meter, and a list of plain ImGui rows logs each change, to show
-// ApplyImGuiColors() too. Besides the library's themes, it registers one of its own, Teal.
+// edits the wave, a docked window beside it has a level meter, the take under the wave has a list of marks, and a list
+// of plain ImGui rows logs each change, to show ApplyImGuiColors() too. Besides the library's themes, it registers one
+// of its own, Teal.
 //
 //     imgui_bevel_demo [--theme NAME]
 #include <GLFW/glfw3.h>
@@ -19,6 +20,7 @@
 #include <imgui_bevel/ComboBox.hpp>
 #include <imgui_bevel/DefaultFonts.hpp>
 #include <imgui_bevel/DockWindow.hpp>
+#include <imgui_bevel/EditableList.hpp>
 #include <imgui_bevel/EtchedPanel.hpp>
 #include <imgui_bevel/Form.hpp>
 #include <imgui_bevel/FrequencyDial.hpp>
@@ -81,7 +83,6 @@ constexpr std::array<float, 4> kSpeeds{0.25f, 0.5f, 1.0f, 2.0f};
 constexpr int kMaxCycles = 8;
 // The take under the wave: a timeline that runs with the wave, with a few marked moments
 constexpr double kTakeSeconds = 90.0;
-constexpr std::array<double, 3> kTakeMarkers{21.0, 47.5, 70.0};
 constexpr int kTakeEnvelopePoints = 300;
 
 // A dark theme of the demo's own, registered beside the library's: a Palette names only what it changes from Navy
@@ -123,6 +124,13 @@ std::optional<size_t> ThemeFromArguments(std::span<char* const> arguments)
 
 } // namespace
 
+// A place in the take that the user named
+struct Mark
+{
+	double seconds;
+	std::string name;
+};
+
 // What the settings popover edits. The defaults are what Reset restores.
 struct WaveSettings
 {
@@ -162,6 +170,11 @@ private:
 		StopKey,
 		EjectKey,
 	};
+	enum MarkKey
+	{
+		AddMarkKey,
+		MarksKey,
+	};
 
 	void ApplyTheme();
 	void RenderFrame(float deltaSeconds);
@@ -171,6 +184,9 @@ private:
 	void RenderOutput();
 	void RenderWave(float deltaSeconds);
 	void RenderTake(float deltaSeconds);
+	// The keys and the list of the take's marks. area is where the list opens, above the take.
+	void RenderMarks(const ImRect& area);
+	void Apply(const bevel::EditableListAction& action);
 	// The take's row under the wave, at the current font
 	[[nodiscard]] static float TakeHeight();
 	void RenderLog();
@@ -206,9 +222,16 @@ private:
 	bevel::KeyGroup _takeKeys{"takekeys",
 		{{"start", bevel::icons::DrawToStart}, {"stop", bevel::icons::DrawStop}, {"eject", bevel::icons::DrawEject}}};
 	bevel::ScrubBar _take{"take"};
+	bevel::KeyGroup _markKeys{
+		"markkeys", {{"add a mark", bevel::icons::DrawBookmarkPlus}, {"marks", bevel::icons::DrawBookmark}}};
+	bevel::Popover _markPopover{"marks", kPopoverWidth};
+	bevel::EditableList _markList{"marks", {.key = 52.0f, .value = 50.0f, .note = 60.0f}};
 	bevel::Popover _ejectedDialog{"ejected", 320.0f};
 	bevel::PushButton _ejectedOk{"OK"};
 	std::vector<float> _takeEnvelope = TakeEnvelope();
+
+	// The last one was set before the take was cut
+	std::vector<Mark> _marks{{21.0, "First chorus"}, {47.5, "Bridge"}, {70.0, "Last chorus"}, {104.0, "Encore"}};
 
 	size_t _themeIndex;
 	int _waveIndex = 0;
@@ -572,6 +595,70 @@ void Demo::RenderWave(float deltaSeconds)
 	draw->AddPolyline(points.data(), static_cast<int>(points.size()), colors.accent, ImDrawFlags_None, lineWidth);
 }
 
+void Demo::RenderMarks(const ImRect& area)
+{
+	int clicked = _markKeys.Render(_markPopover.IsOpen() ? 1u << MarksKey : 0u);
+	if (clicked == AddMarkKey)
+	{
+		auto after = std::ranges::upper_bound(_marks, _takePosition, {}, &Mark::seconds);
+		auto added = _marks.insert(after, Mark{_takePosition, "Mark at " + bevel::ScrubBar::FormatTime(_takePosition)});
+		_markList.StartRenaming(static_cast<size_t>(added - _marks.begin()));
+	}
+	if (clicked >= 0)
+		_markPopover.Open();
+	if (int hovered = _markKeys.HoveredKey(); hovered >= 0)
+		ImGui::SetTooltip("%s", hovered == AddMarkKey ? "Mark this place" : "Marks");
+
+	ImVec2 anchor = _markKeys.KeyRect(MarksKey).GetCenter();
+	if (!_markPopover.Begin(area, bevel::PopoverEdge::Bottom, anchor, bevel::PopoverHint::Right))
+	{
+		if (std::optional<bevel::EditableListAction> renamed = _markList.FinishRenaming())
+			Apply(*renamed);
+		return;
+	}
+	bevel::Form::Section(std::format("MARKS · {}", _marks.size()).c_str());
+	std::vector<bevel::EditableRow> rows;
+	for (const Mark& mark : _marks)
+	{
+		bool isInTake = mark.seconds <= kTakeSeconds;
+		float place = static_cast<float>(std::min(mark.seconds / kTakeSeconds, 1.0));
+		float level = _takeEnvelope[static_cast<size_t>(place * static_cast<float>(_takeEnvelope.size() - 1))];
+		rows.push_back({
+			.name = mark.name,
+			.key = bevel::ScrubBar::FormatTime(mark.seconds),
+			.value = isInTake ? std::format("{:.0f} %", level * 100.0f) : "",
+			.note = isInTake ? "" : "cut off",
+			.enabled = isInTake,
+			.tooltip = isInTake ? "" : "The take is shorter",
+		});
+	}
+	if (std::optional<bevel::EditableListAction> action = _markList.Render(rows))
+		Apply(*action);
+	bevel::Form::Rule();
+	bevel::Form::Caption("Click to jump · double-click to rename");
+	_markPopover.End();
+}
+
+void Demo::Apply(const bevel::EditableListAction& action)
+{
+	Mark& mark = _marks[action.row];
+	switch (action.kind)
+	{
+	case bevel::EditableListAction::Kind::Click:
+		_takePosition = mark.seconds;
+		Log("Take: " + mark.name);
+		break;
+	case bevel::EditableListAction::Kind::Rename:
+		Log(std::format("{} is now {}", mark.name, action.name));
+		mark.name = action.name;
+		break;
+	case bevel::EditableListAction::Kind::Remove:
+		Log("Removed " + mark.name);
+		_marks.erase(_marks.begin() + static_cast<std::ptrdiff_t>(action.row));
+		break;
+	}
+}
+
 float Demo::TakeHeight() { return std::max(bevel::KeyGroup::Height(), bevel::ScrubBar::Height()); }
 
 void Demo::RenderTake(float deltaSeconds)
@@ -620,17 +707,27 @@ void Demo::RenderTake(float deltaSeconds)
 	if (int hovered = _takeKeys.HoveredKey(); hovered >= 0)
 		ImGui::SetTooltip("%s", kTakeTooltips[static_cast<size_t>(hovered)]);
 
+	ImVec2 markKeysAt(origin.x + _takeKeys.Width() + gap, topFor(bevel::KeyGroup::Height()));
+	ImGui::SetCursorScreenPos(markKeysAt);
+	RenderMarks(ImRect(viewport->WorkPos, ImVec2(viewport->WorkPos.x + viewport->WorkSize.x, markKeysAt.y - gap)));
+
 	// The time keeps its width, so that the bar doesn't move with its digits
 	std::string length = bevel::ScrubBar::FormatTime(kTakeSeconds);
 	std::string time = bevel::ScrubBar::FormatTime(_takePosition) + " / " + length;
-	float left = origin.x + _takeKeys.Width() + gap;
+	float left = markKeysAt.x + _markKeys.Width() + gap;
 	ImGui::SetCursorScreenPos(ImVec2(left, topFor(ImGui::GetFontSize())));
 	ImGui::TextUnformatted(time.c_str());
 	left += ImGui::CalcTextSize((length + " / " + length).c_str()).x + gap;
 
 	ImGui::SetCursorScreenPos(ImVec2(left, topFor(bevel::ScrubBar::Height())));
 	ImGui::SetNextItemWidth(std::max(0.0f, right - left));
-	if (_take.Render(_takePosition, kTakeSeconds, _takeEnvelope, kTakeMarkers))
+	std::vector<double> markers;
+	for (const Mark& mark : _marks)
+	{
+		if (mark.seconds <= kTakeSeconds)
+			markers.push_back(mark.seconds);
+	}
+	if (_take.Render(_takePosition, kTakeSeconds, _takeEnvelope, markers))
 		_phase = std::fmod(static_cast<float>(_takePosition) * kSpeeds[_wave.speedIndex], 1.0f);
 	if (ImGui::IsItemDeactivated())
 		Log("Take: " + bevel::ScrubBar::FormatTime(_takePosition));

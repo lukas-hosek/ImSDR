@@ -3,6 +3,7 @@
 #include "app/App.hpp"
 
 #include "base/Paths.hpp"
+#include "io/TextFile.hpp"
 #include "modules/demods/radio/RadioPanel.hpp"
 #include "modules/recorder/BasebandPanel.hpp"
 #include "modules/sources/hackrf/HackRfPanel.hpp"
@@ -60,6 +61,18 @@ static Session LoadSession(const SessionFile& file, std::vector<std::string>& pr
 	return {};
 }
 
+// content: what the file has, such as "session". Writing it again would lose what couldn't be read.
+static void ReportProblems(
+	const std::vector<std::string>& problems, const std::filesystem::path& file, const char* content)
+{
+	if (problems.empty())
+		return;
+	for (const std::string& problem : problems)
+		std::fprintf(stderr, "imsdr: %s\n", problem.c_str());
+	if (const std::filesystem::path copy = io::KeepBrokenCopy(file); !copy.empty())
+		std::fprintf(stderr, "imsdr: A copy of the last %s is in %s\n", content, base::ToUtf8(copy).c_str());
+}
+
 App::App(const Options& options)
 	: _sessionFile(platform::ConfigFolder() / "session.json"), _session(LoadSession(_sessionFile, _sessionProblems)),
 	  _window("ImSDR", _session.window),
@@ -69,11 +82,12 @@ App::App(const Options& options)
 	  _mixer(_audioOut),
 	  _receiver(_modules.registry, {.mixer = _mixer, .recordingFolder = platform::DefaultRecordingFolder()},
 		  FindFirstSource(_modules.registry)),
-	  _spectrum(_device),
-	  _mainView(_window, _device, _modules.registry, _modules.panels, _receiver, _spectrum)
+	  _bookmarks(platform::ConfigFolder() / "bookmarks.json"), _spectrum(_device),
+	  _mainView(_window, _device, _modules.registry, _modules.panels, _receiver, _bookmarks, _spectrum)
 {
 	_receiver.ConnectSpectrum(_spectrum.Reader());
 	RestoreSession(options);
+	LoadBookmarks();
 }
 
 void App::RestoreSession(const Options& options)
@@ -96,13 +110,12 @@ void App::RestoreSession(const Options& options)
 		else
 			problems.push_back(std::format("The settings of the window can't be read: {}", view.error()));
 	}
+	ReportProblems(problems, _sessionFile.Path(), "session");
+}
 
-	if (problems.empty())
-		return;
-	for (const std::string& problem : problems)
-		std::fprintf(stderr, "imsdr: %s\n", problem.c_str());
-	if (const std::filesystem::path copy = _sessionFile.KeepCopy(); !copy.empty())
-		std::fprintf(stderr, "imsdr: A copy of the last session is in %s\n", base::ToUtf8(copy).c_str());
+void App::LoadBookmarks()
+{
+	ReportProblems(_bookmarks.Load(), _bookmarks.Path(), "bookmarks");
 }
 
 void App::SaveSession() const

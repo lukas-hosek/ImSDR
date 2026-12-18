@@ -51,6 +51,7 @@ add_library(imgui_bevel STATIC
 	src/FrequencyDial.cpp
 	src/NumberField.cpp
 	src/TextField.cpp
+	src/EditableList.cpp
 	src/LevelMeter.cpp
 	src/ScrubBar.cpp
 	src/Icons.cpp

@@ -11,7 +11,6 @@
 #include "support/TestContext.hpp"
 #include "support/UpdateUntil.hpp"
 
-#include <fstream>
 #include <functional>
 #include <random>
 #include <regex>
@@ -74,18 +73,6 @@ TEST(SessionThatIsDamagedIsReported)
 	std::filesystem::create_directory(folder.Path() / "folder.json");
 	CHECK(!SessionFile(folder.Path() / "folder.json").Load().has_value());
 	CHECK(!SessionFile(folder.Path() / "folder.json").Save({}).has_value());
-}
-
-TEST(SessionFileKeepsACopyOfADamagedOne)
-{
-	const test::TemporaryFolder folder;
-	const SessionFile file(folder.Write("session.json", "damaged"));
-	const std::filesystem::path copy = file.KeepCopy();
-	CHECK(file.Save({}).has_value());
-	std::string text;
-	std::ifstream(copy) >> text;
-	CHECK_EQUAL(text, "damaged");
-	CHECK(SessionFile(folder.Path() / "missing.json").KeepCopy().empty());
 }
 
 // The receiver with every module that ImSDR has

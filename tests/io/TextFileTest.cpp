@@ -37,6 +37,28 @@ TEST(TextFileThatCanNotBeReplacedStays)
 	CHECK(!io::ReplaceTextFile(folder.Path() / "missing" / "file", "text").has_value());
 }
 
+TEST(OwnFileMakesItsFolder)
+{
+	const test::TemporaryFolder folder;
+	const std::filesystem::path path = folder.Path() / "config" / "imsdr" / "file.json";
+	CHECK(io::ReplaceOwnFile(path, "text").has_value());
+	CHECK(io::ReadTextFile(path, "It") == "text");
+}
+
+TEST(BrokenTextFileIsKept)
+{
+	const test::TemporaryFolder folder;
+	const std::filesystem::path path = folder.Write("file.json", "damaged");
+	const std::filesystem::path copy = io::KeepBrokenCopy(path);
+	CHECK(copy == folder.Path() / "file.json.broken");
+	CHECK(io::ReplaceTextFile(path, "damaged too").has_value());
+	CHECK(io::ReadTextFile(copy, "It") == "damaged");
+	// In place of the last one
+	CHECK(io::KeepBrokenCopy(path) == copy);
+	CHECK(io::ReadTextFile(copy, "It") == "damaged too");
+	CHECK(io::KeepBrokenCopy(folder.Path() / "missing").empty());
+}
+
 TEST(TextFileMayBeSomethingElse)
 {
 	const test::TemporaryFolder folder;

@@ -22,16 +22,18 @@ constexpr float kBarTop = 600;
 struct TransportBarTester
 {
 	modules::ITransport& Transport() { return *receiver.Source().Transport(); }
-	// From left to right: to the start, Play, Stop, the time line and the eject key, as far as they can be used
+	// From left to right: to the start, Play, Stop, the time line, the keys of the bookmarks and the eject key, as far
+	// as they can be used
 	std::vector<ImVec2> Controls()
 	{
 		const float middle = kBarTop + ui::TransportBar::Height() / 2;
 		return gui.FindControls({0, middle}, {999, middle});
 	}
-	void OpenFile()
+	// 0.1 s long
+	void OpenFile(const std::string& name = "a")
 	{
-		folder.Write("a.sigmf-data", std::string(400'000, '\0'));
-		receiver.OpenFile(kPlayer, folder.Write("a.sigmf-meta", R"({
+		folder.Write(name + ".sigmf-data", std::string(400'000, '\0'));
+		receiver.OpenFile(kPlayer, folder.Write(name + ".sigmf-meta", R"({
 			"global": {"core:datatype": "ci16_le", "core:sample_rate": 1e6},
 			"captures": [{"core:sample_start": 0, "core:frequency": 98e6}]})"));
 	}
@@ -50,25 +52,29 @@ struct TransportBarTester
 	const modules::ModuleRegistry registry = test::MakeSources(fakes);
 	test::TestContext app;
 	engine::Receiver receiver{registry, app.context, kPlayer};
-	ui::TransportBar bar{receiver};
+	engine::BookmarkStore bookmarks{folder.Path() / "bookmarks.json"};
+	ui::TransportBar bar{receiver, bookmarks};
 	std::optional<engine::SourceId> sdr = kSdr;
 	test::ImGuiTester gui{[this]
 	{
 		receiver.Update();
+		// Like the main view, which has the bar only for a source that plays files
+		if (receiver.Source().AsFileSource() == nullptr)
+			return;
 		ImGui::SetCursorScreenPos({0, kBarTop});
-		bar.Render(1000, sdr);
+		bar.Render(1000, sdr, ImRect(0, 0, 1000, kBarTop - 10));
 	}};
 };
 
 TEST(TransportBarPlaysAFile)
 {
 	TransportBarTester tester;
-	// Without a file only the way back to the SDR is open
-	CHECK_EQUAL(tester.Controls().size(), 1u);
+	// Without a file only the way back to the SDR is open, and the empty list of bookmarks
+	CHECK_EQUAL(tester.Controls().size(), 2u);
 
 	tester.OpenFile();
 	const std::vector<ImVec2> controls = tester.Controls();
-	CHECK_EQUAL(controls.size(), 5u);
+	CHECK_EQUAL(controls.size(), 7u);
 	tester.gui.Click(controls[1]);
 	CHECK(tester.receiver.IsRunning());
 	tester.UpdateUntil([&tester] { return tester.Transport().Position() > 0.01; });
@@ -89,7 +95,7 @@ TEST(TransportBarPlaysAFile)
 	tester.gui.Click(controls[0]);
 	CHECK_EQUAL(tester.Transport().Position(), 0.0);
 
-	tester.gui.Click(controls[4]);
+	tester.gui.Click(controls[6]);
 	CHECK(tester.receiver.ActiveSource() == kSdr);
 }
 
@@ -98,5 +104,65 @@ TEST(TransportBarCanGoBackOnlyToAnSdrThatIsThere)
 	TransportBarTester tester;
 	tester.OpenFile();
 	tester.sdr.reset();
-	CHECK_EQUAL(tester.Controls().size(), 4u);
+	CHECK_EQUAL(tester.Controls().size(), 6u);
+}
+
+TEST(TransportBarKeepsPlacesOfARecording)
+{
+	TransportBarTester tester;
+	tester.OpenFile();
+	const std::vector<ImVec2> controls = tester.Controls();
+	const std::filesystem::path file = tester.receiver.Source().AsFileSource()->File();
+	// In the middle, then at the start, which comes first in the list
+	for (const double position : {0.05, 0.0})
+	{
+		tester.Transport().Seek(position);
+		tester.gui.Click(controls[4]);
+		tester.gui.Key(ImGuiKey_Enter);
+		tester.gui.Click({100, 100});
+	}
+	CHECK_EQUAL(tester.bookmarks.Places(file).size(), 2u);
+	CHECK_EQUAL(tester.bookmarks.Places(file)[0].position, 0.0);
+	CHECK_NEAR(tester.bookmarks.Places(file)[1].position, 0.5, 1e-6);
+	// The selected module names it
+	CHECK_EQUAL(tester.bookmarks.Places(file)[1].name, tester.receiver.Selected().ProposeBookmarkName());
+	// The time line marks it, here in the middle
+	const ImRect middle(controls[3].x - 5, kBarTop, controls[3].x + 5, kBarTop + ui::TransportBar::Height() / 2);
+	CHECK(test::ImGuiTester::Extent(bevel::GetStyle().colors.accentText, middle).GetWidth() > 0);
+
+	// The list opens upwards
+	tester.gui.Click(controls[5]);
+	CHECK(tester.gui.ReadText().contains("BOOKMARKS · 2"));
+	const std::vector<ImVec2> rows = tester.gui.FindControls({900, 300}, {900, kBarTop - 15});
+	CHECK_EQUAL(rows.size(), 2u);
+	tester.gui.Click(rows[1]);
+	CHECK_NEAR(tester.Transport().Position(), 0.05, 1e-6);
+	tester.gui.Click(rows[1]);
+	tester.gui.Type("Burst");
+	tester.gui.Key(ImGuiKey_Enter);
+	CHECK_EQUAL(tester.bookmarks.Places(file)[1].name, "Burst");
+	tester.gui.Click(tester.gui.FindControls(rows[0], {999, rows[0].y}).at(1));
+	CHECK_EQUAL(tester.bookmarks.Places(file).size(), 1u);
+	CHECK_EQUAL(tester.bookmarks.Places(file)[0].name, "Burst");
+}
+
+TEST(EveryRecordingHasItsOwnPlaces)
+{
+	TransportBarTester tester;
+	tester.OpenFile("a");
+	const std::filesystem::path first = tester.receiver.Source().AsFileSource()->File();
+	tester.gui.Click(tester.Controls()[4]);
+	tester.gui.Type("Of the first");
+	// From the file dialog, which is a window of the desktop
+	tester.OpenFile("b");
+	tester.gui.Frame();
+	const std::filesystem::path second = tester.receiver.Source().AsFileSource()->File();
+	CHECK_EQUAL(tester.bookmarks.Places(first).at(0).name, "Of the first");
+	CHECK(tester.bookmarks.Places(second).empty());
+	CHECK(tester.gui.ReadText().contains("BOOKMARKS · 0"));
+	// The one that was marked was of the first
+	tester.bookmarks.Add(second, {0.5, "Of the second"});
+	tester.gui.Frame();
+	CHECK(tester.gui.ReadText().contains("Of the second"));
+	CHECK_EQUAL(test::ImGuiTester::MarkedRow(ImRect(0, 0, 1000, kBarTop), kBarTop), -1);
 }

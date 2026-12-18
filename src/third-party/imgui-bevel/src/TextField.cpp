@@ -2,9 +2,9 @@
 // imgui-bevel - copyright (c) 2026 Lukas Hosek
 #include "imgui_bevel/TextField.hpp"
 #include "ScopedFont.hpp"
+#include "TextBuffer.hpp"
 #include "imgui_bevel/Bevel.hpp"
 #include "imgui_bevel/Style.hpp"
-#include <algorithm>
 #include <cmath>
 
 namespace bevel
@@ -21,14 +21,7 @@ constexpr float kTextPadding = 8.0f;
 bool TextField::Render(std::string& text, const char* hint)
 {
 	if (!_isEditing)
-	{
-		// A longer text is cut, at the start of a UTF-8 character
-		size_t length = std::min(text.size(), kMaxLength);
-		while (length > 0 && length < text.size() && (static_cast<unsigned char>(text[length]) & 0xC0) == 0x80)
-			--length;
-		std::copy_n(text.data(), length, _text.data());
-		_text[length] = '\0';
-	}
+		detail::CopyToBuffer(text, _text);
 
 	ImVec2 origin = ImGui::GetCursorScreenPos();
 	float width = ImGui::CalcItemWidth();

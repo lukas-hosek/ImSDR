@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #pragma once
 
+#include "engine/BookmarkStore.hpp"
 #include "engine/Receiver.hpp"
 #include "ui/ConverterPicker.hpp"
 #include "ui/DisplayPopover.hpp"
@@ -9,6 +10,7 @@
 #include "ui/PanelHost.hpp"
 #include "ui/Sidebar.hpp"
 #include "ui/SourcePicker.hpp"
+#include "ui/SpectrumBookmarks.hpp"
 #include "ui/SpectrumView.hpp"
 #include "ui/StatusBar.hpp"
 #include "ui/TransportBar.hpp"
@@ -17,6 +19,7 @@
 #include <imgui.h>
 #include <imgui_bevel/FrequencyDial.hpp>
 #include <imgui_bevel/KeyGroup.hpp>
+#include <string>
 #include <vector>
 
 namespace ui
@@ -27,7 +30,8 @@ class MainView final
 {
 public:
 	MainView(const platform::Window& window, const gpu::Device& device, const modules::ModuleRegistry& registry,
-		const modules::PanelRegistry& panels, engine::Receiver& receiver, LiveSpectrum& spectrum);
+		const modules::PanelRegistry& panels, engine::Receiver& receiver, engine::BookmarkStore& bookmarks,
+		LiveSpectrum& spectrum);
 
 	// Lays the view out in the given part of the window. It must not assume that this starts at 0, 0: a custom title
 	// bar may come above it later.
@@ -54,9 +58,12 @@ private:
 	// Those of the demodulators that can be tuned, in their order, then the recorder's slice
 	void CollectBands();
 	void ApplyBandAction(const BandAction& action);
+	// For the status bar, empty if there is none
+	[[nodiscard]] std::string Error() const;
 
 	const platform::Window& _window;
 	engine::Receiver& _receiver;
+	const engine::BookmarkStore& _bookmarkStore;
 	LiveSpectrum& _spectrum;
 	bevel::KeyGroup _playKey;
 	SourcePicker _sourcePicker;
@@ -64,6 +71,7 @@ private:
 	bevel::FrequencyDial _sdrDial;
 	ConverterPicker _converterPicker;
 	bevel::FrequencyDial _demodulatorDial{"demodulator"};
+	SpectrumBookmarks _bookmarks;
 	DisplayPopover _displayPopover;
 	int _refreshesPerFrame = 1;
 	Sidebar _sidebar;

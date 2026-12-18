@@ -96,7 +96,7 @@ void SpectrumViewSettings::SetLevels(float min, float max)
 }
 
 SpectrumViewActions SpectrumView::Render(ImVec2 size, const gpu::SpectrumRange& span, const gpu::SpectrumLine& trace,
-	gpu::Waterfall& waterfall, std::span<const BandMarker> bands)
+	gpu::Waterfall& waterfall, std::span<const BandMarker> bands, std::span<const BookmarkTag> bookmarks)
 {
 	const ImVec2 origin = ImFloor(ImGui::GetCursorScreenPos());
 	const ImRect well(origin, origin + ImFloor(size));
@@ -133,7 +133,9 @@ SpectrumViewActions SpectrumView::Render(ImVec2 size, const gpu::SpectrumRange& 
 	RenderWaterfall(waterfallArea, axis, waterfall);
 	RenderSplitter(ImRect(area.Min.x, splitterTop, area.Max.x, waterfallTop), regionsHeight);
 	// Last, as they lie over everything, but give way to the items drawn before
+	actions.bookmark = _bookmarkTags.HandleClicks(spectrumArea, axis, bookmarks);
 	actions.band = _bandOverlay.Render(spectrumArea, waterfallArea, axis, bands);
+	_bookmarkTags.Draw(spectrumArea, axis, bookmarks);
 	ImGui::PopFont();
 	ImGui::PopID();
 	ImGui::SetCursorScreenPos(afterwards);

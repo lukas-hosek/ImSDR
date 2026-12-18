@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
 
 namespace modules
 {
@@ -17,6 +18,11 @@ constexpr double kSlicePassband = 0.45;
 constexpr float kBasebandFullScale = 16384;
 // More than this, and ci16 would round away some of the signal
 constexpr float kMaxCi16Bits = 14;
+
+std::string SliceWidthName(int width)
+{
+	return width >= 1'000'000 ? std::format("{}M", width / 1'000'000) : std::format("{}k", width / 1000);
+}
 
 dsp::StreamInfo SliceStream(const dsp::StreamInfo& span, int width)
 {

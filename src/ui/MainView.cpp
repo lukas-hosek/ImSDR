@@ -33,11 +33,13 @@ static std::string DialLabel(const modules::IDemodulator& demodulator)
 }
 
 MainView::MainView(const platform::Window& window, const gpu::Device& device, const modules::ModuleRegistry& registry,
-	const modules::PanelRegistry& panels, engine::Receiver& receiver, LiveSpectrum& spectrum)
-	: _window(window), _receiver(receiver), _spectrum(spectrum), _playKey("play", {{"play", bevel::icons::DrawPlay}}),
+	const modules::PanelRegistry& panels, engine::Receiver& receiver, engine::BookmarkStore& bookmarks,
+	LiveSpectrum& spectrum)
+	: _window(window), _receiver(receiver), _bookmarkStore(bookmarks), _spectrum(spectrum),
+	  _playKey("play", {{"play", bevel::icons::DrawPlay}}),
 	  _sourcePicker(window, registry, receiver), _panelHost(window, _sourcePicker, receiver), _sdrDial("sdr", "SDR"),
-	  _converterPicker(receiver), _sidebar(registry, panels, _panelHost, receiver), _spectrumView(device),
-	  _transportBar(receiver)
+	  _converterPicker(receiver), _bookmarks(receiver, bookmarks), _sidebar(registry, panels, _panelHost, receiver),
+	  _spectrumView(device), _transportBar(receiver, bookmarks)
 {
 }
 
@@ -69,19 +71,21 @@ void MainView::Render(ImVec2 position, ImVec2 size)
 		_sidebar.Render(mainArea.GetHeight(), viewArea);
 		ImGui::SetCursorScreenPos(spectrumArea.Min);
 		CollectBands();
-		const SpectrumViewActions actions =
-			_spectrumView.Render(spectrumArea.GetSize(), span, _spectrum.Trace(), _spectrum.Waterfall(), _bands);
+		const SpectrumViewActions actions = _spectrumView.Render(
+			spectrumArea.GetSize(), span, _spectrum.Trace(), _spectrum.Waterfall(), _bands, _bookmarks.Tags());
 		if (actions.sdrCenter)
 			_receiver.TuneSdr(*actions.sdrCenter);
 		if (actions.band)
 			ApplyBandAction(*actions.band);
+		if (actions.bookmark)
+			_bookmarks.Apply(*actions.bookmark);
 		if (hasTransportBar)
 		{
 			ImGui::SetCursorScreenPos(ImVec2(viewArea.Min.x, viewArea.Max.y - TransportBar::Height()));
-			_transportBar.Render(viewArea.GetWidth(), _sourcePicker.FirstSdr());
+			_transportBar.Render(viewArea.GetWidth(), _sourcePicker.FirstSdr(), spectrumArea);
 		}
 		_statusBar.Render(
-			statusBarPosition, size.x, _receiver, _spectrum.Reader()->Health(), _panelHost.Error(), mainArea);
+			statusBarPosition, size.x, _receiver, _spectrum.Reader()->Health(), Error(), mainArea);
 	}
 	ImGui::End();
 }
@@ -114,8 +118,13 @@ void MainView::RenderTopBar(const ImRect& mainArea)
 	placeNext(0);
 	RenderDemodulatorDial();
 	// At the right end
+	const float displayLeft = mainArea.Max.x - _displayPopover.KeyWidth();
 	ImGui::SameLine();
-	ImGui::SetCursorScreenPos(ImVec2(mainArea.Max.x - _displayPopover.KeyWidth(), top));
+	ImGui::SetCursorScreenPos(
+		ImVec2(displayLeft - ImGui::GetStyle().ItemSpacing.x - _bookmarks.KeysWidth(), top));
+	_bookmarks.Render(mainArea);
+	ImGui::SameLine();
+	ImGui::SetCursorScreenPos(ImVec2(displayLeft, top));
 	RenderDisplayPopover(mainArea);
 	ImGui::PopFont();
 }
@@ -220,6 +229,13 @@ void MainView::SetState(const ViewState& state)
 	_spectrumView.settings.SetLevels(state.minDb, state.maxDb);
 	_spectrumView.settings.spectrumShare = std::clamp(state.spectrumShare, 0.0f, 1.0f);
 	_sidebar.SetState(state.sidebar);
+}
+
+std::string MainView::Error() const
+{
+	if (!_panelHost.Error().empty() || _bookmarkStore.SaveError().empty())
+		return _panelHost.Error();
+	return std::format("The bookmarks can't be saved: {}", _bookmarkStore.SaveError());
 }
 
 void MainView::CollectBands()

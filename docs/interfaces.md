@@ -4,7 +4,7 @@ How sources, demodulators and the baseband recorder connect to the rest of ImSDR
 
 This file describes the current state, not its history. When an interface changes during implementation, change it here too.
 
-Status: "Building blocks", `IModule`, "Audio output", "Sources", "Demodulators", "Panels" and "Registration" are implemented, and so are the Radio with its six modes and its recording, `RecordingWriter`, the baseband recorder, and `engine::Receiver` with the active source, the demodulators, the recorder, the span rules, the SDR lock and its part of the session. Bookmarks and what is marked as "later" are a draft.
+Status: "Building blocks", `IModule`, "Audio output", "Sources", "Demodulators", "Panels" and "Registration" are implemented, and so are the Radio with its six modes and its recording, `RecordingWriter`, the baseband recorder, and `engine::Receiver` with the active source, the demodulators, the recorder, the span rules, the SDR lock, the bookmarks and its part of the session. What is marked as "later" is a draft.
 
 ## Overview
 
@@ -1159,7 +1159,8 @@ void RadioPanel::DrawBody()
 - **Selection:** one module is selected, the active source, a demodulator or the recorder (`Select()`, `IsSelected()`, `Selected()`). A new demodulator is selected. When the selected one is removed, the last one that is left is, or else the source. There is no deselect.
 - **Span rules:** keeps every band inside the span, through `ITunable`.
 - **SDR lock:** holds it as long as a module needs it, see below.
-- **Session and bookmarks:** stores each module as its `TypeId()`, its frequency and the JSON from `SaveState()`. A bookmark has the band in place of the frequency. A demodulator's number and a source's device id are stored with the session. `SaveState()` and `LoadState()` of the receiver are in `ReceiverState.cpp`; what can't be read keeps its default, and `LoadState()` returns what that was and why.
+- **Session:** stores each module as its `TypeId()`, its frequency and the JSON from `SaveState()`, with a demodulator's number and a source's device id. `SaveState()` and `LoadState()` of the receiver are in `ReceiverState.cpp`; what can't be read keeps its default, and `LoadState()` returns what that was and why.
+- **Bookmarks:** proposes and applies them, see below.
 - **Closing modules:** see below.
 
 Once per frame, before the UI is drawn, the engine
@@ -1185,6 +1186,16 @@ The source's `GetTunableRange()` is the only limit for tuning. The engine and th
 - **The span** must stay inside the range. If the range is no wider than the span, the SDR can't be tuned at all. Its dial is then locked, or greyed out with a file, and every Baseband bookmark is greyed out, even one for the current centre frequency.
 - **A demodulator's dial** stops where its band reaches the end of the range.
 - **A bookmark** is greyed out if its band doesn't fit into the range. The band of a Baseband bookmark is the whole span around its centre frequency.
+
+### Bookmarks
+
+An `engine::Bookmark` has the `TypeId()` of the demodulator, the whole `Band` in RF and the JSON from `SaveState()`. `ReceiverBookmarks.cpp` has what the engine does with it:
+
+- **`ProposeBookmark()`** makes one of the selected module: a demodulator, the recorder's slice, or else only the SDR's centre frequency, which is a Baseband bookmark. Its name comes from the module's `ProposeBookmarkName()`. A player without a file has no centre frequency, so there is none of that kind.
+- **`ObstacleTo()`** says why one can't be applied at the moment, as a `BookmarkObstacle`. The UI turns it into text.
+- **`Apply()`** gives a demodulator's bookmark to the one of its type that was selected last, or to a new one, loads the state with `StateUse::Bookmark`, tunes it and selects it. For that, the receiver keeps its demodulators in the order in which they were selected. A slice's goes to the recorder, which switches to Slice. A Baseband bookmark only tunes the SDR.
+
+`engine::BookmarkStore` keeps them, with the places in recordings. The two lists, `ui::SpectrumBookmarks` in the top bar and `ui::PlaceBookmarks` in the transport bar, share their keys and the popover (`ui::BookmarkPopover`). A place is named by the selected module too.
 
 ### SDR lock
 
@@ -1228,5 +1239,5 @@ When the source stops or is unplugged, the run ends. Open recordings are finishe
 | `modules/panels/` | `IModulePanel`, `IPanelHost`, `PanelRegistry`, `DecimationKeys`, `ToMeter()` |
 | `platform/` | The window, the file and folder dialog, the home, config and default recording folders (`Folders.hpp`), threads |
 | `modules/sources/hackrf/`, `modules/sources/player/`, `modules/demods/radio/` | Two libraries each: `imsdr_hackrf` without ImGui, `imsdr_hackrf_panel` with it |
-| `engine/` | `Receiver`. Uses the modules, never the panels |
+| `engine/` | `Receiver`, `BookmarkStore`. Uses the modules, never the panels |
 | `app/` | `App` with the main loop, and `SessionFile` |

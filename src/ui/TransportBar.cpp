@@ -24,11 +24,11 @@ static float MiddleTop(float rowTop, float rowHeight, float height)
 	return std::round(rowTop + (rowHeight - height) / 2);
 }
 
-TransportBar::TransportBar(engine::Receiver& receiver)
+TransportBar::TransportBar(engine::Receiver& receiver, engine::BookmarkStore& bookmarks)
 	: _receiver(receiver),
 	  _playKeys("transport",
 		  {{"start", bevel::icons::DrawToStart}, {"play", bevel::icons::DrawPlay}, {"stop", bevel::icons::DrawStop}}),
-	  _ejectKey("eject", {{"eject", bevel::icons::DrawEject}})
+	  _bookmarks(receiver, bookmarks), _ejectKey("eject", {{"eject", bevel::icons::DrawEject}})
 {
 }
 
@@ -40,7 +40,7 @@ float TransportBar::Height()
 	return std::max(keyHeight, bevel::ScrubBar::Height()) + 2 * Scaled(kTransportPadding.y);
 }
 
-void TransportBar::Render(float width, const std::optional<engine::SourceId>& sdr)
+void TransportBar::Render(float width, const std::optional<engine::SourceId>& sdr, const ImRect& popoverArea)
 {
 	const ImVec2 origin = ImGui::GetCursorScreenPos();
 	const ImRect bar(origin, origin + ImVec2(width, Height()));
@@ -70,20 +70,23 @@ void TransportBar::Render(float width, const std::optional<engine::SourceId>& sd
 
 	const bevel::Fonts& fonts = bevel::GetStyle().fonts;
 	ImGui::PushFont(fonts.regular, fonts.smallSize);
-	const float ejectWidth = _ejectKey.Width();
-	const float ejectHeight = bevel::KeyGroup::Height();
+	const float ejectLeft = bar.Max.x - padding.x - _ejectKey.Width();
+	const float bookmarksLeft = ejectLeft - gap - _bookmarks.KeysWidth();
+	const float smallKeyTop = MiddleTop(rowTop, rowHeight, bevel::KeyGroup::Height());
 	ImGui::PopFont();
-	const float lengthLeft = bar.Max.x - padding.x - ejectWidth - gap - timeWidth;
+	const float lengthLeft = bookmarksLeft - gap - timeWidth;
 	ImGui::SetCursorScreenPos(ImVec2(left, MiddleTop(rowTop, rowHeight, bevel::ScrubBar::Height())));
 	ImGui::SetNextItemWidth(std::max(0.0f, lengthLeft - gap - left));
 	const std::span<const float> envelope = transport != nullptr ? transport->Envelope() : std::span<const float>();
-	if (_scrubBar.Render(position, length, envelope) && transport != nullptr)
+	if (_scrubBar.Render(position, length, envelope, _bookmarks.Times()) && transport != nullptr)
 		transport->Seek(position);
 	draw->AddText(ImVec2(lengthLeft, textTop), colors.mutedText, lengthText.c_str());
 	ImGui::PopFont();
 
 	ImGui::PushFont(fonts.regular, fonts.smallSize);
-	ImGui::SetCursorScreenPos(ImVec2(bar.Max.x - padding.x - ejectWidth, MiddleTop(rowTop, rowHeight, ejectHeight)));
+	ImGui::SetCursorScreenPos(ImVec2(bookmarksLeft, smallKeyTop));
+	_bookmarks.Render(popoverArea);
+	ImGui::SetCursorScreenPos(ImVec2(ejectLeft, smallKeyTop));
 	RenderEjectKey(sdr);
 	ImGui::PopFont();
 }

@@ -218,11 +218,17 @@ std::vector<modules::ITunable*> Receiver::Tunables()
 	return tunables;
 }
 
-modules::IDemodulator* Receiver::CreateDemodulator(std::string_view typeId, int number)
+const modules::DemodulatorType* Receiver::FindDemodulatorType(std::string_view typeId) const
 {
 	const std::span<const modules::DemodulatorType> types = _registry.Demodulators();
 	const auto type = std::ranges::find(types, typeId, &modules::DemodulatorType::typeId);
-	if (type == types.end())
+	return type != types.end() ? &*type : nullptr;
+}
+
+modules::IDemodulator* Receiver::CreateDemodulator(std::string_view typeId, int number)
+{
+	const modules::DemodulatorType* const type = FindDemodulatorType(typeId);
+	if (type == nullptr)
 		return nullptr;
 	const auto isTaken = [this, typeId](int number)
 	{
@@ -238,7 +244,10 @@ modules::IDemodulator* Receiver::CreateDemodulator(std::string_view typeId, int 
 			++number;
 	}
 	_demodulators.push_back(type->create(_context, number));
-	return _demodulators.back().get();
+	modules::IDemodulator* const demodulator = _demodulators.back().get();
+	// Not used yet
+	_demodulatorsByUse.insert(_demodulatorsByUse.begin(), demodulator);
+	return demodulator;
 }
 
 modules::IDemodulator* Receiver::AddDemodulator(std::string_view typeId)
@@ -252,7 +261,7 @@ modules::IDemodulator* Receiver::AddDemodulator(std::string_view typeId)
 		tunable->SetCenter(center, Converter());
 	}
 	demodulator->SetInput(&_source->DspStream());
-	_selected = demodulator;
+	MakeSelected(*demodulator);
 	return demodulator;
 }
 
@@ -264,11 +273,13 @@ void Receiver::RemoveDemodulator(modules::IDemodulator& demodulator)
 	demodulator.Close();
 	_closingDemodulators.push_back(std::move(*found));
 	_demodulators.erase(found);
+	std::erase(_demodulatorsByUse, &demodulator);
 	if (_selected != &demodulator)
 		return;
-	_selected = _source.get();
-	if (!_demodulators.empty())
-		_selected = _demodulators.back().get();
+	if (_demodulators.empty())
+		MakeSelected(*_source);
+	else
+		MakeSelected(*_demodulators.back());
 }
 
 void Receiver::Select(const modules::IModule& module)
@@ -276,11 +287,21 @@ void Receiver::Select(const modules::IModule& module)
 	if (_isClosing)
 		return;
 	if (modules::IDemodulator* const demodulator = FindDemodulator(module))
-		_selected = demodulator;
+		MakeSelected(*demodulator);
 	else if (&module == _source.get())
-		_selected = _source.get();
+		MakeSelected(*_source);
 	else if (&module == &_recorder)
-		_selected = &_recorder;
+		MakeSelected(_recorder);
+}
+
+void Receiver::MakeSelected(modules::IModule& module)
+{
+	_selected = &module;
+	if (modules::IDemodulator* const demodulator = FindDemodulator(module))
+	{
+		std::erase(_demodulatorsByUse, demodulator);
+		_demodulatorsByUse.push_back(demodulator);
+	}
 }
 
 modules::IDemodulator* Receiver::SelectedDemodulator() { return FindDemodulator(*_selected); }

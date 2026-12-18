@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** 32 of 36 steps done. Next step: 7.2.
+**Progress:** 33 of 36 steps done. Next step: 7.3.
 
 ## Rules for the work
 
@@ -123,7 +123,7 @@ At the end, a file plays with a live spectrum and waterfall.
 
 - [x] **7.1 Session.** All module states, frequencies, window size, sidebar, display settings, settings per device.
   *Check:* a restart looks the same; broken, older and newer files never stop the app.
-- [ ] **7.2 Bookmarks.** Spectrum bookmarks, tags and list, proposed names, greyed out rows; the player's bookmarks (plates C, N).
+- [x] **7.2 Bookmarks.** Spectrum bookmarks, tags and list, proposed names, greyed out rows; the player's bookmarks (plates C, N).
   *Check:* the rules of the canvas's bookmarks note, each in a test.
 - [ ] **7.3 Converter presets.** The user's own: saved with "Save as preset…", named, deleted, and kept with the session.
 
@@ -250,6 +250,11 @@ Made while planning, where the canvas leaves something open:
 | The session is saved once, when the user quits | The canvas only says that it is restored. After a crash, ImSDR starts as it was before the last start |
 | Zoom, scroll positions and the place in a file aren't kept, and Play and REC are never on after a start | They belong to what was being looked at. The canvas doesn't let receiving restart by itself either |
 | What can't be read from the session is told on stderr, and a copy is kept beside it | A message in the window would stand in the way of something the user can't change |
+| Bookmarks have a file of their own, written with every change | The canvas doesn't say where they are kept. They are the user's work over months, the session is only a convenience |
+| The player's bookmarks are kept by the recording's path, and not as annotations in its metadata | A recording may be read-only, and annotations mean signals, not places. If it is moved or renamed, they stay behind |
+| A place is stored as a fraction of the length, and the list shows it as minutes and seconds | It stays at the same sample when the sample rate is corrected |
+| A greyed-out bookmark says in its tooltip what is in its way | As all that is locked does |
+| If the bookmarks can't be saved, the status bar says so | Unlike a session that can't be saved, the user can do something about it at once |
 
 ## Checks for the user
 

@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #pragma once
 
+#include "engine/Bookmark.hpp"
 #include "modules/ITunable.hpp"
 #include "modules/ModuleRegistry.hpp"
 #include "modules/recorder/BasebandRecorder.hpp"
@@ -11,6 +12,7 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -101,6 +103,13 @@ public:
 	// The edge stops at the edge of the span too, also where the module moves the other edge with it
 	void SetBandEdge(modules::ITunable& tunable, modules::BandEdge edge, double offset);
 
+	// Of the selected module: a demodulator, the recorder's slice, or else only where the SDR is. None without a file.
+	std::optional<Bookmark> ProposeBookmark() const;
+	BookmarkObstacle ObstacleTo(const Bookmark& bookmark) const;
+	// If nothing is in its way. A demodulator's goes to the one of its kind that was selected last, or to a new one. If
+	// the band lies outside of the span, the SDR is tuned just as far as it takes.
+	void Apply(const Bookmark& bookmark);
+
 	// For the status bar, since the source started
 	float BufferFill() const; // of the fullest queue, 0 to 1
 	uint32_t DroppedCount() const; // how many times samples were lost, not how many samples
@@ -137,7 +146,11 @@ private:
 	modules::IDemodulator* CreateDemodulator(std::string_view typeId, int number);
 	// Of the demodulators and the recorder. The recorder's slice is here also while it records the whole span.
 	std::vector<modules::ITunable*> Tunables();
+	const modules::DemodulatorType* FindDemodulatorType(std::string_view typeId) const; // null if there is none
 	modules::IDemodulator* FindDemodulator(const modules::IModule& module) const; // null if it isn't one
+	modules::IDemodulator* LastUsedDemodulator(std::string_view typeId) const; // null if there is none
+	void MakeSelected(modules::IModule& module);
+	void ApplyTo(modules::IModule& module, const Bookmark& bookmark);
 	void KeepBandsInsideSpan();
 
 	const modules::ModuleRegistry& _registry;
@@ -160,6 +173,7 @@ private:
 	std::vector<std::unique_ptr<modules::IDemodulator>> _closingDemodulators;
 	modules::BasebandRecorder _recorder;
 	modules::IModule* _selected; // never null
+	std::vector<modules::IDemodulator*> _demodulatorsByUse; // the one that was selected last is at the end
 };
 
 } // namespace engine

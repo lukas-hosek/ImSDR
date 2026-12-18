@@ -39,19 +39,8 @@ std::expected<Session, std::string> SessionFile::Load() const
 
 std::expected<void, std::string> SessionFile::Save(const Session& session) const
 {
-	std::error_code ignored; // Writing fails then, and tells why
-	std::filesystem::create_directories(_path.parent_path(), ignored);
 	const SavedSession saved = {.window = session.window, .view = {session.view}, .receiver = {session.receiver}};
-	return io::ReplaceTextFile(_path, modules::SettingsToJson(saved));
-}
-
-std::filesystem::path SessionFile::KeepCopy() const
-{
-	std::filesystem::path copy = _path;
-	copy += ".broken";
-	std::error_code error;
-	std::filesystem::copy_file(_path, copy, std::filesystem::copy_options::overwrite_existing, error);
-	return error ? std::filesystem::path() : copy;
+	return io::ReplaceOwnFile(_path, modules::SettingsToJson(saved));
 }
 
 } // namespace app

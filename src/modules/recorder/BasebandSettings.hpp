@@ -28,6 +28,7 @@ enum class BasebandFormat
 
 // Hz, and the sample rate of the slice
 inline constexpr std::array kSliceWidths = {250'000, 500'000, 1'000'000, 2'000'000, 4'000'000};
+std::string SliceWidthName(int width); // "250k", "1M"
 
 // "0930_98000k_8M", see io::ExpandRecordingName()
 inline constexpr std::string_view kDefaultBasebandName = "{time}_{freq}_{rate}";

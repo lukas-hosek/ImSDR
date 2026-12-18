@@ -4,6 +4,7 @@
 
 #include "app/Session.hpp"
 #include "audio/SdlAudioOut.hpp"
+#include "engine/BookmarkStore.hpp"
 #include "engine/Receiver.hpp"
 #include "gpu/Device.hpp"
 #include "gpu/Instance.hpp"
@@ -50,6 +51,7 @@ public:
 private:
 	// Also what the options say. Whatever of it can't be read has its defaults.
 	void RestoreSession(const Options& options);
+	void LoadBookmarks();
 	void SaveSession() const;
 	void RenderFrame();
 	// Doesn't wait for anything. Recordings stay readable, but may lack their last seconds.
@@ -70,6 +72,7 @@ private:
 	audio::SdlAudioOut _audioOut;
 	audio::Mixer _mixer;
 	engine::Receiver _receiver;
+	engine::BookmarkStore _bookmarks;
 	ui::LiveSpectrum _spectrum;
 	ui::MainView _mainView;
 	ui::QuitDialog _quitDialog;

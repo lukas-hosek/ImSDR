@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -42,12 +43,13 @@ public:
 	std::string Label() const override { return "Demodulator"; }
 	void Update() override { ++updateCount; }
 	std::string SaveState() const override { return state; }
-	std::expected<void, std::string> LoadState(std::string_view json, modules::StateUse) override
+	std::expected<void, std::string> LoadState(std::string_view json, modules::StateUse use) override
 	{
 		state = json;
+		stateUse = use;
 		return {};
 	}
-	std::string ProposeBookmarkName() const override { return ""; }
+	std::string ProposeBookmarkName() const override { return bookmarkName; }
 	modules::ITunable* AsTunable() override { return isTunable ? this : nullptr; }
 	modules::IRecordable* AsRecordable() override { return isRecordable ? this : nullptr; }
 	dsp::QueueHealth Health() const override { return health; }
@@ -87,6 +89,8 @@ public:
 	static inline int instanceCount = 0;
 
 	std::string state = "{}";
+	std::optional<modules::StateUse> stateUse; // of the last state that was loaded
+	std::string bookmarkName = "Fake station";
 	modules::Band band = {.center = 50e6, .lowEdge = -100e3, .highEdge = 100e3};
 	double widestEdge = 1e9;
 	dsp::Converter converter;

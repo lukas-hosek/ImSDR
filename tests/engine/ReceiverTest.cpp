@@ -4,6 +4,7 @@
 #include "modules/demods/radio/RadioModule.hpp"
 #include "support/FakeRecordingDisk.hpp"
 #include "support/FakeSource.hpp"
+#include "support/SmallRecording.hpp"
 #include "support/TemporaryFolder.hpp"
 #include "support/Test.hpp"
 #include "support/TestContext.hpp"
@@ -334,18 +335,10 @@ TEST(ReceiverWaitsForTheSourcesThatWereActiveBefore)
 	CHECK(receiver.IsClosed());
 }
 
-static std::filesystem::path WriteRecording(const test::TemporaryFolder& folder, const std::string& name)
-{
-	folder.Write(name + ".sigmf-data", std::string(400'000, 'x')); // 0.1 s
-	return folder.Write(name + ".sigmf-meta", R"({
-		"global": {"core:datatype": "ci16_le", "core:sample_rate": 1e6},
-		"captures": [{"core:sample_start": 0, "core:frequency": 98e6}]})");
-}
-
 TEST(ReceiverOpensFiles)
 {
 	const test::TemporaryFolder folder;
-	const std::filesystem::path file = WriteRecording(folder, "a");
+	const std::filesystem::path file = test::WriteRecording(folder, "a");
 	ReceiverTester tester;
 	Receiver receiver(tester.registry, tester.app.context, kFirst);
 	receiver.OpenFile(kPlayer, file);
@@ -387,7 +380,7 @@ TEST(ReceiverMovesTheRadiosIntoTheSpanOfAFile)
 	Receiver receiver(tester.registry, tester.app.context, kFirst);
 	modules::ITunable& radio = *receiver.AddDemodulator(modules::RadioModule::kTypeId)->AsTunable();
 	receiver.TuneBand(radio, 103e6);
-	receiver.OpenFile(kPlayer, WriteRecording(folder, "a"));
+	receiver.OpenFile(kPlayer, test::WriteRecording(folder, "a"));
 	receiver.Update();
 	CHECK_EQUAL(radio.GetBand().Highest(), 98.5e6);
 
@@ -574,14 +567,14 @@ TEST(AnotherFileEndsARecordingOfTheLastOne)
 	const test::TemporaryFolder folder;
 	RecordingReceiverTester tester;
 	Receiver receiver(tester.registry, tester.app.context, kFirst);
-	receiver.OpenFile(kPlayer, WriteRecording(folder, "a"));
+	receiver.OpenFile(kPlayer, test::WriteRecording(folder, "a"));
 	const modules::BasebandRecorder& recorder = receiver.Recorder();
 	receiver.Recorder().SetRecording(true);
 	receiver.Start();
 	CHECK(test::UpdateUntil(receiver, [&] { return recorder.GetRecordingStatus().state == State::Recording; }));
 	CHECK(!receiver.Recorder().CanTune());
 
-	const std::filesystem::path other = WriteRecording(folder, "b");
+	const std::filesystem::path other = test::WriteRecording(folder, "b");
 	receiver.OpenFile(kPlayer, other);
 	CHECK(receiver.Source().AsFileSource()->File() == other);
 	CHECK(test::UpdateUntil(receiver, [&] { return recorder.GetRecordingStatus().state == State::Off; }));
@@ -598,7 +591,7 @@ TEST(ReceiverListsTheBasebandRecordingItFinishes)
 	RecordingReceiverTester tester;
 	Receiver receiver(tester.registry, tester.app.context, kFirst);
 	tester.Active(receiver).canClose = true;
-	receiver.OpenFile(kPlayer, WriteRecording(folder, "a"));
+	receiver.OpenFile(kPlayer, test::WriteRecording(folder, "a"));
 	receiver.Recorder().SetRecording(true);
 	receiver.Start();
 	CHECK(test::UpdateUntil(
@@ -662,7 +655,7 @@ TEST(ReceiverKeepsTheTuningForTheNextSdr)
 	receiver.TuneSdr(1.2e9);
 
 	// The file stores the RF
-	receiver.OpenFile(kPlayer, WriteRecording(folder, "a"));
+	receiver.OpenFile(kPlayer, test::WriteRecording(folder, "a"));
 	CHECK(receiver.Converter() == dsp::Converter());
 	CHECK_EQUAL(receiver.CenterFrequency(), 98e6);
 	CHECK_EQUAL(receiver.TunerFrequency(), 98e6);
@@ -686,7 +679,8 @@ TEST(ReceiverKeepsTheTuningForTheNextSdr)
 TEST(ReceiverSurvivesQuickChanges)
 {
 	const test::TemporaryFolder folder;
-	const std::filesystem::path files[] = {WriteRecording(folder, "a"), WriteRecording(folder, "b"), "missing"};
+	const std::filesystem::path files[] = {
+		test::WriteRecording(folder, "a"), test::WriteRecording(folder, "b"), "missing"};
 	ReceiverTester tester;
 	std::mt19937 random(1);
 	for (int round = 0; round < 40; ++round)
@@ -747,7 +741,7 @@ TEST(ReceiverSurvivesQuickChanges)
 TEST(ReceiverMayBeDestroyedWhileItRuns)
 {
 	const test::TemporaryFolder folder;
-	const std::filesystem::path file = WriteRecording(folder, "a");
+	const std::filesystem::path file = test::WriteRecording(folder, "a");
 	ReceiverTester tester;
 	Receiver receiver(tester.registry, tester.app.context, kPlayer);
 	receiver.OpenFile(kPlayer, file);
