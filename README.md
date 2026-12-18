@@ -38,7 +38,7 @@ SDL3, Dear ImGui and [Glaze](https://github.com/stephenberry/glaze) (JSON) are g
 For development, these are useful too:
 
 ```sh
-sudo apt install gdb vulkan-validationlayers mesa-vulkan-drivers python3-venv
+sudo apt install gdb vulkan-validationlayers mesa-vulkan-drivers python3-venv desktop-file-utils
 ```
 
 ## Build
@@ -62,11 +62,19 @@ The source list in the top bar opens a recording, and so does its path as an arg
 
 `--vulkan-validation` checks every Vulkan call and reports mistakes in the terminal. It needs `vulkan-validationlayers`.
 
+## Install
+
+```sh
+sudo cmake --install build
+```
+
+This puts `imsdr` in `/usr/local/bin`, with an entry in the application menu and its icon. `--prefix` chooses another place, such as `~/.local`.
+
 ## Development
 
 - `.vscode/` has the build, run and debug tasks for VS Code
 - [docs/architecture.md](docs/architecture.md) describes the planned design
-- The tests need Python with a few packages, `vulkan-validationlayers`, and `mesa-vulkan-drivers` for a Vulkan driver that runs on the CPU. Set Python up before configuring the build:
+- The tests need Python with a few packages, `vulkan-validationlayers`, `mesa-vulkan-drivers` for a Vulkan driver that runs on the CPU, and `desktop-file-utils` to check the launcher entry. Set Python up before configuring the build:
 
   ```sh
   python3 -m venv .venv

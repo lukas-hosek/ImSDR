@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# ImSDR - copyright (c) 2026 Lukas Hosek
+[Desktop Entry]
+Type=Application
+Name=ImSDR
+GenericName=SDR Receiver
+Comment=Receive with a HackRF, or play SigMF recordings
+Exec=imsdr %f
+Icon=imsdr
+Terminal=false
+Categories=AudioVideo;Audio;HamRadio;
+Keywords=radio;SDR;HackRF;SigMF;spectrum;waterfall;
+StartupWMClass=imsdr

@@ -342,3 +342,5 @@ The SDR and the sound card run on separate clocks that never match exactly, so e
 
 - App state: `$XDG_CONFIG_HOME/imsdr/`, by default `~/.config/imsdr/`
 - Default recording folder: `~/ImSDR/Recordings`
+- `cmake --install` puts the binary in `bin/`, the launcher's entry `data/imsdr.desktop` in `share/applications/` and the icon `data/imsdr.svg` in `share/icons/hicolor/scalable/apps/`. The entry finds the window by its class, `imsdr`, the app id that `platform::Window` gives SDL.
+- The window's own icon is drawn by `platform::RenderAppIcon` from the same strokes as the SVG, so no image library is needed; a test keeps the two the same. X11 gets it at 64 px, which the window manager scales, Wayland at 16 to 128 px to choose from.

@@ -36,3 +36,9 @@ add_executable(imsdr main.cpp)
 target_link_libraries(imsdr PRIVATE imsdr_app)
 imsdr_set_compile_options(imsdr)
 set_target_properties(imsdr PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+
+# The binary, and the launcher's entry with the icon
+include(GNUInstallDirs)
+install(TARGETS imsdr RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES ${CMAKE_SOURCE_DIR}/data/imsdr.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES ${CMAKE_SOURCE_DIR}/data/imsdr.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)

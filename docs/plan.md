@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** 24 of 36 steps done. Next step: 5.6.
+**Progress:** 25 of 36 steps done. Next step: 6.1.
 
 ## Rules for the work
 
@@ -101,9 +101,9 @@ At the end, a file plays with a live spectrum and waterfall.
 - [x] **5.3 Transport bar.** ScrubBar, Play, Stop, loop, time readout; the player's popover with the file's samples, rate and centre (plate C).
 - [x] **5.4 Display popover.** FFT bins, window, averaging, line rate, palette, waterfall speed, frame cap (plate K).
 - [x] **5.5 Status bar.** Buffer, Dropped, tooltip per module, amber warnings, theme key (plate P).
-- [ ] **5.6 App icon** and `.desktop` entry (plate W3).
+- [x] **5.6 App icon** and `.desktop` entry (plate W3).
 
-*Check for all of part 5:* plates side by side; three window sizes and 1x and 2x scale.
+*Check for all of part 5:* plates side by side; three window sizes and 1x and 2x scale. Done: 1024 × 640, 1440 × 900 and 2560 × 1600 at 1x, 2880 × 1800 at 2x, in Navy and Daylight.
 
 ## Part 6: Recording
 
@@ -216,6 +216,9 @@ Made while planning, where the canvas leaves something open:
 | The status bar's tooltip shows at once while Buffer or Dropped is hovered, with its notch at the hovered one | Like the app's other tooltips. The plate shows it only open |
 | Buffer and Dropped stay amber from the first gap until the source starts again | Plate P turns both amber when samples were lost; the counts start again with each run |
 | Every row writes its gaps as "1 gap, 210 ms" or "2 gaps, longest 1.6 ms", and the spectrum's "0 skipped" too | One form for all rows: the HackRF tells only the longest of its gaps |
+| The window's icon is drawn by the app from the SVG's strokes, at 64 px for X11 and 16 to 128 px for Wayland | SDL needs pixels, and this needs no image library or build step; a test keeps the code and the SVG the same |
+| The files that are installed beside the binary live in `data/`, and `cmake --install` installs only them and the binary | The plan had no place for them; the dependencies are linked in, so nothing of theirs is needed |
+| The launcher entry is in AudioVideo, Audio and HamRadio, and passes a file it is given to the app | The app opens a recording given as its argument |
 | The waterfall's slower speeds read 1/2, 1/4 and 1/8 | The embedded font has ½ and ¼ but no ⅛; three keys in the same form read better than a mix |
 
 ## Checks for the user
@@ -228,3 +231,4 @@ Things that can't be verified by a test or a screenshot. The list grows during t
 - [ ] Unplug and replug the HackRF while it receives and while it records.
 - [ ] Feel of tuning, dragging, zooming and the wheel over the digits.
 - [ ] A real converter, if there is one.
+- [ ] After `sudo cmake --install build`, ImSDR is in the application menu with the Peak icon, and its window's button in the panel has the same icon. The window's icon was checked through X11 only, as screenshots show only the app's window.

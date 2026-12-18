@@ -2,7 +2,7 @@
 
 Software-defined radio receiver for Linux, in C++23 with Dear ImGui. The binary is `imsdr`. The first supported hardware is the HackRF; a baseband file player is the second source.
 
-Status: the app plays SigMF recordings, with a transport bar to scrub through them and a popover that corrects their metadata, or receives with the HackRF, can be tuned, also through a converter, and shows the spectrum and waterfall, whose FFT, palette, speed and frame cap are set in the Display popover. The status bar tells how full the queues are and how often samples were lost, and its tooltip where. The sidebar has the settings of the HackRF or the player, and those of the radios, which are added and removed there. It folds to a rail of keys that fly the windows out. A radio receives WFM in stereo with RDS, NFM, AM, USB, LSB and CW, with squelch, tone squelch, AGC, noise blanker, automatic notch, noise reduction and the CW peak filter. Each radio's band shows on the spectrum, where it can be dragged and its edges set. There is no recording or saved settings yet. Keep this file up to date as that changes.
+Status: the app plays SigMF recordings, with a transport bar to scrub through them and a popover that corrects their metadata, or receives with the HackRF, can be tuned, also through a converter, and shows the spectrum and waterfall, whose FFT, palette, speed and frame cap are set in the Display popover. The status bar tells how full the queues are and how often samples were lost, and its tooltip where. The sidebar has the settings of the HackRF or the player, and those of the radios, which are added and removed there. It folds to a rail of keys that fly the windows out. The window and the launcher entry, which `cmake --install` adds, have the app's icon. A radio receives WFM in stereo with RDS, NFM, AM, USB, LSB and CW, with squelch, tone squelch, AGC, noise blanker, automatic notch, noise reduction and the CW peak filter. Each radio's band shows on the spectrum, where it can be dragged and its edges set. There is no recording or saved settings yet. Keep this file up to date as that changes.
 
 The first version is being built on the branch `impl`, following `docs/plan.md`: the order of the steps, their checks, the rules for working through them, and the progress. Read it before continuing the implementation.
 
@@ -31,6 +31,7 @@ The first version is being built on the branch `impl`, following `docs/plan.md`:
 ## Build and run
 - Build: `cmake -S . -B build && cmake --build build -j$(nproc)`. The binary is `build/imsdr`; `.vscode/` relies on both paths
 - Default build type is RelWithDebInfo: DSP is too slow at -O0
+- `cmake --install build` installs only the binary, the `.desktop` entry and the icon
 - `src/CMakeLists.txt` defines `imsdr_add_library()`. Each folder's `CMakeLists.txt` lists its sources explicitly and the libraries it may use
 - `cmake --workflow --preset default` configures, builds and runs all tests. The presets `thread` and `address` do it with sanitizers, in `build/thread-sanitizer` and `build/address-sanitizer`
 - `./build/imsdr --vulkan-validation` reports Vulkan mistakes on stderr. Run it after every change to Vulkan code; it must stay silent. It includes missing barriers for images, but not for buffers, as shaders reach those by address
@@ -44,6 +45,7 @@ The first version is being built on the branch `impl`, following `docs/plan.md`:
   - imgui-bevel is the exception, a git subtree (see below)
   - libhackrf and libusb come from the system. Don't vendor them
 - `docs/`: design documents
+- `data/`: what is installed beside the binary: the launcher's `.desktop` entry and the app icon as SVG
 
 ## Git
 - The user normally makes the commits. Commit only when asked; leave finished work uncommitted and say what changed

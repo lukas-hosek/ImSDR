@@ -47,6 +47,9 @@ public:
 	[[nodiscard]] SDL_Window* Handle() const noexcept { return _window; }
 
 private:
+	// Of plate W3. Without it, the window has the desktop's default icon.
+	void SetIcon();
+
 	SDL_Window* _window = nullptr;
 	bool _closeRequested = false;
 };

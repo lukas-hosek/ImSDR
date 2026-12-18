@@ -21,11 +21,12 @@ $G click X Y [--double] [--button right]
 $G wheel X Y 3                    # notches: positive is up, negative is down
 $G drag X1 Y1 X2 Y2 [--button right]
 $G key shift+a Return             # X keysym names, for text fields
+$G resize 1024 640                # asks for a size of the window, in pixels, and prints the one it got
 $G wait 1
 $G stop                           # closes the window, then waits until the app exits
 ```
 
-Coordinates are relative to the window's content, the same pixels as a full `shot`. They depend on the window size and DPI scale, so find them in a fresh shot.
+Coordinates are relative to the window's content, the same pixels as a full `shot`. They depend on the window size and DPI scale, so find them in a fresh shot. `SDL_VIDEO_X11_SCALING_FACTOR=2 $G start …` runs the app at 2x scale, and `=1` at 1x.
 
 The radio's band lies over the spectrum, with a tag at the top. In every mode but WFM, its edges can be dragged once the view is zoomed in far enough (the wheel over the spectrum), and the selected radio has grips on them. A click on a window's header selects its module.
 

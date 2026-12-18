@@ -2,9 +2,13 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "platform/Window.hpp"
 
+#include "platform/AppIcon.hpp"
+
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 #include <algorithm>
+#include <array>
+#include <cstring>
 #include <format>
 #include <stdexcept>
 
@@ -13,6 +17,25 @@ namespace platform
 
 // The most common rate, for a display that doesn't tell its own
 constexpr float kUnknownRefreshRate = 60.0f;
+
+// On X11 the window manager gets only the first size, and scales it. A compositor on Wayland picks the one that fits.
+constexpr int kWindowIconSize = 64;
+constexpr std::array kAlternateWindowIconSizes{16, 24, 32, 48, 128};
+
+static SDL_Surface* CreateWindowIconSurface(int size)
+{
+	SDL_Surface* const surface = SDL_CreateSurface(size, size, SDL_PIXELFORMAT_RGBA32);
+	if (surface == nullptr)
+		return nullptr;
+	const std::vector<uint8_t> pixels = RenderAppIcon(size);
+	const size_t rowBytes = static_cast<size_t>(size) * 4;
+	for (size_t row = 0; row < static_cast<size_t>(size); ++row)
+	{
+		std::memcpy(static_cast<uint8_t*>(surface->pixels) + row * static_cast<size_t>(surface->pitch),
+			pixels.data() + row * rowBytes, rowBytes);
+	}
+	return surface;
+}
 
 [[noreturn]] void ThrowSdlError(const char* action)
 {
@@ -47,12 +70,32 @@ Window::Window(const std::string& title, int width, int height)
 		SDL_Quit();
 		throw std::runtime_error("Could not create the window: " + error);
 	}
+	SetIcon();
 }
 
 Window::~Window()
 {
 	SDL_DestroyWindow(_window);
 	SDL_Quit();
+}
+
+void Window::SetIcon()
+{
+	SDL_Surface* const icon = CreateWindowIconSurface(kWindowIconSize);
+	if (icon == nullptr)
+		return;
+	for (const int size : kAlternateWindowIconSizes)
+	{
+		SDL_Surface* const image = CreateWindowIconSurface(size);
+		if (image == nullptr)
+			continue;
+		SDL_AddSurfaceAlternateImage(icon, image);
+		// The icon holds its own reference
+		SDL_DestroySurface(image);
+	}
+	// SDL keeps a copy
+	SDL_SetWindowIcon(_window, icon);
+	SDL_DestroySurface(icon);
 }
 
 void Window::Show() { SDL_ShowWindow(_window); }

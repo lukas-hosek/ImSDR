@@ -99,6 +99,14 @@ class Window:
 		time.sleep(0.3)
 		return self
 
+	def resize(self, width, height):
+		"""Asks the window manager for a size of the content, in pixels, after taking it out of maximised"""
+		maximized = [self._display.intern_atom(f"_NET_WM_STATE_MAXIMIZED_{axis}") for axis in ("VERT", "HORZ")]
+		self._ask_window_manager("_NET_WM_STATE", [0, *maximized, 2, 0])
+		# Width and height only, from a pager: the window manager honours it like a user's resize
+		self._ask_window_manager("_NET_MOVERESIZE_WINDOW", [(1 << 10) | (1 << 11) | (2 << 12), 0, 0, width, height])
+		time.sleep(0.5)
+
 	def close(self):
 		"""Same as the title bar's close button"""
 		self._ask_window_manager("_NET_CLOSE_WINDOW", [X.CurrentTime, 2, 0, 0, 0])
@@ -213,6 +221,12 @@ def cmd_geometry(args):
 	print(*Window().require().geometry())
 
 
+def cmd_resize(args):
+	window = target()
+	window.resize(args.width, args.height)
+	print(*window.geometry())
+
+
 def cmd_shot(args):
 	if args.crop and len(args.crop) != 4:
 		sys.exit("crop takes x y w h")
@@ -290,6 +304,7 @@ def main():
 	add("stop", cmd_stop, "close what start launched", uses_screen=False).add_argument(
 		"--force", action="store_true", help="SIGTERM it if closing the window doesn't end it")
 	add("geometry", cmd_geometry, "print the window's x y width height", uses_screen=False)
+	add("resize", cmd_resize, "ask for a window size in pixels, and print the size it got", ("width", "height"))
 	shot = add("shot", cmd_shot, "screenshot the window, or a crop of it")
 	shot.add_argument("path")
 	shot.add_argument("crop", nargs="*", type=int, metavar="x y w h")

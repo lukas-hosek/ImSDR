@@ -58,7 +58,9 @@ if(NOT IMSDR_SANITIZER STREQUAL "thread")
 		FAIL_REGULAR_EXPRESSION "vulkan (error|warning)")
 	set(gpu_tool $<TARGET_FILE:imsdr_gpu_tool>)
 endif()
-imsdr_add_test(platform SOURCES platform/ProcessTest.cpp platform/ThreadsTest.cpp LIBRARIES imsdr_platform)
+imsdr_add_test(platform SOURCES platform/AppIconTest.cpp platform/ProcessTest.cpp platform/ThreadsTest.cpp
+	LIBRARIES imsdr_platform)
+target_compile_definitions(test_platform PRIVATE IMSDR_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
 
 # Runs one DSP routine over a file, so that pytest can compare it with the numpy reference
 add_executable(imsdr_dsp_tool tools/DspTool.cpp)
