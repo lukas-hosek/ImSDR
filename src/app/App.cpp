@@ -10,8 +10,10 @@
 
 #include <SDL3/SDL_events.h>
 #include <chrono>
+#include <cstdlib>
 #include <imgui.h>
 #include <imgui_bevel/Style.hpp>
+#include <imgui_internal.h>
 
 namespace app
 {
@@ -72,8 +74,12 @@ void App::Run()
 		SDL_Event event;
 		while (_window.PollEvent(event))
 			_imgui.ProcessEvent(event);
-		if (_window.IsCloseRequested())
+		if (_window.TakeCloseRequest())
+		{
+			if (_receiver.IsClosing())
+				QuitNow();
 			_receiver.Close();
+		}
 
 		_receiver.Update();
 		_spectrum.SetSource(_receiver.ActiveSource(), _receiver.Converter());
@@ -95,11 +101,21 @@ void App::Run()
 	_device.WaitIdle();
 }
 
+void App::QuitNow()
+{
+	// Destructors would wait for the threads
+	std::_Exit(0);
+}
+
 void App::RenderFrame()
 {
 	_imgui.BeginFrame();
 	const ImGuiViewport* const viewport = ImGui::GetMainViewport();
 	_mainView.Render(viewport->WorkPos, viewport->WorkSize);
+	if (_receiver.IsClosing() &&
+		_quitDialog.Render(ImRect(viewport->WorkPos, viewport->WorkPos + viewport->WorkSize),
+			_receiver.FinishingRecordings()))
+		QuitNow();
 	_imgui.EndFrame();
 
 	const ImVec4 background = ImGui::ColorConvertU32ToFloat4(bevel::GetStyle().colors.background);

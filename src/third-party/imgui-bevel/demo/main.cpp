@@ -206,6 +206,8 @@ private:
 	bevel::KeyGroup _takeKeys{"takekeys",
 		{{"start", bevel::icons::DrawToStart}, {"stop", bevel::icons::DrawStop}, {"eject", bevel::icons::DrawEject}}};
 	bevel::ScrubBar _take{"take"};
+	bevel::Popover _ejectedDialog{"ejected", 320.0f};
+	bevel::PushButton _ejectedOk{"OK"};
 	std::vector<float> _takeEnvelope = TakeEnvelope();
 
 	size_t _themeIndex;
@@ -600,10 +602,20 @@ void Demo::RenderTake(float deltaSeconds)
 		break;
 	case EjectKey:
 		Log("Take ejected");
+		_ejectedDialog.Open();
 		break;
 	default:
 		break;
 	}
+	const ImGuiViewport* viewport = ImGui::GetMainViewport();
+	if (_ejectedDialog.BeginDialog(ImRect(viewport->WorkPos, viewport->WorkPos + viewport->WorkSize)))
+	{
+		bevel::Form::Section("TAKE EJECTED");
+		if (bevel::Form::CaptionRow("It is back on the shelf, with all of its markers.", _ejectedOk))
+			ImGui::CloseCurrentPopup();
+		_ejectedDialog.End();
+	}
+
 	static constexpr std::array<const char*, 3> kTakeTooltips{"To the start", "Stop", "Eject"};
 	if (int hovered = _takeKeys.HoveredKey(); hovered >= 0)
 		ImGui::SetTooltip("%s", kTakeTooltips[static_cast<size_t>(hovered)]);

@@ -18,7 +18,7 @@ constexpr ImVec2 kPadding{14.0f, 12.0f};
 constexpr float kListMargin = 3.0f;
 
 // Pushed only while the popup window begins: its background, border and padding
-constexpr int kWindowStyleVarCount = 2;
+constexpr int kWindowStyleVarCount = 3;
 constexpr int kWindowStyleColorCount = 1;
 
 } // namespace
@@ -27,7 +27,7 @@ void Popover::Open() { ImGui::OpenPopup(_id.c_str()); }
 
 bool Popover::Begin(const ImRect& key)
 {
-	_isTooltip = false;
+	_kind = Kind::Popup;
 	float rightEdge = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
 	ImVec2 position(rightEdge, key.Max.y + Bevel::PopoverAnchorGap());
 	if (!BeginWindow(
@@ -40,14 +40,22 @@ bool Popover::Begin(const ImRect& key)
 
 bool Popover::Begin(const ImRect& area, PopoverEdge edge, ImVec2 anchor, PopoverHint hint)
 {
-	_isTooltip = false;
+	_kind = Kind::Popup;
 	return BeginOnEdge(area, edge, anchor, hint);
 }
 
 bool Popover::BeginTooltip(const ImRect& area, PopoverEdge edge, ImVec2 anchor, PopoverHint hint)
 {
-	_isTooltip = true;
+	_kind = Kind::Tooltip;
 	return BeginOnEdge(area, edge, anchor, hint);
+}
+
+bool Popover::BeginDialog(const ImRect& area)
+{
+	_kind = Kind::Dialog;
+	const ImVec2 size(ImMin(std::round(_width * DpiScale()), area.GetWidth()), ImMin(_height, area.GetHeight()));
+	const ImGuiWindowFlags flags = _height <= area.GetHeight() ? ImGuiWindowFlags_NoScrollbar : ImGuiWindowFlags_None;
+	return BeginWindow(ImFloor(area.GetCenter() - size * 0.5f), ImVec2(0.0f, 0.0f), size, flags);
 }
 
 bool Popover::BeginOnEdge(const ImRect& area, PopoverEdge edge, ImVec2 anchor, PopoverHint hint)
@@ -94,10 +102,12 @@ bool Popover::BeginWindow(ImVec2 position, ImVec2 pivot, ImVec2 size, ImGuiWindo
 	// window begins: tooltips and popups opened inside it keep theirs. The window takes its padding at Begin too.
 	ImGui::PushStyleColor(ImGuiCol_PopupBg, IM_COL32(0, 0, 0, 0));
 	ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 0.0f);
+	// A dialog has the border of a window
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
 	// Whole pixels, as ImGui sizes windows in them: otherwise an auto-fitted one may show a scrollbar
 	ImGui::PushStyleVar(
 		ImGuiStyleVar_WindowPadding, ImVec2(std::round(kPadding.x * scale), std::round(kPadding.y * scale)));
-	_open = _isTooltip ? BeginTooltipWindow(flags) : ImGui::BeginPopup(_id.c_str(), flags);
+	_open = BeginImGuiWindow(flags);
 	ImGui::PopStyleVar(kWindowStyleVarCount);
 	ImGui::PopStyleColor(kWindowStyleColorCount);
 	if (!_open)
@@ -106,11 +116,27 @@ bool Popover::BeginWindow(ImVec2 position, ImVec2 pivot, ImVec2 size, ImGuiWindo
 	Bevel::DrawRaisedWindow(*ImGui::GetCurrentWindow());
 
 	// In a text field, Esc cancels the input first
-	if (!_isTooltip && ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::IsAnyItemActive())
+	if (_kind == Kind::Popup && ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::IsAnyItemActive())
 		ImGui::CloseCurrentPopup();
 	// Inside the popup: ImGui checks that a window pops the fonts and styles it pushed
 	Form::PushStyle();
 	return true;
+}
+
+bool Popover::BeginImGuiWindow(ImGuiWindowFlags flags) const
+{
+	constexpr ImGuiWindowFlags kDialogFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+		ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
+	switch (_kind)
+	{
+	case Kind::Tooltip:
+		return BeginTooltipWindow(flags);
+	case Kind::Dialog:
+		return ImGui::BeginPopupModal(_id.c_str(), nullptr, flags | kDialogFlags);
+	case Kind::Popup:
+		break;
+	}
+	return ImGui::BeginPopup(_id.c_str(), flags);
 }
 
 bool Popover::BeginTooltipWindow(ImGuiWindowFlags flags) const
@@ -134,7 +160,7 @@ void Popover::End()
 	// As ImGui fits a window to its content. It is needed before the next Begin, because the position depends on it.
 	const ImGuiWindow* window = ImGui::GetCurrentWindow();
 	_height = std::ceil(window->DC.CursorMaxPos.y - window->DC.CursorStartPos.y) + 2.0f * window->WindowPadding.y;
-	if (_isTooltip)
+	if (_kind == Kind::Tooltip)
 		ImGui::End();
 	else
 		ImGui::EndPopup();

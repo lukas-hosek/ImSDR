@@ -3,6 +3,7 @@
 #pragma once
 
 #include <string>
+#include <utility>
 #include <vector>
 #include <vulkan/vulkan_core.h>
 
@@ -31,7 +32,8 @@ public:
 	// Sleeps until an event arrives or the timeout passes, leaving the event for PollEvent
 	void WaitForEvent(int timeoutMilliseconds);
 
-	[[nodiscard]] bool IsCloseRequested() const noexcept { return _closeRequested; }
+	// Whether the user, or the system, has asked to close the window since the last call
+	[[nodiscard]] bool TakeCloseRequest() noexcept { return std::exchange(_closeRequested, false); }
 	[[nodiscard]] bool IsMinimized() const;
 	// The drawable size in physical pixels
 	[[nodiscard]] VkExtent2D PixelSize() const;

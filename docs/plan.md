@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** 30 of 36 steps done. Next step: 6.6.
+**Progress:** 31 of 36 steps done. Next step: 7.1.
 
 ## Rules for the work
 
@@ -117,7 +117,7 @@ At the end, a file plays with a live spectrum and waterfall.
   *Check:* a slice of the generated band plays back in ImSDR with the same signals at the same RF.
 - [x] **6.5 SDR lock** (plates F, R). The panels grey out what is locked, the player's FILE popover too.
   *Check:* nothing in the UI or the engine can retune or restart while it is held.
-- [ ] **6.6 Quitting** with open recordings (plate Q).
+- [x] **6.6 Quitting** with open recordings (plate Q).
 
 ## Part 7: Saved state
 
@@ -245,6 +245,8 @@ Made while planning, where the canvas leaves something open:
 | Opening another file ends a recording of the last one | As switching the source does. The SDR picker stays usable during a recording, and so does Open… |
 | The player's Samples list is locked too | The note names only decimation, rate and centre, but another sample format also restarts the run |
 | A locked slice can still be selected in the spectrum, but has the normal cursor and doesn't move | Selecting changes no recording, and the second dial then shows the padlock too |
+| The dialog for quitting comes after 0.3 s, and closes with the app | The note says "noticeable time", and the window closes by itself |
+| If a recording fails while the app quits, the dialog shows the error, but doesn't hold up the app for it | The note closes the window once the files are written. The file stays usable, as after "Quit now" |
 
 ## Checks for the user
 

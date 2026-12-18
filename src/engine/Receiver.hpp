@@ -28,6 +28,13 @@ struct SourceId
 	auto operator<=>(const SourceId&) const = default;
 };
 
+// While the receiver closes
+struct FinishingRecording
+{
+	std::string label; // of its module
+	modules::RecordingStatus status;
+};
+
 // Owns the modules, and does everything that involves more than one of them. All methods are for the main thread and
 // return at once.
 class Receiver final
@@ -106,6 +113,9 @@ public:
 
 	// Stops everything and finishes it in the background. From then on, nothing can be started or selected.
 	void Close();
+	bool IsClosing() const { return _isClosing; }
+	// The recordings that Close() has found unfinished, also of removed modules. They stay here when they are done.
+	std::vector<FinishingRecording> FinishingRecordings() const;
 	bool IsClosed() const;
 
 private:
@@ -132,6 +142,7 @@ private:
 	bool _isStartWaiting = false; // until the source has stopped
 	std::vector<std::unique_ptr<modules::IIqSource>> _closingSources;
 	bool _isClosing = false;
+	std::vector<modules::IModule*> _finishingModules; // with a recording, when Close() was called
 
 	// Below the sources, as they may hold their blocks
 	base::Ref<dsp::StreamReader> _spectrumReader;

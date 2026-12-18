@@ -46,6 +46,8 @@ Window::Window(const std::string& title, int width, int height)
 {
 	// The identifier becomes the window class, by which desktops match the window to its .desktop entry
 	SDL_SetAppMetadata(title.c_str(), nullptr, "imsdr");
+	// Otherwise SDL sends a second event with the last window, which would look like a second request
+	SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
 	if (!SDL_Init(SDL_INIT_VIDEO))
 		ThrowSdlError("Could not initialise SDL");
 

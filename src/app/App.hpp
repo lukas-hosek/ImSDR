@@ -14,6 +14,7 @@
 #include "ui/ImGuiLayer.hpp"
 #include "ui/LiveSpectrum.hpp"
 #include "ui/MainView.hpp"
+#include "ui/QuitDialog.hpp"
 
 #include <filesystem>
 
@@ -45,6 +46,8 @@ public:
 
 private:
 	void RenderFrame();
+	// Doesn't wait for anything. Recordings stay readable, but may lack their last seconds.
+	[[noreturn]] static void QuitNow();
 
 	// Each one uses those above it, so they have to be destroyed from the bottom up
 	platform::Window _window;
@@ -59,6 +62,7 @@ private:
 	engine::Receiver _receiver;
 	ui::LiveSpectrum _spectrum;
 	ui::MainView _mainView;
+	ui::QuitDialog _quitDialog;
 	ui::FramePacer _framePacer;
 };
 

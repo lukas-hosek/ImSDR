@@ -591,6 +591,36 @@ TEST(AnotherFileEndsARecordingOfTheLastOne)
 	CHECK(!receiver.IsRunning());
 }
 
+TEST(ReceiverListsTheBasebandRecordingItFinishes)
+{
+	using State = modules::RecordingStatus::State;
+	const test::TemporaryFolder folder;
+	RecordingReceiverTester tester;
+	Receiver receiver(tester.registry, tester.app.context, kFirst);
+	tester.Active(receiver).canClose = true;
+	receiver.OpenFile(kPlayer, WriteRecording(folder, "a"));
+	receiver.Recorder().SetRecording(true);
+	receiver.Start();
+	CHECK(test::UpdateUntil(
+		receiver, [&] { return receiver.Recorder().GetRecordingStatus().state == State::Recording; }));
+	tester.disk->isHeld = true;
+	CHECK(test::UpdateUntil(receiver, [&] { return receiver.Recorder().GetRecordingStatus().bytesWaiting > 0; }));
+
+	receiver.Close();
+	CHECK_EQUAL(receiver.FinishingRecordings().size(), 1u);
+	CHECK_EQUAL(receiver.FinishingRecordings()[0].label, "Baseband");
+	CHECK(test::UpdateUntil(
+		receiver, [&] { return receiver.FinishingRecordings()[0].status.state == State::Finishing; }));
+	CHECK(receiver.FinishingRecordings()[0].status.bytesWaiting > 0);
+	CHECK(!receiver.IsClosed());
+	tester.disk->isHeld = false;
+	CHECK(test::UpdateUntil(receiver, [&] { return receiver.IsClosed(); }));
+	receiver.Update();
+	CHECK(receiver.FinishingRecordings()[0].status.state == State::Off);
+	CHECK_EQUAL(receiver.FinishingRecordings()[0].status.bytesWaiting, 0u);
+	CHECK_EQUAL(tester.disk->finishCount, 1);
+}
+
 TEST(ReceiverKeepsTheTuningForTheNextSdr)
 {
 	const test::TemporaryFolder folder;

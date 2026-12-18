@@ -55,6 +55,7 @@ void ApplyImGuiColors(const Palette& palette, bool isLight)
 	set(ImGuiCol_WindowBg, palette.background);
 	set(ImGuiCol_ChildBg, palette.background);
 	set(ImGuiCol_PopupBg, palette.popoverBg);
+	set(ImGuiCol_ModalWindowDimBg, WithAlpha(palette.background, 0.6f));
 	// A light theme's etch highlight is near white, so its lines take the key shadow instead
 	ImU32 line = isLight ? palette.keyShadow : palette.etchHighlight;
 	set(ImGuiCol_Border, line);

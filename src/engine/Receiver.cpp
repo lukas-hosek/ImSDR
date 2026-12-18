@@ -29,6 +29,11 @@ static void UpdateClosing(std::vector<std::unique_ptr<Module>>& modules)
 {
 	for (const std::unique_ptr<Module>& module : modules)
 		module->Update();
+}
+
+template <class Module>
+static void RemoveClosed(std::vector<std::unique_ptr<Module>>& modules)
+{
 	std::erase_if(modules, [](const auto& module) { return module->IsClosed(); });
 }
 
@@ -373,6 +378,10 @@ void Receiver::Update()
 
 	UpdateClosing(_closingSources);
 	UpdateClosing(_closingDemodulators);
+	RemoveClosed(_closingSources);
+	// The last ones stay for FinishingRecordings()
+	if (!_isClosing)
+		RemoveClosed(_closingDemodulators);
 }
 
 void Receiver::Close()
@@ -381,17 +390,37 @@ void Receiver::Close()
 		return;
 	_isClosing = true;
 	_isStartWaiting = false;
+	const auto collect = [this](modules::IModule& module)
+	{
+		using State = modules::RecordingStatus::State;
+		const modules::IRecordable* const recordable = module.AsRecordable();
+		const State state = recordable != nullptr ? recordable->GetRecordingStatus().state : State::Off;
+		if (state == State::Recording || state == State::Finishing)
+			_finishingModules.push_back(&module);
+	};
+	for (const auto* const demodulators : {&_demodulators, &_closingDemodulators})
+		std::ranges::for_each(*demodulators, [&collect](const auto& demodulator) { collect(*demodulator); });
+	collect(_recorder);
+
 	_source->Close();
 	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _demodulators)
 		demodulator->Close();
 	_recorder.Close();
 }
 
+std::vector<FinishingRecording> Receiver::FinishingRecordings() const
+{
+	std::vector<FinishingRecording> recordings;
+	for (modules::IModule* const module : _finishingModules)
+		recordings.push_back({module->Label(), module->AsRecordable()->GetRecordingStatus()});
+	return recordings;
+}
+
 bool Receiver::IsClosed() const
 {
 	const auto isClosed = [](const auto& module) { return module->IsClosed(); };
 	return _isClosing && _source->IsClosed() && std::ranges::all_of(_demodulators, isClosed) &&
-		_recorder.IsClosed() && _closingSources.empty() && _closingDemodulators.empty();
+		_recorder.IsClosed() && _closingSources.empty() && std::ranges::all_of(_closingDemodulators, isClosed);
 }
 
 } // namespace engine

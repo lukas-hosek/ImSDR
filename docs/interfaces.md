@@ -1158,7 +1158,7 @@ Once per frame, before the UI is drawn, the engine
 1. calls `Update()` on every module, including those that are closing,
 2. passes the SDR lock on to the source,
 3. applies the span rules,
-4. destroys the modules that are closed.
+4. destroys the modules that are closed. While the app quits, the demodulators stay until the end, for the list of their recordings.
 
 ### Span rules
 
@@ -1200,8 +1200,8 @@ While the SDR is locked:
 ### Quitting
 
 1. The engine saves the session, stops the source and closes all modules, as above.
-2. The window stays open until the last one is closed. If that takes noticeable time, it shows which recordings are being finished (plate Q on the canvas).
-3. "Quit now", or closing the window a second time, ends the process at once, without running destructors: those would wait for the threads. The recordings stay usable, because their metadata is written when they start and a WAV header is kept up to date, but the last seconds may be missing.
+2. The window stays open until the last one is closed. If that takes longer than 0.3 s and something is still being written, `ui::QuitDialog` shows which recordings are being finished (plate Q on the canvas). `Receiver::FinishingRecordings()` lists those that were open or unfinished when `Close()` was called, also of radios that the user had just removed, and they stay in the list once they are done. The meter shows how much of what was left at that moment has been written since.
+3. "Quit now", or closing the window a second time (`Window::TakeCloseRequest()`; a signal such as SIGTERM counts the same), ends the process at once, without running destructors: those would wait for the threads. The recordings stay usable, because their metadata is written when they start and a WAV header is kept up to date, but the last seconds may be missing.
 
 ### Stopping
 

@@ -2,6 +2,8 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "ui/HealthTooltip.hpp"
 
+#include "ui/Drawing.hpp"
+
 #include <cmath>
 #include <format>
 #include <imgui_bevel/Bevel.hpp>
@@ -19,29 +21,6 @@ constexpr float kHealthRowHeight = 20.0f;
 constexpr float kHealthHeadingGap = 5.0f;
 constexpr float kHealthRuleGapAbove = 6.0f;
 constexpr float kHealthRuleGapBelow = 5.0f;
-
-static float ScaledHealthLength(float length) { return std::round(length * bevel::DpiScale()); }
-
-// As an item, so that the window's size takes it in
-static void DrawHealthText(ImVec2 position, ImU32 color, const std::string& text)
-{
-	ImGui::SetCursorScreenPos(position);
-	ImGui::PushStyleColor(ImGuiCol_Text, color);
-	ImGui::TextUnformatted(text.c_str());
-	ImGui::PopStyleColor();
-}
-
-static void DrawHealthTextLeftOf(float right, float top, ImU32 color, const std::string& text)
-{
-	DrawHealthText(ImVec2(right - ImGui::CalcTextSize(text.c_str()).x, top), color, text);
-}
-
-// Its items are placed by hand. This is what tells the window how far they reach, and where the next part starts.
-static void EndHealthPart(ImVec2 origin, ImVec2 size)
-{
-	ImGui::SetCursorScreenPos(origin);
-	ImGui::Dummy(size);
-}
 
 // "1.6 ms", "210 ms", "1.2 s": two digits are enough to tell a hiccup from a stall
 static std::string FormatGapLength(double seconds)
@@ -78,10 +57,10 @@ void HealthTooltip::Render(const ImRect& area, ImVec2 anchor, std::span<const Mo
 
 	const ImVec2 ruleOrigin = ImGui::GetCursorScreenPos();
 	const float width = ImGui::GetContentRegionAvail().x;
-	const float ruleTop = ruleOrigin.y + ScaledHealthLength(kHealthRuleGapAbove);
+	const float ruleTop = ruleOrigin.y + Scaled(kHealthRuleGapAbove);
 	bevel::Bevel::DrawEtchedRule(ImGui::GetWindowDrawList(), ruleOrigin.x, ruleOrigin.x + width, ruleTop);
-	const float ruleBottom = ruleTop + bevel::Bevel::RuleHeight() + ScaledHealthLength(kHealthRuleGapBelow);
-	EndHealthPart(ruleOrigin, ImVec2(width, ruleBottom - ruleOrigin.y));
+	const float ruleBottom = ruleTop + bevel::Bevel::RuleHeight() + Scaled(kHealthRuleGapBelow);
+	EndPlacedItems(ruleOrigin, ImVec2(width, ruleBottom - ruleOrigin.y));
 	RenderRow("Spectrum", spectrum, RowKind::Spectrum);
 
 	ImGui::PopStyleVar();
@@ -97,12 +76,12 @@ void HealthTooltip::RenderHeading() const
 	const float width = ImGui::GetContentRegionAvail().x;
 	const float right = origin.x + width;
 	const ImU32 color = style.colors.mutedText;
-	DrawHealthText(origin, color, "MODULE");
-	DrawHealthText(ImVec2(origin.x + ScaledHealthLength(kHealthLabelWidth), origin.y), color, "BUFFER");
-	DrawHealthTextLeftOf(right, origin.y, color, "DROPPED");
-	const float height = ImGui::GetFontSize() + ScaledHealthLength(kHealthHeadingGap);
+	TextAt(origin, color, "MODULE");
+	TextAt(ImVec2(origin.x + Scaled(kHealthLabelWidth), origin.y), color, "BUFFER");
+	TextLeftOf(right, origin.y, color, "DROPPED");
+	const float height = ImGui::GetFontSize() + Scaled(kHealthHeadingGap);
 	ImGui::PopFont();
-	EndHealthPart(origin, ImVec2(width, height));
+	EndPlacedItems(origin, ImVec2(width, height));
 }
 
 void HealthTooltip::RenderRow(const std::string& label, const dsp::QueueHealth& queue, RowKind kind)
@@ -111,7 +90,7 @@ void HealthTooltip::RenderRow(const std::string& label, const dsp::QueueHealth& 
 	const ImVec2 origin = ImGui::GetCursorScreenPos();
 	const float width = ImGui::GetContentRegionAvail().x;
 	const float right = origin.x + width;
-	const float height = ScaledHealthLength(kHealthRowHeight);
+	const float height = Scaled(kHealthRowHeight);
 	const float textTop = std::floor(origin.y + (height - ImGui::GetFontSize()) / 2);
 
 	// The spectrum is left out of Buffer and Dropped, so it never warns
@@ -120,18 +99,18 @@ void HealthTooltip::RenderRow(const std::string& label, const dsp::QueueHealth& 
 	const bool isFull = isModule && queue.fill >= 1;
 	const bool hasLost = isModule && queue.gaps > 0;
 
-	DrawHealthText(ImVec2(origin.x, textTop), color, label);
-	const float meterLeft = origin.x + ScaledHealthLength(kHealthLabelWidth);
-	const float meterWidth = ScaledHealthLength(kHealthMeterWidth);
+	TextAt(ImVec2(origin.x, textTop), color, label);
+	const float meterLeft = origin.x + Scaled(kHealthLabelWidth);
+	const float meterWidth = Scaled(kHealthMeterWidth);
 	ImGui::SetCursorScreenPos(
 		ImVec2(meterLeft, std::round(origin.y + (height - bevel::Bevel::FieldHeight()) / 2)));
 	ImGui::SetNextItemWidth(meterWidth);
 	_meter.RenderWithoutPeak(queue.fill, isFull);
-	DrawHealthTextLeftOf(meterLeft + meterWidth + ScaledHealthLength(kHealthPercentWidth), textTop,
+	TextLeftOf(meterLeft + meterWidth + Scaled(kHealthPercentWidth), textTop,
 		isFull ? colors.warn : color, std::format("{:.0f} %", queue.fill * 100));
 	const std::string dropped = isModule ? DescribeGaps(queue) : std::format("{} skipped", queue.gaps);
-	DrawHealthTextLeftOf(right, textTop, hasLost ? colors.warn : color, dropped);
-	EndHealthPart(origin, ImVec2(width, height));
+	TextLeftOf(right, textTop, hasLost ? colors.warn : color, dropped);
+	EndPlacedItems(origin, ImVec2(width, height));
 }
 
 } // namespace ui

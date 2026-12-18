@@ -254,3 +254,61 @@ TEST(PopoverRowsReachFromEdgeToEdge)
 	CHECK_EQUAL(clicked, 0);
 	CHECK_EQUAL(hovered, 2);
 }
+
+// A dialog in the middle of an area, and a button behind it
+TEST(PopoverAsADialogCoversEverything)
+{
+	Popover dialog("dialog", kWidth);
+	const ImRect area(100, 50, 900, 650);
+	bool shouldOpen = false;
+	bool shouldClose = false;
+	ImRect frame;
+	int clicksBehind = 0;
+	int clicksInside = 0;
+	test::ImGuiTester gui([&]
+	{
+		ImGui::SetCursorScreenPos(ImVec2(0, 0));
+		clicksBehind += ImGui::InvisibleButton("behind", ImVec2(1000, 700));
+		if (std::exchange(shouldOpen, false))
+			dialog.Open();
+		if (!dialog.BeginDialog(area))
+			return;
+		frame = ImGui::GetCurrentWindow()->Rect();
+		clicksInside += ImGui::InvisibleButton("inside", ImVec2(50, 50));
+		if (shouldClose)
+			ImGui::CloseCurrentPopup();
+		dialog.End();
+	});
+	bevel::ApplyImGuiColors(bevel::GetStyle().colors, bevel::GetStyle().isLight);
+	gui.Click({500, 350});
+	CHECK_EQUAL(clicksBehind, 1);
+	CHECK(!dialog.IsOpen());
+
+	shouldOpen = true;
+	gui.Frame();
+	gui.Frame();
+	gui.Frame();
+	CHECK(dialog.IsOpen());
+	CHECK_EQUAL(frame.GetWidth(), kWidth);
+	CHECK_NEAR(frame.GetCenter().x, area.GetCenter().x, 1);
+	CHECK_NEAR(frame.GetCenter().y, area.GetCenter().y, 1);
+	// What is behind it is dimmed, and can't be clicked
+	for (int i = 0; i < 30; ++i)
+		gui.Frame();
+	const ImU32 veil = (bevel::GetStyle().colors.background & ~IM_COL32_A_MASK) | IM_COL32(0, 0, 0, 153);
+	const ImRect dimmed = test::ImGuiTester::Extent(veil);
+	CHECK(dimmed.Contains(ImRect(0, 0, 1000, 700)));
+	gui.Click({20, 20});
+	gui.Key(ImGuiKey_Escape);
+	CHECK(dialog.IsOpen());
+	CHECK_EQUAL(clicksBehind, 1);
+	gui.Click(frame.Min + ImVec2(30, 30));
+	CHECK_EQUAL(clicksInside, 1);
+
+	shouldClose = true;
+	gui.Frame();
+	gui.Frame();
+	CHECK(!dialog.IsOpen());
+	gui.Click({20, 20});
+	CHECK_EQUAL(clicksBehind, 2);
+}

@@ -21,6 +21,7 @@ constexpr float kInfoDiameter = 16.0f;
 constexpr float kInfoGap = 8.0f;
 constexpr float kUnitGap = 8.0f;
 constexpr float kLockNoteGap = 6.0f;
+constexpr float kCaptionButtonGap = 16.0f;
 constexpr float kInfoTextWidth = 240.0f;
 
 constexpr int kStyleVarCount = 2;
@@ -195,6 +196,31 @@ void Form::Caption(const char* text)
 	ImGui::TextUnformatted(text);
 	ImGui::PopTextWrapPos();
 	ImGui::PopStyleColor();
+}
+
+bool Form::CaptionRow(const char* text, PushButton& button)
+{
+	const ImVec2 origin = ImGui::GetCursorScreenPos();
+	const float width = ImGui::GetContentRegionAvail().x;
+	const ImVec2 buttonSize = button.Size();
+	const float textWidth = width - buttonSize.x - std::round(kCaptionButtonGap * DpiScale());
+	float height = buttonSize.y;
+	{
+		detail::ScopedFont font(detail::TextRole::Caption);
+		const float textHeight = ImGui::CalcTextSize(text, nullptr, false, textWidth).y;
+		height = ImMax(height, textHeight);
+		ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + std::floor((height - textHeight) * 0.5f)));
+		ImGui::PushStyleColor(ImGuiCol_Text, GetStyle().colors.mutedText);
+		ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + textWidth);
+		ImGui::TextUnformatted(text);
+		ImGui::PopTextWrapPos();
+		ImGui::PopStyleColor();
+	}
+	ImGui::SetCursorScreenPos(origin + ImVec2(width - buttonSize.x, std::floor((height - buttonSize.y) * 0.5f)));
+	const bool isClicked = button.Render();
+	ImGui::SetCursorScreenPos(origin);
+	ImGui::Dummy(ImVec2(width, height));
+	return isClicked;
 }
 
 void Form::LockNote(const char* text)

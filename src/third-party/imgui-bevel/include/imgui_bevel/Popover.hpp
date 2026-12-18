@@ -38,7 +38,8 @@ struct PopoverRow
 
 // A raised popup panel with a notch that points at the key that opened it. It stays inside an area that the caller
 // gives it, which should not contain the key, and scrolls if its content is taller than that. It closes on Esc or a
-// click outside, like an ImGui popup. Holds a Form, and lists. It can also be a tooltip, with the same look.
+// click outside, like an ImGui popup. Holds a Form, and lists. It can also be a tooltip or a dialog, with the same
+// look.
 class Popover
 {
 public:
@@ -57,6 +58,9 @@ public:
 	// As the first Begin, but a tooltip: it shows in each frame that calls this, without Open, and takes neither clicks
 	// nor the focus. The caller decides when, such as while an item is hovered.
 	bool BeginTooltip(const ImRect& area, PopoverEdge edge, ImVec2 anchor, PopoverHint hint);
+	// As the first Begin, but a dialog in the middle of the area. Everything behind it is dimmed and can't be used, and
+	// only ImGui::CloseCurrentPopup() closes it.
+	bool BeginDialog(const ImRect& area);
 	void End();
 
 	// As of the last Begin
@@ -74,9 +78,17 @@ public:
 	static PopoverRow ListRow(const char* id, float height, bool selected, bool enabled = true);
 
 private:
+	enum class Kind
+	{
+		Popup,
+		Tooltip,
+		Dialog,
+	};
+
 	bool BeginOnEdge(const ImRect& area, PopoverEdge edge, ImVec2 anchor, PopoverHint hint);
 	// size.y is 0 to fit the content
 	bool BeginWindow(ImVec2 position, ImVec2 pivot, ImVec2 size, ImGuiWindowFlags flags);
+	[[nodiscard]] bool BeginImGuiWindow(ImGuiWindowFlags flags) const;
 	[[nodiscard]] bool BeginTooltipWindow(ImGuiWindowFlags flags) const;
 
 	std::string _id;
@@ -84,7 +96,7 @@ private:
 	// What the content needs, in screen px. Unknown until it is drawn, which ImGui does once before it shows a popup.
 	float _height{0.0f};
 	bool _open{false};
-	bool _isTooltip{false};
+	Kind _kind{Kind::Popup}; // as of the last Begin
 };
 
 } // namespace bevel

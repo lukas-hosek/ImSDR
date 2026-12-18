@@ -22,6 +22,25 @@ void DrawCell(const ImRect& row, float left, ImU32 color, std::string_view text)
 
 float TextWidth(std::string_view text) { return ImGui::CalcTextSize(text.data(), text.data() + text.size()).x; }
 
+void TextAt(ImVec2 position, ImU32 color, const std::string& text)
+{
+	ImGui::SetCursorScreenPos(position);
+	ImGui::PushStyleColor(ImGuiCol_Text, color);
+	ImGui::TextUnformatted(text.c_str());
+	ImGui::PopStyleColor();
+}
+
+void TextLeftOf(float right, float top, ImU32 color, const std::string& text)
+{
+	TextAt(ImVec2(right - TextWidth(text), top), color, text);
+}
+
+void EndPlacedItems(ImVec2 origin, ImVec2 size)
+{
+	ImGui::SetCursorScreenPos(origin);
+	ImGui::Dummy(size);
+}
+
 void DrawDashedLine(ImDrawList* draw, ImVec2 start, float length, bool isVertical, ImU32 color)
 {
 	const float edge = bevel::Bevel::EdgeWidth();

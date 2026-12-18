@@ -395,6 +395,51 @@ TEST(DemodulatorsStayReadyWhenTheSourceStops)
 	CHECK(demodulator.input == &tester.Sdr().DspStream());
 }
 
+// For the dialog that says what the app still waits for
+TEST(ReceiverTellsWhichRecordingsItFinishes)
+{
+	using State = modules::RecordingStatus::State;
+	DemodulatorsTester tester;
+	tester.Sdr().canClose = true;
+	const auto add = [&tester](State state, const char* fileName) -> FakeDemodulator&
+	{
+		FakeDemodulator& demodulator = tester.Add();
+		demodulator.isRecordable = true;
+		demodulator.recording = {.state = state, .fileName = fileName};
+		return demodulator;
+	};
+	FakeDemodulator& recording = add(State::Recording, "a");
+	FakeDemodulator& removed = add(State::Finishing, "b");
+	add(State::Armed, "c").canClose = true;
+	add(State::Failed, "d").canClose = true;
+	tester.Add().canClose = true;
+	tester.receiver.RemoveDemodulator(removed);
+	CHECK(!tester.receiver.IsClosing());
+	CHECK(tester.receiver.FinishingRecordings().empty());
+
+	tester.receiver.Close();
+	CHECK(tester.receiver.IsClosing());
+	const auto names = [&tester]
+	{
+		std::string names;
+		for (const engine::FinishingRecording& finishing : tester.receiver.FinishingRecordings())
+			names += finishing.status.fileName.View();
+		return names;
+	};
+	CHECK_EQUAL(names(), "ab");
+	CHECK_EQUAL(tester.receiver.FinishingRecordings()[0].label, "Demodulator");
+
+	// What is done stays in the list
+	removed.canClose = true;
+	removed.recording.state = State::Off;
+	tester.receiver.Update();
+	CHECK_EQUAL(names(), "ab");
+	CHECK(tester.receiver.FinishingRecordings()[1].status.state == State::Off);
+	recording.canClose = true;
+	CHECK(test::UpdateUntil(tester.receiver, [&] { return tester.receiver.IsClosed(); }));
+	CHECK_EQUAL(names(), "ab");
+}
+
 TEST(ReceiverClosesItsDemodulators)
 {
 	DemodulatorsTester tester;
