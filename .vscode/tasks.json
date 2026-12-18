@@ -19,13 +19,19 @@
 			"presentation": { "reveal": "always" }
 		},
 		{
-			"label": "Run ImSDR",
+			"label": "CMake Clean",
 			"type": "shell",
-			"command": "./build/imsdr",
-			"group": "test",
+			"command": "cmake --build build --target clean",
+			"group": "build",
 			"problemMatcher": [],
-			"dependsOn": "CMake Build",
-			"presentation": { "reveal": "always", "panel": "dedicated" }
+			"presentation": { "reveal": "always" }
+		},
+		{
+			"label": "CMake Rebuild",
+			"group": "build",
+			"problemMatcher": [],
+			"dependsOn": ["CMake Clean", "CMake Build"],
+			"dependsOrder": "sequence"
 		}
 	]
 }
