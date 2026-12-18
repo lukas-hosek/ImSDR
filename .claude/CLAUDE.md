@@ -7,7 +7,7 @@ Status: the app plays SigMF recordings, with a transport bar to scrub through th
 The first version is being built on the branch `impl`, following `docs/plan.md`: the order of the steps, their checks, the rules for working through them, and the progress. Read it before continuing the implementation.
 
 ## Design
-- The design lives in the claude.ai Design canvas "SDR app — GUI options": https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG (slug `0d7914b1-a60d-4f31-b5f0-388f19991ea9`). It is the source of truth for the UI and its behaviour. **Read the relevant plate and notes before implementing a piece of UI**
+- The design lives in the claude.ai Design canvas "ImSDR — GUI design": https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG (slug `0d7914b1-a60d-4f31-b5f0-388f19991ea9`). It is the source of truth for the UI and its behaviour. **Read the relevant plate and notes before implementing a piece of UI**
 - Read it with the claude-artifacts tools `list_files` and `read_file` (`read_artifact` doesn't show its content). `project/canvas.json` has the pages, plate titles and all the notes; each plate is `project/<Name>.dc.html`
 - Pages that show what is implemented, with a ✓ in front of each title: "Current state" (`hybrid`: main window plates A to S, popovers, and the decisions and behaviour notes), "Popover behaviour" (`popovers`), "imgui-bevel controls" (`controls`)
 - Page "Not implemented yet" (`window`): the title bar with tabs, and sources, decoders and formats for later. When one is built, its plates and notes move to the other pages
