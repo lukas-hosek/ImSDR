@@ -101,7 +101,7 @@ At the end, a file plays with a live spectrum and waterfall.
 - [x] **5.3 Transport bar.** ScrubBar, Play, Stop, loop, time readout; the player's popover with the file's samples, rate and centre (plate C).
 - [x] **5.4 Display popover.** FFT bins, window, averaging, line rate, palette, waterfall speed, frame cap (plate K).
 - [x] **5.5 Status bar.** Buffer, Dropped, tooltip per module, amber warnings, theme key (plate P).
-- [x] **5.6 App icon** and `.desktop` entry (plate W3).
+- [x] **5.6 App icon** and `.desktop` entry (plate S).
 
 *Check for all of part 5:* plates side by side; three window sizes and 1x and 2x scale. Done: 1024 × 640, 1440 × 900 and 2560 × 1600 at 1x, 2880 × 1800 at 2x, in Navy and Daylight.
 
@@ -256,7 +256,7 @@ Made while planning, where the canvas leaves something open:
 | A place is stored as a fraction of the length, and the list shows it as minutes and seconds | It stays at the same sample when the sample rate is corrected |
 | A greyed-out bookmark says in its tooltip what is in its way | As all that is locked does |
 | If the bookmarks can't be saved, the status bar says so | Unlike a session that can't be saved, the user can do something about it at once |
-| The middle button and a scroll bar under the frequency axis move the visible part of the span | Nothing did after zooming in. The user decided it after the plates; L still needs the scroll bar, and M the middle button |
+| The middle button and a scroll bar under the frequency axis move the visible part of the span | Nothing did after zooming in. The user decided it after the plates, which show it now |
 
 ## Checks for the user
 

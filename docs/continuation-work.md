@@ -116,7 +116,7 @@ What follows from it:
 
 ### In the code
 
-- The place is the front-end (`FrontEndProcessor`), after the DC block and the decimation, where the canvas's note on the sample pipeline has it as a later step. The decimated band is still symmetric around the centre, so a signal and its image are kept or dropped together, and the correction runs at the lower rate.
+- The place is the front-end (`FrontEndProcessor`), after the DC block and the decimation, where the canvas has it as a later step, in the note "Sources, decoders, formats and DSP" on the page "Not implemented yet". The decimated band is still symmetric around the centre, so a signal and its image are kept or dropped together, and the correction runs at the lower rate.
 - The estimator and the correction are separate classes in `dsp/`. The estimator can use `dsp::Fft`. It needs only some of the blocks, so it can skip most of them at high rates. It allocates nothing while it runs.
 - The estimate starts again after a change of the LO, the gains, the sample rate, the baseband filter or the converter's mirroring. Until there is a new one, the last is a better start than none.
 - A new c is faded in over a block, so that it doesn't click. The estimate is held while the signals are weak.
@@ -132,7 +132,7 @@ What follows from it:
 
 ### Open questions
 
-- The row in plate I, as proposed under [The setting](#the-setting). The user adds it to the canvas after v1, because v1 is still being checked against the plates. Until then, leave the plate as it is.
+- The row in plate I, as proposed under [The setting](#the-setting). The user adds it to the canvas, whose page "Current state" shows only what is implemented. Until then, leave the plate as it is.
 - The words in a file's description, as proposed under [Recordings](#recordings). They can be added to the baseband recorder before the correction exists, so that the player can tell early files apart, too.
 
 ### How others do it
@@ -238,4 +238,4 @@ Not started. The tone squelch moves from the popover of the radio's cog into its
 
 ### Plates
 
-The NFM radio's window, and J2 without its row. The user changes them after v1. Until then, the plates are right.
+The NFM radio's window, and J2 without its row. The plates show the app as it is, so they change together with it.
