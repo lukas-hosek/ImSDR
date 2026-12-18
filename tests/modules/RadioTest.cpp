@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "dsp/BlockPool.hpp"
+#include "dsp/ToneSquelch.hpp"
 #include "modules/demods/radio/RadioModule.hpp"
 #include "support/AllocationCounter.hpp"
 #include "support/Test.hpp"
@@ -234,6 +235,12 @@ TEST(RadioAllocatesNothingWhileItReceives)
 		settings.wfm.stereo = i / 7 % 2 == 0;
 		settings.wfm.rds = i / 11 % 2 == 0;
 		settings.am.detector = static_cast<modules::AmDetector>(i / 5 % 2);
+		const double tone = dsp::kCtcssTones[static_cast<size_t>(i) % dsp::kCtcssTones.size()];
+		settings.nfm.toneSquelch = i / 3 % 2 == 0 ? std::optional(tone) : std::nullopt;
+		settings.am.noiseBlanker = settings.ssb.noiseBlanker = settings.cw.noiseBlanker = i / 5 % 2 == 0;
+		settings.am.autoNotch = settings.ssb.autoNotch = i / 7 % 2 == 0;
+		settings.ssb.noiseReduction = static_cast<modules::NoiseReduction>(i % 3);
+		settings.cw.peakFilter = i / 11 % 2 == 0;
 		settings.volume = static_cast<float>(i) / 100;
 		settings.label = std::string(static_cast<size_t>(i), 'x');
 		tester.control.frequency = kStationFrequency + 1000 * i;

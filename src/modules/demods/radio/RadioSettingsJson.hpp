@@ -27,3 +27,10 @@ struct glz::meta<modules::AmDetector>
 	using enum modules::AmDetector;
 	static constexpr auto value = glz::enumerate(Envelope, Sync);
 };
+
+template <>
+struct glz::meta<modules::NoiseReduction>
+{
+	using enum modules::NoiseReduction;
+	static constexpr auto value = glz::enumerate(Off, Low, High);
+};

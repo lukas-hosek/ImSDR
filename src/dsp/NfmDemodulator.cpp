@@ -59,6 +59,7 @@ void NfmDemodulator::UpdateAudioFilter()
 void NfmDemodulator::Process(std::span<const std::complex<float>> channel, float* audio)
 {
 	_fm.Process(channel, _levels.Data());
+	_demodulatedSamples = channel.size();
 	const std::span<std::complex<float>> filtered = _audio.Span().first(channel.size());
 	std::ranges::copy(_levels.Span().first(channel.size()), filtered.begin());
 	_deEmphasis.Process(filtered);

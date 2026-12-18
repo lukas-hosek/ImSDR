@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # ImSDR - copyright (c) 2026 Lukas Hosek
-"""Modulators. All of them use the FFT on the whole signal, so a signal whose tones fit a whole number of times into
-its length can be played in a loop without a jump."""
+"""Modulators, and audio for them. All modulators use the FFT on the whole signal, so a signal whose tones fit a whole
+number of times into its length can be played in a loop without a jump."""
 import numpy as np
 
 from . import rds
@@ -71,3 +71,22 @@ def morse_keying(text, dot_seconds, seconds, sample_rate, edge_seconds=0.005):
 	keying[:repetitions * len(pattern)] = np.tile(pattern, repetitions)
 	edge = np.hanning(round(edge_seconds * sample_rate) + 2)[1:-1]
 	return np.convolve(keying, edge / edge.sum(), "same")
+
+
+def voice(seconds, sample_rate, seed=1):
+	"""Like the voice of an upper sideband, as complex samples with an RMS of 1: syllables of 250 ms with pauses of
+	100 ms, made of the harmonics of a gliding pitch, shaped by three formants, between 300 and 2700 Hz"""
+	random = np.random.default_rng(seed)
+	time = np.arange(round(seconds * sample_rate)) / sample_rate
+	pitch = 140 + 30 * np.sin(2 * np.pi * 0.7 * time) + 10 * np.sin(2 * np.pi * 3.1 * time)
+	phase = 2 * np.pi * np.cumsum(pitch) / sample_rate
+	signal = np.zeros(len(time), complex)
+	for harmonic in range(1, 25):
+		frequency = harmonic * pitch
+		formants = sum(np.exp(-((frequency - center) / 150) ** 2) * gain
+			for center, gain in ((700, 1), (1200, 0.6), (2500, 0.3)))
+		amplitude = np.where((frequency > 300) & (frequency < 2700), formants + 0.05, 0)
+		signal += amplitude * np.exp(1j * (harmonic * phase + random.uniform(0, 2 * np.pi)))
+	syllables = (np.mod(time, 0.35) < 0.25).astype(float)
+	signal *= np.convolve(syllables, np.ones(round(0.005 * sample_rate)) / round(0.005 * sample_rate), "same")
+	return signal / np.sqrt(np.mean(np.abs(signal) ** 2))

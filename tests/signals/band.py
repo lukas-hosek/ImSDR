@@ -29,7 +29,9 @@ class Signal:
 	level_db: float
 	low_edge: float # Hz, from the frequency
 	high_edge: float
-	tones: dict = field(default_factory=dict) # audio tones in Hz and their amplitude, 1.0 = full modulation
+	# Audio tones in Hz and their amplitude, 1.0 = full modulation. The automatic notch of SSB takes its steady tones
+	# away, and its noise reduction weakens them: turn both off to hear them as they are.
+	tones: dict = field(default_factory=dict)
 
 	@property
 	def offset(self):

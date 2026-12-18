@@ -14,6 +14,7 @@ enum class RadioMode { Wfm, Nfm, Am, Usb, Lsb, Cw };
 // How fast the automatic gain recovers after a strong signal
 enum class AgcSpeed { Off, Slow, Fast };
 enum class AmDetector { Envelope, Sync };
+enum class NoiseReduction { Off, Low, High };
 
 // What every mode has
 struct ModeSettings
@@ -43,6 +44,7 @@ struct NfmSettings
 {
 	ModeSettings common{.lowEdge = -6'250, .highEdge = 6'250};
 	bool deEmphasis = true; // 750 µs
+	std::optional<double> toneSquelch; // Hz: opens only for this CTCSS tone
 	bool cutSubAudio = true; // below 300 Hz
 
 	bool operator==(const NfmSettings&) const = default;
@@ -52,6 +54,8 @@ struct AmSettings
 {
 	ModeSettings common{.lowEdge = -4'500, .highEdge = 4'500};
 	AmDetector detector = AmDetector::Envelope;
+	bool noiseBlanker = false;
+	bool autoNotch = false; // it would also take away long notes of music
 
 	bool operator==(const AmSettings&) const = default;
 };
@@ -60,6 +64,9 @@ struct AmSettings
 struct SsbSettings
 {
 	ModeSettings common{.lowEdge = 300, .highEdge = 2'700};
+	bool noiseBlanker = true;
+	bool autoNotch = true;
+	NoiseReduction noiseReduction = NoiseReduction::Low;
 
 	bool operator==(const SsbSettings&) const = default;
 };
@@ -68,6 +75,8 @@ struct CwSettings
 {
 	ModeSettings common{.lowEdge = -250, .highEdge = 250};
 	double pitch = 700; // Hz: the tone that a signal at the radio's frequency gives
+	bool peakFilter = true;
+	bool noiseBlanker = true;
 
 	bool operator==(const CwSettings&) const = default;
 };

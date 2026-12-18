@@ -8,10 +8,13 @@
 
 #include <array>
 #include <imgui_bevel/Checkbox.hpp>
+#include <imgui_bevel/ComboBox.hpp>
 #include <imgui_bevel/KeyGroup.hpp>
 #include <imgui_bevel/LevelMeter.hpp>
 #include <imgui_bevel/PushButton.hpp>
 #include <imgui_bevel/StopSlider.hpp>
+#include <string>
+#include <vector>
 
 namespace modules
 {
@@ -35,6 +38,9 @@ private:
 	void DrawAudioLevel();
 	void DrawRds();
 	void DrawModeSettings(RadioSettings& settings);
+	void DrawToneSquelch(RadioSettings& settings);
+	void DrawNoiseBlanker(bool& isOn);
+	void DrawNotch(bool& isOn);
 
 	RadioModule& _radio;
 	bevel::KeyGroup _modeKeys;
@@ -50,8 +56,15 @@ private:
 	bevel::Checkbox _rdsBox{"rds"};
 	bevel::KeyGroup _nfmDeEmphasisKeys;
 	bevel::Checkbox _subAudioBox{"sub-audio"};
+	bevel::ComboBox _toneList{"tone squelch"};
+	std::vector<std::string> _toneOptions; // off first
 	bevel::KeyGroup _amDetectorKeys;
+	// Of the mode that is shown
+	bevel::Checkbox _blankerBox{"noise blanker"};
+	bevel::Checkbox _notchBox{"notch"};
+	bevel::KeyGroup _noiseReductionKeys;
 	bevel::KeyGroup _cwPitchKeys;
+	bevel::Checkbox _peakFilterBox{"peak filter"};
 	bevel::PushButton _resetButton{"Reset"};
 };
 

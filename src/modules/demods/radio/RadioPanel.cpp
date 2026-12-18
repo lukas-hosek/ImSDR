@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "modules/demods/radio/RadioPanel.hpp"
 
+#include "dsp/ToneSquelch.hpp"
 #include "modules/panels/LevelScale.hpp"
 
 #include <algorithm>
@@ -84,8 +85,12 @@ RadioPanel::RadioPanel(RadioModule& radio)
 	  _wfmDeEmphasisKeys("wfm de-emphasis", MakeNumberKeys(kWfmDeEmphases, " µs")),
 	  _nfmDeEmphasisKeys("nfm de-emphasis", MakeKeys({"750 µs", "Off"})),
 	  _amDetectorKeys("am detector", MakeKeys({"Envelope", "Sync"})),
+	  _noiseReductionKeys("noise reduction", MakeKeys({"Off", "Low", "High"})),
 	  _cwPitchKeys("cw pitch", MakeNumberKeys(kCwPitches, ""))
 {
+	_toneOptions.push_back("Off");
+	for (const double tone : dsp::kCtcssTones)
+		_toneOptions.push_back(std::format("{:.1f} Hz", tone));
 }
 
 std::string RadioPanel::Title() const { return std::format("RADIO {}", _radio.Number()); }
@@ -212,6 +217,7 @@ void RadioPanel::DrawModeSettings(RadioSettings& settings)
 		constexpr std::array<bool, 2> kDeEmphasis = {true, false};
 		ChoiceRow("De-emphasis", _nfmDeEmphasisKeys, kDeEmphasis, settings.nfm.deEmphasis, kColumn);
 		bevel::Form::Info(kNfmDeEmphasisHelp);
+		DrawToneSquelch(settings);
 		bevel::Form::Row("Sub-audio", kColumn);
 		_subAudioBox.Render(settings.nfm.cutSubAudio, "cut below 300 Hz");
 		break;
@@ -221,19 +227,53 @@ void RadioPanel::DrawModeSettings(RadioSettings& settings)
 		bevel::Form::Section("AM");
 		constexpr std::array<AmDetector, 2> kDetectors = {AmDetector::Envelope, AmDetector::Sync};
 		ChoiceRow("Detector", _amDetectorKeys, kDetectors, settings.am.detector, kColumn);
+		DrawNoiseBlanker(settings.am.noiseBlanker);
+		DrawNotch(settings.am.autoNotch);
 		break;
 	}
 	case RadioMode::Usb:
 	case RadioMode::Lsb:
+	{
 		bevel::Form::Section("USB / LSB");
+		DrawNoiseBlanker(settings.ssb.noiseBlanker);
+		DrawNotch(settings.ssb.autoNotch);
+		constexpr std::array<NoiseReduction, 3> kReductions = {
+			NoiseReduction::Off, NoiseReduction::Low, NoiseReduction::High};
+		ChoiceRow("Noise", _noiseReductionKeys, kReductions, settings.ssb.noiseReduction, kColumn);
 		break;
+	}
 	case RadioMode::Cw:
 		bevel::Form::Section("CW");
 		ChoiceRow("Pitch", _cwPitchKeys, kCwPitches, settings.cw.pitch, kColumn);
 		ImGui::SameLine();
 		bevel::Form::Caption("Hz");
+		bevel::Form::Row("Peak filter", kColumn);
+		_peakFilterBox.Render(settings.cw.peakFilter, settings.cw.peakFilter ? "on" : "off");
+		DrawNoiseBlanker(settings.cw.noiseBlanker);
 		break;
 	}
+}
+
+void RadioPanel::DrawToneSquelch(RadioSettings& settings)
+{
+	bevel::Form::Row("Tone squelch", kRadioSettingsControlColumn);
+	std::optional<double>& tone = settings.nfm.toneSquelch;
+	const auto current = tone ? std::ranges::find(dsp::kCtcssTones, *tone) : dsp::kCtcssTones.end();
+	int selected = current == dsp::kCtcssTones.end() ? 0 : static_cast<int>(current - dsp::kCtcssTones.begin()) + 1;
+	if (_toneList.Render(selected, _toneOptions))
+		tone = selected == 0 ? std::nullopt : std::optional(dsp::kCtcssTones[static_cast<size_t>(selected) - 1]);
+}
+
+void RadioPanel::DrawNoiseBlanker(bool& isOn)
+{
+	bevel::Form::Row("Blanker", kRadioSettingsControlColumn);
+	_blankerBox.Render(isOn, "noise blanker");
+}
+
+void RadioPanel::DrawNotch(bool& isOn)
+{
+	bevel::Form::Row("Notch", kRadioSettingsControlColumn);
+	_notchBox.Render(isOn, "auto");
 }
 
 void RegisterRadio(ModuleRegistry& modules, PanelRegistry& panels)

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
+#include "dsp/ToneSquelch.hpp"
 #include "modules/demods/radio/RadioPanel.hpp"
 #include "support/ImGuiTester.hpp"
 #include "support/Test.hpp"
@@ -9,6 +10,7 @@
 #include <chrono>
 #include <format>
 #include <thread>
+#include <imgui.h>
 #include <imgui_bevel/Style.hpp>
 
 struct RadioPanelTester
@@ -251,30 +253,58 @@ TEST(RadioSettingsHaveTheOptionsOfTheMode)
 
 	tester.radio.SetSettings({.mode = modules::RadioMode::Nfm});
 	std::vector<ImVec2> found = rows();
-	CHECK_EQUAL(found.size(), 2u);
+	CHECK_EQUAL(found.size(), 3u);
 	tester.gui.Click(FindKeys(tester, found[0]).back());
 	CHECK(!tester.radio.Settings().nfm.deEmphasis);
-	tester.gui.Click(found[1]);
+	// The list of tones, with off first
+	const auto pickTone = [&tester, field = found[1]](size_t row)
+	{
+		tester.gui.Click(field);
+		const std::vector<ImVec2> options = tester.gui.FindControls({130, field.y + 14}, {130, field.y + 110});
+		tester.gui.Click(options.at(row));
+		CHECK(!ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup));
+	};
+	pickTone(2);
+	CHECK(tester.radio.Settings().nfm.toneSquelch == dsp::kCtcssTones[1]);
+	pickTone(0);
+	CHECK(!tester.radio.Settings().nfm.toneSquelch);
+	tester.gui.Click(found[2]);
 	CHECK(!tester.radio.Settings().nfm.cutSubAudio);
 
 	tester.radio.SetSettings({.mode = modules::RadioMode::Am});
 	found = rows();
-	CHECK_EQUAL(found.size(), 1u);
+	CHECK_EQUAL(found.size(), 3u);
 	tester.gui.Click(FindKeys(tester, found[0]).back());
 	CHECK(tester.radio.Settings().am.detector == modules::AmDetector::Sync);
+	tester.gui.Click(found[1]);
+	CHECK(tester.radio.Settings().am.noiseBlanker);
+	tester.gui.Click(found[2]);
+	CHECK(tester.radio.Settings().am.autoNotch);
 
 	tester.radio.SetSettings({.mode = modules::RadioMode::Cw});
 	found = rows();
-	CHECK_EQUAL(found.size(), 1u);
+	CHECK_EQUAL(found.size(), 3u);
 	const std::vector<ImVec2> pitches = FindKeys(tester, found[0]);
 	CHECK_EQUAL(pitches.size(), modules::kCwPitches.size());
 	tester.gui.Click(pitches[0]);
 	CHECK_EQUAL(tester.radio.Settings().cw.pitch, modules::kCwPitches[0]);
+	tester.gui.Click(found[1]);
+	CHECK(!tester.radio.Settings().cw.peakFilter);
+	tester.gui.Click(found[2]);
+	CHECK(!tester.radio.Settings().cw.noiseBlanker);
 
-	// USB and LSB have none yet, but they can be reset
 	tester.radio.SetSettings({.mode = modules::RadioMode::Usb, .ssb = {.common = {.agc = modules::AgcSpeed::Fast}}});
-	CHECK(rows().empty());
+	found = rows();
+	CHECK_EQUAL(found.size(), 3u);
 	CHECK(tester.gui.ReadText().contains("USB / LSB"));
+	tester.gui.Click(found[0]);
+	CHECK(!tester.radio.Settings().ssb.noiseBlanker);
+	tester.gui.Click(found[1]);
+	CHECK(!tester.radio.Settings().ssb.autoNotch);
+	const std::vector<ImVec2> reductions = FindKeys(tester, found[2]);
+	CHECK_EQUAL(reductions.size(), 3u);
+	tester.gui.Click(reductions[2]);
+	CHECK(tester.radio.Settings().ssb.noiseReduction == modules::NoiseReduction::High);
 	const float buttonX = ImGui::GetIO().DisplaySize.x - 20;
 	tester.gui.Click(tester.gui.FindControls({buttonX, 0}, {buttonX, 200}).at(0));
 	CHECK(tester.radio.Settings().ssb == modules::SsbSettings{});

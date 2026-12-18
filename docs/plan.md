@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** 17 of 36 steps done. Next step: 4.5.
+**Progress:** 18 of 36 steps done. Next step: 4.6.
 
 ## Rules for the work
 
@@ -88,7 +88,7 @@ At the end, a file plays with a live spectrum and waterfall.
   *Check:* each signal of the generated band gives its known audio; wrong sideband suppressed by 60 dB or more; switching modes doesn't click loudly or allocate.
 - [x] **4.4 WFM stereo and RDS.** Pilot PLL, stereo decoding, RDS station name and radio text.
   *Check:* channel separation of 35 dB or more on the generated signal; exact RDS text, also with noise.
-- [ ] **4.5 The smaller options.** Tone squelch, noise blanker, auto notch, noise reduction, CW peak filter (plates J to J5).
+- [x] **4.5 The smaller options.** Tone squelch, noise blanker, auto notch, noise reduction, CW peak filter (plates J to J5).
   *Check:* a before-and-after measurement for each.
 - [ ] **4.6 Radio on the spectrum.** Bands, tags, centre lines, passband grips, snapping, the second dial, selection (plates G, L, M).
   *Check:* plates; mouse tests for dragging, edges and limits.
@@ -180,12 +180,19 @@ Made while planning, where the canvas leaves something open:
 | Each part of the station's name and radio text shows only once it has come twice the same | The check bits miss a few errors. A wrong character, even for a moment, looks broken |
 | The old radio text stays until the new one is complete | The canvas doesn't say. Half of each would be nonsense |
 | Any retuning forgets what came by RDS, but not stereo | The name must belong to the station heard. Stereo follows another station's pilot tone by itself, without a step in the audio |
+| Notch and noise reduction in one short-time spectrum of 1024 samples, not an LMS filter | The canvas has no notes on the algorithms. A prototyped LMS notch also took away 5 to 22 dB of the voice |
+| The noise blanker before the band filter, at 48 kHz, and not in NFM | The filter would spread each pulse. FM ignores the amplitude, and plate J2 has no blanker |
+| AM's notch works on the audio, after the automatic gain | On the channel it would take away the carrier. Before the gain, the carrier's levels would come 21 ms ahead of the audio |
+| The tone squelch has all 51 CTCSS tones, in a list | The plate shows only the combo with Off |
+| The tone squelch opens only when its tone is 1.5 times stronger than any other | Otherwise a neighbour 3 Hz away opens for a moment while the filters rise. It costs about 0.1 s |
+| The checkbox of the peak filter reads "on" and "off" | Like Stereo and RDS |
 
 ## Checks for the user
 
 Things that can't be verified by a test or a screenshot. The list grows during the work.
 
 - [ ] Listen to each mode on real signals: clicks, AGC pumping, stereo image, squelch tails.
+- [ ] Listen to the noise blanker, notch and noise reduction on real interference, and the tone squelch with a real two-way radio.
 - [ ] RDS of real stations: the name and text come, also those with accents, and a station that changes its name every few seconds looks right.
 - [ ] Unplug and replug the HackRF while it receives and while it records.
 - [ ] Feel of tuning, dragging, zooming and the wheel over the digits.

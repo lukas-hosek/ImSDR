@@ -769,14 +769,44 @@ struct ModeSettings
 	AgcSpeed agc = AgcSpeed::Slow; // not in WFM and NFM
 };
 
-// Kept per mode, so that switching modes brings back the settings used there last. NFM, AM, SSB (for USB and LSB)
-// and CW look the same, with the options of their mode.
+enum class AmDetector { Envelope, Sync };
+enum class NoiseReduction { Off, Low, High };
+
+// Kept per mode, so that switching modes brings back the settings used there last. SSB is for USB and LSB.
 struct WfmSettings
 {
 	ModeSettings common{.lowEdge = -100'000, .highEdge = 100'000};
 	double deEmphasis = 50; // µs, 0 = off
 	bool stereo = true; // while the station sends a pilot tone
 	bool rds = true;
+};
+struct NfmSettings
+{
+	ModeSettings common{.lowEdge = -6'250, .highEdge = 6'250};
+	bool deEmphasis = true; // 750 µs
+	std::optional<double> toneSquelch; // Hz: opens only for this CTCSS tone, one of dsp::kCtcssTones
+	bool cutSubAudio = true; // below 300 Hz
+};
+struct AmSettings
+{
+	ModeSettings common{.lowEdge = -4'500, .highEdge = 4'500};
+	AmDetector detector = AmDetector::Envelope;
+	bool noiseBlanker = false;
+	bool autoNotch = false; // it would also take away long notes of music
+};
+struct SsbSettings
+{
+	ModeSettings common{.lowEdge = 300, .highEdge = 2'700};
+	bool noiseBlanker = true;
+	bool autoNotch = true;
+	NoiseReduction noiseReduction = NoiseReduction::Low;
+};
+struct CwSettings
+{
+	ModeSettings common{.lowEdge = -250, .highEdge = 250};
+	double pitch = 700; // Hz: the tone that a signal at the radio's frequency gives
+	bool peakFilter = true;
+	bool noiseBlanker = true;
 };
 
 struct RadioSettings

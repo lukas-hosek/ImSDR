@@ -6,20 +6,26 @@
 #include "base/AlignedBuffer.hpp"
 #include "dsp/DcBlock.hpp"
 #include "dsp/HalfbandDecimator.hpp"
+#include "dsp/NoiseBlanker.hpp"
+#include "dsp/PeakFilter.hpp"
 #include "dsp/RdsDecoder.hpp"
 #include "dsp/RdsDemodulator.hpp"
 #include "dsp/Resampler.hpp"
 #include "dsp/SampleConversion.hpp"
 #include "dsp/SignalLevel.hpp"
+#include "dsp/SpectralFilter.hpp"
 #include "dsp/StereoDecoder.hpp"
+#include "dsp/ToneSquelch.hpp"
 #include "modules/demods/radio/RadioChain.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <complex>
 #include <cstdio>
 #include <format>
 #include <numbers>
 #include <random>
+#include <span>
 
 namespace tools
 {
@@ -103,6 +109,42 @@ static void MeasureRadio()
 	}
 }
 
+// What a narrow channel needs against noise and interference, at the audio's rate
+static void MeasureNoiseFilters()
+{
+	constexpr double kRate = 48'000;
+	constexpr int kSamples = 4'800;
+	base::AlignedBuffer<Complex> channel(kSamples);
+	std::minstd_rand random;
+	for (Complex& sample : channel.Span())
+		sample = {static_cast<float>(random()) / 4e9f, static_cast<float>(random()) / 4e9f};
+	base::AlignedBuffer<Complex> work(kSamples);
+	const auto measure = [&](const char* name, auto&& process)
+	{
+		Measure(name, kRate, kSamples, [&]
+		{
+			std::ranges::copy(channel.Span(), work.Data());
+			process(work.Span());
+		});
+	};
+
+	dsp::NoiseBlanker blanker(kRate);
+	measure("noise blanker", [&](std::span<Complex> samples) { blanker.Process(samples); });
+	dsp::SpectralFilter spectral(kRate);
+	spectral.SetNotch(true);
+	spectral.SetNoiseReduction(dsp::NoiseReductionStrength{2, -20});
+	measure("notch and noise reduction", [&](std::span<Complex> samples) { spectral.Process(samples); });
+	dsp::PeakFilter peak(kRate);
+	measure("CW peak filter", [&](std::span<Complex> samples) { peak.Process(samples); });
+
+	base::AlignedBuffer<float> audio(kSamples);
+	for (float& sample : audio.Span())
+		sample = static_cast<float>(random()) / 4e9f;
+	dsp::ToneSquelch toneSquelch(kRate, kSamples);
+	toneSquelch.SetTone(0);
+	Measure("tone squelch", kRate, kSamples, [&] { toneSquelch.Process(audio.Span()); });
+}
+
 // What only a broadcast station needs, while it sends stereo
 static void MeasureBroadcast()
 {
@@ -137,6 +179,7 @@ int main()
 {
 	tools::MeasureFrontEnd();
 	tools::MeasureRadio();
+	tools::MeasureNoiseFilters();
 	tools::MeasureBroadcast();
 	tools::MeasureAudio();
 }

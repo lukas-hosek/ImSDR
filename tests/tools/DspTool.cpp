@@ -9,16 +9,21 @@
 #include "dsp/DcBlock.hpp"
 #include "dsp/DeEmphasis.hpp"
 #include "dsp/DownConverter.hpp"
+#include "dsp/Fft.hpp"
 #include "dsp/FmDemodulator.hpp"
 #include "dsp/FrequencyShifter.hpp"
 #include "dsp/HalfbandDecimator.hpp"
 #include "dsp/NfmDemodulator.hpp"
+#include "dsp/NoiseBlanker.hpp"
+#include "dsp/PeakFilter.hpp"
 #include "dsp/RdsDecoder.hpp"
 #include "dsp/RdsDemodulator.hpp"
 #include "dsp/Resampler.hpp"
 #include "dsp/SampleConversion.hpp"
 #include "dsp/SignalLevel.hpp"
+#include "dsp/SpectralFilter.hpp"
 #include "dsp/StereoDecoder.hpp"
+#include "dsp/ToneSquelch.hpp"
 #include "dsp/WfmDemodulator.hpp"
 #include "io/SigMfReader.hpp"
 #include "modules/demods/radio/RadioChain.hpp"
@@ -28,6 +33,7 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <optional>
 #include <ranges>
 #include <string_view>
 #include <vector>
@@ -322,6 +328,75 @@ static void DemodulateNfm(const Arguments& arguments)
 	});
 }
 
+// Each block is transformed on its own, and must be as long as the transform
+static void Transform(const Arguments& arguments)
+{
+	dsp::Fft fft(static_cast<size_t>(arguments.Integer("block")));
+	const bool isInverse = arguments.Integer("inverse") != 0;
+	ForEachBlock<Complex>(arguments, [&](std::span<Complex> samples)
+	{
+		if (isInverse)
+			fft.Inverse(samples);
+		else
+			fft.Forward(samples);
+		WriteBlock<Complex>(samples);
+	});
+}
+
+static void BlankNoise(const Arguments& arguments)
+{
+	dsp::NoiseBlanker blanker(arguments.Number("rate"));
+	blanker.SetEnabled(arguments.Integer("enabled") != 0);
+	ForEachBlock<Complex>(arguments, [&](std::span<Complex> samples)
+	{
+		blanker.Process(samples);
+		WriteBlock<Complex>(samples);
+	});
+}
+
+static void FilterPeak(const Arguments& arguments)
+{
+	dsp::PeakFilter filter(arguments.Number("rate"));
+	ForEachBlock<Complex>(arguments, [&](std::span<Complex> samples)
+	{
+		filter.Process(samples);
+		WriteBlock<Complex>(samples);
+	});
+}
+
+// reduction: 0 off, 1 low, 2 high. Both the notch and the reduction are off for the first on_after blocks.
+static void FilterSpectrum(const Arguments& arguments)
+{
+	dsp::SpectralFilter filter(arguments.Number("rate"));
+	constexpr std::array<std::optional<dsp::NoiseReductionStrength>, 3> kReductions = {
+		std::nullopt, dsp::NoiseReductionStrength{1, -12}, dsp::NoiseReductionStrength{2, -20}};
+	const int onAfter = arguments.Integer("on_after");
+	int blockCount = 0;
+	ForEachBlock<Complex>(arguments, [&](std::span<Complex> samples)
+	{
+		if (blockCount++ == onAfter)
+		{
+			filter.SetNotch(arguments.Integer("notch") != 0);
+			filter.SetNoiseReduction(kReductions.at(static_cast<size_t>(arguments.Integer("reduction"))));
+		}
+		filter.Process(samples);
+		WriteBlock<Complex>(samples);
+	});
+}
+
+// Of the demodulated audio of NFM: whether it is open after each block. tone: an index in kCtcssTones, or -1.
+static void SquelchByTone(const Arguments& arguments)
+{
+	dsp::ToneSquelch squelch(arguments.Number("rate"), arguments.Integer("block"));
+	const int tone = arguments.Integer("tone");
+	squelch.SetTone(tone >= 0 ? std::optional(static_cast<size_t>(tone)) : std::nullopt);
+	ForEachBlock<float>(arguments, [&](std::span<const float> demodulated)
+	{
+		squelch.Process(demodulated);
+		WriteBlock<uint8_t>(std::array{static_cast<uint8_t>(squelch.IsOpen())});
+	});
+}
+
 // The power and the peak of each block
 static void Measure(const Arguments& arguments)
 {
@@ -356,6 +431,7 @@ static const Routines kRoutines = {
 	{"copy", Copy},
 	{"dc_block", RemoveDc},
 	{"automatic_gain", ControlGain},
+	{"blank_noise", BlankNoise},
 	{"de_emphasis", RemoveEmphasis},
 	{"decimate", Decimate},
 	{"decode_rds", DecodeRds},
@@ -365,12 +441,16 @@ static const Routines kRoutines = {
 	{"demodulate_nfm", DemodulateNfm},
 	{"demodulate_rds", DemodulateRds},
 	{"down_convert", DownConvert},
+	{"fft", Transform},
 	{"measure_level", Measure},
+	{"peak_filter", FilterPeak},
 	{"read_sigmf", ReadSigMf},
 	{"receive", Receive},
 	{"receive_rds", ReceiveRds},
 	{"resample", Resample},
 	{"shift", Shift},
+	{"spectral_filter", FilterSpectrum},
+	{"tone_squelch", SquelchByTone},
 };
 
 } // namespace tools

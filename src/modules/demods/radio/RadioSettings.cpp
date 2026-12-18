@@ -2,6 +2,8 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "modules/demods/radio/RadioSettings.hpp"
 
+#include "dsp/ToneSquelch.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -208,6 +210,8 @@ RadioSettings LimitRadioSettings(RadioSettings settings)
 	LimitModeSettings(RadioMode::Cw, settings.cw.common, defaults.cw.common);
 	settings.wfm.deEmphasis = FindNearest(kWfmDeEmphases, settings.wfm.deEmphasis);
 	settings.cw.pitch = FindNearest(kCwPitches, settings.cw.pitch);
+	std::optional<double>& tone = settings.nfm.toneSquelch;
+	tone = tone && std::isfinite(*tone) ? std::optional(FindNearest(dsp::kCtcssTones, *tone)) : std::nullopt;
 	settings.volume = static_cast<float>(LimitNumber(settings.volume, 0, 1, defaults.volume));
 	return settings;
 }

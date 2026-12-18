@@ -392,6 +392,9 @@ NARROW = {
 	"Usb, AGC off": (band.USB, {"ssb": {"common": {"lowEdge": 300, "highEdge": 2700, "agc": "Off"}}}),
 	"Cw, fast": (band.CW, {"cw": {"common": {"lowEdge": -250, "highEdge": 250, "agc": "Fast"}, "pitch": 500}}),
 	"Nfm, flat": (band.NFM, {"nfm": {"deEmphasis": False, "cutSubAudio": False}}),
+	"Am, blanker and notch": (band.AM, {"am": {"noiseBlanker": True, "autoNotch": True}}),
+	"Lsb, high reduction": (band.LSB, {"ssb": {"noiseBlanker": False, "autoNotch": False, "noiseReduction": "High"}}),
+	"Cw, no filter": (band.CW, {"cw": {"peakFilter": False, "noiseBlanker": False}}),
 }
 
 
@@ -410,7 +413,8 @@ def test_narrow_modes_are_like_the_reference(run_dsp, case):
 	expected = radio.receive_narrow(samples, band.SAMPLE_RATE, signal.offset, mode.lower(), low, high,
 		recovery={"Off": 0, "Slow": 1, "Fast": 0.2}[agc], de_emphasis_on=options.get("deEmphasis", True),
 		cut_sub_audio=options.get("cutSubAudio", True), synchronous=options.get("detector") == "Sync",
-		pitch=options.get("pitch", 700))
+		pitch=options.get("pitch", 700), blanker=options.get("noiseBlanker"), notch=options.get("autoNotch"),
+		reduction=options.get("noiseReduction"), peak_filter=options.get("peakFilter", True))
 	# After the radio has faded in
 	start = AUDIO_RATE // 10
 	count = min(len(audio), len(expected))
@@ -437,6 +441,18 @@ def test_nfm_gives_the_tone_of_the_band(run_dsp):
 	flat = receive_band(run_dsp, band.NFM, {"mode": "Nfm", "nfm": {"deEmphasis": False, "cutSubAudio": False}})
 	ctcss, _ = measure_tone(flat, band.NFM.tones["ctcss"])
 	assert db(ctcss / (0.12 * 2_500 / 5_000)) == pytest.approx(0, abs=0.2)
+
+
+def test_tone_squelch_opens_the_radio_only_for_its_tone(run_dsp):
+	"""The band's NFM signal sends 88.5 Hz"""
+	opened = receive_band(run_dsp, band.NFM, {"mode": "Nfm", "nfm": {"toneSquelch": band.NFM.tones["ctcss"]}})
+	# It hears the tone within about 0.1 s
+	later = slice(AUDIO_RATE // 5, None)
+	level, _ = measure_tone(opened[later], band.NFM.tones["tone"])
+	free, _ = measure_tone(receive_band(run_dsp, band.NFM, {"mode": "Nfm"})[later], band.NFM.tones["tone"])
+	assert db(level / free) == pytest.approx(0, abs=0.1)
+	closed = receive_band(run_dsp, band.NFM, {"mode": "Nfm", "nfm": {"toneSquelch": 91.5}})
+	assert np.abs(closed).max() == 0
 
 
 def test_nfm_without_de_emphasis_keeps_the_audio_up_to_the_filter(run_dsp):
@@ -480,7 +496,9 @@ def test_am_gives_the_tone_of_the_band(run_dsp, detector):
 
 @pytest.mark.parametrize("signal", [band.USB, band.LSB], ids=["USB", "LSB"])
 def test_ssb_gives_the_tones_of_the_band(run_dsp, signal):
-	audio = receive_band(run_dsp, signal, {"mode": signal.name.capitalize()})
+	# The automatic notch would take the steady tones away, and the noise reduction weaken them
+	ssb = {"autoNotch": False, "noiseReduction": "Off"}
+	audio = receive_band(run_dsp, signal, {"mode": signal.name.capitalize(), "ssb": ssb})
 	rest = audio
 	# The peaks of the two tones together are at the target
 	for name in ("low", "high"):

@@ -30,6 +30,8 @@ public:
 
 	// 1 is a deviation of 5 kHz
 	void Process(std::span<const std::complex<float>> channel, float* audio);
+	// Of the last call, before any filter: with the tones of a tone squelch
+	std::span<const float> Demodulated() const { return _levels.Span().first(_demodulatedSamples); }
 	// For another signal
 	void Reset();
 
@@ -40,6 +42,7 @@ private:
 	DeEmphasis _deEmphasis{kSampleRate};
 	BandFilter _audioFilter;
 	base::AlignedBuffer<float> _levels;
+	size_t _demodulatedSamples = 0;
 	base::AlignedBuffer<std::complex<float>> _audio;
 	double _channelEdge = 6'250;
 	bool _hasDeEmphasis = false;

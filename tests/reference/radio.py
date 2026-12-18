@@ -3,7 +3,7 @@
 """What a radio does with the DSP stream"""
 import numpy as np
 
-from . import front_end, resampler
+from . import front_end, noise, resampler
 
 BAND_STOPBAND_DB = 82
 USABLE_SHARE = 0.45
@@ -235,15 +235,28 @@ def demodulate_nfm(channel, edge, de_emphasis_on, cut_sub_audio):
 
 
 def receive_narrow(samples, rate, offset, mode, low, high, recovery=1.0, de_emphasis_on=True, cut_sub_audio=True,
-	synchronous=False, pitch=700):
-	"""A whole radio in one of the modes besides WFM, without its squelch"""
+	synchronous=False, pitch=700, blanker=None, notch=None, reduction=None, peak_filter=True):
+	"""A whole radio in one of the modes besides WFM, without its squelch. blanker, notch and reduction are those of
+	the mode's defaults when None."""
+	ssb = mode in ("usb", "lsb")
+	blanker = mode != "am" if blanker is None else blanker
+	notch = ssb if notch is None else notch
+	reduction = ("Low" if ssb else "Off") if reduction is None else reduction
+	level = 0 if recovery else AGC_TARGET / 100
 	channel = down_convert(samples, rate, AUDIO_RATE, NARROW_PASSBAND, offset)
+	if mode != "nfm":
+		channel = noise.blank_noise(channel, AUDIO_RATE, blanker)
 	channel = filter_band(channel, AUDIO_RATE, 100 if mode == "cw" else 300, low, high)
 	if mode == "nfm":
 		return demodulate_nfm(channel, high, de_emphasis_on, cut_sub_audio)
 	if mode == "am":
 		audio, levels = demodulate_am(channel, synchronous)
-		return automatic_gain(audio, levels, recovery, 0 if recovery else AGC_TARGET / 100)
+		audio = automatic_gain(audio, levels, recovery, level)
+		return noise.spectral_filter(audio.astype(complex), AUDIO_RATE, notch).real
 	if mode == "cw":
+		if peak_filter:
+			channel = noise.peak_filter(channel, AUDIO_RATE)
 		channel = shift(channel, AUDIO_RATE, pitch)
-	return automatic_gain(channel.real, np.abs(channel), recovery, 0 if recovery else AGC_TARGET / 100)
+	else:
+		channel = noise.spectral_filter(channel, AUDIO_RATE, notch, reduction)
+	return automatic_gain(channel.real, np.abs(channel), recovery, level)

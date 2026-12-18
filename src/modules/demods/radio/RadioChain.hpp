@@ -11,11 +11,15 @@
 #include "dsp/Fader.hpp"
 #include "dsp/FrequencyShifter.hpp"
 #include "dsp/NfmDemodulator.hpp"
+#include "dsp/NoiseBlanker.hpp"
+#include "dsp/PeakFilter.hpp"
 #include "dsp/RdsDecoder.hpp"
 #include "dsp/RdsDemodulator.hpp"
 #include "dsp/SignalLevel.hpp"
+#include "dsp/SpectralFilter.hpp"
 #include "dsp/Squelch.hpp"
 #include "dsp/StreamReader.hpp"
+#include "dsp/ToneSquelch.hpp"
 #include "dsp/WfmDemodulator.hpp"
 #include "modules/demods/radio/RadioSettings.hpp"
 
@@ -70,6 +74,7 @@ private:
 	FilterEdges _edges;
 	int _settlingPieces; // of silence left, while the filters fill with the new signal
 	bool _isSquelchOpen = false;
+	bool _isToneOpen = true;
 	// Of the channel in the current piece
 	double _channelEnergy = 0;
 	size_t _channelSamples = 0;
@@ -83,10 +88,15 @@ private:
 	dsp::RdsDecoder _rdsDecoder;
 	// The others, at the audio's rate
 	dsp::DownConverter _narrowConverter;
+	dsp::NoiseBlanker _blanker;
 	dsp::BandFilter _narrowFilter;
 	dsp::BandFilter _cwFilter; // with steeper edges
 	dsp::NfmDemodulator _nfm;
+	dsp::ToneSquelch _toneSquelch;
 	dsp::AmDemodulator _am;
+	dsp::SpectralFilter _spectralFilter; // of AM's audio, and of the channel of SSB
+	bool _isPeakFilterOn = false;
+	dsp::PeakFilter _peakFilter;
 	dsp::FrequencyShifter _cwTone;
 	dsp::AutomaticGain _gain;
 

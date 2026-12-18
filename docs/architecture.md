@@ -208,9 +208,11 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 One chain for each radio, on its own thread. All rates are exact, whatever the source's rate is:
 
 1. `dsp::DownConverter` moves the radio's frequency to the middle, divides the rate by a power of two and brings it to that of the channel with a resampler. It does this in short pieces that stay in the CPU's fast caches.
-2. `dsp::BandFilter` keeps what is between the two edges of the band. It can change them while it runs. It designs the taps of a `dsp::FirFilter`, which the matched filter of RDS also uses.
-3. The demodulator makes audio of it, at exactly 48 kHz by the clock of the signal. In WFM, stereo and RDS take what the FM demodulator gives first, the multiplex.
-4. In AM, SSB and CW the automatic gain brings it to the same loudness, and the squelch fades it in and out.
+2. In AM, SSB and CW the noise blanker silences short pulses, before the filter would spread them.
+3. `dsp::BandFilter` keeps what is between the two edges of the band. It can change them while it runs. It designs the taps of a `dsp::FirFilter`, which the matched filter of RDS also uses.
+4. The demodulator makes audio of it, at exactly 48 kHz by the clock of the signal. In WFM, stereo and RDS take what the FM demodulator gives first, the multiplex. SSB's channel goes through the automatic notch and the noise reduction first, CW's through the peak filter.
+5. In AM, SSB and CW the automatic gain brings it to the same loudness. AM's audio goes through the automatic notch after it.
+6. The squelch, and in NFM the tone squelch, fade it in and out.
 
 | | WFM | NFM | AM | USB, LSB | CW |
 |---|---|---|---|---|---|
@@ -221,6 +223,8 @@ One chain for each radio, on its own thread. All rates are exact, whatever the s
 | Audio | Stereo while the station sends a pilot tone. Up to 15 kHz; the pilot tone at 19 kHz is gone | 300 Hz to 3 kHz. Without de-emphasis up to the filter's edge, and without the sub-audio cut from 0 Hz | The carrier's average is taken away | What the filter keeps | A tone at the pitch, 500 to 800 Hz |
 | De-emphasis | 50 µs, 75 µs or off, within 0.1 dB of the analog network | 750 µs or off, the same at 1 kHz | | | |
 | Automatic gain | | | Off, slow or fast | Off, slow or fast | Off, slow or fast |
+| Against noise | | Tone squelch | Noise blanker, automatic notch | Noise blanker, automatic notch, noise reduction | Noise blanker, peak filter |
+| Delay of those, also when off | | | 4 + 1024 samples | 4 + 1024 samples | 4 samples |
 
 - The filter's width is measured where it halves the signal. NFM, AM and CW are symmetric around the carrier: NFM is 3 to 30 kHz wide, AM 2 to 30 kHz, CW 50 Hz to 3 kHz. The edges of SSB lie between 0 and 6 kHz, at least 200 Hz apart, the lower one below 1 kHz. WFM takes the nearest key. The keys of SSB put the lower edge at 300 Hz and the upper one at 300 Hz plus the width.
 - LSB is USB mirrored: its edges are below the carrier.
@@ -256,6 +260,19 @@ The chain decides things after each piece of 5 ms: whether the squelch opens and
 - Off holds the gain that it has. A new chain starts with a gain of 100, 40 dB.
 - In AM the level is the carrier, so the modulation doesn't pump the gain. Only while the carrier's average catches up with a stronger signal is it half the detected signal. In SSB and CW it is the signal's magnitude.
 - WFM and NFM have none. Their audio is as loud as the deviation, whatever the signal's strength, so the keys are greyed out there.
+
+### Noise and interference
+
+Each of these has its own setting in each mode, and the defaults are those of the design: on in SSB and CW, off in AM, where a notch would also take away long notes of music. Off, the blanker and the spectral filter still delay the signal and follow it, so that turning one on neither jumps nor has to learn the signal first.
+
+- `dsp::NoiseBlanker` works on the 48 kHz channel, before the band filter. A sample more than 8 times the average magnitude is a pulse; it and the 4 samples on each side become silence. The average follows the signal within 5 ms and counts a pulse only up to the threshold. With 100 pulses a second, it makes SSB's audio more than 10 dB clearer, and it leaves a clean signal more than 35 dB clean. NFM has none: its demodulator ignores the amplitude.
+  - A CW signal up to 40 dB above the noise in 500 Hz keeps all of its keying. A stronger one, 60 dB above, rises faster than the average follows, and loses under a millisecond at the start of each key-down.
+- `dsp::SpectralFilter` changes the spectrum in pieces of 1024 samples, 21 ms, that overlap by half, with the square root of a Hann window before and after the FFT (`dsp::Fft`, radix 2). It works on SSB's complex channel, and on AM's audio after the automatic gain, so that the gain's levels, which follow the carrier, aren't 21 ms ahead of it. The notch only weakens, so the audio stays below the gain's target.
+  - Both of its parts use `dsp::SlidingMinimum`, the minimum of each bin over a window of a few parts. It follows the power down at once and up when the window has passed, so that it also works again after silence, as when the band was outside the span.
+  - Automatic notch: a bin is a steady tone, such as the whistle of a carrier nearby, if its minimum over 0.4 to 0.5 s is 15 dB above the average minimum of the bins 4 and 6 bins away, and not below either neighbour. It and 2 bins on each side are taken away, with a gain that moves 30% of the way each piece, so it doesn't click. The minimum of the power is smoothed a little first. A voice's harmonics glide and pause within the window, down to the noise, so a voice 25 dB above the noise keeps its level; a tone is gone by 30 dB within 0.7 s. A tone in the middle of the voice takes the voice's part at its frequency with it, up to 6 dB of a voice whose formant is there. Steady test tones count as tones too.
+  - Noise reduction: a Wiener gain for each bin, with the signal to noise ratio "decision directed", 98% from the piece before, so that the noise doesn't warble. The noise is the minimum of the power, smoothed over about 3 pieces, over 1.5 to 1.75 s, times 3.2, the distance from that minimum to the average of noise. Low takes away the noise once and weakens a bin by at most 12 dB; high takes it away twice and by at most 20 dB. Noise alone goes down by those 12 or 20 dB. Voice 5 to 20 dB above the noise becomes at least 4 dB clearer with low and 6 dB with high. A steady tone also counts as noise.
+- `dsp::PeakFilter`: CW, before the pitch shift, at 0 Hz: two complex one-pole filters at 78 Hz, which halve the power at ±50 Hz. With the 500 Hz filter, the noise is that of about 120 Hz, so the signal stands about 6 dB higher, and a key-down still reaches its full level.
+- `dsp::ToneSquelch`: CTCSS, the 51 tones from 67.0 to 254.1 Hz. It takes NFM's demodulated signal before any filter, brings it to 1200 Hz with a resampler, and mixes it with each tone, followed by two one-pole filters at 1.5 Hz. It is open while the chosen tone is the strongest, above 2% of the full deviation and 1.5 times as strong as any other. It opens within 0.25 s, 0.45 s for the closest pair, 150.0 and 151.4 Hz, once its filters have told the tone from its neighbours, and closes 0.32 s after the tone ends. The decision is made after each piece of the chain, like the squelch's, and both have to be open.
 
 ### AM
 
