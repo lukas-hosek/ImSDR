@@ -4,6 +4,7 @@
 
 #include "engine/Receiver.hpp"
 #include "ui/ConverterPicker.hpp"
+#include "ui/DisplayPopover.hpp"
 #include "ui/LiveSpectrum.hpp"
 #include "ui/Sidebar.hpp"
 #include "ui/SourcePicker.hpp"
@@ -29,6 +30,8 @@ public:
 	// Lays the view out in the given part of the window. It must not assume that this starts at 0, 0: a custom title
 	// bar may come above it later.
 	void Render(ImVec2 position, ImVec2 size);
+	// How many of the display's refreshes each frame waits, as the user set it
+	[[nodiscard]] int RefreshesPerFrame() const { return _refreshesPerFrame; }
 
 private:
 	[[nodiscard]] static float TopBarHeight();
@@ -37,10 +40,12 @@ private:
 	void RenderPlayKey();
 	void RenderSdrDial();
 	void RenderDemodulatorDial();
+	void RenderDisplayPopover(const ImRect& popoverArea);
 	// Those of the demodulators that can be tuned, in their order
 	void CollectBands();
 	void ApplyBandAction(const BandAction& action);
 
+	const platform::Window& _window;
 	engine::Receiver& _receiver;
 	LiveSpectrum& _spectrum;
 	bevel::KeyGroup _playKey;
@@ -48,6 +53,8 @@ private:
 	bevel::FrequencyDial _sdrDial;
 	ConverterPicker _converterPicker;
 	bevel::FrequencyDial _demodulatorDial{"demodulator"};
+	DisplayPopover _displayPopover;
+	int _refreshesPerFrame = 1;
 	Sidebar _sidebar;
 	SpectrumView _spectrumView;
 	TransportBar _transportBar;

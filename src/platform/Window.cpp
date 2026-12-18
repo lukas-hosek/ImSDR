@@ -11,6 +11,9 @@
 namespace platform
 {
 
+// The most common rate, for a display that doesn't tell its own
+constexpr float kUnknownRefreshRate = 60.0f;
+
 [[noreturn]] void ThrowSdlError(const char* action)
 {
 	throw std::runtime_error(std::format("{}: {}", action, SDL_GetError()));
@@ -73,6 +76,12 @@ VkExtent2D Window::PixelSize() const
 	int height = 0;
 	SDL_GetWindowSizeInPixels(_window, &width, &height);
 	return {static_cast<uint32_t>(width), static_cast<uint32_t>(height)};
+}
+
+float Window::RefreshRate() const
+{
+	const SDL_DisplayMode* const mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(_window));
+	return mode != nullptr && mode->refresh_rate > 0 ? mode->refresh_rate : kUnknownRefreshRate;
 }
 
 float Window::UiScale() const

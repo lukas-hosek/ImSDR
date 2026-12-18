@@ -37,6 +37,8 @@ public:
 	[[nodiscard]] VkExtent2D PixelSize() const;
 	// How much larger than 1x the UI has to be drawn, in the window's own coordinates
 	[[nodiscard]] float UiScale() const;
+	// Of the display that the window is on, in Hz; 60 when the display doesn't tell
+	[[nodiscard]] float RefreshRate() const;
 
 	[[nodiscard]] std::vector<const char*> RequiredVulkanExtensions() const;
 	// The caller owns the surface

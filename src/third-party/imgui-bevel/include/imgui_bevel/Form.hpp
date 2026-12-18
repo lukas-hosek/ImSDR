@@ -27,6 +27,8 @@ public:
 
 	// Behind the last control of a row: a small round mark that explains the row in a tooltip
 	static void Info(const char* text);
+	// Behind the last control of a row: its unit in small print, such as fps after keys
+	static void Unit(const char* text);
 
 	// A note in italics at the left and a button at the right end, such as Reset. Returns true when it is clicked.
 	static bool ButtonRow(const char* note, PushButton& button);

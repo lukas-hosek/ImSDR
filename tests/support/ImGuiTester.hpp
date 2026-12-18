@@ -3,6 +3,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <functional>
 #include <imgui.h>
@@ -174,6 +175,22 @@ public:
 			}
 		}
 		return color;
+	}
+
+	// Where something is drawn in exactly this colour, which ColorAt doesn't see where it is translucent. Only what
+	// lies in the area counts.
+	static ImRect Extent(ImU32 color, const ImRect& area = ImRect(-FLT_MAX, -FLT_MAX, FLT_MAX, FLT_MAX))
+	{
+		ImRect extent(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
+		for (const ImDrawList* const list : ImGui::GetDrawData()->CmdLists)
+		{
+			for (const ImDrawVert& vertex : list->VtxBuffer)
+			{
+				if (vertex.col == color && area.Contains(vertex.pos))
+					extent.Add(vertex.pos);
+			}
+		}
+		return extent;
 	}
 
 private:

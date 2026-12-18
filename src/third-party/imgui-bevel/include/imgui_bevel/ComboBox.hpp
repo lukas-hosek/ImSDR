@@ -5,6 +5,7 @@
 #include <imgui_internal.h>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace bevel
 {
@@ -16,6 +17,9 @@ struct ComboOption
 	// Small and italic at the row's right end, such as why the option can't be picked
 	std::string note;
 	bool enabled = true;
+	// A strip of colours before the label, spread evenly from left to right, such as those of a colour map. The field
+	// shows the strip of the selected option.
+	std::vector<ImU32> swatch{};
 };
 
 // A drop-down list: a sunken well showing the current option and an arrow; a click opens the options in a raised
@@ -38,8 +42,9 @@ public:
 
 private:
 	// The field at the cursor; returns the list's popup if it is open, or 0
-	ImGuiID RenderField(const char* preview, ImRect& field) const;
-	static void DrawField(ImDrawList* draw, const ImRect& field, const char* preview, bool hovered);
+	ImGuiID RenderField(const char* preview, std::span<const ImU32> swatch, ImRect& field) const;
+	static void DrawField(
+		ImDrawList* draw, const ImRect& field, const char* preview, std::span<const ImU32> swatch, bool hovered);
 	// The open list; returns the option clicked, or -1
 	static int RenderList(
 		ImGuiID popupId, const ImRect& field, int selectedIndex, std::span<const ComboOption> options);

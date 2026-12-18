@@ -57,6 +57,9 @@ public:
 	[[nodiscard]] SpectrumViewActions Render(ImVec2 size, const gpu::SpectrumRange& span,
 		const gpu::SpectrumLine& trace, gpu::Waterfall& waterfall, std::span<const BandMarker> bands);
 
+	// As of the last frame
+	[[nodiscard]] float WaterfallRows() const { return _waterfallRows; }
+
 	SpectrumViewSettings settings;
 
 private:
@@ -76,6 +79,7 @@ private:
 	std::vector<TracePoint> _trace;
 	std::vector<ImVec2> _line;
 	bevel::Splitter _splitter{"split", bevel::SplitAxis::Horizontal};
+	float _waterfallRows = 0;
 	BandOverlay _bandOverlay;
 	// Both as the drag of a limit began, because it changes the scale of the axis
 	float _draggedFromLevel = 0;

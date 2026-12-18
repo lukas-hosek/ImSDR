@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** 22 of 36 steps done. Next step: 5.4.
+**Progress:** 23 of 36 steps done. Next step: 5.5.
 
 ## Rules for the work
 
@@ -99,7 +99,7 @@ At the end, a file plays with a live spectrum and waterfall.
 - [x] **5.2 Engine rules.** Span rules, tunable range, numbering, closing modules in the background.
   *Check:* engine tests without a window for every case in `interfaces.md`.
 - [x] **5.3 Transport bar.** ScrubBar, Play, Stop, loop, time readout; the player's popover with the file's samples, rate and centre (plate C).
-- [ ] **5.4 Display popover.** FFT bins, window, averaging, line rate, palette, waterfall speed, frame cap (plate K).
+- [x] **5.4 Display popover.** FFT bins, window, averaging, line rate, palette, waterfall speed, frame cap (plate K).
 - [ ] **5.5 Status bar.** Buffer, Dropped, tooltip per module, amber warnings, theme key (plate P).
 - [ ] **5.6 App icon** and `.desktop` entry (plate W3).
 
@@ -207,6 +207,13 @@ Made while planning, where the canvas leaves something open:
 | Play in the transport bar only starts; Stop stops | The top bar's Play toggles; two keys that toggle would be one key too many |
 | The transport bar shows whenever the player is the source, greyed out until it has a file | The view shouldn't jump when a file is opened |
 | The position takes the width of the length | So that the scrub bar doesn't move with the digits |
+| The Bins list offers 1024 to 262144, each with its bin width as a note; the field reads "16384 · 488 Hz/bin" | The plate shows only the field; the analyzer takes these sizes, and the width tells what a size is good for |
+| The Window list says what each window is good for: narrowest peaks, skirts below −92 dB, exact levels | The plate shows only the name, which says little to most users |
+| The palette's colour strip has square corners | ImGui can't round a gradient; at 10 px high the plate's 2 px radius hardly shows |
+| The waterfall's time on screen is measured from its real height, not 500 rows | The plate's script assumes the default split; the real one changes with the window and the splitter |
+| A display that doesn't tell its refresh rate counts as 60 Hz | The frame cap's keys need a rate to divide |
+| Between frames the loop turns once per refresh, and a frame is drawn up to half a refresh early | The spectrum and the modules keep their pace, and each frame still waits whole refreshes |
+| The waterfall's slower speeds read 1/2, 1/4 and 1/8 | The embedded font has ½ and ¼ but no ⅛; three keys in the same form read better than a mix |
 
 ## Checks for the user
 

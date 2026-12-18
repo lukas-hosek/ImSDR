@@ -20,21 +20,6 @@ struct ScrubBarTester
 {
 	static float XOf(double seconds) { return kTrackLeft + static_cast<float>(seconds / kLength) * 500; }
 
-	// What is drawn in exactly this colour, which ColorAt doesn't see where it is translucent
-	static ImRect Extent(ImU32 color)
-	{
-		ImRect extent(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
-		for (const ImDrawList* const list : ImGui::GetDrawData()->CmdLists)
-		{
-			for (const ImDrawVert& vertex : list->VtxBuffer)
-			{
-				if (vertex.col == color)
-					extent.Add(vertex.pos);
-			}
-		}
-		return extent;
-	}
-
 	bevel::ScrubBar bar{"scrub"};
 	double position = 2;
 	double length = kLength;
@@ -87,7 +72,7 @@ TEST(ScrubBarShowsWhatWasPlayed)
 	tester.envelope = {0.5f, 0.5f, 0.5f};
 	tester.gui.MoveTo({900, 600});
 	const bevel::Palette& colors = bevel::GetStyle().colors;
-	const ImRect played = ScrubBarTester::Extent(bevel::WithAlpha(colors.accent, bevel::kListSelectedAlpha));
+	const ImRect played = ImGuiTester::Extent(bevel::WithAlpha(colors.accent, bevel::kListSelectedAlpha));
 	CHECK_NEAR(played.Max.x, ScrubBarTester::XOf(2.5), 1.0f);
 	// The grab is centred on the position
 	CHECK(ImGuiTester::ColorAt({ScrubBarTester::XOf(2.5), kMiddle}) == colors.accent);
@@ -97,7 +82,7 @@ TEST(ScrubBarShowsWhatWasPlayed)
 	CHECK(ImGuiTester::ColorAt({ScrubBarTester::XOf(6), kWell.y - 0.5f}) == colors.accentText);
 	CHECK(ImGuiTester::ColorAt({ScrubBarTester::XOf(5), kWell.y - 0.5f}) != colors.accentText);
 	// The envelope fills the lower half of the track, all along it
-	const ImRect level = ScrubBarTester::Extent(bevel::WithAlpha(colors.accentTextHover, 0.22f));
+	const ImRect level = ImGuiTester::Extent(bevel::WithAlpha(colors.accentTextHover, 0.22f));
 	CHECK_NEAR(level.Min.x, kTrackLeft, 0.5f);
 	CHECK_NEAR(level.Max.x, ScrubBarTester::XOf(kLength), 0.5f);
 	CHECK_NEAR(level.Min.y, kMiddle, 0.5f);
@@ -106,7 +91,7 @@ TEST(ScrubBarShowsWhatWasPlayed)
 	// Over it, a line and a tag show the time under the mouse
 	tester.gui.MoveTo({ScrubBarTester::XOf(4), kMiddle});
 	CHECK(ImGuiTester::ColorAt({ScrubBarTester::XOf(4) + 0.5f, kMiddle}) == colors.text);
-	const ImRect tag = ScrubBarTester::Extent(colors.popoverBg);
+	const ImRect tag = ImGuiTester::Extent(colors.popoverBg);
 	CHECK_NEAR(tag.GetCenter().x, ScrubBarTester::XOf(4), 1.0f);
 	CHECK_NEAR(tag.Max.y, kWell.y - 6, 0.5f);
 }

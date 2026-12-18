@@ -26,6 +26,7 @@ python3 $G stop                   # Escape and q, then waits until it exits
 - **A demo the user opened.** If `start` says the demo already runs, that instance is the user's. Ask them to close it. Never kill it, and don't click in it.
 - **Screenshots go in the session scratchpad.** Give the user their full paths.
 - **`shot` captures only the demo's window** and raises it first. Never grab the whole screen: the other windows are the user's private business.
+- **Not while the screen is locked.** A shot would capture the lock screen, and keys would go into its password field. Every command but `wait` and `geometry` refuses then; wait until the user unlocks it.
 - Keys, moves and clicks activate the window first, so they never land in another app.
 
 ## The demo

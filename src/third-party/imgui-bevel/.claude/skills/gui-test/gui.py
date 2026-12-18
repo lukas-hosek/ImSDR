@@ -28,6 +28,25 @@ PID_FILE = ROOT / "build" / "gui-test.pid"
 LOG_FILE = ROOT / "build" / "gui-test.log"
 # ImGui reads input once per frame; held this long, a press and its release land in different frames
 INPUT_HOLD_S = 0.05
+# Screensavers that tell over D-Bus whether they are on: Cinnamon's, GNOME's and the freedesktop one
+SCREENSAVERS = [
+	("org.cinnamon.ScreenSaver", "/org/cinnamon/ScreenSaver"),
+	("org.gnome.ScreenSaver", "/org/gnome/ScreenSaver"),
+	("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver"),
+]
+
+
+def is_screen_locked():
+	"""While it is, a shot would capture the lock screen, and keys would go into its password field"""
+	for name, path in SCREENSAVERS:
+		try:
+			reply = subprocess.run(["dbus-send", "--session", f"--dest={name}", "--print-reply", path,
+				f"{name}.GetActive"], capture_output=True, text=True, timeout=2)
+		except (OSError, subprocess.TimeoutExpired):
+			continue
+		if reply.returncode == 0 and "boolean true" in reply.stdout:
+			return True
+	return False
 
 
 def connect():
@@ -256,6 +275,8 @@ def main():
 	args = parser.parse_args()
 	if getattr(args, "crop", None) and len(args.crop) != 4:
 		parser.error("crop takes x y w h")
+	if args.run not in (cmd_wait, cmd_geometry) and is_screen_locked():
+		sys.exit("the screen is locked; wait until the user unlocks it")
 	args.run(args)
 
 

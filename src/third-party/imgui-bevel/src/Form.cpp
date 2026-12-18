@@ -19,6 +19,7 @@ constexpr ImVec2 kItemSpacing{8.0f, 6.0f};
 
 constexpr float kInfoDiameter = 16.0f;
 constexpr float kInfoGap = 8.0f;
+constexpr float kUnitGap = 8.0f;
 constexpr float kInfoTextWidth = 240.0f;
 
 constexpr int kStyleVarCount = 2;
@@ -168,6 +169,21 @@ bool Form::ButtonRow(const char* note, PushButton& button)
 	ImGui::PopStyleColor();
 	ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - button.Size().x);
 	return button.Render();
+}
+
+void Form::Unit(const char* text)
+{
+	ImRect control(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+	ImGui::SameLine(0.0f, std::round(kUnitGap * DpiScale()));
+	detail::ScopedFont font(detail::TextRole::Caption);
+	// In the middle of the control, so that the row stays as tall as it is. Text moves down by the offset that the line
+	// keeps for text beside framed controls, so that is taken out again.
+	float top = std::floor(control.GetCenter().y - ImGui::GetFontSize() * 0.5f);
+	top -= ImGui::GetCurrentWindow()->DC.CurrLineTextBaseOffset;
+	ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, top));
+	ImGui::PushStyleColor(ImGuiCol_Text, GetStyle().colors.mutedText);
+	ImGui::TextUnformatted(text);
+	ImGui::PopStyleColor();
 }
 
 void Form::Caption(const char* text)

@@ -307,6 +307,7 @@ void SpectrumView::RenderWaterfall(const ImRect& area, const FrequencyAxis& axis
 		return;
 	// One row of the history for each pixel of the screen, which are more than ImGui's units on some desktops
 	const ImVec2 size = area.GetSize() * ImGui::GetIO().DisplayFramebufferScale;
+	_waterfallRows = size.y;
 	const std::span<const WaterfallPalette> palettes = WaterfallPalettes();
 	const size_t palette = std::clamp<size_t>(static_cast<size_t>(settings.palette), 0, palettes.size() - 1);
 	const gpu::WaterfallView view{

@@ -33,7 +33,7 @@ static std::string DialLabel(const modules::IDemodulator& demodulator)
 
 MainView::MainView(const platform::Window& window, const gpu::Device& device, const modules::ModuleRegistry& registry,
 	const modules::PanelRegistry& panels, engine::Receiver& receiver, LiveSpectrum& spectrum)
-	: _receiver(receiver), _spectrum(spectrum), _playKey("play", {{"play", bevel::icons::DrawPlay}}),
+	: _window(window), _receiver(receiver), _spectrum(spectrum), _playKey("play", {{"play", bevel::icons::DrawPlay}}),
 	  _sourcePicker(window, registry, receiver), _sdrDial("sdr", "SDR"), _converterPicker(receiver),
 	  _sidebar(registry, panels, _sourcePicker, receiver), _spectrumView(device), _transportBar(receiver)
 {
@@ -109,6 +109,10 @@ void MainView::RenderTopBar(const ImRect& mainArea)
 	_converterPicker.Render(mainArea);
 	placeNext(0);
 	RenderDemodulatorDial();
+	// At the right end
+	ImGui::SameLine();
+	ImGui::SetCursorScreenPos(ImVec2(mainArea.Max.x - _displayPopover.KeyWidth(), top));
+	RenderDisplayPopover(mainArea);
 	ImGui::PopFont();
 }
 
@@ -152,6 +156,23 @@ void MainView::RenderDemodulatorDial()
 		: isTunable ? bevel::DialState::Normal : bevel::DialState::Disabled;
 	if (_demodulatorDial.Render(frequency, std::llround(range.lowest), std::llround(range.highest), state))
 		_receiver.TuneBand(*tunable, static_cast<double>(frequency));
+}
+
+void MainView::RenderDisplayPopover(const ImRect& popoverArea)
+{
+	DisplaySettings settings{_spectrum.Settings(), _spectrumView.settings.palette, _refreshesPerFrame};
+	const DisplaySettings before = settings;
+	const DisplayFacts facts{
+		.sampleRate = _receiver.Source().SampleRate(),
+		.refreshRate = _window.RefreshRate(),
+		.waterfallRows = _spectrumView.WaterfallRows(),
+	};
+	_displayPopover.Render(popoverArea, settings, facts);
+	if (settings == before)
+		return;
+	_spectrum.SetSettings(settings.spectrum);
+	_spectrumView.settings.palette = settings.palette;
+	_refreshesPerFrame = settings.refreshesPerFrame;
 }
 
 void MainView::CollectBands()

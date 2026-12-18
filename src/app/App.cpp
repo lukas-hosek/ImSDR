@@ -7,6 +7,7 @@
 #include "modules/sources/player/PlayerPanel.hpp"
 
 #include <SDL3/SDL_events.h>
+#include <chrono>
 #include <imgui.h>
 #include <imgui_bevel/Style.hpp>
 
@@ -73,10 +74,17 @@ void App::Run()
 		_spectrum.SetSource(_receiver.ActiveSource(), _receiver.Converter());
 		_spectrum.Update();
 		// Nothing is presented while minimised, so vsync wouldn't slow the loop down
+		const ui::FramePacer::Clock::time_point now = ui::FramePacer::Clock::now();
+		const float refreshRate = _window.RefreshRate();
 		if (_window.IsMinimized())
 			_window.WaitForEvent(kMinimizedPollMilliseconds);
-		else
+		else if (_framePacer.IsTimeToDraw(now, refreshRate, _mainView.RefreshesPerFrame()))
 			RenderFrame();
+		else
+		{
+			const auto wait = std::chrono::ceil<std::chrono::milliseconds>(_framePacer.TimeToWait(now, refreshRate));
+			_window.WaitForEvent(static_cast<int>(wait.count()));
+		}
 	}
 	// ImGui's buffers are destroyed before the swapchain, and the GPU may still draw from them
 	_device.WaitIdle();

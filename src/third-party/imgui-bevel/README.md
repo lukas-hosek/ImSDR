@@ -23,7 +23,7 @@ Colour themes switch at runtime. **Navy** is the default; **Crimson** (dark), **
 | `PushButton` | A raised key standing on its own. |
 | `Checkbox` | A sunken box with a check mark, then a caption. |
 | `StopSlider` | A slider over a fixed number of stops that shows your text, with optional tick marks. |
-| `ComboBox` | A drop-down list in a sunken well. Its options can have a note and be greyed out. |
+| `ComboBox` | A drop-down list in a sunken well. Its options can have a note, a strip of colours, such as those of a colour map, and be greyed out. |
 | `FrequencyDial` | Eleven digits in a well, up to 99.999 GHz. The mouse wheel steps the digit under the mouse, with a carry, and a click lets the user type a frequency. It can be locked, with a padlock, or greyed out, with or without a frequency. |
 | `NumberField` | A well into which the user types a number, within limits. A unit, such as MHz, can stand at its right end. |
 | `TextField` | A well into which the user types a line of text, with a hint while it is empty. |
@@ -33,7 +33,7 @@ Colour themes switch at runtime. **Navy** is the default; **Crimson** (dark), **
 | `DockWindow` | A small raised window for a sidebar, holding a form. The chevron in its header folds it away, and the header then shows a summary. Keys, such as a cog, can stand in the header. A selected window has its title in the accent colour, and a click on the header can select it. |
 | `SidePanel` | A column of docked windows under a heading with a key that folds it. Headings with keys, such as one that adds a window, can stand between the windows. When they don't fit, they scroll together, with a scrollbar in the same style. |
 | `Rail` | A side panel folded to a narrow strip of icon keys, such as one for each window, which can fly the window out as a popover. |
-| `Form` | The layout inside a popover or a docked window: headings, also with keys at their right end, labelled rows of controls, keys or text, rows without a label that give the control the whole width, small print and etched rules. A row can end with a small mark that explains it in a tooltip. |
+| `Form` | The layout inside a popover or a docked window: headings, also with keys at their right end, labelled rows of controls, keys or text, rows without a label that give the control the whole width, small print and etched rules. A row can end with its unit, or with a small mark that explains it in a tooltip. |
 | `EtchedPanel` | A child window framed by an etched groove. |
 | `Splitter` | The gap between two regions, with an etched grip. Dragging it moves the boundary, and a double click restores the default. |
 | `ThemePicker` | A key with a contrast icon that opens a list of the registered themes, each beside a sample key in its colours. |

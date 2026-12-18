@@ -32,6 +32,25 @@ CONFIG_DIR = WORK_DIR / "config"
 INPUT_HOLD_S = 0.05
 BUTTONS = {"left": 1, "middle": 2, "right": 3}
 WHEEL_UP, WHEEL_DOWN = 4, 5
+# Screensavers that tell over D-Bus whether they are on: Cinnamon's, GNOME's and the freedesktop one
+SCREENSAVERS = [
+	("org.cinnamon.ScreenSaver", "/org/cinnamon/ScreenSaver"),
+	("org.gnome.ScreenSaver", "/org/gnome/ScreenSaver"),
+	("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver"),
+]
+
+
+def is_screen_locked():
+	"""While it is, a shot would capture the lock screen, and keys would go into its password field"""
+	for name, path in SCREENSAVERS:
+		try:
+			reply = subprocess.run(["dbus-send", "--session", f"--dest={name}", "--print-reply", path,
+				f"{name}.GetActive"], capture_output=True, text=True, timeout=2)
+		except (OSError, subprocess.TimeoutExpired):
+			continue
+		if reply.returncode == 0 and "boolean true" in reply.stdout:
+			return True
+	return False
 
 
 class Window:
@@ -257,24 +276,24 @@ def main():
 	parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
 	commands = parser.add_subparsers(required=True)
 
-	def add(name, run, help_text, coordinates=(), button=False):
+	def add(name, run, help_text, coordinates=(), button=False, uses_screen=True):
 		command = commands.add_parser(name, help=help_text)
 		for coordinate in coordinates:
 			command.add_argument(coordinate, type=int)
 		if button:
 			command.add_argument("--button", choices=BUTTONS, default="left")
-		command.set_defaults(run=run)
+		command.set_defaults(run=run, uses_screen=uses_screen)
 		return command
 
 	add("start", cmd_start, "launch the app and wait for its window").add_argument(
 		"extra", nargs="*", help="the app's own arguments, after --")
-	add("stop", cmd_stop, "close what start launched").add_argument(
+	add("stop", cmd_stop, "close what start launched", uses_screen=False).add_argument(
 		"--force", action="store_true", help="SIGTERM it if closing the window doesn't end it")
-	add("geometry", cmd_geometry, "print the window's x y width height")
+	add("geometry", cmd_geometry, "print the window's x y width height", uses_screen=False)
 	shot = add("shot", cmd_shot, "screenshot the window, or a crop of it")
 	shot.add_argument("path")
 	shot.add_argument("crop", nargs="*", type=int, metavar="x y w h")
-	diff = add("diff", cmd_diff, "print the area in which two shots differ")
+	diff = add("diff", cmd_diff, "print the area in which two shots differ", uses_screen=False)
 	diff.add_argument("before")
 	diff.add_argument("after")
 	add("move", cmd_move, "leave the pointer at x y, for a hover look", ("x", "y"))
@@ -284,8 +303,10 @@ def main():
 	add("press", cmd_press, "press at x y and keep holding, for a held look", ("x", "y"), button=True)
 	add("release", cmd_release, "release what press holds", button=True)
 	add("key", cmd_key, "press keys, by X keysym name").add_argument("names", nargs="+")
-	add("wait", cmd_wait, "wait between steps").add_argument("seconds", type=float)
+	add("wait", cmd_wait, "wait between steps", uses_screen=False).add_argument("seconds", type=float)
 	args = parser.parse_args()
+	if args.uses_screen and is_screen_locked():
+		sys.exit("the screen is locked; wait until the user unlocks it")
 	args.run(args)
 
 

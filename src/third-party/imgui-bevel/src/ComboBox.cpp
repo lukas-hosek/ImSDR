@@ -21,6 +21,37 @@ constexpr float kArrowHeight = 5.0f;
 constexpr float kArrowMargin = 8.0f;
 // Between an option's label and its note
 constexpr float kNoteGap = 16.0f;
+constexpr ImVec2 kSwatchSize(44.0f, 10.0f);
+// Between a swatch and the label after it
+constexpr float kSwatchGap = 8.0f;
+
+// The room that a swatch takes before the label
+float SwatchWidth(std::span<const ImU32> colors)
+{
+	return colors.empty() ? 0.0f : std::round(kSwatchSize.x * DpiScale()) + std::round(kSwatchGap * DpiScale());
+}
+
+// From left on, in the middle of a line of text
+void DrawSwatch(ImDrawList* draw, float left, float middle, std::span<const ImU32> colors)
+{
+	if (colors.empty())
+		return;
+	float scale = DpiScale();
+	ImVec2 size(std::round(kSwatchSize.x * scale), std::round(kSwatchSize.y * scale));
+	ImVec2 min(left, std::round(middle - size.y * 0.5f));
+	ImVec2 max = min + size;
+	if (colors.size() == 1)
+		draw->AddRectFilled(min, max, colors.front());
+	for (size_t index = 0; index + 1 < colors.size(); ++index)
+	{
+		float steps = static_cast<float>(colors.size() - 1);
+		float from = std::round(min.x + size.x * static_cast<float>(index) / steps);
+		float to = std::round(min.x + size.x * static_cast<float>(index + 1) / steps);
+		draw->AddRectFilledMultiColor(
+			ImVec2(from, min.y), ImVec2(to, max.y), colors[index], colors[index + 1], colors[index + 1], colors[index]);
+	}
+	draw->AddRect(min, max, GetStyle().colors.outline, 0.0f, ImDrawFlags_None, Bevel::EdgeWidth());
+}
 
 } // namespace
 
@@ -28,7 +59,7 @@ bool ComboBox::Render(int& selectedIndex, std::span<const std::string> options)
 {
 	bool validSelection = selectedIndex >= 0 && static_cast<size_t>(selectedIndex) < options.size();
 	ImRect field;
-	ImGuiID popupId = RenderField(validSelection ? options[static_cast<size_t>(selectedIndex)].c_str() : "", field);
+	ImGuiID popupId = RenderField(validSelection ? options[static_cast<size_t>(selectedIndex)].c_str() : "", {}, field);
 	if (popupId == 0)
 		return false;
 
@@ -45,12 +76,16 @@ bool ComboBox::Render(int& selectedIndex, std::span<const std::string> options)
 
 int ComboBox::Render(const std::string& preview, int selectedIndex, std::span<const ComboOption> options)
 {
+	bool validSelection = selectedIndex >= 0 && static_cast<size_t>(selectedIndex) < options.size();
+	std::span<const ImU32> swatch;
+	if (validSelection)
+		swatch = options[static_cast<size_t>(selectedIndex)].swatch;
 	ImRect field;
-	ImGuiID popupId = RenderField(preview.c_str(), field);
+	ImGuiID popupId = RenderField(preview.c_str(), swatch, field);
 	return popupId != 0 ? RenderList(popupId, field, selectedIndex, options) : -1;
 }
 
-ImGuiID ComboBox::RenderField(const char* preview, ImRect& field) const
+ImGuiID ComboBox::RenderField(const char* preview, std::span<const ImU32> swatch, ImRect& field) const
 {
 	ImGuiWindow* window = ImGui::GetCurrentWindow();
 	if (window->SkipItems)
@@ -74,11 +109,12 @@ ImGuiID ComboBox::RenderField(const char* preview, ImRect& field) const
 		ImGui::OpenPopupEx(popupId, ImGuiPopupFlags_None);
 		popupOpen = true;
 	}
-	DrawField(window->DrawList, field, preview, hovered || popupOpen);
+	DrawField(window->DrawList, field, preview, swatch, hovered || popupOpen);
 	return popupOpen ? popupId : 0;
 }
 
-void ComboBox::DrawField(ImDrawList* draw, const ImRect& field, const char* preview, bool hovered)
+void ComboBox::DrawField(
+	ImDrawList* draw, const ImRect& field, const char* preview, std::span<const ImU32> swatch, bool hovered)
 {
 	float scale = DpiScale();
 	Bevel::DrawWell(draw, field, WellKind::Field);
@@ -95,6 +131,8 @@ void ComboBox::DrawField(ImDrawList* draw, const ImRect& field, const char* prev
 	detail::ScopedFont font(detail::TextRole::FieldValue);
 	float textLeft = field.Min.x + std::round(kTextPadding * scale);
 	float textRight = arrowRight - arrowWidth - std::round(kTextPadding * scale);
+	DrawSwatch(draw, textLeft, field.GetCenter().y, swatch);
+	textLeft += SwatchWidth(swatch);
 	ImVec2 textPos(textLeft, std::floor(field.GetCenter().y - ImGui::GetFontSize() * 0.5f));
 	draw->PushClipRect(ImVec2(textLeft, field.Min.y), ImVec2(textRight, field.Max.y), true);
 	draw->AddText(textPos, GetStyle().colors.text, preview);
@@ -143,7 +181,8 @@ bool ComboBox::RenderOption(const ComboOption& option, bool selected)
 		noteWidth = ImGui::CalcTextSize(option.note.c_str()).x;
 	}
 	// Asks for the room that both texts need, so the list grows with its widest row, then fills the list's width
-	float width = ImGui::CalcTextSize(option.label.c_str()).x;
+	float swatchWidth = SwatchWidth(option.swatch);
+	float width = swatchWidth + ImGui::CalcTextSize(option.label.c_str()).x;
 	if (noteWidth > 0.0f)
 		width += std::round(kNoteGap * DpiScale()) + noteWidth;
 	ImVec2 labelPos = ImGui::GetCursorScreenPos();
@@ -156,7 +195,9 @@ bool ComboBox::RenderOption(const ComboOption& option, bool selected)
 	// By hand, because ImGui would fade a disabled row's text instead of muting it
 	const Palette& colors = GetStyle().colors;
 	ImDrawList* draw = ImGui::GetWindowDrawList();
-	draw->AddText(labelPos, option.enabled ? colors.text : colors.mutedText, option.label.c_str());
+	DrawSwatch(draw, labelPos.x, labelPos.y + ImGui::GetFontSize() * 0.5f, option.swatch);
+	draw->AddText(ImVec2(labelPos.x + swatchWidth, labelPos.y), option.enabled ? colors.text : colors.mutedText,
+		option.label.c_str());
 	if (noteWidth > 0.0f)
 	{
 		float labelHeight = ImGui::GetFontSize();

@@ -10,6 +10,7 @@
 #include "gpu/Swapchain.hpp"
 #include "modules/panels/PanelRegistry.hpp"
 #include "platform/Window.hpp"
+#include "ui/FramePacer.hpp"
 #include "ui/ImGuiLayer.hpp"
 #include "ui/LiveSpectrum.hpp"
 #include "ui/MainView.hpp"
@@ -58,6 +59,7 @@ private:
 	engine::Receiver _receiver;
 	ui::LiveSpectrum _spectrum;
 	ui::MainView _mainView;
+	ui::FramePacer _framePacer;
 };
 
 } // namespace app
