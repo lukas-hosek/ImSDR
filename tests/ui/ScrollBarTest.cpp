@@ -8,15 +8,15 @@
 struct ScrollBarTester
 {
 	static constexpr ImVec2 kOrigin = {100, 100};
-	static constexpr float kLength = 404; // 400 between the insets
+	static constexpr float kLength = 402; // 400 between the trough's edges
 
 	explicit ScrollBarTester(bevel::ScrollAxis axis) : axis(axis) {}
 
 	// Along the bar from the start of the thumb's track, in the middle of the bar
 	ImVec2 At(float along) const
 	{
-		const ImVec2 start = kOrigin + ImVec2(2, 2);
-		const float across = bevel::ScrollBar::Thickness() / 2 - 2;
+		const ImVec2 start = kOrigin + ImVec2(1, 1);
+		const float across = bevel::ScrollBar::Thickness() / 2 - 1;
 		return start + (axis == bevel::ScrollAxis::Horizontal ? ImVec2(along, across) : ImVec2(across, along));
 	}
 

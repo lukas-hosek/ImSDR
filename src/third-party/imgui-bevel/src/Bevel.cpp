@@ -280,7 +280,8 @@ void Bevel::StrokeHalf(ImDrawList* draw, const ImRect& rect, Half half, ImU32 co
 	float top = rect.Min.y + inset;
 	float right = rect.Max.x - inset;
 	float bottom = rect.Max.y - inset;
-	float radius = std::max(0.0f, rounding - inset);
+	// No more than fits, as ImGui does for the fill: the arcs of a thin rect would cross each other
+	float radius = std::clamp(rounding - inset, 0.0f, std::max(0.0f, std::min(right - left, bottom - top) * 0.5f));
 
 	ImVec2 topLeft(left + radius, top + radius);
 	ImVec2 topRight(right - radius, top + radius);

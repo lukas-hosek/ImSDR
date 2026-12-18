@@ -26,7 +26,7 @@ struct SpectrumNavigationTester
 		const modules::FrequencyRange visible = navigation.Visible(span);
 		const double middle = (visible.lowest + visible.highest) / 2;
 		const FrequencyAxis wholeSpan(FrequencyZoom().Visible(span), kArea.Min.x, kArea.GetWidth());
-		return {wholeSpan.PositionOf(middle), kScrollBarTop + 6};
+		return {wholeSpan.PositionOf(middle), kScrollBarTop + bevel::ScrollBar::Thickness() / 2};
 	}
 
 	gpu::SpectrumRange span{.centerFrequency = 100e6, .sampleRate = 8e6};

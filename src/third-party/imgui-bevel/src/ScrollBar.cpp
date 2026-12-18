@@ -14,9 +14,7 @@ namespace
 {
 
 // Layout in px at 1x scale, from the design
-constexpr float kThickness = 12.0f;
-// Between the trough and the thumb, as around a key in a trough
-constexpr float kThumbInset = 2.0f;
+constexpr float kThickness = 8.0f;
 constexpr float kThumbMinLength = 20.0f;
 
 float Scaled(float px) { return std::round(px * DpiScale()); }
@@ -41,7 +39,8 @@ bool ScrollBar::Render(double& position, double visible, double total, float len
 		return false;
 
 	ImRect track = trough;
-	track.Expand(-Scaled(kThumbInset));
+	// Right inside the trough's edge: a gap as around a key would leave too little of the thumb
+	track.Expand(-Bevel::EdgeWidth());
 	const float trackStart = track.Min[axis];
 	const float trackLength = std::max(track.Max[axis] - trackStart, 0.0f);
 	const double visibleShare = total > 0.0 ? std::clamp(visible / total, 0.0, 1.0) : 1.0;
