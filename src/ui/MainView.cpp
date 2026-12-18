@@ -148,9 +148,10 @@ void MainView::RenderSdrDial()
 
 void MainView::RenderDemodulatorDial()
 {
-	modules::IDemodulator* const demodulator = _receiver.SelectedDemodulator();
-	modules::ITunable* const tunable = demodulator != nullptr ? demodulator->AsTunable() : nullptr;
-	_demodulatorDial.SetLabel(tunable != nullptr ? DialLabel(*demodulator) : "DEMOD");
+	const modules::IDemodulator* const demodulator = _receiver.SelectedDemodulator();
+	modules::ITunable* const tunable = _receiver.Selected().AsTunable();
+	_demodulatorDial.SetLabel(tunable == nullptr ? "DEMOD"
+		: demodulator != nullptr ? DialLabel(*demodulator) : "IQ SLICE");
 	const bool isTunable = tunable != nullptr && _receiver.HasSpan();
 	const modules::FrequencyRange range =
 		isTunable ? _receiver.CenterRange(*tunable) : modules::FrequencyRange{};
@@ -182,32 +183,31 @@ void MainView::CollectBands()
 {
 	_bands.clear();
 	_bandOwners.clear();
-	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _receiver.Demodulators())
+	const auto add = [this](modules::IModule& owner, const std::string& number)
 	{
-		if (demodulator->AsTunable() != nullptr)
-			_bandOwners.push_back(demodulator.get());
-	}
-	// The number tells them apart only where there is more than one
-	const bool isNumbered = _bandOwners.size() > 1;
-	for (modules::IDemodulator* const owner : _bandOwners)
-	{
-		const modules::ITunable& tunable = *owner->AsTunable();
-		const modules::Band band = tunable.GetBand();
-		const std::string frequency = std::format("{:.3f}", band.center / 1e6);
+		const modules::ITunable* const tunable = owner.AsTunable();
+		if (tunable == nullptr)
+			return;
+		const modules::Band band = tunable->GetBand();
+		_bandOwners.push_back(&owner);
 		_bands.push_back({
 			.band = band,
-			.tag = isNumbered ? std::format("{} · {} · {}", owner->Number(), tunable.ShortLabel(), frequency)
-				: std::format("{} · {}", tunable.ShortLabel(), frequency),
-			.snapStep = tunable.SnapStep(),
-			.isSelected = _receiver.IsSelected(*owner),
-			.canSetEdges = tunable.CanSetEdges(),
+			.tag = std::format("{}{} · {:.3f}", number, tunable->ShortLabel(), band.center / 1e6),
+			.snapStep = tunable->SnapStep(),
+			.isSelected = _receiver.IsSelected(owner),
+			.canSetEdges = tunable->CanSetEdges(),
 		});
-	}
+	};
+	// The number tells them apart only where there is more than one
+	const bool isNumbered = _receiver.Demodulators().size() > 1;
+	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _receiver.Demodulators())
+		add(*demodulator, isNumbered ? std::format("{} · ", demodulator->Number()) : "");
+	add(_receiver.Recorder(), "");
 }
 
 void MainView::ApplyBandAction(const BandAction& action)
 {
-	modules::IDemodulator& owner = *_bandOwners.at(action.marker);
+	modules::IModule& owner = *_bandOwners.at(action.marker);
 	modules::ITunable& tunable = *owner.AsTunable();
 	switch (action.kind)
 	{

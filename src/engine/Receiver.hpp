@@ -110,6 +110,8 @@ private:
 	bool IsSdr() const { return _source->AsFileSource() == nullptr; }
 	void Tune(double tunerHz);
 	modules::FrequencyRange Span() const;
+	// Of the demodulators and the recorder. The recorder's slice is here also while it records the whole span.
+	std::vector<modules::ITunable*> Tunables();
 	modules::IDemodulator* FindDemodulator(const modules::IModule& module) const; // null if it isn't one
 	void KeepBandsInsideSpan();
 

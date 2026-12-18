@@ -4,12 +4,19 @@
 
 #include "dsp/StreamReader.hpp"
 
+#include <array>
 #include <filesystem>
 #include <string>
 #include <string_view>
 
 namespace modules
 {
+
+enum class BasebandCapture
+{
+	Full, // the whole span
+	Slice // a part of it, which is tuned like a radio
+};
 
 // See RecordedFormat()
 enum class BasebandFormat
@@ -19,6 +26,9 @@ enum class BasebandFormat
 	Cf32
 };
 
+// Hz, and the sample rate of the slice
+inline constexpr std::array kSliceWidths = {250'000, 500'000, 1'000'000, 2'000'000, 4'000'000};
+
 // "0930_98000k_8M", see io::ExpandRecordingName()
 inline constexpr std::string_view kDefaultBasebandName = "{time}_{freq}_{rate}";
 
@@ -26,6 +36,8 @@ inline constexpr std::string_view kDefaultBasebandName = "{time}_{freq}_{rate}";
 struct BasebandSettings
 {
 	int version = 1;
+	BasebandCapture capture = BasebandCapture::Full;
+	int sliceWidth = 1'000'000; // one of kSliceWidths
 	BasebandFormat format = BasebandFormat::Native;
 	std::filesystem::path recordingFolder; // empty: the default
 	std::string recordingName{kDefaultBasebandName};
@@ -33,8 +45,12 @@ struct BasebandSettings
 	bool operator==(const BasebandSettings&) const = default;
 };
 
-// How samples of this stream are written. Native keeps those of a source as they are. A decimated stream is cf32, which
-// is more than its precision needs: it gets ci16, as long as that is enough.
-dsp::SampleFormat RecordedFormat(BasebandFormat format, const dsp::StreamInfo& stream);
+// The samples of a slice of this width. It has to fit into the span.
+dsp::StreamInfo SliceStream(const dsp::StreamInfo& span, int width);
+// Whether the samples come just as a source has received them. Those of a slice or of a decimated stream don't.
+bool IsAsReceived(BasebandCapture capture, const dsp::StreamInfo& stream);
+// How samples of this stream are written. Native keeps them as received. Others are cf32, which is more than their
+// precision needs: they get ci16, as long as that is enough.
+dsp::SampleFormat RecordedFormat(BasebandFormat format, const dsp::StreamInfo& stream, bool isAsReceived);
 
 } // namespace modules

@@ -11,6 +11,7 @@
 //
 // What the player plays, with the baseband recorder:
 // imsdr_record_tool copy file=<.sigmf-meta> folder=<path> format=native|ci16|cf32 decimation=<n>
+//     slice=<Hz, its width, or 0 for the whole span> center=<Hz, of the slice>
 #include "base/Paths.hpp"
 #include "modules/RecordingWriter.hpp"
 #include "modules/recorder/BasebandRecorder.hpp"
@@ -151,11 +152,15 @@ static void Copy(const tools::Arguments& arguments)
 
 	test::TestContext app;
 	modules::BasebandRecorder recorder(app.context);
+	const int sliceWidth = arguments.Integer("slice");
 	recorder.SetSettings({
+		.capture = sliceWidth > 0 ? modules::BasebandCapture::Slice : modules::BasebandCapture::Full,
+		.sliceWidth = sliceWidth,
 		.format = BasebandFormatNamed(arguments.Text("format")),
 		.recordingFolder = base::PathFromUtf8(arguments.Text("folder")),
 		.recordingName = "copy",
 	});
+	recorder.SetCenter(arguments.Number("center"), {});
 	recorder.SetInput(&player);
 	// Armed, so that it gets the first sample
 	recorder.SetRecording(true);

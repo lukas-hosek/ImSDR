@@ -327,6 +327,41 @@ TEST(AnotherConverterRelabelsTheBands)
 	check({}, 101e6);
 }
 
+// The recorder's slice follows the same rules as a radio
+TEST(TheSliceStaysInsideTheSpan)
+{
+	DemodulatorsTester tester;
+	Receiver& receiver = tester.receiver;
+	modules::BasebandRecorder& recorder = receiver.Recorder();
+	receiver.Update();
+	CHECK_EQUAL(recorder.GetBand().center, 100e6);
+	recorder.SetSettings({.capture = modules::BasebandCapture::Slice, .sliceWidth = 2'000'000});
+	receiver.TuneBand(recorder, 102e6);
+	CHECK_EQUAL(tester.Sdr().tunerFrequency, 100e6);
+	receiver.TuneSdr(95e6);
+	receiver.Update();
+	CHECK_EQUAL(recorder.GetBand().center, 98e6);
+	receiver.TuneBand(recorder, 99e6);
+	CHECK_EQUAL(tester.Sdr().tunerFrequency, 96e6);
+	CHECK_EQUAL(recorder.GetBand().center, 99e6);
+	receiver.SetConverter({Mixing::SdrPlusLo, 9750e6});
+	CHECK_EQUAL(recorder.GetBand().center, 9849e6);
+
+	// While it doesn't show, it goes to the middle rather than to the edge
+	recorder.SetSettings({});
+	receiver.Update();
+	CHECK_EQUAL(recorder.GetBand().center, 9849e6);
+	receiver.TuneSdr(9900e6);
+	receiver.Update();
+	CHECK_EQUAL(recorder.GetBand().center, 9900e6);
+	// It gets along with every converter meanwhile
+	receiver.SetConverter({});
+	CHECK_EQUAL(recorder.GetBand().center, 150e6);
+	recorder.SetSettings({.capture = modules::BasebandCapture::Slice, .sliceWidth = 2'000'000});
+	receiver.MoveBand(recorder, 151e6);
+	CHECK_EQUAL(recorder.GetBand().center, 151e6);
+}
+
 TEST(ReceiverCountsTheLossesOfItsDemodulators)
 {
 	DemodulatorsTester tester;

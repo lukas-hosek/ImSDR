@@ -60,6 +60,7 @@ private:
 	[[nodiscard]] std::vector<bevel::KeySpec> MakeKeys(bool hasRemoveKey) const;
 	[[nodiscard]] uint32_t OnMask() const;
 	[[nodiscard]] uint32_t WarningMask() const;
+	[[nodiscard]] uint32_t DisabledMask() const;
 	// What the header says while the window is folded, and how it reads
 	[[nodiscard]] std::string Summary(bevel::DockWindow::SummaryTone& tone) const;
 	// What the click on one of the keys does that both rows have

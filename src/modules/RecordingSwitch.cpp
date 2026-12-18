@@ -31,6 +31,12 @@ bool RecordingSwitch::IsArmed() const
 	return _request.on && _progress.requestId != _request.id;
 }
 
+void RecordingSwitch::PressAgain()
+{
+	if (IsArmed())
+		++_request.id;
+}
+
 bool RecordingSwitch::Update(const RecordingProgress& progress, bool isProcessorClosed)
 {
 	_progress = progress;

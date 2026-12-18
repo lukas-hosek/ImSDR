@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** 28 of 36 steps done. Next step: 6.4.
+**Progress:** 29 of 36 steps done. Next step: 6.5.
 
 ## Rules for the work
 
@@ -113,7 +113,7 @@ At the end, a file plays with a live spectrum and waterfall.
   *Check:* every row of the event table in `interfaces.md`.
 - [x] **6.3 Baseband recorder, Full.** Native bytes or ci16, mirrored sources, capture segments.
   *Check:* a file copied through player and recorder is byte-identical; the metadata validates against the SigMF schema.
-- [ ] **6.4 Baseband recorder, Slice.** Slice extraction, tuning, drawing (plate E).
+- [x] **6.4 Baseband recorder, Slice.** Slice extraction, tuning, drawing (plate E).
   *Check:* a slice of the generated band plays back in ImSDR with the same signals at the same RF.
 - [ ] **6.5 SDR lock** (plates F, R). The panels grey out what is locked, the player's FILE popover too.
   *Check:* nothing in the UI or the engine can retune or restart while it is held.
@@ -237,6 +237,10 @@ Made while planning, where the canvas leaves something open:
 | The recorder's default name is `{time}_{freq}_{rate}`, as "0930_98000k_8M" | As the canvas's example; the date is in the metadata |
 | The Disk meter turns amber when less than 5 minutes are left | The canvas doesn't say when it gets short |
 | A retuned block begins a new capture segment | The SDR lock will make it impossible; until then, a wrong frequency in the metadata would be worse |
+| A slice snaps to 25 kHz when it is dragged, and is 1 MHz wide at first | The canvas names the widths only; most VHF and UHF channels fit into that raster |
+| The slice's Centre is a number field in MHz, so "100.7" where the plate has "100.700 000" | As the frequency in the player's FILE popover; the dial sets single Hz |
+| Typing a Centre outside the span puts the slice at its edge, and doesn't move the SDR | The field follows every key, so the SDR would jump to 1 and 10 MHz on the way to 101 |
+| A slice that is too wide stays selectable, and the small print says why it can't be recorded | The rate may be raised next; a radio says it in its summary too |
 | A new run always ends the recorder's file, also when only the sample rate changed | A SigMF file has one sample rate |
 
 ## Checks for the user

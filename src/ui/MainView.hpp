@@ -42,7 +42,7 @@ private:
 	void RenderSdrDial();
 	void RenderDemodulatorDial();
 	void RenderDisplayPopover(const ImRect& popoverArea);
-	// Those of the demodulators that can be tuned, in their order
+	// Those of the demodulators that can be tuned, in their order, then the recorder's slice
 	void CollectBands();
 	void ApplyBandAction(const BandAction& action);
 
@@ -62,7 +62,7 @@ private:
 	TransportBar _transportBar;
 	StatusBar _statusBar;
 	std::vector<BandMarker> _bands;
-	std::vector<modules::IDemodulator*> _bandOwners; // of each of the bands
+	std::vector<modules::IModule*> _bandOwners; // of each of the bands
 };
 
 } // namespace ui

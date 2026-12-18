@@ -52,7 +52,7 @@ void DockWindow::SetHeaderKeys(std::vector<KeySpec> headerKeys)
 }
 
 bool DockWindow::Begin(const char* title, const char* summary, bool& isOpen, uint32_t onMask, bool isSelected,
-	SummaryTone summaryTone, uint32_t warningMask)
+	SummaryTone summaryTone, uint32_t warningMask, uint32_t disabledMask)
 {
 	// It draws its own frame. There is no padding above and below, so that a window without content ends with its
 	// header.
@@ -74,7 +74,7 @@ bool DockWindow::Begin(const char* title, const char* summary, bool& isOpen, uin
 		float left = header.Max.x - Scaled(kHeaderPaddingRight) - _headerKeys.Width();
 		float top = header.Min.y + std::floor((header.GetHeight() - KeyGroup::Height()) * 0.5f);
 		ImGui::SetCursorScreenPos(ImVec2(left, top));
-		_clickedKey = _headerKeys.Render(onMask, 0, warningMask);
+		_clickedKey = _headerKeys.Render(onMask, disabledMask, warningMask);
 		header.Max.x = left;
 	}
 	RenderHeader(header, title, summary, isOpen, isSelected, summaryTone);

@@ -242,16 +242,14 @@ TEST(ReceiverCountsWhatTheRecorderLoses)
 	receiver.Recorder().SetRecording(true);
 	tester.Begin(receiver);
 	tester.disk->isHeld = true;
-	// More than the writer's buffer holds at this rate
 	FakeSource& source = tester.Active(receiver);
-	for (int i = 0; i < 1000 && receiver.DroppedCount() == 0; ++i)
+	// Until the writer's buffer is full. On a busy machine, blocks are lost in the recorder's queue before that.
+	CHECK(test::UpdateUntil(receiver, [&]
 	{
 		tester.SendBlock(source);
-		receiver.Update();
-	}
+		return receiver.DroppedCount() > 0 && receiver.BufferFill() > 0.5f;
+	}));
 	CHECK_EQUAL(receiver.DroppedCount(), receiver.Recorder().Health().gaps);
-	CHECK(receiver.DroppedCount() > 0);
-	CHECK(receiver.BufferFill() > 0.5f);
 	tester.disk->isHeld = false;
 	source.EndRecordRun();
 }

@@ -34,12 +34,12 @@ struct BasebandPanelTester
 	// The controls that can be used, from the top: the capture keys, then the fields for the format, folder and name
 	std::vector<ImVec2> Rows() { return gui.FindControls({100, 0}, {100, 400}); }
 	// What the entries of the list of formats do, by picking every one
-	std::vector<dsp::SampleFormat> PickEveryFormat()
+	std::vector<dsp::SampleFormat> PickEveryFormat(size_t formatRow = 1)
 	{
 		std::vector<dsp::SampleFormat> picked;
 		for (size_t row = 0;; ++row)
 		{
-			const ImVec2 field = Rows().at(1);
+			const ImVec2 field = Rows().at(formatRow);
 			gui.Click(field);
 			const std::vector<ImVec2> options =
 				gui.FindControls({field.x + 10, field.y + 14}, {field.x + 10, field.y + 110});
@@ -95,6 +95,53 @@ TEST(BasebandPanelTellsWhatWouldBeRecorded)
 	CHECK(text.contains("Full span"));
 	CHECK(!text.contains("S/s"));
 	CHECK(!text.contains(" left"));
+}
+
+TEST(BasebandPanelSetsTheSlice)
+{
+	BasebandPanelTester tester;
+	modules::BasebandRecorder& recorder = tester.recorder;
+	recorder.SetCenter(98e6, {});
+	CHECK_EQUAL(tester.panel.Summary(), "full span");
+	CHECK_EQUAL(tester.Rows().size(), 4u);
+	const float captureRow = tester.Rows().at(0).y;
+	const std::vector<ImVec2> captureKeys = tester.gui.FindControls({90, captureRow}, {240, captureRow});
+	CHECK_EQUAL(captureKeys.size(), 2u);
+	tester.gui.Click(captureKeys.at(1));
+	CHECK(recorder.Settings().capture == modules::BasebandCapture::Slice);
+	tester.gui.Frame();
+	CHECK_EQUAL(tester.panel.Summary(), "slice 98.000");
+	std::string text = tester.gui.ReadText();
+	CHECK(text.contains("1 MS/s · ci16 · 4 MB/s"));
+	CHECK(!text.contains("Disk"));
+
+	const std::vector<ImVec2> rows = tester.Rows();
+	CHECK_EQUAL(rows.size(), 6u);
+	tester.gui.Click(rows.at(1));
+	tester.gui.Type("100.725");
+	CHECK_EQUAL(recorder.GetBand().center, 100.725e6);
+	tester.gui.Click({900, 600});
+	const std::vector<ImVec2> widthKeys = tester.gui.FindControls({90, rows[2].y}, {390, rows[2].y});
+	CHECK_EQUAL(widthKeys.size(), modules::kSliceWidths.size());
+	for (size_t i = 0; i < widthKeys.size(); ++i)
+	{
+		tester.gui.Click(widthKeys[i]);
+		CHECK_EQUAL(recorder.Settings().sliceWidth, modules::kSliceWidths[i]);
+	}
+	CHECK((tester.PickEveryFormat(3) == std::vector{dsp::SampleFormat::Ci16, dsp::SampleFormat::Cf32}));
+	CHECK(tester.gui.ReadText().contains("4 MS/s · cf32 · 32 MB/s"));
+
+	tester.source.sampleRate = 2e6;
+	tester.gui.Frame();
+	CHECK(tester.gui.ReadText().contains("Wider than the span, so it can't be recorded"));
+	CHECK_EQUAL(tester.panel.Summary(), "slice 100.725 · span too narrow");
+	tester.source.recordStreamInfo.sampleRate = 0;
+	tester.gui.Frame();
+	text = tester.gui.ReadText();
+	CHECK(text.contains("Slice of the span"));
+	CHECK(!text.contains("MB/s"));
+	tester.gui.Click(captureKeys.at(0));
+	CHECK(recorder.Settings().capture == modules::BasebandCapture::Full);
 }
 
 TEST(BasebandPanelOffersTheFormatsOfTheStream)

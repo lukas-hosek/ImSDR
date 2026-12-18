@@ -73,6 +73,7 @@ public:
 			(edge == modules::BandEdge::Low ? band.lowEdge : band.highEdge) = offset;
 	}
 	std::string ShortLabel() const override { return "FAKE"; }
+	bool CanRecord() const override { return canRecord; }
 	void SetRecording(bool on) override { recordingPresses.push_back(on); }
 	modules::RecordingStatus GetRecordingStatus() const override { return recording; }
 	std::filesystem::path RecordingFolder() const override { return recordingFolder; }
@@ -87,6 +88,7 @@ public:
 	dsp::QueueHealth health;
 	bool isTunable = true;
 	bool isRecordable = false;
+	bool canRecord = true;
 	modules::RecordingStatus recording;
 	std::vector<bool> recordingPresses; // on or off
 	std::filesystem::path recordingFolder;

@@ -5,8 +5,17 @@
 #include "base/FrequencyText.hpp"
 #include "modules/SettingsJson.hpp"
 
+#include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <format>
+
+template <>
+struct glz::meta<modules::BasebandCapture>
+{
+	using enum modules::BasebandCapture;
+	static constexpr auto value = glz::enumerate("full", Full, "slice", Slice);
+};
 
 template <>
 struct glz::meta<modules::BasebandFormat>
@@ -43,17 +52,45 @@ void BasebandRecorder::SetInput(IIqSource* source)
 void BasebandRecorder::SetSettings(const BasebandSettings& settings)
 {
 	_settings = settings;
+	_settings.sliceWidth = *std::ranges::min_element(kSliceWidths, {},
+		[wanted = int64_t{settings.sliceWidth}](int width) { return std::abs(width - wanted); });
 	SendControl();
 }
 
 dsp::StreamInfo BasebandRecorder::Stream() const
 {
-	return _source != nullptr ? _source->RecordStreamInfo() : dsp::StreamInfo{};
+	const dsp::StreamInfo span = _source != nullptr ? _source->RecordStreamInfo() : dsp::StreamInfo{};
+	return IsSlice() && span.sampleRate > 0 ? SliceStream(span, _settings.sliceWidth) : span;
+}
+
+bool BasebandRecorder::IsAsReceived() const { return modules::IsAsReceived(_settings.capture, Stream()); }
+
+bool BasebandRecorder::IsSliceTooWide() const
+{
+	return IsSlice() && _source != nullptr && _settings.sliceWidth > _source->SampleRate();
+}
+
+Band BasebandRecorder::GetBand() const
+{
+	const double halfWidth = _settings.sliceWidth / 2.0;
+	return {_sliceCenter, -halfWidth, halfWidth};
+}
+
+void BasebandRecorder::SetCenter(double hz, const dsp::Converter& converter)
+{
+	if (hz == _sliceCenter && converter == _converter)
+		return;
+	_sliceCenter = hz;
+	_converter = converter;
+	SendControl();
 }
 
 void BasebandRecorder::Update()
 {
 	static_cast<void>(_recording.Update(_processor.LatestProgress(), _thread.IsClosed()));
+	// The span may have become narrower than the slice since REC was pressed
+	if (_recording.IsArmed() && !CanRecord())
+		SetRecording(false);
 	FollowRec();
 	// What the user changes before the file begins still goes into it
 	if (_recording.IsArmed())
@@ -67,14 +104,23 @@ std::expected<void, std::string> BasebandRecorder::LoadState(std::string_view js
 	const std::expected<BasebandSettings, std::string> settings = SettingsFromJson<BasebandSettings>(json);
 	if (!settings)
 		return std::unexpected(settings.error());
-	// A bookmark of the whole span only tunes the SDR, which the engine does
 	if (use == StateUse::Session)
 		SetSettings(*settings);
+	// A bookmark of the whole span only tunes the SDR, which the engine does
+	else if (settings->capture == BasebandCapture::Slice)
+	{
+		BasebandSettings next = _settings;
+		next.capture = BasebandCapture::Slice;
+		next.sliceWidth = settings->sliceWidth;
+		SetSettings(next);
+	}
 	return {};
 }
 
 std::string BasebandRecorder::ProposeBookmarkName() const
 {
+	if (IsSlice())
+		return std::format("{} {}", base::MegahertzText(_sliceCenter), ShortLabel());
 	return std::format("{} {}", base::MegahertzText(_source != nullptr ? _source->CenterFrequency() : 0), Label());
 }
 
@@ -108,6 +154,8 @@ RecordingTarget BasebandRecorder::Target() const
 	std::string description = _source != nullptr ? _source->DescribeHardware() : std::string();
 	if (const int decimation = Stream().decimation; decimation > 1)
 		description += std::format("; decimated by {}", decimation);
+	if (IsSlice() && _source != nullptr)
+		description += std::format("; cut out of a span of {}", base::MegahertzText(_source->SampleRate()));
 	return {
 		.format = io::FileFormat::SigMf,
 		.folder = RecordingFolder(),
@@ -120,35 +168,51 @@ RecordingTarget BasebandRecorder::Target() const
 void BasebandRecorder::SendControl()
 {
 	RecordingRequest request = _recording.Request();
-	request.on &= _isConnected;
-	_processor.SetControl({.format = _settings.format, .recording = request});
+	request.on &= _input != nullptr;
+	_processor.SetControl({
+		.capture = _settings.capture,
+		.sliceWidth = _settings.sliceWidth,
+		.sliceCenter = _sliceCenter,
+		.converter = _converter,
+		.format = _settings.format,
+		.recording = request,
+	});
 	_thread.Wake();
+}
+
+dsp::BlockStream* BasebandRecorder::WantedInput() const
+{
+	if (!_recording.Request().on || _source == nullptr)
+		return nullptr;
+	return IsSlice() ? &_source->DspStream() : &_source->RecordStream();
 }
 
 void BasebandRecorder::FollowRec()
 {
-	const bool shouldBeConnected = _recording.Request().on && _source != nullptr;
-	if (_isConnected && !shouldBeConnected)
+	dsp::BlockStream* const wanted = WantedInput();
+	if (_input != nullptr && _input != wanted)
 	{
 		Disconnect();
+		// For the other stream, if the user has switched between the span and the slice
+		_recording.PressAgain();
 		SendControl();
 	}
 	// Right after a release, the processor may still have blocks of the last recording. A new one that began with those
 	// would also end with them.
-	else if (!_isConnected && shouldBeConnected && !_thread.IsChangingInput())
+	if (_input == nullptr && wanted != nullptr && !_thread.IsChangingInput())
 	{
-		_isConnected = true;
+		_input = wanted;
 		SendControl();
-		_thread.SetInput(&_source->RecordStream(), kRecorderQueueDepth);
+		_thread.SetInput(_input, kRecorderQueueDepth);
 	}
 }
 
 void BasebandRecorder::Disconnect()
 {
-	if (!_isConnected)
+	if (_input == nullptr)
 		return;
 	_thread.SetInput(nullptr, kRecorderQueueDepth);
-	_isConnected = false;
+	_input = nullptr;
 }
 
 } // namespace modules

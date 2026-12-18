@@ -4,7 +4,7 @@ How sources, demodulators and the baseband recorder connect to the rest of ImSDR
 
 This file describes the current state, not its history. When an interface changes during implementation, change it here too.
 
-Status: "Building blocks", `IModule`, "Audio output", "Sources", "Demodulators", "Panels" and "Registration" are implemented, and so are the Radio with its six modes and its recording, `RecordingWriter`, the baseband recorder in Full mode, and `engine::Receiver` with the active source, the demodulators, the recorder and the span rules. The recorder's Slice mode, the SDR lock, sessions, bookmarks and what is marked as "later" are a draft.
+Status: "Building blocks", `IModule`, "Audio output", "Sources", "Demodulators", "Panels" and "Registration" are implemented, and so are the Radio with its six modes and its recording, `RecordingWriter`, the baseband recorder, and `engine::Receiver` with the active source, the demodulators, the recorder and the span rules. The SDR lock, sessions, bookmarks and what is marked as "later" are a draft.
 
 ## Overview
 
@@ -816,20 +816,29 @@ There is exactly one, so `BasebandRecorder` is a plain class that implements `IM
 namespace modules
 {
 
+enum class BasebandCapture { Full, Slice };
 enum class BasebandFormat { Native, Ci16, Cf32 };
+
+inline constexpr std::array kSliceWidths = {250'000, 500'000, 1'000'000, 2'000'000, 4'000'000}; // Hz
 
 struct BasebandSettings
 {
 	int version = 1;
+	BasebandCapture capture = BasebandCapture::Full;
+	int sliceWidth = 1'000'000; // one of kSliceWidths
 	BasebandFormat format = BasebandFormat::Native;
 	std::filesystem::path recordingFolder; // empty: the default
 	std::string recordingName = kDefaultBasebandName; // "{time}_{freq}_{rate}"
 };
 
+// The samples of a slice: cf32 at the rate of its width, and more precise than the span
+dsp::StreamInfo SliceStream(const dsp::StreamInfo& span, int width);
+// Whether the samples come just as a source has received them, so neither from a slice nor decimated
+bool IsAsReceived(BasebandCapture capture, const dsp::StreamInfo& stream);
 // What a file gets that is recorded from this stream
-dsp::SampleFormat RecordedFormat(BasebandFormat format, const dsp::StreamInfo& stream);
+dsp::SampleFormat RecordedFormat(BasebandFormat format, const dsp::StreamInfo& stream, bool isAsReceived);
 
-class BasebandRecorder final : public IModule, public IRecordable
+class BasebandRecorder final : public IModule, public ITunable, public IRecordable
 {
 public:
 	explicit BasebandRecorder(const ModuleContext& context);
@@ -838,28 +847,34 @@ public:
 	const BasebandSettings& Settings() const;
 	void SetSettings(const BasebandSettings& settings);
 	dsp::StreamInfo Stream() const; // what would be recorded now
+	bool IsAsReceived() const;
 	dsp::SampleFormat FileFormat() const;
+	bool IsSliceTooWide() const; // for the span
 
-	// ... IModule and IRecordable
+	// ... IModule, ITunable and IRecordable
 };
 
 }
 ```
 
-- **It is connected only while REC is on,** so that its queue, 250 ms deep, takes no memory otherwise. Right after a release, the next press waits until the blocks of the last recording are worked off: a file that began with those would also end with them.
-- **Native** copies the bytes as received. A decimated stream has none of its own, so it becomes ci16, or cf32 if it has more than 14 effective bits. ci16 made from floats has 1.0 at 16384.
+- **It is connected only while REC is on,** so that its queue, 250 ms deep, takes no memory otherwise. Right after a release, the next press waits until the blocks of the last recording are worked off: a file that began with those would also end with them. Switching between Full and Slice changes the stream of an armed recording.
+- **Native** copies the bytes as received. A slice or a decimated stream has none of its own, so it becomes ci16, or cf32 if it has more than 14 effective bits. ci16 made from floats has 1.0 at 16384.
+- **The slice** is cut out with `dsp::DownConverter`, like a radio's channel. Its sample rate is its width, and the inner 90% of it are free of folded signals, as with any decimation.
+- **The slice is an `ITunable`**, which the engine keeps inside the span with those of the demodulators. `AsTunable()` is null in Full mode, so that it neither shows nor can be tuned then. The engine still moves it along, but to the middle of the span rather than to its edge, where it would surprise the user later.
+- **If the slice is wider than the span**, `CanRecord()` is false, and an armed recording is released.
+- **A block that doesn't hold the whole slice** is skipped like lost samples. That happens right after a retune, and in a played file whose centre moves.
 - **A mirrored stream** is turned upright: `dsp::SwapIq()` swaps I and Q of the raw bytes, without a conversion.
 - **A capture segment begins** after samples that were lost, in the hardware, in the recorder's queue or because its disk was too slow, and after a jump in a played file. `core:global_index` counts what the recorder itself lost; the hardware doesn't say how many samples it loses. A retuned block begins one too, which the SDR lock will make impossible.
 - **Every end of a run ends the file,** because a file has one sample rate. With another source, an armed recording is released, and a running one is finished with what is still queued.
-- **The description** is the source's `DescribeHardware()` with the decimation: "HackRF One, LNA 24 dB, VGA 30 dB, DC block; RF = SDR + 9750 MHz; decimated by 4".
+- **The description** is the source's `DescribeHardware()` with the decimation: "HackRF One, LNA 24 dB, VGA 30 dB, DC block; RF = SDR + 9750 MHz; decimated by 4; cut out of a span of 2 MHz".
+- **A bookmark of a slice** sets its width and switches to Slice. The format, folder and name stay, and the engine sets the frequency.
 
-The rest of this section, the Slice mode and the lock, is still to come:
+The rest of this section, the lock, is still to come:
 
 - **While it records**, it needs the SDR lock, and its own capture mode and format and the slice's width and frequency are locked too. A stray click or drag can't damage a long recording.
 - **One condition decides all of this:** REC is on, and the source is starting or running. `NeedsSdrLock()` and `CanTune()` both return it, so the two locks always start and end together. It looks at what the main thread has asked for, not at the status, so there is no moment after the press in which something could still be changed.
 - **The recorder enforces its lock itself.** `SetCenter()` is ignored, `SetSettings()` keeps the locked fields as they are, and `LoadState()` fails. The UI only shows it: a padlock on the dial, greyed out controls, and a slice that can be selected but not dragged in the spectrum.
 - **The processing thread knows nothing about the lock.** Its offset simply never changes, so the oscillator and filters run through without a jump.
-- **If the slice is wider than the span**, `CanRecord()` is false. This can't change during a recording, because the sample rate and the centre frequency are locked.
 
 ## Panels
 
@@ -891,6 +906,8 @@ public:
 	virtual void AskForFile(const IModule& source) = 0;
 	// Lets the user pick the folder for the recordings of this module, which is recordable. Picked, it is set.
 	virtual void AskForRecordingFolder(IModule& module) = 0;
+	// Puts this module, which is tunable, on another frequency. Its band stops at the edge of the span.
+	virtual void MoveBand(IModule& module, double centerHz) = 0;
 	// For the screen, with "~" for the home folder: "~/ImSDR/Recordings"
 	virtual std::string DescribeFolder(const std::filesystem::path& folder) const = 0;
 };

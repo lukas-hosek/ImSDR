@@ -6,14 +6,59 @@
 #include "modules/sources/player/PlayerSource.hpp"
 
 #include <algorithm>
+#include <complex>
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <set>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace test
 {
+
+// The producer's part of a stream, which the test plays
+class FakeProducer final
+{
+public:
+	dsp::BlockStream& Stream() { return _stream; }
+
+	void BeginRun(const dsp::StreamInfo& info)
+	{
+		// Room for the samples in any format. The first run sets how many.
+		if (!_pool)
+			_pool.emplace(static_cast<size_t>(info.maxBlockSamples) * sizeof(std::complex<float>));
+		_format = info.format;
+		_reservation.emplace(_pool->Reserve(2));
+		_stream.BeginRun(info, *_pool);
+	}
+
+	// The bytes as the samples of one block. False if a consumer holds too many blocks.
+	bool Publish(const dsp::BlockInfo& info, std::span<const std::byte> bytes)
+	{
+		const base::Ref<dsp::Block> block = _pool->TryAcquire();
+		if (!block)
+			return false;
+		block->Prepare(info, _format, static_cast<int>(bytes.size()) / dsp::BytesPerSample(_format));
+		std::ranges::copy(bytes, block->WritableBytes().begin());
+		_stream.Publish(block);
+		return true;
+	}
+
+	void EndRun(dsp::RunEnd end = dsp::RunEnd::Stopped)
+	{
+		_stream.EndRun(end);
+		_stream.ReleaseRun();
+		_reservation.reset();
+	}
+
+private:
+	std::optional<dsp::BlockPool> _pool;
+	dsp::BlockStream _stream;
+	dsp::SampleFormat _format = dsp::SampleFormat::Cf32;
+	std::optional<dsp::BlockPool::Reservation> _reservation;
+};
 
 // An SDR. The test decides when it has stopped or closed.
 class FakeSource final : public modules::IIqSource
@@ -71,53 +116,27 @@ public:
 	void SetLock(std::string_view holder) override { isLocked = !holder.empty(); }
 	std::string DescribeHardware() const override { return "Fake radio"; }
 	dsp::StreamInfo RecordStreamInfo() const override { return recordStreamInfo; }
-	dsp::BlockStream& DspStream() override { return _dspStream; }
-	dsp::BlockStream& RecordStream() override { return _recordStream; }
+	dsp::BlockStream& DspStream() override { return dspProducer.Stream(); }
+	dsp::BlockStream& RecordStream() override { return _recordProducer.Stream(); }
 
 	// One run with one block on the DSP stream
 	void PlayBlock(double centerFrequency)
 	{
-		_dspStream.BeginRun({.sampleRate = 1000, .maxBlockSamples = 10}, _pool);
-		{
-			const dsp::BlockPool::Reservation reservation = _pool.Reserve(1);
-			const base::Ref<dsp::Block> block = _pool.TryAcquire();
-			block->Prepare({.centerFrequency = centerFrequency}, dsp::SampleFormat::Cf32, 10);
-			_dspStream.Publish(block);
-		}
-		_dspStream.EndRun(dsp::RunEnd::Stopped);
-		_dspStream.ReleaseRun();
+		dspProducer.BeginRun({.sampleRate = 1000, .maxBlockSamples = 10});
+		dspProducer.Publish(
+			{.centerFrequency = centerFrequency}, std::vector<std::byte>(10 * sizeof(std::complex<float>)));
+		dspProducer.EndRun();
 	}
 
-	// A run of the Record stream, as recordStreamInfo says. The test calls the producer's part itself.
-	void BeginRecordRun()
-	{
-		// Room for the samples in any format. The first run sets how many.
-		if (!_recordPool)
-			_recordPool.emplace(static_cast<size_t>(recordStreamInfo.maxBlockSamples) * sizeof(std::complex<float>));
-		_recordReservation.emplace(_recordPool->Reserve(2));
-		_recordStream.BeginRun(recordStreamInfo, *_recordPool);
-	}
-
-	// The bytes as the samples of one block. False if a consumer holds too many blocks.
+	// A run of the Record stream, as recordStreamInfo says
+	void BeginRecordRun() { _recordProducer.BeginRun(recordStreamInfo); }
 	bool PublishRecordBlock(const dsp::BlockInfo& info, std::span<const std::byte> bytes)
 	{
-		const base::Ref<dsp::Block> block = _recordPool->TryAcquire();
-		if (!block)
-			return false;
-		const int bytesPerSample = dsp::BytesPerSample(recordStreamInfo.format);
-		block->Prepare(info, recordStreamInfo.format, static_cast<int>(bytes.size()) / bytesPerSample);
-		std::ranges::copy(bytes, block->WritableBytes().begin());
-		_recordStream.Publish(block);
-		return true;
+		return _recordProducer.Publish(info, bytes);
 	}
+	void EndRecordRun() { _recordProducer.EndRun(); }
 
-	void EndRecordRun(dsp::RunEnd end = dsp::RunEnd::Stopped)
-	{
-		_recordStream.EndRun(end);
-		_recordStream.ReleaseRun();
-		_recordReservation.reset();
-	}
-
+	FakeProducer dspProducer;
 	const std::string deviceId;
 	std::string state = "default";
 	modules::SourceStatus status;
@@ -136,11 +155,7 @@ public:
 
 private:
 	std::set<FakeSource*>& _instances;
-	dsp::BlockPool _pool{10 * sizeof(std::complex<float>)};
-	dsp::BlockStream _dspStream;
-	dsp::BlockStream _recordStream;
-	std::optional<dsp::BlockPool> _recordPool;
-	std::optional<dsp::BlockPool::Reservation> _recordReservation;
+	FakeProducer _recordProducer;
 };
 
 class FakeProvider final : public modules::ISourceProvider

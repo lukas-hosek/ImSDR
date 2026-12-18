@@ -14,6 +14,7 @@ import pytest
 import sigmf.validate
 
 from .conftest import tool
+from .signals import band
 from .signals import sigmf as recording
 
 KILL_AFTER = 2.5  # seconds of recording
@@ -143,11 +144,11 @@ def test_wav_beyond_4_gb_becomes_rf64(tmp_path):
 	assert np.array_equal(last, expected_samples(np.arange(frame_count - 1000, frame_count)))
 
 
-def copy_through_player(source, folder, file_format="native", decimation=1):
+def copy_through_player(source, folder, file_format="native", decimation=1, slice_width=0, center=0):
 	"""Plays a recording and records what the player plays, see Copy() in the tool. Returns the copy's metadata and
 	the bytes of its samples"""
 	command = [*tool("imsdr_record_tool"), "copy", f"file={source}", f"folder={folder}", f"format={file_format}",
-		f"decimation={decimation}"]
+		f"decimation={decimation}", f"slice={slice_width}", f"center={center}"]
 	result = subprocess.run(command, capture_output=True, text=True, timeout=60)
 	assert result.returncode == 0, result.stderr
 	metadata = json.loads((folder / "copy.sigmf-meta").read_text())
@@ -207,3 +208,45 @@ def test_copy_with_decimation(tmp_path):
 	assert frequencies[np.argmax(spectrum)] == pytest.approx(60_000, abs=5)
 	# At half the scale, which leaves room for the filter's overshoot
 	assert np.max(spectrum) == pytest.approx(0.15, rel=0.05)
+
+
+@pytest.fixture(scope="module")
+def band_samples():
+	# The CW signal's text needs 6 s, but the beginning is enough here
+	return band.generate(6)[:2 * band.SAMPLE_RATE]
+
+
+def spectrum_around(meta_path, center, width):
+	"""The power in each kHz around a frequency, in dB"""
+	samples, metadata = recording.read(meta_path)
+	rate = metadata["global"]["core:sample_rate"]
+	bin_count = round(rate / 1000)
+	window = np.hanning(bin_count + 1)[:-1]
+	# The tones have whole periods in each ms, so the pieces mustn't begin at the same place of them
+	pieces = np.lib.stride_tricks.sliding_window_view(samples, bin_count)[::round(0.37 * bin_count)]
+	power = np.mean(np.abs(np.fft.fft(pieces * window, axis=1) / np.sum(window)) ** 2, axis=0)
+	frequencies = metadata["captures"][0]["core:frequency"] + np.fft.fftfreq(bin_count, 1 / rate)
+	order = np.argsort(frequencies)
+	is_inside = np.abs(frequencies[order] - center) <= width / 2
+	return 10 * np.log10(power[order][is_inside])
+
+
+# The fifth touches the end of the span. The last ones have the strong station in their middle and at their edge, and
+# their rate isn't that of the span halved a few times.
+@pytest.mark.parametrize("rate, width, center", [(2_000_000, 250_000, 100_250_000), (2_000_000, 500_000, 100_250_000),
+	(2_000_000, 1_000_000, 99_900_000), (2_000_000, 2_000_000, 100_000_000), (2_000_000, 250_000, 99_125_000),
+	(2_000_000, 500_000, 99_400_000), (2_400_000, 1_000_000, 99_300_000), (3_000_000, 2_000_000, 100_000_000)])
+def test_slice_holds_the_same_signals(tmp_path, band_samples, rate, width, center):
+	# At another rate it is another band, with the signals elsewhere
+	original_path = recording.write(tmp_path / "band", band_samples, "ci8", rate, band.CENTER_FREQUENCY)
+	metadata, data = copy_through_player(original_path, tmp_path, slice_width=width, center=center)
+	assert metadata["global"]["core:datatype"] == "ci16_le"
+	assert metadata["global"]["core:sample_rate"] == width
+	assert metadata["global"]["core:description"].endswith(f"; cut out of a span of {rate / 1e6:g} MHz")
+	capture, = metadata["captures"]
+	assert capture["core:frequency"] == center
+	assert len(data) / 4 == pytest.approx(len(band_samples) * width / rate, abs=5)
+	# The inner 90% hold everything at the same frequency and level, and nothing else. 1.0 is half of the scale.
+	original = spectrum_around(original_path, center, 0.88 * width)
+	copied = spectrum_around(tmp_path / "copy.sigmf-meta", center, 0.88 * width)
+	assert np.max(np.abs(copied - original - 20 * np.log10(0.5))) < 0.3

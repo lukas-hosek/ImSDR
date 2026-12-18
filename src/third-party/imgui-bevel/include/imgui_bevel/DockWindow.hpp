@@ -31,10 +31,10 @@ public:
 
 	// At the cursor, across the width that is left there. When it returns true, fill it. Call End in any case. The
 	// user's click on the chevron changes isOpen. Bit i of onMask latches header key i on. A selected window, such as
-	// the one whose object the app works on, has its title in the accent colour. warningMask is that of
-	// KeyGroup::Render.
+	// the one whose object the app works on, has its title in the accent colour. warningMask and
+	// disabledMask are those of KeyGroup::Render.
 	bool Begin(const char* title, const char* summary, bool& isOpen, uint32_t onMask = 0, bool isSelected = false,
-		SummaryTone summaryTone = SummaryTone::Muted, uint32_t warningMask = 0);
+		SummaryTone summaryTone = SummaryTone::Muted, uint32_t warningMask = 0, uint32_t disabledMask = 0);
 	void End();
 	// For header keys that come and go
 	void SetHeaderKeys(std::vector<KeySpec> headerKeys);

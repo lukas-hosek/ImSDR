@@ -74,6 +74,14 @@ uint32_t ModuleWindow::WarningMask() const
 	return KeyBit(_keys.record, _recording && _recording->state == modules::RecordingStatus::State::Failed);
 }
 
+uint32_t ModuleWindow::DisabledMask() const
+{
+	const modules::IRecordable* const recordable = _module.AsRecordable();
+	// A press can always be taken back
+	return KeyBit(_keys.record,
+		recordable != nullptr && !recordable->CanRecord() && !IsRecordKeyOn(_recording->state));
+}
+
 // Folded, the header tells what the panel would show, after the recording. Open, it tells only the recording, unless
 // the panel does: the window shows a muted summary only while it is folded.
 std::string ModuleWindow::Summary(bevel::DockWindow::SummaryTone& tone) const
@@ -128,7 +136,8 @@ ModuleWindowClicks ModuleWindow::Render(const ImRect& popoverArea, bool isSelect
 	FollowRecording();
 	bevel::DockWindow::SummaryTone tone;
 	const std::string summary = Summary(tone);
-	if (_window.Begin(_panel->Title().c_str(), summary.c_str(), _isOpen, OnMask(), isSelected, tone, WarningMask()))
+	if (_window.Begin(_panel->Title().c_str(), summary.c_str(), _isOpen, OnMask(), isSelected, tone, WarningMask(),
+			DisabledMask()))
 		_panel->DrawBody();
 	_window.End();
 	const int clicked = _window.ClickedKey();
@@ -157,7 +166,8 @@ bool ModuleWindow::RenderFlyout(const ImRect& area, ImVec2 anchor)
 	const bool isOpen = _flyout.Begin(area, bevel::PopoverEdge::Left, anchor, bevel::PopoverHint::Bottom);
 	if (isOpen)
 	{
-		const int clicked = bevel::Form::Section(_panel->Title().c_str(), _flyoutKeys, OnMask(), WarningMask());
+		const int clicked = bevel::Form::Section(
+			_panel->Title().c_str(), _flyoutKeys, OnMask(), WarningMask(), DisabledMask());
 		_panel->DrawBody();
 		HandleClick(clicked);
 		if (_keys.settings >= 0)

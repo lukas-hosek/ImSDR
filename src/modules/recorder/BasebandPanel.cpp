@@ -4,7 +4,8 @@
 
 #include "modules/panels/RecordingText.hpp"
 
-#include <array>
+#include <algorithm>
+#include <cmath>
 #include <format>
 #include <imgui.h>
 #include <imgui_bevel/Form.hpp>
@@ -17,6 +18,7 @@ namespace modules
 constexpr float kRecordedTimeSize = 15; // at 1x scale
 constexpr double kDiskCheckInterval = 2; // seconds
 constexpr double kShortTimeLeft = 5 * 60; // seconds: then the disk is shown in amber
+constexpr double kHighestSliceMegahertz = 100'000; // as many digits as the dials have
 
 // "8 MS/s", "250 kS/s"
 static std::string SampleRateText(double rate)
@@ -24,13 +26,31 @@ static std::string SampleRateText(double rate)
 	return rate >= 1e6 ? std::format("{:.4g} MS/s", rate / 1e6) : std::format("{:.4g} kS/s", rate / 1e3);
 }
 
+BasebandPanel::BasebandPanel(BasebandRecorder& recorder, IPanelHost& host) : _recorder(recorder), _host(host)
+{
+	_centerField.SetUnit("MHz");
+}
+
+std::string BasebandPanel::Summary() const
+{
+	if (_recorder.Settings().capture == BasebandCapture::Full)
+		return "full span";
+	const std::string summary = std::format("slice {:.3f}", _recorder.GetBand().center / 1e6);
+	return _recorder.IsSliceTooWide() ? summary + " · span too narrow" : summary;
+}
+
 void BasebandPanel::DrawBody()
 {
 	BasebandSettings settings = _recorder.Settings();
 	DrawRecording();
-	// A slice of the span comes later
-	bevel::Form::KeyRow("Capture", _captureKeys, 0b01, kPanelControlColumn, 0b10);
-	DrawDisk();
+	const bool isSlice = settings.capture == BasebandCapture::Slice;
+	const int clicked = bevel::Form::KeyRow("Capture", _captureKeys, isSlice ? 0b10 : 0b01, kPanelControlColumn);
+	if (clicked >= 0)
+		settings.capture = clicked == 1 ? BasebandCapture::Slice : BasebandCapture::Full;
+	if (isSlice)
+		DrawSlice(settings);
+	else
+		DrawDisk();
 	DrawFormat(settings);
 	_recordingRows.Render(_recorder, settings.recordingFolder, _recorder.DefaultRecordingFolder(),
 		settings.recordingName, std::string(kDefaultBasebandName).c_str(), _host, kPanelControlColumn);
@@ -70,6 +90,33 @@ void BasebandPanel::DrawRecording() const
 	ImGui::PopFont();
 }
 
+void BasebandPanel::DrawSlice(BasebandSettings& settings)
+{
+	bevel::Form::Row("Centre", kPanelControlColumn);
+	// In whole Hz, as any error would show as a long row of digits
+	double megahertz = std::round(_recorder.GetBand().center) / 1e6;
+	if (_centerField.Render(megahertz, 0, kHighestSliceMegahertz))
+		_host.MoveBand(_recorder, std::round(megahertz * 1e6));
+
+	const auto current = std::ranges::find(kSliceWidths, settings.sliceWidth) - kSliceWidths.begin();
+	const int clicked = bevel::Form::KeyRow("Width", _widthKeys, 1u << current, kPanelControlColumn);
+	if (clicked >= 0)
+		settings.sliceWidth = kSliceWidths.at(static_cast<size_t>(clicked));
+
+	const dsp::StreamInfo stream = _recorder.Stream();
+	if (stream.sampleRate <= 0)
+		bevel::Form::Caption("Slice of the span");
+	else if (_recorder.IsSliceTooWide())
+		bevel::Form::Caption("Wider than the span, so it can't be recorded");
+	else
+	{
+		const dsp::SampleFormat format = _recorder.FileFormat();
+		const double byteRate = stream.sampleRate * dsp::BytesPerSample(format);
+		bevel::Form::Caption(std::format("{} · {} · {:.4g} MB/s", SampleRateText(stream.sampleRate),
+			dsp::NameOf(format), byteRate / 1e6).c_str());
+	}
+}
+
 const std::optional<io::DiskSpace>& BasebandPanel::Disk()
 {
 	const std::filesystem::path folder = _recorder.RecordingFolder();
@@ -100,7 +147,7 @@ void BasebandPanel::DrawDisk()
 		bevel::Form::Caption("Full span");
 		return;
 	}
-	const bool isAsReceived = stream.decimation == 1 && format == stream.format;
+	const bool isAsReceived = _recorder.IsAsReceived() && format == stream.format;
 	std::string caption = std::format("Full span · {}{} · {}", dsp::NameOf(format), isAsReceived ? " as received" : "",
 		SampleRateText(stream.sampleRate));
 	if (disk)
@@ -108,12 +155,12 @@ void BasebandPanel::DrawDisk()
 	bevel::Form::Caption(caption.c_str());
 }
 
-// Samples as received are kept as they are, unless the user wants another format. A decimated stream has none of its
-// own that is worth keeping, see RecordedFormat().
+// Samples as received are kept as they are, unless the user wants another format. A slice or a decimated stream has
+// none of its own that is worth keeping, see RecordedFormat().
 void BasebandPanel::DrawFormat(BasebandSettings& settings)
 {
 	const dsp::StreamInfo stream = _recorder.Stream();
-	const bool isRaw = stream.decimation == 1;
+	const bool isRaw = _recorder.IsAsReceived();
 	std::vector<std::string> labels;
 	std::vector<BasebandFormat> formats;
 	if (isRaw)
@@ -134,7 +181,7 @@ void BasebandPanel::DrawFormat(BasebandSettings& settings)
 	const dsp::SampleFormat fileFormat = _recorder.FileFormat();
 	int current = 0;
 	for (size_t i = 0; i < formats.size(); ++i)
-		if (RecordedFormat(formats[i], stream) == fileFormat && (formats[i] == settings.format || !isRaw))
+		if (RecordedFormat(formats[i], stream, isRaw) == fileFormat && (formats[i] == settings.format || !isRaw))
 			current = static_cast<int>(i);
 	bevel::Form::Row("Format", kPanelControlColumn);
 	if (_formatList.Render(current, labels))

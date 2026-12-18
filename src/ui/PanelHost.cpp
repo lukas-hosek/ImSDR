@@ -28,6 +28,12 @@ void PanelHost::AskForRecordingFolder(modules::IModule& module)
 	_folderDialog.Show(io::ExistingFolderAbove(recordable->RecordingFolder()));
 }
 
+void PanelHost::MoveBand(modules::IModule& module, double centerHz)
+{
+	if (modules::ITunable* const tunable = module.AsTunable())
+		_receiver.MoveBand(*tunable, centerHz);
+}
+
 std::string PanelHost::DescribeFolder(const std::filesystem::path& folder) const
 {
 	return platform::DescribeFolder(folder);

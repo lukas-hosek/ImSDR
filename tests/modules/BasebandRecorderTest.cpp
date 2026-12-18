@@ -17,6 +17,8 @@
 #include <complex>
 #include <cstring>
 #include <functional>
+#include <limits>
+#include <numbers>
 #include <random>
 #include <set>
 #include <thread>
@@ -43,10 +45,12 @@ static std::vector<std::byte> RandomBytes(size_t count, uint32_t seed = 1)
 // The processor, with a fake disk and no thread. It gets the blocks as its processing thread would hand them out.
 struct BasebandProcessorTester
 {
-	explicit BasebandProcessorTester(dsp::SampleFormat format, int decimation = 1, float effectiveBits = 8)
-		: format(format)
+	explicit BasebandProcessorTester(dsp::SampleFormat format, int decimation = 1, float effectiveBits = 8,
+		const modules::BasebandControl& control = {})
+		: format(format), control(control)
 	{
 		writer.SetTarget({.format = io::FileFormat::SigMf, .namePattern = "x", .label = "Baseband"});
+		processor.SetControl(control);
 		processor.ApplySettings();
 		processor.StreamStarted({
 			.format = format,
@@ -61,16 +65,23 @@ struct BasebandProcessorTester
 
 	void Press(BasebandFormat fileFormat = BasebandFormat::Native)
 	{
-		processor.SetControl({.format = fileFormat, .recording = {.id = ++pressCount, .on = true}});
+		control.format = fileFormat;
+		control.recording = {.id = control.recording.id + 1, .on = true};
+		processor.SetControl(control);
 	}
 
-	void Release() { processor.SetControl({.recording = {.id = pressCount, .on = false}}); }
+	void Release()
+	{
+		control.recording.on = false;
+		processor.SetControl(control);
+	}
 
 	void Process(std::span<const std::byte> bytes, dsp::BlockInfo info = {})
 	{
 		const base::Ref<dsp::Block> block = pool.TryAcquire();
 		const int sampleCount = static_cast<int>(bytes.size()) / dsp::BytesPerSample(format);
-		info.centerFrequency = 100e6;
+		if (info.centerFrequency == 0)
+			info.centerFrequency = 100e6;
 		info.time = kRecordedTime + std::chrono::microseconds(sampleCount * blockCount);
 		block->Prepare(info, format, sampleCount);
 		std::ranges::copy(bytes, block->WritableBytes().begin());
@@ -110,7 +121,7 @@ struct BasebandProcessorTester
 	modules::BasebandProcessor processor{writer};
 	dsp::BlockPool pool{kRecordedBlockSamples * sizeof(std::complex<float>)};
 	dsp::BlockPool::Reservation reservation = pool.Reserve(2);
-	uint32_t pressCount = 0;
+	modules::BasebandControl control;
 	int blockCount = 0;
 };
 
@@ -230,6 +241,117 @@ TEST(BasebandStoresDecimatedSamplesAsCi16)
 	}
 }
 
+// 250 kHz of a span of 1 MHz
+static const modules::BasebandControl kSliceControl = {
+	.capture = modules::BasebandCapture::Slice, .sliceWidth = 250'000, .sliceCenter = 100.2e6};
+
+// Two tones: one at 100.23 MHz, which is inside the slice, and one at 99.9 MHz
+static std::vector<std::complex<float>> MakeSliceTestSamples(int blockCount)
+{
+	std::vector<std::complex<float>> samples(static_cast<size_t>(blockCount * kRecordedBlockSamples));
+	for (size_t i = 0; i < samples.size(); ++i)
+	{
+		const double turns = static_cast<double>(i) / kRecordedRate * 2 * std::numbers::pi;
+		samples[i] = static_cast<std::complex<float>>(
+			std::polar(0.5, std::remainder(turns * 230e3, 2 * std::numbers::pi)) +
+			std::polar(0.4, std::remainder(turns * -100e3, 2 * std::numbers::pi)));
+	}
+	return samples;
+}
+
+static std::span<const std::byte> SliceTestBlock(const std::vector<std::complex<float>>& samples, size_t block)
+{
+	return std::as_bytes(std::span(samples).subspan(block * kRecordedBlockSamples, kRecordedBlockSamples));
+}
+
+// The amplitude of a tone in the middle of a ci16 file, as the file's 1.0 is 16384
+static double ToneInCi16File(const std::vector<std::byte>& file, double frequency, double sampleRate)
+{
+	std::vector<int16_t> components(file.size() / 2);
+	std::memcpy(components.data(), file.data(), file.size());
+	// Whole periods of 1 ms
+	const size_t start = 500, count = components.size() / 2 / 250 * 250 - 1000;
+	std::complex<double> sum;
+	for (size_t i = start; i < start + count; ++i)
+		sum += std::complex<double>(components[2 * i], components[2 * i + 1]) *
+			std::polar(1.0, -2 * std::numbers::pi * frequency * static_cast<double>(i) / sampleRate);
+	return std::abs(sum) / static_cast<double>(count) / 16384;
+}
+
+TEST(BasebandCutsOutASlice)
+{
+	const std::vector<std::complex<float>> samples = MakeSliceTestSamples(20);
+	// While the converter changes, blocks may still come with the old one. The slice stays on its signal, and the file
+	// tells the frequency as the block does.
+	for (const dsp::Converter& converter : {dsp::Converter{}, {dsp::Converter::Mixing::SdrPlusLo, 1e9}})
+	{
+		BasebandProcessorTester tester(dsp::SampleFormat::Cf32, 1, 8, kSliceControl);
+		tester.Press();
+		for (size_t block = 0; block < 20; ++block)
+			tester.Process(SliceTestBlock(samples, block),
+				{.centerFrequency = converter.ToRf(100e6), .converter = converter});
+		const std::vector<std::byte> file = tester.FileBytes();
+		// Filtered floats, so there is no native format
+		CHECK(tester.disk->spec.sampleFormat == dsp::SampleFormat::Ci16);
+		CHECK_EQUAL(tester.disk->spec.sampleRate, 250e3);
+		CHECK_EQUAL(tester.disk->captures.size(), 1u);
+		CHECK_NEAR(tester.disk->captures[0].frequency, converter.ToRf(100.2e6), 1e-3);
+		CHECK(tester.disk->captures[0].time == kRecordedTime);
+		CHECK_NEAR(double(file.size()) / 4, 5000, 3);
+		CHECK_NEAR(ToneInCi16File(file, 30e3, 250e3), 0.5, 0.005);
+		// The other one would be folded to -50 kHz
+		CHECK(ToneInCi16File(file, -50e3, 250e3) < 1e-4);
+	}
+}
+
+TEST(BasebandStoresASliceInTheFormatThatHoldsIt)
+{
+	const std::vector<std::complex<float>> samples = MakeSliceTestSamples(1);
+	const auto formatOf = [&samples](BasebandFormat format, float effectiveBits)
+	{
+		BasebandProcessorTester tester(dsp::SampleFormat::Cf32, 1, effectiveBits, kSliceControl);
+		tester.Press(format);
+		tester.Process(SliceTestBlock(samples, 0));
+		tester.FileBytes();
+		return tester.disk->spec.sampleFormat;
+	};
+	CHECK(formatOf(BasebandFormat::Native, 8) == dsp::SampleFormat::Ci16);
+	// A quarter of the bandwidth makes one bit more
+	CHECK(formatOf(BasebandFormat::Native, 12.9f) == dsp::SampleFormat::Ci16);
+	CHECK(formatOf(BasebandFormat::Native, 13.1f) == dsp::SampleFormat::Cf32);
+	CHECK(formatOf(BasebandFormat::Cf32, 8) == dsp::SampleFormat::Cf32);
+}
+
+// Right after a retune of the SDR, or in a file whose centre moves
+TEST(BasebandSkipsWhatDoesNotHoldTheSlice)
+{
+	BasebandProcessorTester tester(dsp::SampleFormat::Cf32, 1, 8, kSliceControl);
+	const std::vector<std::complex<float>> samples = MakeSliceTestSamples(1);
+	const std::span<const std::byte> block = SliceTestBlock(samples, 0);
+	tester.Press();
+	tester.Process(block, {.centerFrequency = 98e6});
+	CHECK_EQUAL(tester.processor.LatestProgress().requestId, 0u);
+	// It touches the end of the span
+	tester.Process(block, {.centerFrequency = 100.2e6 - 375e3});
+	CHECK_EQUAL(tester.processor.LatestProgress().requestId, 1u);
+	tester.WaitForFile();
+	tester.Process(block, {.centerFrequency = 100.2e6 - 376e3});
+	tester.Process(block, {.centerFrequency = 100.2e6 + 376e3});
+	tester.Process(block);
+	tester.processor.SamplesLost(4000);
+	tester.Process(block);
+	const size_t sampleCount = tester.FileBytes().size() / 4;
+	CHECK_NEAR(double(sampleCount), 750, 3);
+	const std::vector<io::SigMfCapture>& captures = tester.disk->captures;
+	CHECK_EQUAL(captures.size(), 3u);
+	CHECK(captures[0].time == kRecordedTime + 1ms);
+	CHECK_NEAR(double(captures[1].firstSample), 250, 3);
+	// So many samples of the slice are missing, not of the span
+	CHECK_EQUAL(*captures[1].globalIndex, captures[1].firstSample + 500);
+	CHECK_EQUAL(captures[1].frequency, 100.2e6);
+	CHECK_EQUAL(*captures[2].globalIndex, captures[2].firstSample + 1500);
+}
+
 // Whatever interrupts the signal shows in the file as a new capture segment
 TEST(BasebandBeginsASegmentAfterEveryGap)
 {
@@ -318,6 +440,17 @@ TEST(BasebandBeginsWithTheRunAndEndsWithIt)
 
 TEST(BasebandRecordsWithoutAllocating)
 {
+	for (const BasebandFormat format : {BasebandFormat::Native, BasebandFormat::Ci16, BasebandFormat::Cf32})
+	{
+		BasebandProcessorTester tester(dsp::SampleFormat::Cf32, 1, 8, kSliceControl);
+		const std::vector<std::byte> block(kRecordedBlockSamples * sizeof(std::complex<float>));
+		tester.Press(format);
+		tester.Process(block);
+		const size_t before = test::AllocationCount();
+		for (int i = 0; i < 100; ++i)
+			tester.Process(block);
+		CHECK_EQUAL(test::AllocationCount(), before);
+	}
 	for (const BasebandFormat format : {BasebandFormat::Native, BasebandFormat::Ci16, BasebandFormat::Cf32})
 	{
 		BasebandProcessorTester tester(dsp::SampleFormat::Ci8);
@@ -545,13 +678,101 @@ TEST(BasebandRecorderFollowsEveryPress)
 	CHECK_EQUAL(disk->finishCount, 100);
 }
 
+// The slice comes from the same stream as a radio's signal
+// The user may choose the slice before the press of REC, or while the recorder waits for the source
+static void CheckRecordedSlice(bool isChosenWhileArmed)
+{
+	BasebandRecorderTester tester;
+	BasebandRecorder& recorder = tester.recorder;
+	tester.source.sampleRate = kRecordedRate;
+	tester.source.recordStreamInfo.sampleRate = kRecordedRate;
+	recorder.SetInput(&tester.source);
+	CHECK(recorder.AsTunable() == nullptr);
+	if (isChosenWhileArmed)
+		recorder.SetRecording(true);
+	recorder.SetSettings({.capture = modules::BasebandCapture::Slice, .sliceWidth = 250'000});
+	CHECK(recorder.AsTunable() == &recorder);
+	if (!isChosenWhileArmed)
+		recorder.SetRecording(true);
+	// Tuned while armed in both cases
+	recorder.SetCenter(100.2e6, {});
+	const modules::Band band = recorder.GetBand();
+	CHECK_EQUAL(band.center, 100.2e6);
+	CHECK_EQUAL(band.lowEdge, -125e3);
+	CHECK_EQUAL(band.highEdge, 125e3);
+	CHECK(!recorder.CanSetEdges());
+	CHECK_EQUAL(recorder.Stream().sampleRate, 250e3);
+	CHECK(recorder.FileFormat() == dsp::SampleFormat::Ci16);
+	CHECK_EQUAL(recorder.ProposeBookmarkName(), "100.2 MHz IQ");
+
+	const std::vector<std::complex<float>> samples = MakeSliceTestSamples(20);
+	tester.source.dspProducer.BeginRun({.sampleRate = kRecordedRate, .maxBlockSamples = kRecordedBlockSamples});
+	// Connected with the first frame after the change
+	CHECK(test::UpdateUntil(recorder, [&]
+	{
+		tester.source.dspProducer.Publish({.centerFrequency = 100e6, .time = kRecordedTime},
+			SliceTestBlock(samples, 0));
+		return recorder.GetRecordingStatus().state == RecordingState::Recording;
+	}));
+	for (size_t block = 0; block < 20; ++block)
+		CHECK(test::UpdateUntil(recorder, [&]
+		{
+			return tester.source.dspProducer.Publish({.centerFrequency = 100e6}, SliceTestBlock(samples, block));
+		}));
+	tester.source.dspProducer.EndRun();
+	CHECK(UpdateRecorderUntilState(recorder, RecordingState::Off));
+	const auto reader = io::SigMfReader::Open(tester.Files().at(0));
+	CHECK_EQUAL(reader->Metadata().sampleRate, 250e3);
+	CHECK_EQUAL(reader->Metadata().captures.at(0).frequency, 100.2e6);
+	CHECK_EQUAL(reader->Metadata().description, "Fake radio; cut out of a span of 1 MHz");
+}
+
+TEST(BasebandRecorderRecordsASlice)
+{
+	CheckRecordedSlice(false);
+	CheckRecordedSlice(true);
+}
+
+TEST(BasebandRecorderNeedsRoomForTheSlice)
+{
+	BasebandRecorderTester tester;
+	BasebandRecorder& recorder = tester.recorder;
+	const modules::BasebandSettings slice = {.capture = modules::BasebandCapture::Slice, .sliceWidth = 4'000'000};
+	recorder.SetSettings(slice);
+	CHECK(!recorder.CanRecord());
+	CHECK(!recorder.IsSliceTooWide());
+	tester.source.sampleRate = 4e6;
+	tester.source.recordStreamInfo.sampleRate = 4e6;
+	recorder.SetInput(&tester.source);
+	CHECK(recorder.CanRecord());
+	recorder.SetRecording(true);
+	recorder.Update();
+	CHECK(recorder.GetRecordingStatus().state == RecordingState::Armed);
+	// The user changes the rate before the source starts
+	tester.source.sampleRate = 2e6;
+	tester.source.recordStreamInfo.sampleRate = 2e6;
+	CHECK(recorder.IsSliceTooWide());
+	CHECK(!recorder.CanRecord());
+	recorder.Update();
+	CHECK(recorder.GetRecordingStatus().state == RecordingState::Off);
+	// The whole span always fits
+	recorder.SetSettings({});
+	CHECK(recorder.CanRecord());
+	// Only these widths exist
+	recorder.SetSettings({.capture = modules::BasebandCapture::Slice, .sliceWidth = 1'400'000});
+	CHECK_EQUAL(recorder.Settings().sliceWidth, 1'000'000);
+	recorder.SetSettings({.sliceWidth = std::numeric_limits<int>::min()});
+	CHECK_EQUAL(recorder.Settings().sliceWidth, 250'000);
+}
+
 TEST(BasebandRecorderSavesItsSettings)
 {
 	BasebandRecorderTester tester;
 	BasebandRecorder& recorder = tester.recorder;
 	recorder.SetSettings({.format = BasebandFormat::Cf32, .recordingFolder = "/somewhere", .recordingName = "x"});
-	const std::string state = recorder.SaveState();
+	std::string state = recorder.SaveState();
 	CHECK(state.contains("\"cf32\""));
+	CHECK(state.contains("\"full\""));
 	recorder.SetSettings({});
 	CHECK(recorder.LoadState(state, modules::StateUse::Session).has_value());
 	CHECK(recorder.Settings().format == BasebandFormat::Cf32);
@@ -562,6 +783,18 @@ TEST(BasebandRecorderSavesItsSettings)
 	recorder.SetSettings({});
 	CHECK(recorder.LoadState(state, modules::StateUse::Bookmark).has_value());
 	CHECK(recorder.Settings() == modules::BasebandSettings{});
+	// That of a slice brings its width, but not how it is recorded. The engine tunes it.
+	const modules::BasebandSettings slice = {.capture = modules::BasebandCapture::Slice, .sliceWidth = 2'000'000,
+		.format = BasebandFormat::Cf32, .recordingFolder = "/somewhere", .recordingName = "x"};
+	recorder.SetSettings(slice);
+	state = recorder.SaveState();
+	recorder.SetSettings({});
+	CHECK(recorder.LoadState(state, modules::StateUse::Bookmark).has_value());
+	CHECK((recorder.Settings() ==
+		modules::BasebandSettings{.capture = modules::BasebandCapture::Slice, .sliceWidth = 2'000'000}));
+	CHECK(recorder.LoadState(state, modules::StateUse::Session).has_value());
+	CHECK(recorder.Settings() == slice);
+	recorder.SetSettings({});
 	CHECK(!recorder.LoadState("{", modules::StateUse::Session).has_value());
 	tester.source.tunerFrequency = 98e6;
 	recorder.SetInput(&tester.source);

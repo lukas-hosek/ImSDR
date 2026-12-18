@@ -63,7 +63,7 @@ void Form::Section(const char* title)
 	ImGui::PopStyleColor();
 }
 
-int Form::Section(const char* title, KeyGroup& keys, uint32_t onMask, uint32_t warningMask)
+int Form::Section(const char* title, KeyGroup& keys, uint32_t onMask, uint32_t warningMask, uint32_t disabledMask)
 {
 	const ImGuiContext& context = *ImGui::GetCurrentContext();
 	const bool hasWidth = (context.NextItemData.HasFlags & ImGuiNextItemDataFlags_HasWidth) != 0;
@@ -80,7 +80,7 @@ int Form::Section(const char* title, KeyGroup& keys, uint32_t onMask, uint32_t w
 	// The keys are the row's only item, so that a heading without keys is as tall
 	ImGui::SetCursorScreenPos(ImVec2(origin.x + width - keys.Width(), origin.y));
 	if (keys.Width() > 0.0f)
-		return keys.Render(onMask, 0, warningMask);
+		return keys.Render(onMask, disabledMask, warningMask);
 	ImGui::Dummy(ImVec2(0.0f, height));
 	return -1;
 }

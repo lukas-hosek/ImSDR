@@ -106,6 +106,15 @@ static void MeasureRadio()
 	Measure("radio: cutting out its channel", kSampleRate, kBlockSamples,
 		[&] { downConverter.Process(samples.Span(), channel.Data()); });
 
+	for (const int width : {250'000, 4'000'000})
+	{
+		dsp::DownConverter slicer(kSampleRate, width, 0.45 * width, kBlockSamples);
+		slicer.SetCenter(1e6);
+		base::AlignedBuffer<Complex> slice(static_cast<size_t>(slicer.MaxOutputSamples()));
+		Measure(std::format("recorder: cutting out a slice of {} kHz", width / 1000).c_str(), kSampleRate,
+			kBlockSamples, [&] { slicer.Process(samples.Span(), slice.Data()); });
+	}
+
 	for (const modules::RadioMode mode : modules::kRadioModes)
 	{
 		modules::RadioChain radio({.sampleRate = kSampleRate, .maxBlockSamples = kBlockSamples});

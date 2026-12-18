@@ -94,11 +94,8 @@ void Receiver::SelectSource(const SourceId& id)
 	if (IsSdr())
 		Tune(_tunerFrequency);
 	// They stay on their stations. Only the converter may be another one now.
-	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _demodulators)
-	{
-		if (modules::ITunable* const tunable = demodulator->AsTunable())
-			tunable->SetCenter(tunable->GetBand().center, Converter());
-	}
+	for (modules::ITunable* const tunable : Tunables())
+		tunable->SetCenter(tunable->GetBand().center, Converter());
 }
 
 void Receiver::OpenFile(const SourceId& id, const std::filesystem::path& file)
@@ -163,11 +160,8 @@ void Receiver::SetConverter(const dsp::Converter& converter)
 		return;
 	const dsp::Converter previous = std::exchange(_converter, converter);
 	Tune(_tunerFrequency);
-	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _demodulators)
-	{
-		if (modules::ITunable* const tunable = demodulator->AsTunable())
-			tunable->SetCenter(converter.ToRf(previous.ToTuner(tunable->GetBand().center)), converter);
-	}
+	for (modules::ITunable* const tunable : Tunables())
+		tunable->SetCenter(converter.ToRf(previous.ToTuner(tunable->GetBand().center)), converter);
 }
 
 void Receiver::Tune(double tunerHz)
@@ -182,6 +176,18 @@ modules::FrequencyRange Receiver::Span() const
 {
 	const double halfSpan = _source->SampleRate() / 2;
 	return {CenterFrequency() - halfSpan, CenterFrequency() + halfSpan};
+}
+
+std::vector<modules::ITunable*> Receiver::Tunables()
+{
+	std::vector<modules::ITunable*> tunables;
+	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _demodulators)
+	{
+		if (modules::ITunable* const tunable = demodulator->AsTunable())
+			tunables.push_back(tunable);
+	}
+	tunables.push_back(&_recorder);
+	return tunables;
 }
 
 modules::IDemodulator* Receiver::AddDemodulator(std::string_view typeId)
@@ -296,14 +302,15 @@ void Receiver::KeepBandsInsideSpan()
 {
 	if (!HasSpan())
 		return;
-	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _demodulators)
+	for (modules::ITunable* const tunable : Tunables())
 	{
-		modules::ITunable* const tunable = demodulator->AsTunable();
-		if (tunable == nullptr)
-			continue;
 		const modules::Band band = tunable->GetBand();
-		if (const double center = PlaceBand(band, band.center, Span()); center != band.center)
-			tunable->SetCenter(center, Converter());
+		const double center = PlaceBand(band, band.center, Span());
+		if (center == band.center)
+			continue;
+		// A slice that isn't used doesn't show, so it would be a surprise at the edge. It waits in the middle.
+		const bool isUnused = tunable == &_recorder && _recorder.AsTunable() == nullptr;
+		tunable->SetCenter(isUnused ? CenterFrequency() : center, Converter());
 	}
 }
 

@@ -101,7 +101,20 @@ TEST(ModuleWindowHasRecBeforeItsOtherKeys)
 		CHECK(tester.module.recordingPresses == std::vector<bool>{true});
 	}
 
-	// A module that can't record has no REC
+	// While it can't record, REC is greyed out, unless a press has to be taken back
+	tester.module.canRecord = false;
+	tester.module.recordingPresses.clear();
+	const ImVec2 rec = keys[0];
+	tester.SetState(RecordingState::Off);
+	tester.gui.Click(rec);
+	CHECK(tester.module.recordingPresses.empty());
+	tester.SetState(RecordingState::Armed);
+	tester.gui.Click(rec);
+	CHECK(tester.module.recordingPresses == std::vector<bool>{false});
+	tester.module.canRecord = true;
+	tester.SetState(RecordingState::Off);
+
+	// A module that never records has no REC
 	tester.module.isRecordable = false;
 	tester.gui.Frame();
 	CHECK_EQUAL(tester.HeaderKeys().size(), 2u);

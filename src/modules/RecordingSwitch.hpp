@@ -35,6 +35,8 @@ public:
 	// Its file hasn't begun yet, so its folder, name and description can still change: see SetTarget()
 	bool IsArmed() const;
 	void SetTarget(const RecordingTarget& target) { _writer.SetTarget(target); }
+	// Counts as a new press if it is armed: the processor uses each one once, and may have seen this one already
+	void PressAgain();
 
 	// Once per frame, with the processor's latest word. True if REC was released, because the recording ended by
 	// itself. isProcessorClosed: the processing thread has ended, and so has its use of the writer.
