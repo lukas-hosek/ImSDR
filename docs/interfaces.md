@@ -4,7 +4,7 @@ How sources, demodulators and the baseband recorder connect to the rest of ImSDR
 
 This file describes the current state, not its history. When an interface changes during implementation, change it here too.
 
-Status: "Building blocks", `IModule`, "Audio output", "Sources", "Demodulators", "Panels" and "Registration" are implemented, and so are the Radio with its six modes and its recording, `RecordingWriter`, the baseband recorder, and `engine::Receiver` with the active source, the demodulators, the recorder, the span rules, the SDR lock, the bookmarks and its part of the session. What is marked as "later" is a draft.
+Everything here is implemented, except for what is marked as "later".
 
 ## Overview
 
@@ -747,7 +747,7 @@ public:
 - **The player has no pause.** Like any source it only has `Start()` and `Stop()`. `Stop()` ends the run, which also finishes recordings, but keeps the position, and `Start()` goes on from there. The Play key in the top bar and the Play and Stop keys in the transport bar call the same two methods.
 - At the end of a file the player stops by itself, unless Loop is on. The next `Start()` then begins at the start of the file.
 - A file plays in real time only.
-- A file has one centre frequency. Our own recordings always do, because of the SDR lock. If the capture segments of a SigMF file from another program have different ones, the player uses the first for the whole file.
+- The player gives a file one centre frequency, the first in its capture segments. Our own recordings have only that one because of the SDR lock, unless the SDR was retuned right before REC.
 - A looping file is one continuous signal. Going back to the start isn't marked as a jump, the sample count runs on, and a recording simply continues until the user stops it.
 - The centre frequency and the converter belong to the engine, so a source's saved state contains neither.
 - Every device keeps its own settings: the engine stores a source's state by `TypeId()` and device id. The PPM correction, for example, is right for one HackRF only.
@@ -1125,14 +1125,6 @@ How a radio records:
 - The run's end with `Stopped` ends the file and marks the request as over, so it never starts again. `Restarting` keeps the file open: the next run, at another sample rate, continues it. Retunes, another converter, jumps and lost samples don't concern it: what the writer can't take is lost, and the file goes on.
 - `Close()` closes the thread; `Update()` then closes the writer, which finishes the file. `IsClosed()` waits for both, and `Health()` is that of the queue combined with that of the writer, through `QueueHealth::CombinedWith()`.
 
-Still to come, in the same pattern:
-
-```cpp
-// In RadioStatus
-float signalDb = -120;
-bool squelchOpen = false;
-```
-
 The panel edits a copy and hands it back:
 
 ```cpp
@@ -1236,9 +1228,9 @@ When the source stops or is unplugged, the run ends. Open recordings are finishe
 | `dsp/` | `Block`, `BlockPool`, `StreamReader`, `BlockStream`, `Converter`, front-end |
 | `audio/` | `Mixer`, `MixerInput`, `IAudioOut`, `SdlAudioOut` |
 | `io/` | The file formats: SigMF reading and writing, WAV and RF64 writing, recording names; later FLAC |
-| `modules/` | The interfaces, `ModuleRegistry`, `ProcessingThread`, `LevelRelay`, `SourcePipeline`, `RecordingWriter` |
-| `modules/panels/` | `IModulePanel`, `IPanelHost`, `PanelRegistry`, `DecimationKeys`, `ToMeter()` |
+| `modules/` | The interfaces, `ModuleRegistry`, `ProcessingThread`, `LevelRelay`, `SourcePipeline`, `RecordingWriter`, `RecordingSwitch` and `RecordingFollower` |
+| `modules/panels/` | `IModulePanel`, `IPanelHost`, `PanelRegistry`, `DecimationKeys`, `RecordingRows`, the texts of a recording, `ToMeter()` |
 | `platform/` | The window, the file and folder dialog, the home, config and default recording folders (`Folders.hpp`), threads |
-| `modules/sources/hackrf/`, `modules/sources/player/`, `modules/demods/radio/` | Two libraries each: `imsdr_hackrf` without ImGui, `imsdr_hackrf_panel` with it |
+| `modules/sources/hackrf/`, `modules/sources/player/`, `modules/demods/radio/`, `modules/recorder/` | Two libraries each: `imsdr_hackrf` without ImGui, `imsdr_hackrf_panel` with it |
 | `engine/` | `Receiver`, `ConverterPresets`, `BookmarkStore`. Uses the modules, never the panels |
 | `app/` | `App` with the main loop, and `SessionFile` |

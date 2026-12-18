@@ -130,7 +130,7 @@ At the end, a file plays with a live spectrum and waterfall.
 ## Part 8: Finish
 
 - [ ] **8.1 Long run.** Eight hours of reception or looped playback with three radios: no growth in memory, no loss.
-- [ ] **8.2 Cleanup.** `README.md` for users, new screenshots in the README of imgui-bevel, documents checked against the code line by line, this plan deleted.
+- [ ] **8.2 Cleanup.** `README.md` for users, new screenshots in the README of imgui-bevel, documents checked against the code line by line, this plan deleted. Everything but the last is done: the plan goes once 8.1 has passed.
 
 ## Not in v1
 

@@ -1,6 +1,6 @@
 # Architecture
 
-The engineering side of the ImSDR design, condensed from the notes on the [design canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG) as of 17 December 2026. UI layout and behaviour stay on the canvas. It is being implemented step by step; `plan.md` says how far that is.
+The engineering side of the ImSDR design. It began with the notes on the [design canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG), where UI layout and behaviour stay. Except for what is marked as "later", all of it is implemented. [interfaces.md](interfaces.md) has the interfaces between the modules.
 
 ## Modules
 
@@ -48,7 +48,7 @@ Every independent consumer of samples has its own thread and its own queue. A sl
 USB thread --+-- raw --------------> recorder -> disk buffer -> disk thread
 (copy only)  +-> front-end --+-----> recorder (slice or decimated)
                              +-----> radio 1 -> audio queue -> SDL audio
-                             +-----> AHRPT -> own decode/write threads
+                             +-----> AHRPT (later) -> own decode/write threads
                              +-----> spectrum (skips if late)
 HackRF control thread: tuning, gain, loss counter
 Main thread: UI, spectrum FFT, drawing
@@ -105,7 +105,7 @@ Measured on the development PC (Ryzen 9 9950X3D), with a timer in place of a rea
 | Front-end, raw | 0.25 s | 10 MB |
 | Recorder, raw | 0.25 s | 10 MB |
 | Recorder, slice or decimated | 0.25 s | 40 MB or less |
-| Decoder | 1 s | 160 MB |
+| Decoder, later | 1 s | 160 MB |
 | Radio, spectrum | 0.25 s each | 40 MB each |
 
 - The long reserve for a slow disk comes after the recorder: a buffer of 4 s in the format that is written. That is 160 MB for the raw full span at 20 MS/s, but only 64 MB for a 4 MHz slice in ci16. It exists only while recording, except for 8 MB that the first samples need.
@@ -113,7 +113,7 @@ Measured on the development PC (Ryzen 9 9950X3D), with a timer in place of a rea
 - A source is destroyed only after all its blocks are back in the pool.
 
 - A jump in the running sample count tells a consumer that it missed blocks, and how many samples.
-- A gap in a recording starts a new SigMF capture segment whose `core:global_index` shows its length. The metadata file is written at the start of a recording, and a WAV header is brought up to date every few seconds, so the data stays usable after a crash.
+- A gap in a recording starts a new SigMF capture segment whose `core:global_index` shows its length. The metadata file is written at the start of a recording, and a WAV header is brought up to date every second, so the data stays usable after a crash.
 
 ## Module control
 
@@ -184,7 +184,7 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 - Names come from a pattern that each module has, such as "{date}_{label}_{freq}", which gives "20261213_Radio 2_96600k.wav". The fields are in `interfaces.md`, under "Writing files". The folder is made when a recording begins in it.
 - Each module that records has a disk thread with a buffer of 4 s. Writing never waits: when the buffer is full, a block is lost, as with any other queue.
 - A recording can be read whatever happens to the program: SigMF metadata is complete before the first sample and is replaced in one step for each segment, and every second the data goes to the system and a WAV header is brought up to date. A crash loses at most that second and what was in the buffer.
-- Baseband format: SigMF. FLAC and WAV/RF64 are optional extras.
+- Baseband format: SigMF. FLAC and WAV/RF64 may come later.
 - Audio format: WAV first, 16-bit at 48 kHz, as RF64 beyond 4 GB. FLAC comes later and is then the default. The file is always stereo, because a radio can change between WFM and a mono mode while it records. It holds the audio before the volume, with 1.0 at full scale.
 - A radio can leave out everything while its squelch is closed. It stays one file, so the times of the single transmissions are lost. Each transmission keeps its fade-out, so it doesn't end with a click.
 - Only standard SigMF fields, no extension of our own. `core:frequency` is the RF centre, so the player needs no converter. Device, gain, converter and processing go into `core:description` as readable text, as they are when the file begins.
@@ -200,7 +200,7 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 | Dropped samples | Status bar readouts turn amber, see "Status bar" |
 | Disk full | Recording stops and REC is released. The key stays amber until it is pressed again, and the summary says so |
 | File fails to open | The player shows the reason in place of the file name |
-| SigMF file with more than one centre frequency | The player uses the first one for the whole file. Our own recordings always have one |
+| SigMF file with more than one centre frequency | The player uses the first one for the whole file. Our own recordings have one, unless the SDR was retuned right before REC |
 
 ## Status bar
 

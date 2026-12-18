@@ -2,11 +2,21 @@
 
 A software-defined radio receiver for Linux, written in C++23 with [Dear ImGui](https://github.com/ocornut/imgui), Vulkan and [SDL3](https://github.com/libsdl-org/SDL).
 
-ImSDR is at an early stage: it plays baseband recordings in the SigMF format and shows their spectrum and waterfall. It also receives with the HackRF, and has all its settings. A radio receives WFM in stereo with the station name and radio text from RDS, NFM, AM, USB, LSB and CW, with squelch, tone squelch (CTCSS), automatic gain, a noise blanker, an automatic notch, noise reduction and a peak filter for CW. Its band can be dragged across the spectrum, and its edges set there.
+![ImSDR plays a recording with a WFM station, whose name and text it shows](docs/screenshot.png)
+
+## Features
+
+- **Sources:** the HackRF with all its settings, also through an up- or down-converter. Or baseband recordings in the [SigMF](https://sigmf.org) format, with a bar to scrub through them
+- **Spectrum and waterfall**, calculated and drawn by the GPU
+- **Radios:** WFM in stereo with the station name and radio text from RDS, NFM, AM, USB, LSB and CW. They have a squelch, tone squelch (CTCSS), automatic gain, a noise blanker, an automatic notch, noise reduction and a peak filter for CW. Several can receive at once, anywhere in the span
+- **Recording:** the audio of each radio as WAV, if you like only while its squelch is open. And the baseband as SigMF: the whole span, or a slice cut out of it
+- **Bookmarks** for frequencies with everything set for them, and for places in a recording
+- It tells you when samples were lost, and where. At the next start, everything is as you left it
 
 ## Requirements
 
 - Linux with X11 or Wayland
+- A processor with AVX2 and FMA: most from Intel since Haswell (2013), all from AMD since Zen (2017)
 - A GPU and driver with Vulkan 1.3
 - GCC 13 or newer
 - CMake 3.28 or newer
@@ -58,7 +68,21 @@ If you cloned without the submodules, fetch them with `git submodule update --in
 ./build/imsdr
 ```
 
-The source list in the top bar opens a recording, and so does its path as an argument: `./build/imsdr recording.sigmf-meta`.
+1. Pick a source in the list in the top bar: the HackRF, or "Baseband player…" to open a recording. The path of a recording as an argument works too: `./build/imsdr recording.sigmf-meta`
+2. Press the Play key on the left of it
+3. Tune with the two dials in the top bar. The left one is the centre of what the SDR receives, the right one is the radio's frequency. Turn the mouse wheel over a digit, or click to type a frequency
+4. Choose the radio's mode, such as WFM or USB, in its window on the left. The cog beside its name has more settings
+
+In the spectrum and the waterfall:
+
+- The wheel zooms, and a drag with the right button tunes the SDR
+- Drag a radio by the tag at its top, and the edges of its band by their grips
+- Drag the levels at the top and bottom of the scale to change the range of colours
+- Click a bookmark's tag to go there
+
+Recordings go to `~/ImSDR/Recordings`, unless you pick another folder. While the baseband is recorded, the tuning and the sample rate of the SDR are locked.
+
+If the HackRF isn't found although it is plugged in, your user may not be allowed to use it: `sudo usermod -aG plugdev $USER`, then log in again.
 
 `--vulkan-validation` checks every Vulkan call and reports mistakes in the terminal. It needs `vulkan-validationlayers`.
 
@@ -73,7 +97,7 @@ This puts `imsdr` in `/usr/local/bin`, with an entry in the application menu and
 ## Development
 
 - `.vscode/` has the build, run and debug tasks for VS Code
-- [docs/architecture.md](docs/architecture.md) describes the planned design
+- [docs/architecture.md](docs/architecture.md) describes the design, and [docs/interfaces.md](docs/interfaces.md) how a new source or demodulator fits in
 - The tests need Python with a few packages, `vulkan-validationlayers`, `mesa-vulkan-drivers` for a Vulkan driver that runs on the CPU, and `desktop-file-utils` to check the launcher entry. Set Python up before configuring the build:
 
   ```sh

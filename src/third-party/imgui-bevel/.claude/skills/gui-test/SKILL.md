@@ -31,13 +31,17 @@ python3 $G stop                   # Escape and q, then waits until it exits
 
 ## The demo
 - One window, sized for the monitor's DPI scale. Two etched panes:
-  - **Top pane:** the toolbar, then a waveform.
+  - **Top pane:** the toolbar, then the dock beside a waveform, and the take below the waveform.
+    - The **TUNE dial** is at the left end of the toolbar. A click opens a field for the frequency: type it, then `key Return`. The wheel steps a digit, but `gui.py` can't turn the wheel.
     - Toolbar, right-aligned: a key group of **▶** (run or pause the wave, latched on while it runs; a tooltip on hover) and the **cog**, then the **Sine | Square | Saw** segmented control, then the **theme picker** (a contrast-circle key) last. The picker opens a list of Navy, Crimson, Frost, Bone, Daylight and the demo's Teal; a click switches the theme live.
     - The toolbar keys use a 15 px font; everything else uses the bundled fonts at their own sizes.
+    - The **dock** is a side panel with one window, OUTPUT: a text field, a number field and a level meter. A click on the window's header selects it, and its chevron folds it. **«** folds the dock to a rail, whose key flies OUTPUT out. The splitter beside the dock drags its width.
+    - The **take**: keys for start, stop and eject, then two bookmark keys, the time and a scrub bar with markers. Eject opens a dialog that only its button closes. The first bookmark key marks the place and opens the list with the name being edited; the second opens the list. There a click jumps to a mark, a double click renames it and the cross removes it. A mark behind the end of the take is greyed out.
+  - The splitter between the panes drags their heights.
   - **Bottom pane:** a **CHANGES** section heading and a list of every change, as selectable rows.
 - **The cog opens the settings popover** below it, with its notch pointing at the cog. The cog stays latched on while it is open. Rows from the top:
   - SIGNAL: Amplitude (slider with ticks, 5 stops, 20–100 %), Cycles (slider without ticks, 1–8), Line (combo: Thin, Medium, Thick), Fill (checkbox).
-  - DISPLAY: Grid (checkbox), Speed (slider with ticks, 4 stops, 0.25–2×).
+  - DISPLAY: Grid (checkbox), Speed (slider with ticks, 4 stops, 0.25–2×), Dial (checkbox: locks the dial and the dock's Gain, which shows the greyed-out looks and the padlocks).
   - Footer: the note "Changes apply live" and a **Reset** push button.
 - `key Escape` or a click outside closes the popover. With no popup open, Escape or `q` quits the demo.
 - **Sliders** move in stops. A click on the track jumps the grab there, so click at `left + (right − left) · stop / (stops − 1)`. Here `left` and `right` are the track's ends inset by half the grab width (5 px × DPI scale). Crop-shot the row to read the value, and nudge by a few px if it landed one stop off.
