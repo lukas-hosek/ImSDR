@@ -23,3 +23,12 @@ TEST(ConvertersAreReversible)
 		CHECK_EQUAL(converter.IsMirroring(), mixing == LoMinusSdr);
 	}
 }
+
+TEST(ConvertersDescribeThemselves)
+{
+	using Mixing = Converter::Mixing;
+	CHECK_EQUAL(Converter().Describe(), "");
+	CHECK_EQUAL((Converter{Mixing::SdrPlusLo, 9750e6}.Describe()), "RF = SDR + 9750 MHz");
+	CHECK_EQUAL((Converter{Mixing::SdrMinusLo, 125e6}.Describe()), "RF = SDR − 125 MHz");
+	CHECK_EQUAL((Converter{Mixing::LoMinusSdr, 10'600.5e6}.Describe()), "RF = 10600.5 MHz − SDR");
+}

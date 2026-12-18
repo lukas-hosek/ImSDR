@@ -2,10 +2,12 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "engine/Receiver.hpp"
 #include "modules/demods/radio/RadioModule.hpp"
+#include "support/FakeRecordingDisk.hpp"
 #include "support/FakeSource.hpp"
 #include "support/TemporaryFolder.hpp"
 #include "support/Test.hpp"
 #include "support/TestContext.hpp"
+#include "support/UpdateUntil.hpp"
 
 #include <chrono>
 #include <functional>
@@ -169,6 +171,91 @@ TEST(ReceiverSumsUpTheHealth)
 	CHECK_EQUAL(receiver.DroppedCount(), 7u);
 }
 
+// A source with a low rate, and a recorder that writes to a fake disk
+struct RecordingReceiverTester : ReceiverTester
+{
+	static constexpr int kBlockSamples = 1000;
+
+	RecordingReceiverTester() { app.context.openRecordingFile = test::OpenFakeRecordingFile; }
+
+	void Begin(Receiver& receiver)
+	{
+		Active(receiver).recordStreamInfo.sampleRate = 1000;
+		Active(receiver).BeginRecordRun();
+	}
+	// When the recorder's queue has room for it
+	static void SendBlock(FakeSource& source)
+	{
+		while (!source.PublishRecordBlock({}, std::vector<std::byte>(2 * kBlockSamples)))
+			std::this_thread::sleep_for(1ms);
+	}
+
+	test::FakeRecordingDiskScope disk;
+};
+
+TEST(ReceiverRecordsTheActiveSource)
+{
+	using State = modules::RecordingStatus::State;
+	RecordingReceiverTester tester;
+	Receiver receiver(tester.registry, tester.app.context, kFirst);
+	modules::BasebandRecorder& recorder = receiver.Recorder();
+	FakeSource& first = tester.Active(receiver);
+	recorder.SetRecording(true);
+	tester.Begin(receiver);
+	tester.SendBlock(first);
+	CHECK(test::UpdateUntil(receiver, [&] { return recorder.GetRecordingStatus().state == State::Recording; }));
+
+	// Another source ends it, and is then the one to record
+	receiver.SelectSource(kSecond);
+	CHECK(test::UpdateUntil(receiver, [&] { return recorder.GetRecordingStatus().state == State::Off; }));
+	CHECK_EQUAL(tester.disk->finishCount, 1);
+	first.EndRecordRun();
+	FakeSource& second = tester.Active(receiver);
+	tester.Begin(receiver);
+	recorder.SetRecording(true);
+	tester.SendBlock(second);
+	CHECK(test::UpdateUntil(receiver, [&] { return recorder.GetRecordingStatus().state == State::Recording; }));
+	CHECK_EQUAL(tester.disk->openCount, 2);
+
+	// The receiver isn't closed before the file is finished
+	tester.disk->isHeld = true;
+	tester.SendBlock(second);
+	first.canClose = true;
+	second.canClose = true;
+	receiver.Close();
+	for (int i = 0; i < 20; ++i)
+	{
+		receiver.Update();
+		std::this_thread::sleep_for(1ms);
+	}
+	CHECK(!receiver.IsClosed());
+	tester.disk->isHeld = false;
+	CHECK(test::UpdateUntil(receiver, [&] { return receiver.IsClosed(); }));
+	CHECK_EQUAL(tester.disk->finishCount, 2);
+	second.EndRecordRun();
+}
+
+TEST(ReceiverCountsWhatTheRecorderLoses)
+{
+	RecordingReceiverTester tester;
+	Receiver receiver(tester.registry, tester.app.context, kFirst);
+	receiver.Recorder().SetRecording(true);
+	tester.Begin(receiver);
+	tester.disk->isHeld = true;
+	// More than the writer's buffer holds at this rate
+	FakeSource& source = tester.Active(receiver);
+	for (int i = 0; i < 1000 && receiver.DroppedCount() == 0; ++i)
+	{
+		tester.SendBlock(source);
+		receiver.Update();
+	}
+	CHECK_EQUAL(receiver.DroppedCount(), receiver.Recorder().Health().gaps);
+	CHECK(receiver.DroppedCount() > 0);
+	CHECK(receiver.BufferFill() > 0.5f);
+	tester.disk->isHeld = false;
+	source.EndRecordRun();
+}
+
 // The centre frequencies of the blocks that have arrived
 static std::vector<double> ReadBlocks(dsp::StreamReader& reader)
 {
@@ -216,7 +303,7 @@ TEST(ReceiverClosesAllSources)
 	CHECK(!receiver.IsClosed());
 
 	receiver.Close();
-	receiver.Update();
+	CHECK(test::UpdateUntil(receiver, [&] { return receiver.Recorder().IsClosed(); }));
 	CHECK(!receiver.IsClosed());
 	first.canClose = true;
 	receiver.Update();
@@ -242,7 +329,7 @@ TEST(ReceiverWaitsForTheSourcesThatWereActiveBefore)
 	receiver.SelectSource(kSecond);
 	tester.Active(receiver).canClose = true;
 	receiver.Close();
-	receiver.Update();
+	CHECK(test::UpdateUntil(receiver, [&] { return receiver.Recorder().IsClosed(); }));
 	CHECK(!receiver.IsClosed());
 	first.canClose = true;
 	receiver.Update();
@@ -255,18 +342,6 @@ static std::filesystem::path WriteRecording(const test::TemporaryFolder& folder,
 	return folder.Write(name + ".sigmf-meta", R"({
 		"global": {"core:datatype": "ci16_le", "core:sample_rate": 1e6},
 		"captures": [{"core:sample_start": 0, "core:frequency": 98e6}]})");
-}
-
-static bool UpdateUntil(Receiver& receiver, const std::function<bool()>& isDone)
-{
-	for (int round = 0; round < 5000; ++round)
-	{
-		receiver.Update();
-		if (isDone())
-			return true;
-		std::this_thread::sleep_for(1ms);
-	}
-	return false;
 }
 
 TEST(ReceiverOpensFiles)
@@ -527,7 +602,7 @@ TEST(ReceiverSurvivesQuickChanges)
 			updateAll();
 		}
 		receiver.Close();
-		CHECK(UpdateUntil(receiver, [&]
+		CHECK(test::UpdateUntil(receiver, [&]
 		{
 			updateAll();
 			return receiver.IsClosed();
@@ -551,6 +626,6 @@ TEST(ReceiverMayBeDestroyedWhileItRuns)
 	receiver.ConnectSpectrum(reader);
 	modules::IDemodulator* const radio = receiver.AddDemodulator(modules::RadioModule::kTypeId);
 	receiver.AddDemodulator(modules::RadioModule::kTypeId);
-	CHECK(UpdateUntil(receiver, [&] { return reader->Health().fill > 0; }));
+	CHECK(test::UpdateUntil(receiver, [&] { return reader->Health().fill > 0; }));
 	receiver.RemoveDemodulator(*radio);
 }

@@ -4,7 +4,7 @@ How sources, demodulators and the baseband recorder connect to the rest of ImSDR
 
 This file describes the current state, not its history. When an interface changes during implementation, change it here too.
 
-Status: "Building blocks", `IModule`, "Audio output", "Sources", "Demodulators", "Panels" and "Registration" are implemented, and so are the Radio with its six modes and its recording, `RecordingWriter`, and `engine::Receiver` with the active source, the demodulators and the span rules. The baseband recorder, the SDR lock, sessions, bookmarks and what is marked as "later" are a draft.
+Status: "Building blocks", `IModule`, "Audio output", "Sources", "Demodulators", "Panels" and "Registration" are implemented, and so are the Radio with its six modes and its recording, `RecordingWriter`, the baseband recorder in Full mode, and `engine::Receiver` with the active source, the demodulators, the recorder and the span rules. The recorder's Slice mode, the SDR lock, sessions, bookmarks and what is marked as "later" are a draft.
 
 ## Overview
 
@@ -229,6 +229,7 @@ public:
 	ProcessingThread(IBlockProcessor& processor, std::string name, base::ThreadPriority priority = Raised);
 
 	void SetInput(dsp::BlockStream* stream, std::chrono::milliseconds queueDepth); // null disconnects
+	bool IsChangingInput() const; // until the blocks of the input before are worked off
 	void Wake();                                                                   // settings changed
 	void Close();                                                                  // finish the queued blocks, then end
 	bool IsClosed() const;
@@ -440,7 +441,10 @@ class RecordingWriter final
 {
 public:
 	// Tests open fakes
-	explicit RecordingWriter(std::string threadName, io::RecordingFileOpener openFile = io::CreateRecordingFile);
+	static constexpr size_t kPermanentAudioBytes = size_t{256} << 10;
+
+	explicit RecordingWriter(std::string threadName, io::RecordingFileOpener openFile = io::CreateRecordingFile,
+		size_t permanentBytes = kPermanentAudioBytes);
 	void SetTarget(const RecordingTarget& target); // for the next file
 
 	// Processing thread. None of these wait, allocate or touch a file.
@@ -460,7 +464,8 @@ public:
 }
 ```
 
-- The buffer holds 4 s of samples in the format that is written, so a slice needs far less of it than the full span. It is made of pieces of about 1/16 s, from 64 KiB to 4 MiB. Four pieces of 64 KiB always exist. The disk thread makes the rest when a file begins, before it opens the file, and frees them once the processing thread has ended the file.
+- The buffer holds 4 s of samples in the format that is written, so a slice needs far less of it than the full span. It is made of pieces of about 1/16 s, from 64 KiB to 4 MiB. The disk thread makes them when a file begins, before it opens the file, and frees them once the processing thread has ended the file.
+- Four more pieces always exist, as the first samples come before the disk thread has made the others. `permanentBytes` is their size together: 256 KiB for a radio, and 8 MiB for the baseband recorder, whose blocks have up to 1 MiB.
 - The processing thread fills a piece and passes it to the disk thread through an `SpscQueue`, and gets empty ones back through another. Both queues have room for every piece, so a push never fails. A piece carries what happens before its samples: the file or a segment begins. An empty piece carries that at once when a spare one is there, so the disk thread hears of a new file before its samples arrive.
 - `Write()` takes all the samples or none. A refused block counts as lost, and blocks refused one after another count as one gap, for `Health()` and `lostSamples`. The caller decides what a loss means: Radio's file continues, the recorder begins a segment.
 - Two `BeginSegment()` calls without samples between them become one: the later time and frequency, after the gaps of both.
@@ -470,6 +475,58 @@ public:
 - A module is closed only when its writer is closed too.
 - A module's `Health()` covers its input queue and its writer: the fuller of the two, and the gaps of both.
 - The time in the metadata and in the file's name is that of the signal. A slice cut out of a file therefore keeps the time at which it was received.
+
+Between REC and the writer are two classes, one for each thread, that the Radio and the recorder share:
+
+```cpp
+namespace modules
+{
+
+// What the processing thread says of its recording. Kept while no run is going.
+struct RecordingProgress
+{
+	uint32_t requestId = 0; // the press of REC whose file began last
+	bool isOver = false;    // that recording ended by itself, as the run stopped
+};
+
+// The main thread's half: the presses, the writer, and the status for the UI
+class RecordingSwitch final
+{
+public:
+	RecordingSwitch(std::string threadName, io::RecordingFileOpener openFile,
+		size_t permanentBytes = RecordingWriter::kPermanentAudioBytes);
+
+	RecordingWriter& Writer(); // for the processor
+	const RecordingRequest& Request() const; // to send to the processor
+	bool Set(bool on, const RecordingTarget& target); // true if the processor has to hear of it
+	bool IsArmed() const;
+	void SetTarget(const RecordingTarget& target); // while armed: folder, name and description can still change
+	bool Update(const RecordingProgress& progress, bool isProcessorClosed); // true if REC was released by itself
+	RecordingStatus Status() const;
+	dsp::QueueHealth Health() const;
+	void Close(); // Update() closes the writer once the processor is closed
+	bool IsClosed() const;
+};
+
+// The processing thread's half
+class RecordingFollower final
+{
+public:
+	explicit RecordingFollower(RecordingWriter& writer);
+
+	void Follow(const RecordingRequest& request); // with every new control
+	bool ShouldBegin() const; // REC is on and its file hasn't begun: call Begin() with the next block
+	void Begin(const RecordingStart& start);
+	bool IsFileOpen() const;
+	void EndRun(); // ends the file too, and REC has to be released
+	const RecordingProgress& Progress() const; // for the processor's status
+};
+
+}
+```
+
+- `RecordingSwitch::Update()` releases REC when the recording of the current press is over or its file has failed. `Status()` is `Armed` while REC is on and the file of this press hasn't begun yet; once it has, it is the writer's status. A failure stays until the next press.
+- `SetTarget()` is called in every `Update()` of a module while it is armed, so the file gets the folder, the name and the hardware's settings as they are when it begins.
 
 The files themselves:
 
@@ -514,6 +571,7 @@ std::string ExpandRecordingName(std::string_view pattern, const RecordingNameFie
 - `SigMfWriter` writes the metadata before the first sample, and again for each segment, through a `.part` file that then takes its place. So it is complete whenever the program stops, and a data file cut off in the middle of a sample can still be read.
 - `WavWriter`'s header always has room for RF64's sizes: a `JUNK` chunk that becomes `ds64` beyond 4 GB (EBU Tech 3306). `Finish()` goes by the size of the file, so after a full disk the header gives the whole frames that made it.
 - A failed write says "Disk full" when the disk has less than 1 MB left, and "Can't write the file" otherwise.
+- `io::GetDiskSpace()` tells how much room a folder has, also one that doesn't exist yet.
 - The name's fields: `{date}` is YYYYMMDD and `{time}` HHMM, in local time; `{label}` is the module's; `{freq}` is the RF centre in kHz with a "k", as in "96600k" or "446006.25k"; `{rate}` the sample rate with "k" or "M", as in "8M". Anything else stays as written. Characters that a file name can't have on Linux or Windows become "_", and dots and spaces at the end are dropped.
 
 ### Audio output
@@ -644,6 +702,8 @@ public:
 
 	// For the description of a recording: "HackRF One, LNA 24 dB, VGA 30 dB"
 	virtual std::string DescribeHardware() const = 0;
+	// What the Record stream will be in the next run, or is in this one. Its rate is 0 while the source has none.
+	virtual dsp::StreamInfo RecordStreamInfo() const = 0;
 
 	virtual dsp::BlockStream& DspStream() = 0;
 	virtual dsp::BlockStream& RecordStream() = 0;
@@ -708,6 +768,7 @@ public:
   1. `BeginRun()` on the main thread allocates everything. Then the source starts its producer.
   2. The producer takes a block with `TryAcquire()`, fills it and calls `Publish()`, and at the end `EndRun()`.
   3. `Update()` sees that the front-end is finished too, frees the run, and `CanBeginRun()` is true again.
+  - `RecordStreamInfo()`, a static function, tells what the Record stream of a run would be, so that a source can say it without one.
 - A source that restarts does this twice, and calls `CancelRestart()` if the second run can't begin.
 
 ## Demodulators
@@ -749,7 +810,50 @@ The engine gives a new demodulator the lowest number that no other one of its ty
 
 ## Baseband recorder
 
-There is exactly one, so `BasebandRecorder` is a plain class that implements `IModule`, `IRecordable` and, in Slice mode, `ITunable`. Its `SetInput(IIqSource*)` gets the whole source: Full mode takes the Record stream, Slice mode the DSP stream. It connects to the stream only while it is armed or recording. The source can also be the player, to cut a slice out of a recording, decimate it or convert its format. The recorder needs no code of its own for this.
+There is exactly one, so `BasebandRecorder` is a plain class that implements `IModule`, `IRecordable` and, in Slice mode, `ITunable`. The engine owns it. Its `SetInput(IIqSource*)` gets the whole source: Full mode takes the Record stream, Slice mode the DSP stream. The source can also be the player, to cut a slice out of a recording, decimate it or convert its format. The recorder needs no code of its own for this.
+
+```cpp
+namespace modules
+{
+
+enum class BasebandFormat { Native, Ci16, Cf32 };
+
+struct BasebandSettings
+{
+	int version = 1;
+	BasebandFormat format = BasebandFormat::Native;
+	std::filesystem::path recordingFolder; // empty: the default
+	std::string recordingName = kDefaultBasebandName; // "{time}_{freq}_{rate}"
+};
+
+// What a file gets that is recorded from this stream
+dsp::SampleFormat RecordedFormat(BasebandFormat format, const dsp::StreamInfo& stream);
+
+class BasebandRecorder final : public IModule, public IRecordable
+{
+public:
+	explicit BasebandRecorder(const ModuleContext& context);
+
+	void SetInput(IIqSource* source); // the active one
+	const BasebandSettings& Settings() const;
+	void SetSettings(const BasebandSettings& settings);
+	dsp::StreamInfo Stream() const; // what would be recorded now
+	dsp::SampleFormat FileFormat() const;
+
+	// ... IModule and IRecordable
+};
+
+}
+```
+
+- **It is connected only while REC is on,** so that its queue, 250 ms deep, takes no memory otherwise. Right after a release, the next press waits until the blocks of the last recording are worked off: a file that began with those would also end with them.
+- **Native** copies the bytes as received. A decimated stream has none of its own, so it becomes ci16, or cf32 if it has more than 14 effective bits. ci16 made from floats has 1.0 at 16384.
+- **A mirrored stream** is turned upright: `dsp::SwapIq()` swaps I and Q of the raw bytes, without a conversion.
+- **A capture segment begins** after samples that were lost, in the hardware, in the recorder's queue or because its disk was too slow, and after a jump in a played file. `core:global_index` counts what the recorder itself lost; the hardware doesn't say how many samples it loses. A retuned block begins one too, which the SDR lock will make impossible.
+- **Every end of a run ends the file,** because a file has one sample rate. With another source, an armed recording is released, and a running one is finished with what is still queued.
+- **The description** is the source's `DescribeHardware()` with the decimation: "HackRF One, LNA 24 dB, VGA 30 dB, DC block; RF = SDR + 9750 MHz; decimated by 4".
+
+The rest of this section, the Slice mode and the lock, is still to come:
 
 - **While it records**, it needs the SDR lock, and its own capture mode and format and the slice's width and frequency are locked too. A stray click or drag can't damage a long recording.
 - **One condition decides all of this:** REC is on, and the source is starting or running. `NeedsSdrLock()` and `CanTune()` both return it, so the two locks always start and end together. It looks at what the main thread has asked for, not at the status, so there is no moment after the press in which something could still be changed.
@@ -772,6 +876,7 @@ public:
 	virtual std::string Summary() const = 0; // shown while collapsed
 	virtual bevel::IconPainter RailIcon() const = 0; // its key in the folded sidebar: an antenna, a wave
 	virtual void DrawBody() = 0;
+	virtual bool ShowsRecording() const { return false; } // then the open window's header doesn't
 	virtual bool HasSettings() const { return false; } // whether the header has a cog
 	virtual void DrawSettings() {}                     // the content of the cog's popover
 };
@@ -802,7 +907,7 @@ public:
 }
 ```
 
-The sidebar draws what all modules share: header, REC key, cog, close key, popover frame and the key in the folded sidebar, with a demodulator's number on it. This is in `ui::ModuleWindow`, around a `bevel::DockWindow`; folded, it flies the same body out as a popover, under a title row with the header's keys but not the close key. A module whose `AsRecordable()` isn't null gets REC, left of the cog, and the window shows its recording as plate R does: the icon tells the state, the folded header puts "armed · " or the time before the panel's summary in the accent colour, or shows the error alone in amber, and the key in the folded sidebar gets a red dot while it records. An open window's header shows "armed", the time or the error alone, in the same colours. `ui/RecordingLook.hpp` has the red, the time as "03:41", and the key, for whatever else shows a recording. `ui::PanelHost` implements `IPanelHost`: the source picker opens files, and it shows the system's folder dialog and gives the folder to the module, if that still exists when the dialog closes. A panel only draws its own controls, laid out with `bevel::Form`. Rows that several panels have are classes in `modules/panels/`, such as `DecimationKeys`. `ToMeter()` in `LevelScale.hpp` gives all meters the same scale. A short explanation goes behind a row's control with `Form::Info()`. The spectrum draws the bands from `ITunable`, so no module draws on it.
+The sidebar draws what all modules share: header, REC key, cog, close key, popover frame and the key in the folded sidebar, with a demodulator's number on it. This is in `ui::ModuleWindow`, around a `bevel::DockWindow`; folded, it flies the same body out as a popover, under a title row with the header's keys but not the close key. A module whose `AsRecordable()` isn't null gets REC, left of the cog, and the window shows its recording as plate R does: the icon tells the state, the folded header puts "armed · " or the time before the panel's summary in the accent colour, or shows the error alone in amber, and the key in the folded sidebar gets a red dot while it records. An open window's header shows "armed", the time or the error alone, in the same colours, unless the panel's body does (`ShowsRecording()`), as the recorder's. `ui/RecordingLook.hpp` has the red and the key, and `modules/panels/RecordingText.hpp` writes times as "03:41", sizes and the time left, for whatever else shows a recording. `ui::PanelHost` implements `IPanelHost`: the source picker opens files, and it shows the system's folder dialog and gives the folder to the module, if that still exists when the dialog closes. A panel only draws its own controls, laid out with `bevel::Form`. Rows that several panels have are classes in `modules/panels/`, such as `DecimationKeys`, and `RecordingRows` with the folder and the name of the recordings. `ToMeter()` in `LevelScale.hpp` gives all meters the same scale. A short explanation goes behind a row's control with `Form::Info()`. The spectrum draws the bands from `ITunable`, so no module draws on it.
 
 ## Registration
 
@@ -920,9 +1025,7 @@ struct RadioStatus
 {
 	bool isStereo = false;
 	dsp::RdsText rds; // the station's code, name and radio text, in RDS's own characters
-	// Kept while no run is going
-	uint32_t recordingRequestId = 0; // the press of REC whose file began last
-	bool isRecordingOver = false; // that recording ended by itself, as the run stopped
+	RecordingProgress recording; // kept while no run is going
 };
 
 // A stretch of the audio in which the squelch is open, or closed
@@ -979,7 +1082,7 @@ public:
 
 private:
 	RadioControl _control; // the main thread's copy
-	RecordingWriter _recording; // before the thread, which writes to it until it ends
+	RecordingSwitch _recording; // before the thread, which writes to it until it ends
 	RadioProcessor _processor;
 	ProcessingThread _thread; // last, so that it ends before anything it uses
 };
@@ -998,7 +1101,6 @@ How a radio records:
 - `SetRecording(true)` sets the writer's target, with the folder, the name pattern and the label, and sends a new `RecordingRequest`. The processor begins the file with the next block, so a press while no run is going arms it. The file has the radio's frequency and the block's time.
 - With `recordOnlyWhenOpen`, only the open runs are written: a file with everything left out while the squelch is closed, but with the fade-out at the end of each transmission. The file begins with the press even so, empty until the squelch opens.
 - The run's end with `Stopped` ends the file and marks the request as over, so it never starts again. `Restarting` keeps the file open: the next run, at another sample rate, continues it. Retunes, another converter, jumps and lost samples don't concern it: what the writer can't take is lost, and the file goes on.
-- The module's `Update()` releases REC when the request of the current press is over or its file has failed. `GetRecordingStatus()` is `Armed` while REC is on and the file of this press hasn't begun yet; once it has, it is the writer's status. A failure stays until the next press, which begins a new request.
 - `Close()` closes the thread; `Update()` then closes the writer, which finishes the file. `IsClosed()` waits for both, and `Health()` is that of the queue combined with that of the writer, through `QueueHealth::CombinedWith()`.
 
 Still to come, in the same pattern:
@@ -1031,7 +1133,8 @@ void RadioPanel::DrawBody()
 - **Active source:** creates it, starts and stops it, and connects the spectrum, the demodulators and the recorder to its streams. There is always one: without any device it is the player. Play pressed while the source is still stopping is remembered, and the source starts as soon as it has stopped.
 - **Frequencies:** owns the SDR's tuner frequency, in whole Hz, and the converter, and calls `Tune()`. A new converter leaves the tuner where it is and changes the RF. With the player, it takes the centre frequency from the source instead, and passes an empty converter to all modules: a file already stores the RF. The converter key is greyed out, and the user's choice comes back with the next SDR.
 - **Demodulators:** adds them by their `TypeId()` in the middle of the span, gives them the new stream when the source changes, and removes them. `TuneBand()` tunes one of them, and the SDR with it as far as it takes; `MoveBand()`, for dragging in the spectrum, stops at the edge of the span and leaves the SDR where it is. `SetBandEdge()` stops a dragged edge there too, also where the module moves the other edge with it, so that the span rule never has to move the centre during the drag.
-- **Selection:** one module is selected, the active source or a demodulator (`Select()`, `IsSelected()`, `SelectedDemodulator()`). A new demodulator is selected. When the selected one is removed, the last one that is left is, or else the source. There is no deselect.
+- **Recorder:** owns the one `BasebandRecorder` (`Recorder()`), and gives it the new source when that changes.
+- **Selection:** one module is selected, the active source, a demodulator or the recorder (`Select()`, `IsSelected()`, `Selected()`). A new demodulator is selected. When the selected one is removed, the last one that is left is, or else the source. There is no deselect.
 - **Span rules:** keeps every band inside the span, through `ITunable`.
 - **SDR lock:** holds it as long as a module needs it, see below.
 - **Session and bookmarks:** stores each module as its `TypeId()`, its frequency and the JSON from `SaveState()`. A bookmark has the band in place of the frequency. A demodulator's number and a source's device id are stored with the session.

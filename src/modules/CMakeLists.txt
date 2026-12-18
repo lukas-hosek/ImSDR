@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: MIT
 # ImSDR - copyright (c) 2026 Lukas Hosek
 imsdr_add_library(modules
-	SOURCES FrontEndProcessor.cpp ProcessingThread.cpp RecordingWriter.cpp SourcePipeline.cpp
+	SOURCES FrontEndProcessor.cpp ProcessingThread.cpp RecordingSwitch.cpp RecordingWriter.cpp SourcePipeline.cpp
 	PUBLIC imsdr_audio imsdr_dsp imsdr_io)
 
 add_subdirectory(panels)
 add_subdirectory(demods/radio)
+add_subdirectory(recorder)
 add_subdirectory(sources/hackrf)
 add_subdirectory(sources/player)

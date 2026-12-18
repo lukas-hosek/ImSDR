@@ -9,6 +9,7 @@
 #include "io/RecordingFile.hpp"
 #include "modules/IRecordable.hpp"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -46,8 +47,13 @@ struct RecordingStart
 class RecordingWriter final
 {
 public:
-	// Tests can open a file of their own
-	explicit RecordingWriter(std::string threadName, io::RecordingFileOpener openFile = io::CreateRecordingFile);
+	// A radio's first second of audio
+	static constexpr size_t kPermanentAudioBytes = size_t{256} << 10;
+
+	// Tests can open a file of their own. permanentBytes: this much of the buffer always exists, so that the first
+	// samples of a file have room before the disk thread has made the rest.
+	explicit RecordingWriter(std::string threadName, io::RecordingFileOpener openFile = io::CreateRecordingFile,
+		size_t permanentBytes = kPermanentAudioBytes);
 	~RecordingWriter(); // closes, and waits for the disk thread
 
 	RecordingWriter(const RecordingWriter&) = delete;
@@ -93,7 +99,7 @@ private:
 	struct Piece
 	{
 		std::unique_ptr<std::byte[]> bytes;
-		size_t capacity = 0;
+		size_t capacity = 0; // a file with a low rate uses less of it, see RoomIn()
 		size_t used = 0;
 		Mark mark;
 		bool endsFile = false;
@@ -112,16 +118,21 @@ private:
 		uint64_t bytes = 0; // in the file
 		double seconds = 0;
 		uint64_t bytesHandled = 0; // ever, also those that were thrown away after an error
-		uint64_t bufferBytes = 0; // of all pieces
+		uint64_t bufferBytes = 0; // that the file can use of all pieces
 	};
 
 	static constexpr size_t kMaxPieces = 128;
+
+	// How much goes into one piece of this file
+	static size_t PieceBytes(const RecordingStart& start);
 
 	// Processing thread
 	void AddMark(const Mark& mark);
 	bool Advance();
 	Piece* TakeSpare();
 	bool Reserve(size_t byteCount);
+	size_t RoomIn(const Piece& piece) const { return std::min(piece.capacity, _pieceBytes) - piece.used; }
+	void AddSpare(Piece* piece);
 	void Send(Piece* piece);
 	void ReturnSpares();
 	void CountLoss(size_t byteCount);
@@ -131,6 +142,7 @@ private:
 	void Handle(Piece& piece);
 	void BeginDiskFile(const Mark& mark);
 	void AllocatePieces(const RecordingStart& start);
+	void MeasureBuffer();
 	void BeginDiskSegment(const RecordingStart& start);
 	void WriteToDisk(std::span<const std::byte> samples);
 	void FlushDiskFile();
@@ -153,6 +165,7 @@ private:
 	bool _isFileOpen = false;
 	uint32_t _fileNumber = 0;
 	int _bytesPerSample = 1;
+	size_t _pieceBytes = 0;
 	uint64_t _gapSamples = 0; // of the gap that is still going on
 
 	// Between the processing thread and the disk thread. Each queue has room for every piece, so a push never fails.
@@ -182,6 +195,7 @@ private:
 	std::unique_ptr<io::IRecordingFile> _file; // null after an error
 	bool _isFileActive = false; // from the piece that begins it to the one that ends it
 	int _diskBytesPerSample = 1;
+	size_t _diskPieceBytes = 0;
 	uint64_t _bytesInFile = 0;
 	uint64_t _skippedInFile = 0;
 	std::chrono::steady_clock::time_point _lastFlush;

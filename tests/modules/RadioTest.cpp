@@ -9,6 +9,7 @@
 #include "support/TestContext.hpp"
 #include "support/TemporaryFolder.hpp"
 #include "support/TestStation.hpp"
+#include "support/UpdateUntil.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -818,14 +819,14 @@ TEST(RadioRecordingIsArmedUntilTheRunBegins)
 	tester.processor.ApplySettings();
 	tester.recording.Update();
 	CHECK(tester.recording.Status().state == RecordingState::Off);
-	CHECK_EQUAL(tester.processor.LatestStatus().recordingRequestId, 0u);
+	CHECK_EQUAL(tester.processor.LatestStatus().recording.requestId, 0u);
 
 	tester.processor.StreamStarted(station.Info());
 	tester.Listen(5);
 	tester.recording.Update();
 	CHECK(tester.recording.Status().state == RecordingState::Recording);
-	CHECK_EQUAL(tester.processor.LatestStatus().recordingRequestId, 1u);
-	CHECK(!tester.processor.LatestStatus().isRecordingOver);
+	CHECK_EQUAL(tester.processor.LatestStatus().recording.requestId, 1u);
+	CHECK(!tester.processor.LatestStatus().recording.isOver);
 }
 
 TEST(RadioRecordingEndsWithTheRun)
@@ -836,8 +837,8 @@ TEST(RadioRecordingEndsWithTheRun)
 	tester.Record(true);
 	tester.Listen(5);
 	tester.processor.StreamEnded(dsp::RunEnd::Stopped);
-	CHECK(tester.processor.LatestStatus().isRecordingOver);
-	CHECK_EQUAL(tester.processor.LatestStatus().recordingRequestId, 1u);
+	CHECK(tester.processor.LatestStatus().recording.isOver);
+	CHECK_EQUAL(tester.processor.LatestStatus().recording.requestId, 1u);
 	CHECK(WaitForRecordingDisk(tester.recording));
 	CHECK(tester.recording.Status().state == RecordingState::Off);
 	CHECK_EQUAL(disk->finishCount, 1);
@@ -850,15 +851,15 @@ TEST(RadioRecordingEndsWithTheRun)
 	tester.Listen(5);
 	tester.recording.Update();
 	CHECK(tester.recording.Status().state == RecordingState::Off);
-	CHECK(tester.processor.LatestStatus().isRecordingOver);
+	CHECK(tester.processor.LatestStatus().recording.isOver);
 	// Another press does
 	tester.Record(false);
 	tester.Record(true);
 	tester.Listen(5);
 	tester.recording.Update();
 	CHECK(tester.recording.Status().state == RecordingState::Recording);
-	CHECK_EQUAL(tester.processor.LatestStatus().recordingRequestId, 2u);
-	CHECK(!tester.processor.LatestStatus().isRecordingOver);
+	CHECK_EQUAL(tester.processor.LatestStatus().recording.requestId, 2u);
+	CHECK(!tester.processor.LatestStatus().recording.isOver);
 }
 
 TEST(RadioRecordingGoesOnThroughChanges)
@@ -884,7 +885,7 @@ TEST(RadioRecordingGoesOnThroughChanges)
 	// Lost samples, and a jump in a file
 	tester.processor.SamplesLost(1000);
 	tester.Listen(5);
-	CHECK(!tester.processor.LatestStatus().isRecordingOver);
+	CHECK(!tester.processor.LatestStatus().recording.isOver);
 
 	// A run that should follow can't start
 	tester.processor.StreamEnded(dsp::RunEnd::Restarting);
@@ -893,7 +894,7 @@ TEST(RadioRecordingGoesOnThroughChanges)
 	CHECK_EQUAL(disk->openCount.load(), 1);
 	CHECK_EQUAL(disk->finishCount, 1);
 	CHECK(IsAudioOfBlocks(RecordedFrames(disk), 25));
-	CHECK(tester.processor.LatestStatus().isRecordingOver);
+	CHECK(tester.processor.LatestStatus().recording.isOver);
 }
 
 TEST(RadioRecordsOnlyWhileTheSquelchIsOpen)
@@ -963,25 +964,12 @@ TEST(RadioRecordsWithoutAllocating)
 		tester.app.audioOut.Play(kAudioPerBlock);
 	}
 	CHECK_EQUAL(allocations, 0u);
-	CHECK(disk->openCount.load() >= 4);
-}
-
-// Until it is true, while the main thread updates the radio
-static bool UpdateRadioUntil(RadioModule& radio, const std::function<bool()>& isDone)
-{
-	for (auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5); std::chrono::steady_clock::now() < end;)
-	{
-		radio.Update();
-		if (isDone())
-			return true;
-		std::this_thread::sleep_for(std::chrono::milliseconds(1));
-	}
-	return false;
+	CHECK(test::UpdateUntil(tester.recording, [&] { return disk->openCount >= 4; }));
 }
 
 static bool UpdateRadioUntilState(RadioModule& radio, RecordingState state)
 {
-	return UpdateRadioUntil(radio, [&radio, state] { return radio.GetRecordingStatus().state == state; });
+	return test::UpdateUntil(radio, [&radio, state] { return radio.GetRecordingStatus().state == state; });
 }
 
 // A few blocks, slowly enough for the radio's queue
@@ -1009,20 +997,23 @@ TEST(RadioModuleRecordsIntoAWavFile)
 	test::TestContext app;
 	RadioModule radio(app.context, 2);
 	CHECK(radio.AsRecordable() == &radio);
-	// Made by the recording
-	radio.SetRecordingFolder(folder.Path() / "new");
-	CHECK(radio.RecordingFolder() == folder.Path() / "new");
+	radio.SetRecordingFolder(folder.Path() / "old");
+	CHECK(radio.RecordingFolder() == folder.Path() / "old");
 	radio.SetInput(&station.stream);
 	radio.SetCenter(kStationFrequency, {});
 	radio.SetRecording(true);
 	radio.Update();
 	CHECK(radio.GetRecordingStatus().state == RecordingState::Armed);
 	CHECK_EQUAL(radio.GetRecordingStatus().requestId, 1u);
+	// Until it begins, it can still go somewhere else. The folder is made by the recording.
+	radio.SetRecordingFolder(folder.Path() / "new");
+	radio.Update();
 
 	station.Begin();
 	SendStationBlocks(station, 20);
 	CHECK(UpdateRadioUntilState(radio, RecordingState::Recording));
-	CHECK(UpdateRadioUntil(radio, [&radio] { return !radio.GetRecordingStatus().fileName.View().empty(); }));
+	CHECK(test::UpdateUntil(radio, [&radio] { return !radio.GetRecordingStatus().fileName.View().empty(); }));
+	CHECK(!std::filesystem::exists(folder.Path() / "old"));
 	CHECK(radio.GetRecordingStatus().fileName.View().ends_with("_Radio 2_98700k.wav"));
 	// Stopping finishes the file and releases REC
 	station.End();
@@ -1104,7 +1095,7 @@ TEST(RadioModuleCountsWhatWaitsForItsDisk)
 	station.Begin();
 	// Two of the 4 s that the buffer holds, less what the disk thread has in hand, and what a slow radio may lose
 	SendStationBlocks(station, 200);
-	CHECK(UpdateRadioUntil(radio, [&radio] { return radio.Health().fill > 0.1f; }));
+	CHECK(test::UpdateUntil(radio, [&radio] { return radio.Health().fill > 0.1f; }));
 	disk->isHeld = false;
 	station.End();
 	CHECK(UpdateRadioUntilState(radio, RecordingState::Off));
@@ -1126,7 +1117,7 @@ TEST(RadioModuleFinishesItsRecordingWhenItIsClosed)
 	SendStationBlocks(station, 20);
 	CHECK(UpdateRadioUntilState(*radio, RecordingState::Recording));
 	radio->Close();
-	CHECK(UpdateRadioUntil(*radio, [&radio] { return radio->IsClosed(); }));
+	CHECK(test::UpdateUntil(*radio, [&radio] { return radio->IsClosed(); }));
 	radio.reset();
 	const std::vector<std::filesystem::path> files = FilesIn(folder.Path());
 	CHECK_EQUAL(files.size(), 1u);

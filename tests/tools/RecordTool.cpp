@@ -1,16 +1,26 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
-// Records a known signal with a RecordingWriter, for the tests that kill it, fill its disk or need a large file:
+// Records with ImSDR's own classes, for tests/test_recording.py.
+//
+// A known signal with a RecordingWriter, for the tests that kill it, fill its disk or need a large file:
 // imsdr_record_tool record folder=<path> format=sigmf|wav rate=<Hz> seconds=<n> fast=0|1 segment=<samples>
 // Sample g of the signal, counting the skipped ones, holds g: I = g & 0xFFFF and Q = g >> 16, as 16-bit numbers.
 // In real time, unless fast=1: then as fast as the disk takes it. With segment=N, 1000 samples are skipped after
 // every N, and a capture segment begins. Prints "file <name>" once the file is open, and at the end
 // "end <state> <bytes> <lost samples> <error>".
+//
+// What the player plays, with the baseband recorder:
+// imsdr_record_tool copy file=<.sigmf-meta> folder=<path> format=native|ci16|cf32 decimation=<n>
 #include "base/Paths.hpp"
 #include "modules/RecordingWriter.hpp"
+#include "modules/recorder/BasebandRecorder.hpp"
+#include "modules/sources/player/PlayerSource.hpp"
+#include "support/TestContext.hpp"
+#include "support/UpdateUntil.hpp"
 #include "tools/Tool.hpp"
 
 #include <cstdio>
+#include <stdexcept>
 #include <thread>
 #include <vector>
 
@@ -114,7 +124,54 @@ static void Record(const tools::Arguments& arguments)
 		static_cast<unsigned long long>(status.lostSamples), status.error.CString());
 }
 
-static const tools::Routines kRecordToolRoutines = {{"record", Record}};
+static modules::BasebandFormat BasebandFormatNamed(std::string_view name)
+{
+	using enum modules::BasebandFormat;
+	for (const auto& [format, formatName] : {std::pair{Native, "native"}, {Ci16, "ci16"}, {Cf32, "cf32"}})
+		if (name == formatName)
+			return format;
+	throw std::runtime_error("no such format: " + std::string(name));
+}
+
+static void Copy(const tools::Arguments& arguments)
+{
+	using modules::SourceState;
+	modules::PlayerSource player;
+	player.SetSettings({
+		.file = base::PathFromUtf8(arguments.Text("file")),
+		.decimation = arguments.Integer("decimation"),
+		.loop = false,
+	});
+	const auto hasState = [&player](SourceState state)
+	{
+		return test::UpdateUntil(player, [&player, state] { return player.GetStatus().state == state; });
+	};
+	if (!hasState(SourceState::Stopped))
+		throw std::runtime_error("can't open the file");
+
+	test::TestContext app;
+	modules::BasebandRecorder recorder(app.context);
+	recorder.SetSettings({
+		.format = BasebandFormatNamed(arguments.Text("format")),
+		.recordingFolder = base::PathFromUtf8(arguments.Text("folder")),
+		.recordingName = "copy",
+	});
+	recorder.SetInput(&player);
+	// Armed, so that it gets the first sample
+	recorder.SetRecording(true);
+	player.Start();
+	if (!hasState(SourceState::Stopped))
+		throw std::runtime_error("the file doesn't end");
+	recorder.Close();
+	player.Close();
+	if (!test::UpdateUntil(recorder, [&recorder] { return recorder.IsClosed(); }) ||
+		!test::UpdateUntil(player, [&player] { return player.IsClosed(); }))
+		throw std::runtime_error("the recording isn't finished");
+	if (recorder.Health().gaps > 0)
+		throw std::runtime_error("samples were lost");
+}
+
+static const tools::Routines kRecordToolRoutines = {{"copy", Copy}, {"record", Record}};
 
 int main(int argc, char** argv)
 {

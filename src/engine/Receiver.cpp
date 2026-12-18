@@ -33,10 +33,12 @@ static void UpdateClosing(std::vector<std::unique_ptr<Module>>& modules)
 }
 
 Receiver::Receiver(const modules::ModuleRegistry& registry, modules::ModuleContext context, SourceId source)
-	: _registry(registry), _context(std::move(context)), _sourceId(std::move(source)), _source(CreateSource(_sourceId))
+	: _registry(registry), _context(std::move(context)), _sourceId(std::move(source)), _source(CreateSource(_sourceId)),
+	  _recorder(_context), _selected(_source.get())
 {
 	if (!_source)
 		throw std::invalid_argument(std::format("There is no source of the type {}", _sourceId.typeId));
+	_recorder.SetInput(_source.get());
 	if (IsSdr())
 		Tune(_tunerFrequency);
 }
@@ -81,6 +83,9 @@ void Receiver::SelectSource(const SourceId& id)
 	}
 	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _demodulators)
 		demodulator->SetInput(&next->DspStream());
+	_recorder.SetInput(next.get());
+	if (_selected == _source.get())
+		_selected = next.get();
 	_source->Close();
 	_closingSources.push_back(std::move(_source));
 	_source = std::move(next);
@@ -204,7 +209,7 @@ modules::IDemodulator* Receiver::AddDemodulator(std::string_view typeId)
 		tunable->SetCenter(center, Converter());
 	}
 	demodulator.SetInput(&_source->DspStream());
-	_selectedDemodulator = &demodulator;
+	_selected = &demodulator;
 	return &demodulator;
 }
 
@@ -216,27 +221,34 @@ void Receiver::RemoveDemodulator(modules::IDemodulator& demodulator)
 	demodulator.Close();
 	_closingDemodulators.push_back(std::move(*found));
 	_demodulators.erase(found);
-	if (_selectedDemodulator == &demodulator)
-		_selectedDemodulator = _demodulators.empty() ? nullptr : _demodulators.back().get();
+	if (_selected != &demodulator)
+		return;
+	_selected = _source.get();
+	if (!_demodulators.empty())
+		_selected = _demodulators.back().get();
 }
 
 void Receiver::Select(const modules::IModule& module)
 {
 	if (_isClosing)
 		return;
+	if (modules::IDemodulator* const demodulator = FindDemodulator(module))
+		_selected = demodulator;
+	else if (&module == _source.get())
+		_selected = _source.get();
+	else if (&module == &_recorder)
+		_selected = &_recorder;
+}
+
+modules::IDemodulator* Receiver::SelectedDemodulator() { return FindDemodulator(*_selected); }
+
+modules::IDemodulator* Receiver::FindDemodulator(const modules::IModule& module) const
+{
 	const auto found = std::ranges::find_if(_demodulators, [&module](const auto& demodulator)
 	{
 		return demodulator.get() == &module;
 	});
-	if (found != _demodulators.end())
-		_selectedDemodulator = found->get();
-	else if (&module == _source.get())
-		_selectedDemodulator = nullptr;
-}
-
-bool Receiver::IsSelected(const modules::IModule& module) const
-{
-	return _selectedDemodulator != nullptr ? &module == _selectedDemodulator : &module == _source.get();
+	return found != _demodulators.end() ? found->get() : nullptr;
 }
 
 modules::FrequencyRange Receiver::CenterRange(const modules::ITunable& tunable) const
@@ -297,7 +309,7 @@ void Receiver::KeepBandsInsideSpan()
 
 float Receiver::BufferFill() const
 {
-	float highest = SourceHealth().fill;
+	float highest = std::max(SourceHealth().fill, _recorder.Health().fill);
 	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _demodulators)
 		highest = std::max(highest, demodulator->Health().fill);
 	return highest;
@@ -305,7 +317,7 @@ float Receiver::BufferFill() const
 
 uint32_t Receiver::DroppedCount() const
 {
-	uint32_t count = SourceHealth().gaps;
+	uint32_t count = SourceHealth().gaps + _recorder.Health().gaps;
 	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _demodulators)
 		count += demodulator->Health().gaps;
 	return count;
@@ -331,6 +343,7 @@ void Receiver::Update()
 
 	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _demodulators)
 		demodulator->Update();
+	_recorder.Update();
 	KeepBandsInsideSpan();
 
 	UpdateClosing(_closingSources);
@@ -346,13 +359,14 @@ void Receiver::Close()
 	_source->Close();
 	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _demodulators)
 		demodulator->Close();
+	_recorder.Close();
 }
 
 bool Receiver::IsClosed() const
 {
 	const auto isClosed = [](const auto& module) { return module->IsClosed(); };
 	return _isClosing && _source->IsClosed() && std::ranges::all_of(_demodulators, isClosed) &&
-		_closingSources.empty() && _closingDemodulators.empty();
+		_recorder.IsClosed() && _closingSources.empty() && _closingDemodulators.empty();
 }
 
 } // namespace engine

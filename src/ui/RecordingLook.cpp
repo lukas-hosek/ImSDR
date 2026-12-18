@@ -2,21 +2,10 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "ui/RecordingLook.hpp"
 
-#include <algorithm>
-#include <cmath>
-#include <format>
 #include <imgui_bevel/Icons.hpp>
 
 namespace ui
 {
-
-std::string RecordingTimeText(double seconds)
-{
-	const int64_t whole = static_cast<int64_t>(std::floor(std::max(seconds, 0.0)));
-	if (whole < 3600)
-		return std::format("{:02}:{:02}", whole / 60, whole % 60);
-	return std::format("{}:{:02}:{:02}", whole / 3600, whole / 60 % 60, whole % 60);
-}
 
 static void DrawArmedRecordIcon(ImDrawList* draw, const ImRect& key, ImU32)
 {

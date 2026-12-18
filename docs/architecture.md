@@ -107,7 +107,7 @@ Measured on the development PC (Ryzen 9 9950X3D), with a timer in place of a rea
 | Decoder | 1 s | 160 MB |
 | Radio, spectrum | 0.25 s each | 40 MB each |
 
-- The long reserve for a slow disk comes after the recorder: a buffer of 4 s in the format that is written. That is 160 MB for the raw full span at 20 MS/s, but only 64 MB for a 4 MHz slice in ci16. It exists only while recording.
+- The long reserve for a slow disk comes after the recorder: a buffer of 4 s in the format that is written. That is 160 MB for the raw full span at 20 MS/s, but only 64 MB for a 4 MHz slice in ci16. It exists only while recording, except for 8 MB that the first samples need.
 - The producer reads a list of queues that never changes. To add or remove a consumer, the main thread puts a new list in its place, and frees the old one when the producer can't be using it any more. So the producer needs no lock.
 - A source is destroyed only after all its blocks are back in the pool.
 
@@ -166,7 +166,7 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 
 ## Recording
 
-- **Native tag**: bytes are written verbatim, except with a mirroring converter (see below). ci16 and cf32 are optional.
+- **Native tag**: bytes are written verbatim, except with a mirroring converter (see below). ci16 and cf32 are optional, for programs that can't read the native type.
 - **cf32 tag** (decimated or slice): ci16 by default, with ±1.0 at ±16384. cf32 when the effective bits exceed about 14, or when the user picks it.
 - No dither and no noise shaping: the signal's own noise is well above one ci16 step.
 - **SDR lock:** a module can ask for it while it records, because an interruption would ruin data such as HRPT. The SDR's tuning, sample rate, decimation, baseband filter and PPM correction are then locked, and so are all converter settings. The baseband recorder uses it in Full and Slice mode, and later decoders will. Radio doesn't: a short pop in the audio does no harm.
@@ -184,7 +184,7 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 - Baseband format: SigMF. FLAC and WAV/RF64 are optional extras.
 - Audio format: WAV first, 16-bit at 48 kHz, as RF64 beyond 4 GB. FLAC comes later and is then the default. The file is always stereo, because a radio can change between WFM and a mono mode while it records. It holds the audio before the volume, with 1.0 at full scale.
 - A radio can leave out everything while its squelch is closed. It stays one file, so the times of the single transmissions are lost. Each transmission keeps its fade-out, so it doesn't end with a click.
-- Only standard SigMF fields, no extension of our own. `core:frequency` is the RF centre, so the player needs no converter. Converter, gain and processing go into `core:description` as readable text.
+- Only standard SigMF fields, no extension of our own. `core:frequency` is the RF centre, so the player needs no converter. Device, gain, converter and processing go into `core:description` as readable text, as they are when the file begins.
 - Every recording is upright. With a mirroring converter, the recorder swaps I and Q of raw samples as it writes them.
 - Removing a module, stopping or quitting always flushes, writes the header or trailer, and closes the file.
 

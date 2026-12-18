@@ -32,6 +32,7 @@ struct SidePanelTester
 	bevel::KeyGroup addKey{"add", {{.label = {}, .icon = bevel::icons::DrawPlus}}};
 	bool isFolded = false;
 	float height = 800;
+	bool isLastAtBottom = false;
 	int addClicks = 0;
 	float right = 0;
 	test::ImGuiTester gui{[this]
@@ -43,6 +44,8 @@ struct SidePanelTester
 				++addClicks;
 			for (size_t index = 0; index < windows.size(); ++index)
 			{
+				if (isLastAtBottom && index + 1 == windows.size())
+					panel.AlignRestToBottom();
 				windowTops[index] = ImGui::GetCursorScreenPos();
 				if (windows[index].Begin(std::format("WINDOW {}", index).c_str(), "summary", isOpen[index]))
 				{
@@ -133,6 +136,49 @@ TEST(SidePanelScrollsWhenItIsOverfull)
 	CHECK_EQUAL(test::ImGuiTester::ColorAt(tester.Scrollbar(250)), background);
 }
 
+TEST(SidePanelHasItsLastWindowAtTheBottom)
+{
+	SidePanelTester tester;
+	tester.height = 680;
+	const float bottom = SidePanelTester::kOrigin.y + tester.height;
+	const ImU32 background = test::ImGuiTester::ColorAt({500, 250});
+	const float height = tester.windowBottoms[2] - tester.windowTops[2].y;
+	tester.isLastAtBottom = true;
+	tester.gui.Frame();
+	tester.gui.Frame();
+	CHECK_EQUAL(tester.windowBottoms[2], bottom);
+	CHECK_EQUAL(tester.windowBottoms[2] - tester.windowTops[2].y, height);
+	const float room = (tester.windowBottoms[1] + tester.windowTops[2].y) / 2;
+	CHECK(tester.windowTops[2].y - tester.windowBottoms[1] > 50);
+	// It stays there when it is folded and opened. The column has room enough, so no scrollbar flashes meanwhile.
+	for (const bool isOpen : {false, true})
+	{
+		tester.gui.MoveTo(tester.Chevron(2));
+		tester.gui.Press();
+		tester.gui.Release();
+		CHECK_EQUAL(tester.isOpen[2], isOpen);
+		for (int frame = 0; frame < 3; ++frame)
+		{
+			const ImVec2 besideIt = tester.Scrollbar(room - SidePanelTester::kOrigin.y);
+			CHECK_EQUAL(test::ImGuiTester::ColorAt(besideIt), background);
+			tester.gui.Frame();
+		}
+		CHECK_EQUAL(tester.windowBottoms[2], bottom);
+	}
+	CHECK_EQUAL(tester.windowBottoms[2] - tester.windowTops[2].y, height);
+
+	// In a full column it follows the others, and scrolls with them
+	tester.height = 300;
+	tester.gui.Frame();
+	tester.gui.Frame();
+	CHECK_EQUAL(tester.windowTops[2].y, tester.windowBottoms[1] + 8);
+	tester.gui.MoveTo(tester.Scrollbar(150));
+	tester.gui.Wheel(-20);
+	tester.gui.Frame();
+	CHECK_EQUAL(tester.windowBottoms[2], SidePanelTester::kOrigin.y + 300);
+	CHECK_EQUAL(tester.windowTops[2].y, tester.windowBottoms[1] + 8);
+}
+
 struct RailTester
 {
 	static constexpr ImVec2 kOrigin = {10, 10};
@@ -142,19 +188,25 @@ struct RailTester
 		{{.label = {}, .icon = bevel::icons::DrawPlus}, {.label = {}, .icon = bevel::icons::DrawPlus, .badge = "1"},
 			{.label = {}, .icon = bevel::icons::DrawPlus, .badge = "2"}}};
 	bevel::KeyGroup addKey{"add", {{.label = {}, .icon = bevel::icons::DrawPlus}}};
+	bevel::KeyGroup lastKey{"last", {{.label = {}, .icon = bevel::icons::DrawPlus}}};
+	bool hasLastKey = false;
+	float height = 400;
 	bool isFolded = true;
 	int clicked = -1;
+	int lastClicks = 0;
 	int addClicks = 0;
 	ImVec2 size;
 	test::ImGuiTester gui{[this]
 	{
 		ImGui::SetCursorScreenPos(kOrigin);
-		rail.Begin(400, isFolded);
+		rail.Begin(height, isFolded);
 		const int key = rail.Keys(keys, 1u << 1);
 		if (key >= 0)
 			clicked = key;
 		if (rail.Keys(addKey) == 0)
 			++addClicks;
+		if (hasLastKey && rail.KeysAtBottom(lastKey) == 0)
+			++lastClicks;
 		rail.End();
 		size = ImGui::GetItemRectSize();
 	}};
@@ -188,4 +240,27 @@ TEST(RailStacksItsKeys)
 		tester.gui.Click(found[0]);
 		CHECK(!tester.isFolded);
 	}
+}
+
+TEST(RailHasAKeyAtTheBottom)
+{
+	RailTester tester;
+	tester.hasLastKey = true;
+	for (bevel::KeyGroup* const keys : {&tester.keys, &tester.addKey, &tester.lastKey})
+		keys->SetVertical(true);
+	tester.gui.Frame();
+	const float middle = RailTester::kOrigin.x + bevel::Rail::Width() / 2;
+	std::vector<ImVec2> found = tester.gui.FindControls({middle, 12}, {middle, 410});
+	CHECK_EQUAL(found.size(), 6u);
+	// As far from the bottom as the first key is from the top
+	const float bottom = RailTester::kOrigin.y + tester.height;
+	CHECK_NEAR(bottom - found.at(5).y, found.at(0).y - RailTester::kOrigin.y, 1);
+	tester.gui.Click(found.at(5));
+	CHECK_EQUAL(tester.lastClicks, 1);
+
+	// In a rail too short for all of them, the keys never lie on top of each other
+	tester.height = 100;
+	tester.gui.Frame();
+	const float addKeyBottom = tester.addKey.KeyRect(0).Max.y;
+	CHECK(tester.lastKey.KeyRect(0).Min.y > addKeyBottom);
 }

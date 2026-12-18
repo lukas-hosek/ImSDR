@@ -2,7 +2,7 @@
 
 How ImSDR v1 gets built, on the branch `impl`. The design is in [architecture.md](architecture.md), [interfaces.md](interfaces.md) and on the [canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG). This file only has the order of the work, the checks and the progress. It is deleted when v1 is done.
 
-**Progress:** 27 of 36 steps done. Next step: 6.3.
+**Progress:** 28 of 36 steps done. Next step: 6.4.
 
 ## Rules for the work
 
@@ -111,7 +111,7 @@ At the end, a file plays with a live spectrum and waterfall.
   *Check:* a slow disk, a full disk (small `tmpfs`), a missing folder, a kill in the middle; files stay readable; RF64 beyond 4 GB.
 - [x] **6.2 Radio recording.** REC key in all its states, recording only while the squelch is open (plates J, R).
   *Check:* every row of the event table in `interfaces.md`.
-- [ ] **6.3 Baseband recorder, Full.** Native bytes or ci16, mirrored sources, capture segments.
+- [x] **6.3 Baseband recorder, Full.** Native bytes or ci16, mirrored sources, capture segments.
   *Check:* a file copied through player and recorder is byte-identical; the metadata validates against the SigMF schema.
 - [ ] **6.4 Baseband recorder, Slice.** Slice extraction, tuning, drawing (plate E).
   *Check:* a slice of the generated band plays back in ImSDR with the same signals at the same RF.
@@ -231,6 +231,13 @@ Made while planning, where the canvas leaves something open:
 | A radio's file begins with the press of REC, also while its squelch is closed | It shows as recording at once, and there is one file per press, as the canvas says |
 | REC's red, #e5484d, is the same in every theme | The plates hard-code it, as they do for the rail's dot |
 | An open radio's header shows "armed", the time or the error, where a folded one has its summary | The plates show the recording only in a folded header, so an open radio said nothing about it but REC's look. A row in the body, as the recorder has, would take room in every radio. |
+| The Baseband window's first row also says "armed" or the error, where the plate has the size, and its open header says neither | The row shows the recording already; the time would stand there twice |
+| The row keeps the time and size of the last recording until the next press | It tells what was just recorded |
+| The recorder's Format list leaves out what would be the same: native for a decimated stream, and ci16 or cf32 where that is native | Plate and notes only show "native (ci8)" |
+| The recorder's default name is `{time}_{freq}_{rate}`, as "0930_98000k_8M" | As the canvas's example; the date is in the metadata |
+| The Disk meter turns amber when less than 5 minutes are left | The canvas doesn't say when it gets short |
+| A retuned block begins a new capture segment | The SDR lock will make it impossible; until then, a wrong frequency in the metadata would be worse |
+| A new run always ends the recorder's file, also when only the sample rate changed | A SigMF file has one sample rate |
 
 ## Checks for the user
 

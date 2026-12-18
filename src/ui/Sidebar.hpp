@@ -13,13 +13,15 @@
 #include <imgui_bevel/SidePanel.hpp>
 #include <imgui_bevel/Splitter.hpp>
 #include <memory>
+#include <span>
 #include <vector>
 
 namespace ui
 {
 
 // The column of windows with the settings of the modules: first the active source, then the demodulators, which can be
-// added and removed there. Folded, it is a rail of keys that fly the windows out.
+// added and removed there, and at the bottom the baseband recorder. Folded, it is a rail of keys that fly the windows
+// out.
 class Sidebar final
 {
 public:
@@ -35,12 +37,19 @@ private:
 	void FollowModules();
 	void RenderColumn(float height, const ImRect& popoverArea);
 	void RenderRail(float height, const ImRect& popoverArea);
+	// One for each window, which it flies out
+	void RenderRailKeys(bevel::KeyGroup& keys, std::span<ModuleWindow* const> windows, bool isAtBottom,
+		const ImRect& popoverArea);
 	// The kinds of demodulator, to add one. anchor is the key that opened it.
 	void RenderAddList(const ImRect& area, ImVec2 anchor);
+	// Null if its kind has no panel
+	[[nodiscard]] std::unique_ptr<ModuleWindow> MakeWindow(modules::IModule& module, int number = 0) const;
+	// In the column. A click on its header selects the module.
+	ModuleWindowClicks RenderWindow(ModuleWindow& window, const ImRect& popoverArea);
 	// Its window goes first, as it refers to the module
 	void Remove(const ModuleWindow& window);
-	// The source's window, if it has one, then those of the demodulators
-	[[nodiscard]] std::vector<ModuleWindow*> Windows() const;
+	// All but the recorder's, which stands apart: the source's window, if it has one, then those of the demodulators
+	[[nodiscard]] std::vector<ModuleWindow*> UpperWindows() const;
 
 	const modules::ModuleRegistry& _registry;
 	const modules::PanelRegistry& _panels;
@@ -48,6 +57,7 @@ private:
 	engine::Receiver& _receiver;
 	std::unique_ptr<ModuleWindow> _sourceWindow;
 	std::vector<std::unique_ptr<ModuleWindow>> _demodulatorWindows; // in the order of the demodulators
+	const std::unique_ptr<ModuleWindow> _recorderWindow;
 	const ModuleWindow* _addedWindow = nullptr; // scrolled into view once
 	ModuleWindow* _flownOutWindow = nullptr; // beside the rail
 
@@ -57,8 +67,9 @@ private:
 	bevel::KeyGroup _addKey; // in the heading over the demodulators
 	bevel::Splitter _splitter{"splitter", bevel::SplitAxis::Vertical};
 	bevel::Rail _rail{"rail"};
-	bevel::KeyGroup _railWindowKeys{"windows", {}}; // one for each window
+	bevel::KeyGroup _railWindowKeys{"windows", {}}; // one for each window above the plus key
 	bevel::KeyGroup _railAddKey;
+	bevel::KeyGroup _railRecorderKey{"recorder", {}};
 	bevel::Popover _addList;
 };
 

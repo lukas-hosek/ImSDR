@@ -73,6 +73,17 @@ static void ConvertToCi16(const Arguments& arguments)
 	});
 }
 
+static void SwapIq(const Arguments& arguments)
+{
+	const dsp::SampleFormat format = static_cast<dsp::SampleFormat>(arguments.Integer("format"));
+	ForEachBlock<std::byte>(arguments, [&](std::span<const std::byte> bytes)
+	{
+		std::vector<std::byte> swapped(bytes.size());
+		dsp::SwapIq(bytes, format, swapped);
+		WriteBlock<std::byte>(swapped);
+	});
+}
+
 static void RemoveDc(const Arguments& arguments)
 {
 	dsp::DcBlock dcBlock(arguments.Number("rate"));
@@ -441,6 +452,7 @@ static const Routines kRoutines = {
 	{"convert", Convert},
 	{"convert_to_ci16", ConvertToCi16},
 	{"copy", Copy},
+	{"swap_iq", SwapIq},
 	{"dc_block", RemoveDc},
 	{"automatic_gain", ControlGain},
 	{"blank_noise", BlankNoise},

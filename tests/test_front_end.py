@@ -43,6 +43,16 @@ def test_conversion_to_ci16(run_dsp, full_scale, block):
 	assert np.array_equal(result, expected)
 
 
+@pytest.mark.parametrize("data_type", sigmf.DATA_TYPES)
+@pytest.mark.parametrize("block", [8000, 56])
+def test_swapped_bytes(run_dsp, data_type, block):
+	"""For a file, samples are turned upright in their own format"""
+	raw = sigmf.to_bytes(0.5 * noise(1003), data_type)
+	format_number = list(sigmf.DATA_TYPES).index(data_type)
+	result = run_dsp("swap_iq", np.frombuffer(raw, np.uint8), np.uint8, format=format_number, block=block)
+	assert result.tobytes() == front_end.swap_iq(raw, sigmf.DATA_TYPES[data_type])
+
+
 def test_broken_floats_are_dropped(run_dsp):
 	"""They would stay in some of the filters forever"""
 	samples = np.array([1, np.nan, 2j, complex(np.inf, 1), 3, complex(1, -np.inf), 1e30, 4], np.complex64)

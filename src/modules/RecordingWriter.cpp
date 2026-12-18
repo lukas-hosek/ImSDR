@@ -18,7 +18,6 @@ namespace modules
 using namespace std::chrono_literals;
 
 constexpr double kBufferSeconds = 4;
-// They always exist, so that the first samples of a file have room before the disk thread has made the rest
 constexpr size_t kPermanentPieces = 4;
 constexpr size_t kSmallestPieceBytes = size_t{64} << 10;
 constexpr size_t kLargestPieceBytes = size_t{4} << 20;
@@ -45,17 +44,16 @@ void RecordingWriter::Mark::Add(const Mark& later)
 	}
 }
 
-RecordingWriter::RecordingWriter(std::string threadName, io::RecordingFileOpener openFile)
+RecordingWriter::RecordingWriter(std::string threadName, io::RecordingFileOpener openFile, size_t permanentBytes)
 	: _threadName(std::move(threadName)), _openFile(openFile)
 {
 	for (size_t i = 0; i < kPermanentPieces; ++i)
 	{
 		auto piece = std::make_unique<Piece>();
-		piece->bytes = std::make_unique<std::byte[]>(kSmallestPieceBytes);
-		piece->capacity = kSmallestPieceBytes;
+		piece->capacity = permanentBytes / kPermanentPieces;
+		piece->bytes = std::make_unique<std::byte[]>(piece->capacity);
 		piece->isPermanent = true;
 		static_cast<void>(_toProcessing.TryPush(piece.get()));
-		_disk.bufferBytes += piece->capacity;
 		_pieces.push_back(std::move(piece));
 	}
 	_thread = std::jthread([this] { RunDiskThread(); });
@@ -65,6 +63,14 @@ RecordingWriter::~RecordingWriter()
 {
 	if (!_isCloseRequested)
 		Close();
+}
+
+size_t RecordingWriter::PieceBytes(const RecordingStart& start)
+{
+	const double bytesPerSecond = start.sampleRate * dsp::BytesPerSample(start.format);
+	const size_t pieceBytes =
+		size_t(std::ceil(bytesPerSecond / kPiecesPerSecond / kSmallestPieceBytes)) * kSmallestPieceBytes;
+	return std::clamp(pieceBytes, kSmallestPieceBytes, kLargestPieceBytes);
 }
 
 void RecordingWriter::SetTarget(const RecordingTarget& target)
@@ -78,6 +84,10 @@ void RecordingWriter::BeginFile(const RecordingStart& start)
 	_isFileOpen = true;
 	++_fileNumber;
 	_bytesPerSample = dsp::BytesPerSample(start.format);
+	_pieceBytes = PieceBytes(start);
+	_spareBytes = 0;
+	for (const Piece* const piece : std::span(_spares.data(), _spareCount))
+		_spareBytes += RoomIn(*piece);
 	_gapSamples = 0;
 	_lostSamples.store(0, std::memory_order_relaxed);
 	_gaps.store(0, std::memory_order_relaxed);
@@ -121,15 +131,15 @@ bool RecordingWriter::Write(std::span<const std::byte> samples)
 	while (!samples.empty())
 	{
 		// Can't fail, as Reserve() has made sure
-		if (!_current || _current->used == _current->capacity || _pendingMark.kind != Mark::Kind::None)
+		if (!_current || RoomIn(*_current) == 0 || _pendingMark.kind != Mark::Kind::None)
 			Advance();
-		const size_t count = std::min(samples.size(), _current->capacity - _current->used);
+		const size_t count = std::min(samples.size(), RoomIn(*_current));
 		std::memcpy(_current->bytes.get() + _current->used, samples.data(), count);
 		_current->used += count;
 		samples = samples.subspan(count);
 	}
 	// A full piece goes at once, so that the disk thread is never later than it has to be
-	if (_current && _current->used == _current->capacity)
+	if (_current && RoomIn(*_current) == 0)
 		Advance();
 	return true;
 }
@@ -169,7 +179,7 @@ RecordingWriter::Piece* RecordingWriter::TakeSpare()
 	if (_spareCount > 0)
 	{
 		Piece* const piece = _spares[--_spareCount];
-		_spareBytes -= piece->capacity;
+		_spareBytes -= RoomIn(*piece);
 		return piece;
 	}
 	return _toProcessing.TryPop().value_or(nullptr);
@@ -179,16 +189,21 @@ RecordingWriter::Piece* RecordingWriter::TakeSpare()
 bool RecordingWriter::Reserve(size_t byteCount)
 {
 	const bool canUseCurrent = _current && _pendingMark.kind == Mark::Kind::None;
-	const size_t roomInCurrent = canUseCurrent ? _current->capacity - _current->used : 0;
+	const size_t roomInCurrent = canUseCurrent ? RoomIn(*_current) : 0;
 	while (roomInCurrent + _spareBytes < byteCount)
 	{
 		const std::optional<Piece*> piece = _toProcessing.TryPop();
 		if (!piece)
 			return false;
-		_spares[_spareCount++] = *piece;
-		_spareBytes += (*piece)->capacity;
+		AddSpare(*piece);
 	}
 	return true;
+}
+
+void RecordingWriter::AddSpare(Piece* piece)
+{
+	_spares[_spareCount++] = piece;
+	_spareBytes += RoomIn(*piece);
 }
 
 void RecordingWriter::Send(Piece* piece)
@@ -206,8 +221,7 @@ void RecordingWriter::ReturnSpares()
 		const std::optional<Piece*> piece = _toProcessing.TryPop();
 		if (!piece)
 			break;
-		_spares[_spareCount++] = *piece;
-		_spareBytes += (*piece)->capacity;
+		AddSpare(*piece);
 	}
 	size_t keptCount = 0;
 	for (Piece* const piece : std::span(_spares.data(), _spareCount))
@@ -216,7 +230,7 @@ void RecordingWriter::ReturnSpares()
 			_spares[keptCount++] = piece;
 		else
 		{
-			_spareBytes -= piece->capacity;
+			_spareBytes -= RoomIn(*piece);
 			Send(piece);
 		}
 	}
@@ -378,21 +392,26 @@ void RecordingWriter::BeginDiskFile(const Mark& mark)
 
 void RecordingWriter::AllocatePieces(const RecordingStart& start)
 {
+	_diskPieceBytes = PieceBytes(start);
 	const double bytesPerSecond = start.sampleRate * _diskBytesPerSample;
-	const size_t pieceBytes = std::clamp(
-		size_t(std::ceil(bytesPerSecond / kPiecesPerSecond / kSmallestPieceBytes)) * kSmallestPieceBytes,
-		kSmallestPieceBytes, kLargestPieceBytes);
-	const size_t wanted = size_t(std::ceil(kBufferSeconds * bytesPerSecond / double(pieceBytes)));
+	const size_t wanted = size_t(std::ceil(kBufferSeconds * bytesPerSecond / double(_diskPieceBytes)));
 	for (size_t i = _pieces.size(); i < std::min(kPermanentPieces + wanted, kMaxPieces); ++i)
 	{
 		auto piece = std::make_unique<Piece>();
 		// Filled with zeros here, so that the processing thread never waits for the system to provide the memory
-		piece->bytes = std::make_unique<std::byte[]>(pieceBytes);
-		piece->capacity = pieceBytes;
+		piece->bytes = std::make_unique<std::byte[]>(_diskPieceBytes);
+		piece->capacity = _diskPieceBytes;
 		static_cast<void>(_toProcessing.TryPush(piece.get()));
-		_disk.bufferBytes += piece->capacity;
 		_pieces.push_back(std::move(piece));
 	}
+	MeasureBuffer();
+}
+
+void RecordingWriter::MeasureBuffer()
+{
+	_disk.bufferBytes = 0;
+	for (const std::unique_ptr<Piece>& piece : _pieces)
+		_disk.bufferBytes += std::min(piece->capacity, _diskPieceBytes);
 }
 
 void RecordingWriter::BeginDiskSegment(const RecordingStart& start)
@@ -464,14 +483,14 @@ void RecordingWriter::Recycle(Piece& piece)
 	piece.mark = {};
 	piece.endsFile = false;
 	// Once the processing thread has ended its file, the pieces made for it are freed as they come back. Those that it
-	// returns arrive after the end of the file, so the next file can't keep them.
-	if (piece.isPermanent || (_isFileActive && _openFileNumber.load() != 0))
+	// returns arrive after the end of the file, so the next file, which may need other sizes, can't keep them.
+	if (piece.isPermanent || _openFileNumber.load() == _disk.fileNumber)
 	{
 		static_cast<void>(_toProcessing.TryPush(&piece));
 		return;
 	}
-	_disk.bufferBytes -= piece.capacity;
 	std::erase_if(_pieces, [&piece](const std::unique_ptr<Piece>& owned) { return owned.get() == &piece; });
+	MeasureBuffer();
 }
 
 } // namespace modules

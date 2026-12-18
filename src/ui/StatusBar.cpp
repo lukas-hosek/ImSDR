@@ -107,6 +107,7 @@ void StatusBar::RenderHealthTooltip(const engine::Receiver& receiver, const dsp:
 	std::vector<ModuleHealth> rows{{receiver.Source().Label(), receiver.SourceHealth()}};
 	for (const std::unique_ptr<modules::IDemodulator>& demodulator : receiver.Demodulators())
 		rows.push_back({demodulator->Label(), demodulator->Health()});
+	rows.push_back({receiver.Recorder().Label(), receiver.Recorder().Health()});
 	_healthTooltip.Render(tooltipArea, anchor, rows, spectrum);
 }
 

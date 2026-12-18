@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #pragma once
 
+#include <array>
 #include <complex>
 #include <cstddef>
 #include <cstdint>
@@ -194,5 +195,44 @@ inline void FlushTinyNumbersToZero()
 	_MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON);
 	_MM_SET_DENORMALS_ZERO_MODE(_MM_DENORMALS_ZERO_ON);
 }
+
+// 32 bytes that are moved as they are, such as samples in the format of a receiver
+class Bytes32 final
+{
+public:
+	static constexpr size_t kSize = 32;
+
+	// No alignment needed
+	static Bytes32 Load(const std::byte* source)
+	{
+		return Bytes32(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(source)));
+	}
+	void Store(std::byte* destination) const
+	{
+		_mm256_storeu_si256(reinterpret_cast<__m256i*>(destination), _value);
+	}
+
+	// Exchanges the neighbours in each pair of fields, such as I and Q. A field has 1, 2 or 4 bytes.
+	template <size_t FieldBytes>
+	Bytes32 SwapNeighbours() const
+	{
+		static_assert(FieldBytes == 1 || FieldBytes == 2 || FieldBytes == 4);
+		// Each byte comes from the place that differs in the bit of the field's size, which is always in its own half
+		alignas(32) static constexpr std::array<uint8_t, kSize> kPlaces = []
+		{
+			std::array<uint8_t, kSize> places;
+			for (size_t i = 0; i < kSize; ++i)
+				places[i] = static_cast<uint8_t>((i % 16) ^ FieldBytes);
+			return places;
+		}();
+		return Bytes32(
+			_mm256_shuffle_epi8(_value, _mm256_load_si256(reinterpret_cast<const __m256i*>(kPlaces.data()))));
+	}
+
+private:
+	explicit Bytes32(__m256i value) : _value(value) {}
+
+	__m256i _value;
+};
 
 } // namespace base

@@ -32,16 +32,27 @@ SourcePipeline::SourcePipeline(std::string name)
 	_frontEndThread.SetInput(&_rawStream, kRawQueueDepth);
 }
 
+static dsp::StreamInfo DspStreamInfo(const dsp::StreamInfo& raw, int decimation)
+{
+	dsp::StreamInfo info = raw;
+	info.format = dsp::SampleFormat::Cf32;
+	info.sampleRate = raw.sampleRate / decimation;
+	info.maxBlockSamples = raw.maxBlockSamples / decimation + 1;
+	info.decimation = decimation;
+	// Averaging two samples halves the noise, which is half a bit
+	info.effectiveBits = raw.effectiveBits + 0.5f * std::log2(static_cast<float>(decimation));
+	return info;
+}
+
+dsp::StreamInfo SourcePipeline::RecordStreamInfo(const dsp::StreamInfo& raw, int decimation)
+{
+	return decimation > 1 ? DspStreamInfo(raw, decimation) : raw;
+}
+
 void SourcePipeline::BeginRun(const dsp::StreamInfo& raw, int decimation)
 {
 	assert(CanBeginRun());
-	dsp::StreamInfo dspInfo = raw;
-	dspInfo.format = dsp::SampleFormat::Cf32;
-	dspInfo.sampleRate = raw.sampleRate / decimation;
-	dspInfo.maxBlockSamples = raw.maxBlockSamples / decimation + 1;
-	dspInfo.decimation = decimation;
-	// Averaging two samples halves the noise, which is half a bit
-	dspInfo.effectiveBits = raw.effectiveBits + 0.5f * std::log2(static_cast<float>(decimation));
+	const dsp::StreamInfo dspInfo = DspStreamInfo(raw, decimation);
 
 	const size_t rawBlockSamples = static_cast<size_t>(raw.maxBlockSamples);
 	_memories.push_back(std::make_unique<Memory>(
@@ -55,10 +66,7 @@ void SourcePipeline::BeginRun(const dsp::StreamInfo& raw, int decimation)
 	_rawPool = &memory.raw;
 	_frontEnd.PrepareRun(decimation, memory.dsp);
 	_dspStream.BeginRun(dspInfo, memory.dsp);
-	if (decimation > 1)
-		_recordStream.BeginRun(dspInfo, memory.dsp);
-	else
-		_recordStream.BeginRun(raw, memory.raw);
+	_recordStream.BeginRun(RecordStreamInfo(raw, decimation), decimation > 1 ? memory.dsp : memory.raw);
 	_rawStream.BeginRun(raw, memory.raw);
 	_isRunGoing = true;
 	++_startedRunCount;

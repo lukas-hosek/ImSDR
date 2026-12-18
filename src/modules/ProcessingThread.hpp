@@ -26,6 +26,8 @@ public:
 
 	// The blocks that are already queued come first. Null disconnects.
 	void SetInput(dsp::BlockStream* stream, std::chrono::milliseconds queueDepth);
+	// Until the blocks of the input before the last SetInput() are worked off
+	bool IsChangingInput() const { return _hasChange; }
 	void Wake(); // settings changed
 	void Close(); // finish the queued blocks, then end
 	bool IsClosed() const { return _isClosed; }

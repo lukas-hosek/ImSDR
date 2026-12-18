@@ -4,6 +4,7 @@
 
 #include "modules/ITunable.hpp"
 #include "modules/ModuleRegistry.hpp"
+#include "modules/recorder/BasebandRecorder.hpp"
 
 #include <compare>
 #include <cstdint>
@@ -69,11 +70,16 @@ public:
 	// What it has begun is finished in the background
 	void RemoveDemodulator(modules::IDemodulator& demodulator);
 	std::span<const std::unique_ptr<modules::IDemodulator>> Demodulators() const { return _demodulators; }
-	// The selected module is either the active source or a demodulator. A new demodulator is selected; when the
+	// Records what the active source receives
+	modules::BasebandRecorder& Recorder() { return _recorder; }
+	const modules::BasebandRecorder& Recorder() const { return _recorder; }
+
+	// The selected module is the active source, a demodulator or the recorder. A new demodulator is selected; when the
 	// selected one is removed, the last one that is left is, or the source.
 	void Select(const modules::IModule& module);
-	bool IsSelected(const modules::IModule& module) const;
-	modules::IDemodulator* SelectedDemodulator() { return _selectedDemodulator; } // null while the source is selected
+	bool IsSelected(const modules::IModule& module) const { return &module == _selected; }
+	modules::IModule& Selected() { return *_selected; }
+	modules::IDemodulator* SelectedDemodulator(); // null while another module is selected
 
 	bool HasSpan() const { return _source->SampleRate() > 0; } // not without a file
 	// Where the centre of a module's band can be, with the SDR following it
@@ -104,6 +110,7 @@ private:
 	bool IsSdr() const { return _source->AsFileSource() == nullptr; }
 	void Tune(double tunerHz);
 	modules::FrequencyRange Span() const;
+	modules::IDemodulator* FindDemodulator(const modules::IModule& module) const; // null if it isn't one
 	void KeepBandsInsideSpan();
 
 	const modules::ModuleRegistry& _registry;
@@ -123,7 +130,8 @@ private:
 	base::Ref<dsp::StreamReader> _spectrumReader;
 	std::vector<std::unique_ptr<modules::IDemodulator>> _demodulators;
 	std::vector<std::unique_ptr<modules::IDemodulator>> _closingDemodulators;
-	modules::IDemodulator* _selectedDemodulator = nullptr; // null while the source is selected
+	modules::BasebandRecorder _recorder;
+	modules::IModule* _selected; // never null
 };
 
 } // namespace engine

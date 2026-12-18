@@ -25,6 +25,8 @@ public:
 	// A trough of keys below the ones before. They must stand one above the other (KeyGroup::SetVertical). The masks
 	// and the result are those of KeyGroup::Render.
 	int Keys(KeyGroup& keys, uint32_t onMask = 0, uint32_t disabledMask = 0);
+	// The same at the bottom of the rail, for the last trough
+	int KeysAtBottom(KeyGroup& keys, uint32_t onMask = 0, uint32_t disabledMask = 0);
 	void End();
 
 private:

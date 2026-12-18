@@ -32,4 +32,14 @@ void DrawWave(ImDrawList* draw, const ImRect& key, ImU32 color)
 	draw->AddPolyline(points.data(), static_cast<int>(points.size()), color, ImDrawFlags_None, kLineWidth * scale);
 }
 
+void DrawTape(ImDrawList* draw, const ImRect& key, ImU32 color)
+{
+	const float scale = bevel::icons::IconScale(key);
+	const ImVec2 centre = key.GetCenter();
+	const float radius = 2.6f * scale;
+	draw->AddCircle(centre + ImVec2(-3.5f, 0) * scale, radius, color, 0, kLineWidth * scale);
+	draw->AddCircle(centre + ImVec2(3.5f, 0) * scale, radius, color, 0, kLineWidth * scale);
+	draw->AddLine(centre + ImVec2(-3.5f, 2.6f) * scale, centre + ImVec2(3.5f, 2.6f) * scale, color, kLineWidth * scale);
+}
+
 } // namespace modules::icons

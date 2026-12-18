@@ -11,7 +11,7 @@ namespace modules
 
 ProcessingThread::ProcessingThread(IBlockProcessor& processor, std::string name, base::ThreadPriority priority)
 	: _processor(processor), _reader(base::MakeRef<dsp::StreamReader>(std::chrono::milliseconds(0))),
-	  _nextReaders({_reader}), _hasChange(true)
+	  _nextReaders({_reader})
 {
 	_thread = std::jthread([this, name = std::move(name), priority]
 	{

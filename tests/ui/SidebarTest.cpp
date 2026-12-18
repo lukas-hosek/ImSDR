@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "modules/demods/radio/RadioPanel.hpp"
+#include "modules/recorder/BasebandPanel.hpp"
 #include "support/FakePanelHost.hpp"
 #include "support/FakeSource.hpp"
 #include "support/ImGuiTester.hpp"
@@ -56,8 +57,17 @@ static modules::ModuleRegistry MakeSidebarModules(std::set<test::FakeSource*>& f
 	return registry;
 }
 
+static modules::PanelRegistry MakeSidebarPanelsWithRecorder()
+{
+	modules::PanelRegistry panels = MakeSidebarPanels();
+	modules::RegisterBasebandRecorder(panels);
+	return panels;
+}
+
 struct SidebarTester
 {
+	explicit SidebarTester(modules::PanelRegistry panels = MakeSidebarPanels()) : panels(std::move(panels)) {}
+
 	void ClickCog() { gui.Click({kLeft + kColumnWidth - 16, kSourceHeaderY}); }
 	// Down the right edge of the column, where the keys of the headings are, with the controls of open windows
 	std::vector<ImVec2> RightKeys()
@@ -89,7 +99,7 @@ struct SidebarTester
 
 	std::set<test::FakeSource*> fakes;
 	const modules::ModuleRegistry registry = MakeSidebarModules(fakes);
-	const modules::PanelRegistry panels = MakeSidebarPanels();
+	const modules::PanelRegistry panels;
 	test::TestContext app;
 	engine::Receiver receiver{registry, app.context, kFirst};
 	float height = 600;
@@ -170,7 +180,6 @@ TEST(SidebarSelectsByTheHeaders)
 	const ImVec2 sourceHeader(SidebarTester::kLeft + 120, SidebarTester::kSourceHeaderY);
 	tester.gui.Click(sourceHeader);
 	CHECK(receiver.IsSelected(receiver.Source()));
-	CHECK(receiver.SelectedDemodulator() == nullptr);
 	// The radio's header lies below the source's window: the first control that selects it
 	const std::vector<ImVec2> controls = tester.gui.FindControls(
 		{sourceHeader.x, sourceHeader.y + 30}, {sourceHeader.x, sourceHeader.y + 300});
@@ -324,4 +333,61 @@ TEST(SidebarShowsARadioThatIsAddedToAFullColumn)
 	tester.gui.Frame();
 	CHECK(tester.Column().Scroll.y > 0);
 	CHECK_EQUAL(tester.Column().Scroll.y, tester.Column().ScrollMax.y);
+}
+
+TEST(SidebarHasTheRecorderAtTheBottom)
+{
+	SidebarTester tester(MakeSidebarPanelsWithRecorder());
+	engine::Receiver& receiver = tester.receiver;
+	receiver.AddDemodulator(modules::RadioModule::kTypeId);
+	tester.gui.Frame();
+	tester.gui.Frame();
+	const std::string text = tester.gui.ReadText();
+	CHECK(text.find("Volume") < text.find("BASEBAND"));
+	// Its window has a thin shadow line, and nothing below it
+	const float bottom = SidebarTester::kTop + tester.height;
+	const float x = SidebarTester::kLeft + 120;
+	const std::vector<ImVec2> rows = tester.gui.FindControls({x, bottom - 260}, {x, bottom});
+	CHECK(!rows.empty());
+	CHECK(bottom - rows.back().y < 30);
+
+	// Its header selects it, and has REC but no key that removes it
+	std::vector<ImVec2> headers;
+	for (const ImVec2 row : rows)
+	{
+		tester.gui.Click(row);
+		if (receiver.IsSelected(receiver.Recorder()))
+			headers.push_back(row);
+		receiver.Select(receiver.Source());
+		tester.gui.Key(ImGuiKey_Escape);
+	}
+	CHECK_EQUAL(headers.size(), 1u);
+	const float right = SidebarTester::kLeft + SidebarTester::kColumnWidth;
+	const std::vector<ImVec2> keys = tester.gui.FindControls({x, headers.at(0).y}, {right, headers.at(0).y});
+	CHECK_EQUAL(keys.size(), 2u); // the header itself and REC
+	tester.gui.Click(keys.back());
+	CHECK(receiver.Recorder().GetRecordingStatus().state == modules::RecordingStatus::State::Armed);
+	CHECK(tester.gui.ReadText().contains("armed"));
+	receiver.Recorder().SetRecording(false);
+}
+
+TEST(SidebarRailHasTheRecorderAtTheBottom)
+{
+	SidebarTester tester(MakeSidebarPanelsWithRecorder());
+	tester.receiver.AddDemodulator(modules::RadioModule::kTypeId);
+	tester.gui.Frame();
+	tester.gui.Click(tester.RightKeys().at(0));
+	const float middle = SidebarTester::kLeft + bevel::Rail::Width() / 2;
+	const float bottom = SidebarTester::kTop + tester.height;
+	const std::vector<ImVec2> keys = tester.gui.FindControls({middle, SidebarTester::kTop}, {middle, bottom});
+	CHECK_EQUAL(keys.size(), 5u);
+	CHECK(bottom - keys.back().y < 30);
+	tester.gui.Click(keys.back());
+	CHECK(tester.gui.ReadText().contains("Capture"));
+	CHECK(tester.receiver.IsSelected(tester.receiver.Recorder()));
+	// Another one takes its place
+	tester.gui.Key(ImGuiKey_Escape);
+	tester.gui.Click(keys.at(2));
+	CHECK(!tester.gui.ReadText().contains("Capture"));
+	CHECK(tester.gui.ReadText().contains("Volume"));
 }

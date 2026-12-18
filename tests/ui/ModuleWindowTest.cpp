@@ -20,6 +20,9 @@ public:
 	void DrawBody() override { ImGui::TextUnformatted("body"); }
 	bool HasSettings() const override { return true; }
 	void DrawSettings() override { ImGui::TextUnformatted("settings"); }
+	bool ShowsRecording() const override { return showsRecording; }
+
+	bool showsRecording = false;
 };
 
 struct ModuleWindowTester
@@ -51,7 +54,9 @@ struct ModuleWindowTester
 	static constexpr float kWidth = 330;
 
 	test::FakeDemodulator module{test::FakeDemodulator::kTypeId, 2};
-	ui::ModuleWindow window{module, std::make_unique<RecordingTestPanel>(), 2};
+	std::unique_ptr<RecordingTestPanel> ownedPanel = std::make_unique<RecordingTestPanel>();
+	RecordingTestPanel& panel = *ownedPanel;
+	ui::ModuleWindow window{module, std::move(ownedPanel), 2};
 	bool showsRail = false;
 	bevel::KeySpec railKey;
 	test::ImGuiTester gui{[this]
@@ -152,6 +157,15 @@ TEST(ModuleWindowShowsTheRecordingInItsSummary)
 	tester.SetState(RecordingState::Failed);
 	CHECK(tester.gui.ReadText().contains("Disk full, stopped"));
 	CHECK(test::ImGuiTester::Extent(colors.warn, header).GetWidth() > 50);
+
+	// Unless the panel does
+	tester.panel.showsRecording = true;
+	tester.gui.Frame();
+	CHECK(!tester.gui.ReadText().contains("Disk full, stopped"));
+	tester.SetState(RecordingState::Recording);
+	CHECK(!tester.gui.ReadText().contains("03:41"));
+	tester.gui.Click({ModuleWindowTester::kLeft + 15, ModuleWindowTester::kTop + 15});
+	CHECK(tester.gui.ReadText().contains("03:41 · its summary"));
 }
 
 TEST(ModuleWindowPutsARedDotOnItsRailKeyWhileRecording)
@@ -167,12 +181,3 @@ TEST(ModuleWindowPutsARedDotOnItsRailKeyWhileRecording)
 	CHECK_EQUAL(tester.railKey.dot, 0u);
 }
 
-TEST(RecordingTimeHasHoursOnlyWhenItNeedsThem)
-{
-	CHECK_EQUAL(ui::RecordingTimeText(0), "00:00");
-	CHECK_EQUAL(ui::RecordingTimeText(59.99), "00:59");
-	CHECK_EQUAL(ui::RecordingTimeText(221.7), "03:41");
-	CHECK_EQUAL(ui::RecordingTimeText(3599), "59:59");
-	CHECK_EQUAL(ui::RecordingTimeText(3600), "1:00:00");
-	CHECK_EQUAL(ui::RecordingTimeText(36000 + 62), "10:01:02");
-}

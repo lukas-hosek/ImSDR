@@ -5,6 +5,7 @@
 #include "ui/Drawing.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <imgui_bevel/Icons.hpp>
 #include <imgui_bevel/Style.hpp>
@@ -24,12 +25,14 @@ constexpr float kAddRowHeight = 22.0f;
 
 Sidebar::Sidebar(const modules::ModuleRegistry& registry, const modules::PanelRegistry& panels,
 	modules::IPanelHost& host, engine::Receiver& receiver)
-	: _registry(registry), _panels(panels), _host(host), _receiver(receiver), _width(kDefaultWidth),
+	: _registry(registry), _panels(panels), _host(host), _receiver(receiver),
+	  _recorderWindow(MakeWindow(receiver.Recorder())), _width(kDefaultWidth),
 	  _addKey("add", {{.label = {}, .icon = bevel::icons::DrawPlus}}),
 	  _railAddKey("add", {{.label = {}, .icon = bevel::icons::DrawPlus}}), _addList("add list", kAddListWidth)
 {
 	_railWindowKeys.SetVertical(true);
 	_railAddKey.SetVertical(true);
+	_railRecorderKey.SetVertical(true);
 }
 
 float Sidebar::Width() const
@@ -38,14 +41,17 @@ float Sidebar::Width() const
 	return column + bevel::Splitter::Thickness();
 }
 
+std::unique_ptr<ModuleWindow> Sidebar::MakeWindow(modules::IModule& module, int number) const
+{
+	std::unique_ptr<modules::IModulePanel> panel = _panels.Create(module, _host);
+	return panel != nullptr ? std::make_unique<ModuleWindow>(module, std::move(panel), number) : nullptr;
+}
+
 void Sidebar::FollowModules()
 {
 	modules::IIqSource& source = _receiver.Source();
 	if (_sourceWindow == nullptr || !_sourceWindow->BelongsTo(source))
-	{
-		std::unique_ptr<modules::IModulePanel> panel = _panels.Create(source, _host);
-		_sourceWindow = panel != nullptr ? std::make_unique<ModuleWindow>(source, std::move(panel)) : nullptr;
-	}
+		_sourceWindow = MakeWindow(source);
 
 	std::vector<std::unique_ptr<ModuleWindow>> previous = std::exchange(_demodulatorWindows, {});
 	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _receiver.Demodulators())
@@ -56,20 +62,19 @@ void Sidebar::FollowModules()
 		});
 		if (existing != previous.end())
 			_demodulatorWindows.push_back(std::move(*existing));
-		else if (std::unique_ptr<modules::IModulePanel> panel = _panels.Create(*demodulator, _host))
+		else if (std::unique_ptr<ModuleWindow> window = MakeWindow(*demodulator, demodulator->Number()))
 		{
-			_demodulatorWindows.push_back(
-				std::make_unique<ModuleWindow>(*demodulator, std::move(panel), demodulator->Number()));
+			_demodulatorWindows.push_back(std::move(window));
 			_addedWindow = _demodulatorWindows.back().get();
 		}
 	}
 	// It may be gone
-	const std::vector<ModuleWindow*> windows = Windows();
-	if (std::ranges::find(windows, _flownOutWindow) == windows.end())
+	const std::vector<ModuleWindow*> windows = UpperWindows();
+	if (_flownOutWindow != _recorderWindow.get() && std::ranges::find(windows, _flownOutWindow) == windows.end())
 		_flownOutWindow = nullptr;
 }
 
-std::vector<ModuleWindow*> Sidebar::Windows() const
+std::vector<ModuleWindow*> Sidebar::UpperWindows() const
 {
 	std::vector<ModuleWindow*> windows;
 	if (_sourceWindow != nullptr)
@@ -88,6 +93,14 @@ void Sidebar::Render(float height, const ImRect& popoverArea)
 		RenderColumn(height, popoverArea);
 }
 
+ModuleWindowClicks Sidebar::RenderWindow(ModuleWindow& window, const ImRect& popoverArea)
+{
+	const ModuleWindowClicks clicks = window.Render(popoverArea, _receiver.IsSelected(window.Module()));
+	if (clicks.isHeaderClicked)
+		_receiver.Select(window.Module());
+	return clicks;
+}
+
 void Sidebar::RenderColumn(float height, const ImRect& popoverArea)
 {
 	const float scale = bevel::DpiScale();
@@ -96,20 +109,13 @@ void Sidebar::RenderColumn(float height, const ImRect& popoverArea)
 	if (_column.Begin("RECEIVER", ImVec2(width, height), _isFolded))
 	{
 		if (_sourceWindow != nullptr)
-		{
-			const modules::IModule& source = _sourceWindow->Module();
-			if (_sourceWindow->Render(popoverArea, _receiver.IsSelected(source)).isHeaderClicked)
-				_receiver.Select(source);
-		}
+			RenderWindow(*_sourceWindow, popoverArea);
 		if (_column.Section("DEMODULATORS", _addKey, _addList.IsOpen() ? 1u : 0u) == 0)
 			_addList.Open();
 		RenderAddList(popoverArea, _addKey.KeyRect(0).GetCenter());
 		for (const std::unique_ptr<ModuleWindow>& window : _demodulatorWindows)
 		{
-			const ModuleWindowClicks clicks = window->Render(popoverArea, _receiver.IsSelected(window->Module()));
-			if (clicks.isHeaderClicked)
-				_receiver.Select(window->Module());
-			if (clicks.isRemoveClicked)
+			if (RenderWindow(*window, popoverArea).isRemoveClicked)
 				removed = window.get();
 			// It may lie below the end of a full column
 			if (window.get() == _addedWindow)
@@ -117,6 +123,11 @@ void Sidebar::RenderColumn(float height, const ImRect& popoverArea)
 				ImGui::SetScrollHereY(1.0f);
 				_addedWindow = nullptr;
 			}
+		}
+		if (_recorderWindow != nullptr)
+		{
+			_column.AlignRestToBottom();
+			RenderWindow(*_recorderWindow, popoverArea);
 		}
 	}
 	_column.End();
@@ -132,43 +143,46 @@ void Sidebar::RenderRail(float height, const ImRect& popoverArea)
 {
 	// Unfolded later, the column shouldn't jump to it
 	_addedWindow = nullptr;
-	const std::vector<ModuleWindow*> windows = Windows();
-	std::vector<bevel::KeySpec> keys;
-	uint32_t onMask = 0;
-	size_t flownOutIndex = windows.size();
-	for (size_t index = 0; index < windows.size(); ++index)
-	{
-		keys.push_back(windows[index]->RailKey());
-		if (windows[index] == _flownOutWindow)
-		{
-			onMask |= 1u << index;
-			flownOutIndex = index;
-		}
-	}
-	_railWindowKeys.SetKeys(std::move(keys));
-
 	ImGui::PushFont(nullptr, kToolbarFontSize);
 	_rail.Begin(height, _isFolded);
-	const int clicked = _rail.Keys(_railWindowKeys, onMask);
-	const int hovered = _railWindowKeys.HoveredKey();
-	if (hovered >= 0)
-		ImGui::SetTooltip("%s", windows[static_cast<size_t>(hovered)]->Title().c_str());
+	RenderRailKeys(_railWindowKeys, UpperWindows(), false, popoverArea);
 	if (_rail.Keys(_railAddKey, _addList.IsOpen() ? 1u : 0u) == 0)
 		_addList.Open();
 	RenderAddList(popoverArea, _railAddKey.KeyRect(0).GetCenter());
-	if (clicked >= 0)
-	{
-		ModuleWindow& window = *windows[static_cast<size_t>(clicked)];
-		_receiver.Select(window.Module());
-		window.OpenFlyout();
-		_flownOutWindow = &window;
-		flownOutIndex = static_cast<size_t>(clicked);
-	}
-	if (_flownOutWindow != nullptr &&
-		!_flownOutWindow->RenderFlyout(popoverArea, _railWindowKeys.KeyRect(flownOutIndex).GetCenter()))
-		_flownOutWindow = nullptr;
+	if (_recorderWindow != nullptr)
+		RenderRailKeys(_railRecorderKey, std::array{_recorderWindow.get()}, true, popoverArea);
 	_rail.End();
 	ImGui::PopFont();
+}
+
+void Sidebar::RenderRailKeys(bevel::KeyGroup& keys, std::span<ModuleWindow* const> windows, bool isAtBottom,
+	const ImRect& popoverArea)
+{
+	std::vector<bevel::KeySpec> specs;
+	uint32_t onMask = 0;
+	for (size_t index = 0; index < windows.size(); ++index)
+	{
+		specs.push_back(windows[index]->RailKey());
+		if (windows[index] == _flownOutWindow)
+			onMask |= 1u << index;
+	}
+	keys.SetKeys(std::move(specs));
+
+	const int clicked = isAtBottom ? _rail.KeysAtBottom(keys, onMask) : _rail.Keys(keys, onMask);
+	if (const int hovered = keys.HoveredKey(); hovered >= 0)
+		ImGui::SetTooltip("%s", windows[static_cast<size_t>(hovered)]->Title().c_str());
+	if (clicked >= 0)
+	{
+		_flownOutWindow = windows[static_cast<size_t>(clicked)];
+		_receiver.Select(_flownOutWindow->Module());
+		_flownOutWindow->OpenFlyout();
+	}
+	const auto flownOut = std::ranges::find(windows, _flownOutWindow);
+	if (flownOut == windows.end())
+		return;
+	const size_t index = static_cast<size_t>(flownOut - windows.begin());
+	if (!_flownOutWindow->RenderFlyout(popoverArea, keys.KeyRect(index).GetCenter()))
+		_flownOutWindow = nullptr;
 }
 
 void Sidebar::RenderAddList(const ImRect& area, ImVec2 anchor)

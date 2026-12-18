@@ -29,16 +29,20 @@ imsdr_add_test(dsp SOURCES dsp/ConverterTest.cpp dsp/BlockPoolTest.cpp dsp/Block
 imsdr_add_test(audio
 	SOURCES audio/MixerInputTest.cpp audio/MixerTest.cpp audio/SdlAudioOutTest.cpp
 	LIBRARIES imsdr_audio imsdr_sdl_audio SDL3::SDL3-static)
-imsdr_add_test(io SOURCES io/RecordingFileTest.cpp io/SigMfReaderTest.cpp LIBRARIES imsdr_io)
+imsdr_add_test(io
+	SOURCES io/DiskSpaceTest.cpp io/RecordingFileTest.cpp io/SigMfReaderTest.cpp
+	LIBRARIES imsdr_io)
 imsdr_add_test(modules
-	SOURCES modules/FileEnvelopeTest.cpp modules/FrontEndProcessorTest.cpp modules/HackRfSourceTest.cpp
-		modules/PlayerSourceTest.cpp modules/ProcessingThreadStressTest.cpp modules/ProcessingThreadTest.cpp
-		modules/RadioTest.cpp modules/RecordingWriterTest.cpp modules/SourcePipelineTest.cpp
+	SOURCES modules/BasebandRecorderTest.cpp modules/FileEnvelopeTest.cpp modules/FrontEndProcessorTest.cpp
+		modules/HackRfSourceTest.cpp modules/PlayerSourceTest.cpp modules/ProcessingThreadStressTest.cpp
+		modules/ProcessingThreadTest.cpp modules/RadioTest.cpp modules/RecordingWriterTest.cpp
+		modules/SourcePipelineTest.cpp
 		support/AllocationCounter.cpp
-	LIBRARIES imsdr_modules imsdr_hackrf imsdr_player imsdr_radio)
+	LIBRARIES imsdr_modules imsdr_hackrf imsdr_player imsdr_radio imsdr_recorder)
 imsdr_add_test(panels
-	SOURCES modules/HackRfPanelTest.cpp modules/PlayerPanelTest.cpp modules/RadioPanelTest.cpp
-	LIBRARIES imsdr_hackrf_panel imsdr_player_panel imsdr_radio_panel)
+	SOURCES modules/BasebandPanelTest.cpp modules/HackRfPanelTest.cpp modules/PlayerPanelTest.cpp
+		modules/RadioPanelTest.cpp modules/RecordingTextTest.cpp
+	LIBRARIES imsdr_hackrf_panel imsdr_player_panel imsdr_radio_panel imsdr_recorder_panel)
 imsdr_add_test(engine
 	SOURCES engine/DemodulatorsTest.cpp engine/ReceiverTest.cpp
 	LIBRARIES imsdr_engine imsdr_player imsdr_radio)
@@ -51,7 +55,7 @@ if(NOT IMSDR_SANITIZER STREQUAL "thread")
 			ui/HealthTooltipTest.cpp ui/LevelMeterTest.cpp ui/LiveSpectrumTest.cpp ui/ModuleWindowTest.cpp
 			ui/NumberFieldTest.cpp ui/PopoverTest.cpp ui/ScrubBarTest.cpp ui/SidePanelTest.cpp ui/SidebarTest.cpp
 			ui/SpectrumViewTest.cpp ui/StatusBarTest.cpp ui/TransportBarTest.cpp
-		LIBRARIES imsdr_ui imsdr_player imsdr_radio_panel)
+		LIBRARIES imsdr_ui imsdr_player imsdr_radio_panel imsdr_recorder_panel)
 	set(gpu_test_environment "LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/support/gpu-driver-leaks.txt:print_suppressions=0")
 	set_tests_properties(gpu ui PROPERTIES
 		ENVIRONMENT "${gpu_test_environment}"
@@ -69,9 +73,9 @@ add_executable(imsdr_dsp_tool tools/DspTool.cpp)
 target_link_libraries(imsdr_dsp_tool PRIVATE imsdr_test_support imsdr_io imsdr_radio glaze)
 imsdr_set_compile_options(imsdr_dsp_tool)
 
-# Records a known signal, for the tests that kill it or fill its disk
+# Records a known signal, for the tests that kill it or fill its disk, and what the player plays
 add_executable(imsdr_record_tool tools/RecordTool.cpp)
-target_link_libraries(imsdr_record_tool PRIVATE imsdr_test_support imsdr_modules)
+target_link_libraries(imsdr_record_tool PRIVATE imsdr_test_support imsdr_modules imsdr_player imsdr_recorder)
 imsdr_set_compile_options(imsdr_record_tool)
 
 # The same for what runs on the GPU

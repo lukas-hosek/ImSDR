@@ -76,14 +76,24 @@ void HackRfSource::Start()
 	UpdateStatus();
 }
 
-void HackRfSource::BeginRun()
+dsp::StreamInfo HackRfSource::RawStreamInfo() const
 {
-	_pipeline.BeginRun({
+	return {
 		.format = dsp::SampleFormat::Ci8,
 		.sampleRate = Settings().sampleRate,
 		.maxBlockSamples = kHackRfTransferSamples,
 		.effectiveBits = EffectiveBits(dsp::SampleFormat::Ci8),
-	}, Settings().decimation);
+	};
+}
+
+dsp::StreamInfo HackRfSource::RecordStreamInfo() const
+{
+	return SourcePipeline::RecordStreamInfo(RawStreamInfo(), Settings().decimation);
+}
+
+void HackRfSource::BeginRun()
+{
+	_pipeline.BeginRun(RawStreamInfo(), Settings().decimation);
 	_isRestarting = false;
 	++_request.runId;
 	_request.isRunWanted = true;
@@ -205,8 +215,12 @@ FrequencyRange HackRfSource::GetTunableRange() const
 std::string HackRfSource::DescribeHardware() const
 {
 	const HackRfSettings& settings = Settings();
-	return std::format("{}, LNA {} dB, VGA {} dB{}{}", Label(), settings.lnaGain, settings.vgaGain,
-		settings.preamp ? ", Preamp" : "", settings.biasTee ? ", Bias-T" : "");
+	// The samples as received aren't changed by it
+	const bool isDcBlocked = settings.dcBlock && settings.decimation > 1;
+	const std::string converter = _request.converter.Describe();
+	return std::format("{}, LNA {} dB, VGA {} dB{}{}{}{}{}", Label(), settings.lnaGain, settings.vgaGain,
+		settings.preamp ? ", Preamp" : "", settings.biasTee ? ", Bias-T" : "", isDcBlocked ? ", DC block" : "",
+		converter.empty() ? "" : "; ", converter);
 }
 
 std::vector<SourceDevice> HackRfProvider::Devices() const

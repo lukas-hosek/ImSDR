@@ -49,6 +49,8 @@ bool SidePanel::Begin(const char* title, ImVec2 size, bool& isFolded)
 		"column", ImVec2(size.x - scrollbarRoom, size.y), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar);
 	ImGui::PopStyleColor();
 	_column = ImGui::GetCurrentWindow();
+	_roomAboveRest = 0.0f;
+	_restTop = -1.0f;
 	ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, Scaled(kWindowGap));
 	if (Section(title, _foldKey) == 0)
 		isFolded = true;
@@ -59,7 +61,10 @@ void SidePanel::End()
 {
 	ImGui::PopStyleVar();
 	ImGuiWindow& column = *_column;
-	const float contentHeight = column.DC.CursorMaxPos.y - column.DC.CursorStartPos.y;
+	// Without the room that only fills the column, or a window that has just grown would show the scrollbar for a frame
+	const float contentHeight = column.DC.CursorMaxPos.y - column.DC.CursorStartPos.y - _roomAboveRest;
+	if (_restTop >= 0.0f)
+		_restHeight = column.DC.CursorMaxPos.y - column.DC.CursorStartPos.y - _restTop;
 	const bool hasScrollbar = _isOverfull;
 	_isOverfull = contentHeight > column.InnerRect.GetHeight();
 	ImGui::EndChild();
@@ -77,6 +82,15 @@ int SidePanel::Section(const char* title, KeyGroup& keys, uint32_t onMask)
 	ImGui::SetCursorPosX(ImGui::GetCursorPosX() + Scaled(kHeadingInsetLeft));
 	ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - Scaled(kHeadingInsetRight));
 	return Form::Section(title, keys, onMask);
+}
+
+void SidePanel::AlignRestToBottom()
+{
+	const ImGuiWindow& column = *_column;
+	const float top = column.DC.CursorPos.y - column.DC.CursorStartPos.y;
+	_roomAboveRest = ImMax(std::floor(column.InnerRect.GetHeight() - top - _restHeight), 0.0f);
+	_restTop = top + _roomAboveRest;
+	ImGui::SetCursorPosY(ImGui::GetCursorPosY() + _roomAboveRest);
 }
 
 void SidePanel::RenderScrollbar(ImGuiWindow& column, const ImRect& track)

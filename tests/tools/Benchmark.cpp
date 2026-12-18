@@ -70,6 +70,9 @@ static void MeasureFrontEnd()
 	base::AlignedBuffer<int16_t> components(2 * kBlockSamples);
 	Measure("cf32 to ci16", kSampleRate, kBlockSamples,
 		[&] { dsp::ConvertToCi16(samples.Span(), 16384, components.Span()); });
+	base::AlignedBuffer<std::byte> swapped(raw.Span().size());
+	Measure("I and Q of ci8 swapped", kSampleRate, kBlockSamples,
+		[&] { dsp::SwapIq(raw.Span(), dsp::SampleFormat::Ci8, swapped.Span()); });
 	dsp::DcBlock dcBlock(kSampleRate);
 	Measure("DC block", kSampleRate, kBlockSamples, [&] { dcBlock.Process(samples.Span()); });
 	for (const int factor : {2, 16})

@@ -41,6 +41,8 @@ public:
 	// The trough's height for the current font: the font size plus room above and below. Keys that stand one above
 	// the other are in a trough as wide.
 	[[nodiscard]] static float Height();
+	// Along the keys: the trough's width in a row, and its height where they stand one above the other
+	[[nodiscard]] float TroughLength() const;
 
 	// Replaces the keys, such as when what they stand for comes and goes
 	void SetKeys(std::vector<KeySpec> keys);
@@ -64,8 +66,6 @@ public:
 private:
 	// Across the trough, which is its height in a row
 	[[nodiscard]] float TroughHeight() const;
-	// Along the trough, which is its width in a row
-	[[nodiscard]] float TroughLength() const;
 	[[nodiscard]] float KeyWidth(const KeySpec& key) const;
 	void DrawKeyContent(ImDrawList* draw, const KeySpec& key, const ImRect& rect, ImVec2 offset, ImU32 color) const;
 	static void DrawBadge(ImDrawList* draw, const std::string& badge, const ImRect& rect, ImU32 color);

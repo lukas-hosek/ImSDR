@@ -7,7 +7,9 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <set>
+#include <span>
 #include <string>
 
 namespace test
@@ -67,7 +69,8 @@ public:
 	double CenterFrequency() const override { return converter.ToRf(tunerFrequency); }
 	double SampleRate() const override { return sampleRate; }
 	void SetLock(std::string_view holder) override { isLocked = !holder.empty(); }
-	std::string DescribeHardware() const override { return ""; }
+	std::string DescribeHardware() const override { return "Fake radio"; }
+	dsp::StreamInfo RecordStreamInfo() const override { return recordStreamInfo; }
 	dsp::BlockStream& DspStream() override { return _dspStream; }
 	dsp::BlockStream& RecordStream() override { return _recordStream; }
 
@@ -85,12 +88,44 @@ public:
 		_dspStream.ReleaseRun();
 	}
 
+	// A run of the Record stream, as recordStreamInfo says. The test calls the producer's part itself.
+	void BeginRecordRun()
+	{
+		// Room for the samples in any format. The first run sets how many.
+		if (!_recordPool)
+			_recordPool.emplace(static_cast<size_t>(recordStreamInfo.maxBlockSamples) * sizeof(std::complex<float>));
+		_recordReservation.emplace(_recordPool->Reserve(2));
+		_recordStream.BeginRun(recordStreamInfo, *_recordPool);
+	}
+
+	// The bytes as the samples of one block. False if a consumer holds too many blocks.
+	bool PublishRecordBlock(const dsp::BlockInfo& info, std::span<const std::byte> bytes)
+	{
+		const base::Ref<dsp::Block> block = _recordPool->TryAcquire();
+		if (!block)
+			return false;
+		const int bytesPerSample = dsp::BytesPerSample(recordStreamInfo.format);
+		block->Prepare(info, recordStreamInfo.format, static_cast<int>(bytes.size()) / bytesPerSample);
+		std::ranges::copy(bytes, block->WritableBytes().begin());
+		_recordStream.Publish(block);
+		return true;
+	}
+
+	void EndRecordRun(dsp::RunEnd end = dsp::RunEnd::Stopped)
+	{
+		_recordStream.EndRun(end);
+		_recordStream.ReleaseRun();
+		_recordReservation.reset();
+	}
+
 	const std::string deviceId;
 	std::string state = "default";
 	modules::SourceStatus status;
 	dsp::QueueHealth health;
 	modules::FrequencyRange tunerRange = {1e6, 6e9};
 	double sampleRate = 8e6;
+	dsp::StreamInfo recordStreamInfo = {
+		.format = dsp::SampleFormat::Ci8, .sampleRate = 8e6, .maxBlockSamples = 1000};
 	double tunerFrequency = 0;
 	dsp::Converter converter;
 	bool isLocked = false;
@@ -104,6 +139,8 @@ private:
 	dsp::BlockPool _pool{10 * sizeof(std::complex<float>)};
 	dsp::BlockStream _dspStream;
 	dsp::BlockStream _recordStream;
+	std::optional<dsp::BlockPool> _recordPool;
+	std::optional<dsp::BlockPool::Reservation> _recordReservation;
 };
 
 class FakeProvider final : public modules::ISourceProvider

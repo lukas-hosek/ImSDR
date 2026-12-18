@@ -77,6 +77,7 @@ public:
 	void Tune(double, const dsp::Converter&) override {}
 	double CenterFrequency() const override;
 	double SampleRate() const override;
+	dsp::StreamInfo RecordStreamInfo() const override;
 	void SetLock(std::string_view holder) override { _lockHolder = holder; }
 	std::string DescribeHardware() const override;
 	dsp::BlockStream& DspStream() override { return _pipeline.DspStream(); }
@@ -115,6 +116,7 @@ private:
 	void ReadFile();
 	// Only while the playing thread doesn't use the reader
 	void ApplyOverrides();
+	dsp::StreamInfo RawStreamInfo() const; // only with a file
 	void BeginRun();
 	void RequestEnd(dsp::RunEnd end);
 

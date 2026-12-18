@@ -81,11 +81,13 @@ public:
 	// The span, known even while no blocks arrive
 	virtual double CenterFrequency() const = 0; // Hz, RF: as tuned, or as stored in the file
 	virtual double SampleRate() const = 0; // of the DSP stream, as set
+	// The Record stream as the settings make it, also known while no blocks arrive. Without a file, its rate is 0.
+	virtual dsp::StreamInfo RecordStreamInfo() const = 0;
 
 	// While a module records that needs it, refuses every setting that would interrupt the samples
 	virtual void SetLock(std::string_view holder) = 0; // the label of that module, empty = not locked
 
-	// For the description of a recording: "HackRF One, LNA 24 dB, VGA 30 dB"
+	// For the description of a recording, with the converter: "HackRF One, LNA 24 dB, VGA 30 dB; RF = SDR + 9750 MHz"
 	virtual std::string DescribeHardware() const = 0;
 
 	virtual dsp::BlockStream& DspStream() = 0;

@@ -21,4 +21,8 @@ void ConvertToFloat(std::span<const std::byte> bytes, SampleFormat format, bool 
 // highest or lowest value. components holds I and Q of each sample, so it is twice as long as samples.
 void ConvertToCi16(std::span<const std::complex<float>> samples, float fullScale, std::span<int16_t> components);
 
+// Exchanges I and Q of samples in any format, which turns a mirrored spectrum upright and loses nothing. bytes and
+// swapped are as long as each other, and may not overlap.
+void SwapIq(std::span<const std::byte> bytes, SampleFormat format, std::span<std::byte> swapped);
+
 } // namespace dsp

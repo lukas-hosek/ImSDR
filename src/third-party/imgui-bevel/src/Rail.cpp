@@ -49,6 +49,14 @@ int Rail::Keys(KeyGroup& keys, uint32_t onMask, uint32_t disabledMask)
 	return keys.Render(onMask, disabledMask);
 }
 
+int Rail::KeysAtBottom(KeyGroup& keys, uint32_t onMask, uint32_t disabledMask)
+{
+	const float top = ImGui::GetWindowHeight() - Scaled(kPaddingTop) - keys.TroughLength();
+	// Never over the keys above, also in a rail that is too short for all of them
+	ImGui::SetCursorPosY(ImMax(ImGui::GetCursorPosY(), top));
+	return Keys(keys, onMask, disabledMask);
+}
+
 void Rail::End()
 {
 	ImGui::PopStyleVar();

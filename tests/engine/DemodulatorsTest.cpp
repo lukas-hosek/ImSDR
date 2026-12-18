@@ -5,6 +5,7 @@
 #include "support/FakeSource.hpp"
 #include "support/Test.hpp"
 #include "support/TestContext.hpp"
+#include "support/UpdateUntil.hpp"
 
 using engine::Receiver;
 using engine::SourceId;
@@ -39,18 +40,18 @@ struct DemodulatorsTester
 TEST(DemodulatorsGetTheLowestFreeNumber)
 {
 	DemodulatorsTester tester;
-	CHECK(tester.receiver.SelectedDemodulator() == nullptr);
+	CHECK(tester.receiver.IsSelected(tester.receiver.Source()));
 	FakeDemodulator& first = tester.Add();
 	FakeDemodulator& second = tester.Add();
 	FakeDemodulator& third = tester.Add();
 	CHECK_EQUAL(first.Number(), 1);
 	CHECK_EQUAL(second.Number(), 2);
 	CHECK_EQUAL(third.Number(), 3);
-	CHECK(tester.receiver.SelectedDemodulator() == &third);
+	CHECK(tester.receiver.IsSelected(third));
 
 	tester.receiver.RemoveDemodulator(second);
 	CHECK(second.isClosing);
-	CHECK(tester.receiver.SelectedDemodulator() == &third);
+	CHECK(tester.receiver.IsSelected(third));
 	// Its number is free at once, even if it takes its time
 	FakeDemodulator& fourth = tester.Add();
 	CHECK_EQUAL(fourth.Number(), 2);
@@ -66,10 +67,10 @@ TEST(DemodulatorsGetTheLowestFreeNumber)
 	CHECK_EQUAL(FakeDemodulator::instanceCount, 3);
 
 	tester.receiver.RemoveDemodulator(fourth);
-	CHECK(tester.receiver.SelectedDemodulator() == &third);
+	CHECK(tester.receiver.IsSelected(third));
 	tester.receiver.RemoveDemodulator(third);
 	tester.receiver.RemoveDemodulator(first);
-	CHECK(tester.receiver.SelectedDemodulator() == nullptr);
+	CHECK(tester.receiver.IsSelected(tester.receiver.Source()));
 }
 
 TEST(EveryKindOfDemodulatorIsNumberedOnItsOwn)
@@ -85,7 +86,7 @@ TEST(EveryKindOfDemodulatorIsNumberedOnItsOwn)
 	CHECK_EQUAL(tester.receiver.AddDemodulator(FakeDemodulator::kOtherTypeId)->Number(), 2);
 }
 
-TEST(SelectionIsTheSourceOrOneDemodulator)
+TEST(SelectionIsOneModule)
 {
 	DemodulatorsTester tester;
 	CHECK(tester.receiver.IsSelected(tester.receiver.Source()));
@@ -94,20 +95,30 @@ TEST(SelectionIsTheSourceOrOneDemodulator)
 	CHECK(tester.receiver.IsSelected(second));
 	CHECK(!tester.receiver.IsSelected(tester.receiver.Source()));
 	tester.receiver.Select(first);
-	CHECK(tester.receiver.SelectedDemodulator() == &first);
+	CHECK(tester.receiver.IsSelected(first));
 	CHECK(!tester.receiver.IsSelected(second));
+	CHECK(tester.receiver.SelectedDemodulator() == &first);
 	tester.receiver.Select(tester.receiver.Source());
-	CHECK(tester.receiver.SelectedDemodulator() == nullptr);
 	CHECK(tester.receiver.IsSelected(tester.receiver.Source()));
+	CHECK(tester.receiver.SelectedDemodulator() == nullptr);
 	// Another source stays selected
 	tester.receiver.SelectSource(kPlayer);
 	CHECK(tester.receiver.IsSelected(tester.receiver.Source()));
 	tester.receiver.Select(first);
 	tester.receiver.RemoveDemodulator(first);
-	CHECK(tester.receiver.SelectedDemodulator() == &second);
+	CHECK(tester.receiver.IsSelected(second));
 	// One that is closing can't be selected
 	tester.receiver.Select(first);
-	CHECK(tester.receiver.SelectedDemodulator() == &second);
+	CHECK(tester.receiver.IsSelected(second));
+
+	// The recorder stays selected, whatever happens to the others
+	tester.receiver.Select(tester.receiver.Recorder());
+	CHECK(&tester.receiver.Selected() == &tester.receiver.Recorder());
+	CHECK(tester.receiver.SelectedDemodulator() == nullptr);
+	CHECK(!tester.receiver.IsSelected(tester.receiver.Source()));
+	tester.receiver.SelectSource(kSdr);
+	tester.receiver.RemoveDemodulator(second);
+	CHECK(tester.receiver.IsSelected(tester.receiver.Recorder()));
 }
 
 TEST(MovedBandsStopAtTheEdgeOfTheSpan)
@@ -177,7 +188,7 @@ TEST(DemodulatorsStartInTheMiddleOfTheSpan)
 	tester.receiver.Update();
 	CHECK_EQUAL(other.band.center, 50e6);
 	CHECK_EQUAL(demodulator.band.center, 1433e6);
-	tester.receiver.TuneBand(*tester.receiver.SelectedDemodulator()->AsTunable(), 60e6);
+	tester.receiver.TuneBand(*tester.receiver.Selected().AsTunable(), 60e6);
 	CHECK_EQUAL(other.band.center, 50e6);
 }
 
@@ -299,7 +310,7 @@ TEST(AnotherConverterRelabelsTheBands)
 {
 	DemodulatorsTester tester;
 	const FakeDemodulator& demodulator = tester.Add();
-	tester.receiver.TuneBand(*tester.receiver.SelectedDemodulator()->AsTunable(), 101e6);
+	tester.receiver.TuneBand(*tester.receiver.Selected().AsTunable(), 101e6);
 	const auto check = [&](const dsp::Converter& converter, double expected)
 	{
 		tester.receiver.SetConverter(converter);
@@ -359,7 +370,7 @@ TEST(ReceiverClosesItsDemodulators)
 	CHECK(tester.receiver.AddDemodulator("demodulator") == nullptr);
 	tester.receiver.RemoveDemodulator(kept);
 	CHECK_EQUAL(tester.receiver.Demodulators().size(), 1u);
-	tester.receiver.Update();
+	CHECK(test::UpdateUntil(tester.receiver, [&] { return tester.receiver.Recorder().IsClosed(); }));
 	CHECK(!tester.receiver.IsClosed());
 	kept.canClose = true;
 	tester.receiver.Update();

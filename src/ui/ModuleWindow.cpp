@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "ui/ModuleWindow.hpp"
 
+#include "modules/panels/RecordingText.hpp"
 #include "ui/RecordingLook.hpp"
 
 #include <imgui_bevel/Bevel.hpp>
@@ -73,21 +74,21 @@ uint32_t ModuleWindow::WarningMask() const
 	return KeyBit(_keys.record, _recording && _recording->state == modules::RecordingStatus::State::Failed);
 }
 
-// Folded, the header tells what the panel would show, after the recording. Open, it tells only the recording: the
-// window shows a muted summary only while it is folded.
+// Folded, the header tells what the panel would show, after the recording. Open, it tells only the recording, unless
+// the panel does: the window shows a muted summary only while it is folded.
 std::string ModuleWindow::Summary(bevel::DockWindow::SummaryTone& tone) const
 {
 	using State = modules::RecordingStatus::State;
 	using Tone = bevel::DockWindow::SummaryTone;
 	tone = Tone::Muted;
 	const std::string summary = _panel->Summary();
-	if (!_recording)
+	if (!_recording || (_isOpen && _panel->ShowsRecording()))
 		return summary;
 	const std::string afterRecording = _isOpen ? std::string() : " · " + summary;
 	switch (_recording->state)
 	{
 	case State::Armed: tone = Tone::Accent; return "armed" + afterRecording;
-	case State::Recording: tone = Tone::Accent; return RecordingTimeText(_recording->seconds) + afterRecording;
+	case State::Recording: tone = Tone::Accent; return modules::RecordingTimeText(_recording->seconds) + afterRecording;
 	case State::Failed: tone = Tone::Warning; return std::string(_recording->error.View());
 	default: return summary;
 	}

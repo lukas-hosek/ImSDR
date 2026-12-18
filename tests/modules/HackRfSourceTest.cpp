@@ -5,6 +5,7 @@
 #include "support/StreamCollector.hpp"
 #include "support/Test.hpp"
 #include "support/TestContext.hpp"
+#include "support/UpdateUntil.hpp"
 
 #include <functional>
 #include <random>
@@ -22,17 +23,9 @@ static const std::string kSerial = "0000000000000000457863dc2b5a";
 static const std::vector<std::string> kAllSettings = {"rate 8000000.0", "filter 6000000", "frequency 100000000",
 	"lna 24", "vga 30", "preamp off", "bias-t off"};
 
-// The main loop of the app
 static void UpdateUntil(HackRfSource& source, const std::function<bool()>& isDone)
 {
-	for (int round = 0; round < 5000; ++round)
-	{
-		source.Update();
-		if (isDone())
-			return;
-		std::this_thread::sleep_for(1ms);
-	}
-	test::ReportFailure("It took too long");
+	CHECK(test::UpdateUntil(source, isDone));
 }
 
 static void UpdateUntil(HackRfSource& source, SourceState state)
@@ -530,6 +523,30 @@ TEST(HackRfStateSurvivesSaving)
 	CHECK_EQUAL(copy.DescribeHardware(), "HackRF One, LNA 8 dB, VGA 2 dB, Preamp, Bias-T");
 	CloseAndWait(source);
 	CloseAndWait(copy);
+}
+
+// For the window of the recorder and the metadata of its files
+TEST(HackRfDescribesWhatIsRecorded)
+{
+	HackRfTester tester;
+	HackRfSource source(tester.control, kSerial);
+	source.SetSettings({.lnaGain = 8, .vgaGain = 2, .sampleRate = 8e6, .decimation = 1});
+	dsp::StreamInfo stream = source.RecordStreamInfo();
+	CHECK(stream.format == dsp::SampleFormat::Ci8);
+	CHECK_EQUAL(stream.sampleRate, 8e6);
+	CHECK_EQUAL(stream.decimation, 1);
+	// The DC block doesn't touch the samples as received
+	CHECK_EQUAL(source.DescribeHardware(), "HackRF One, LNA 8 dB, VGA 2 dB");
+
+	source.SetSettings({.lnaGain = 8, .vgaGain = 2, .sampleRate = 8e6, .decimation = 4});
+	source.Tune(739.55e6, {dsp::Converter::Mixing::SdrPlusLo, 9750e6});
+	stream = source.RecordStreamInfo();
+	CHECK(stream.format == dsp::SampleFormat::Cf32);
+	CHECK_EQUAL(stream.sampleRate, 2e6);
+	CHECK_EQUAL(stream.decimation, 4);
+	CHECK_NEAR(stream.effectiveBits, 9, 1e-6);
+	CHECK_EQUAL(source.DescribeHardware(), "HackRF One, LNA 8 dB, VGA 2 dB, DC block; RF = SDR + 9750 MHz");
+	CloseAndWait(source);
 }
 
 // The same device is selected again before its last source has closed it

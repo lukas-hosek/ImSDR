@@ -27,6 +27,11 @@ def dc_block(samples, sample_rate, block):
 	return result
 
 
+def swap_iq(raw, component):
+	"""The same bytes, with I and Q of each sample exchanged. component is the dtype of one of them."""
+	return np.frombuffer(raw, component).reshape(-1, 2)[:, ::-1].tobytes()
+
+
 def to_ci16(samples, full_scale):
 	"""I and Q of each sample, rounded half to even like the CPU"""
 	components = samples.view(np.float32) * np.float32(full_scale)

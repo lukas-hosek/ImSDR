@@ -4,6 +4,7 @@
 #include "support/StreamCollector.hpp"
 #include "support/TemporaryFolder.hpp"
 #include "support/Test.hpp"
+#include "support/UpdateUntil.hpp"
 
 #include <cstring>
 #include <functional>
@@ -41,17 +42,9 @@ static std::vector<int32_t> Numbers(const StreamCollector::Run& run)
 	return numbers;
 }
 
-// The main loop of the app
 static void UpdateUntil(PlayerSource& player, const std::function<bool()>& isDone)
 {
-	for (int i = 0; i < 5000; ++i)
-	{
-		player.Update();
-		if (isDone())
-			return;
-		std::this_thread::sleep_for(1ms);
-	}
-	CHECK(false);
+	CHECK(test::UpdateUntil(player, isDone));
 }
 
 static void CloseAndWait(PlayerSource& player)
@@ -560,6 +553,24 @@ TEST(LockedPlayerKeepsItsStream)
 	player.SetSettings({.file = path, .decimation = 7});
 	CHECK_EQUAL(player.Settings().decimation, 4);
 	CloseAndWait(player);
+}
+
+TEST(PlayerKnowsWhatIsRecorded)
+{
+	const test::TemporaryFolder folder;
+	PlayerSource player;
+	CHECK_EQUAL(player.RecordStreamInfo().sampleRate, 0.0);
+	player.OpenFile(WriteNumberedFile(folder));
+	dsp::StreamInfo stream = player.RecordStreamInfo();
+	CHECK(stream.format == player.PlayedMetadata()->format);
+	CHECK_EQUAL(stream.sampleRate, player.PlayedMetadata()->sampleRate);
+	PlayerSettings settings = player.Settings();
+	settings.decimation = 2;
+	player.SetSettings(settings);
+	stream = player.RecordStreamInfo();
+	CHECK(stream.format == dsp::SampleFormat::Cf32);
+	CHECK_EQUAL(stream.sampleRate, player.SampleRate());
+	player.Close();
 }
 
 TEST(PlayerStateSurvivesSaving)

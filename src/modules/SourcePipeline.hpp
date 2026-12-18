@@ -31,6 +31,8 @@ public:
 	dsp::SignalLevel TakeRawLevel() { return _frontEnd.TakeRawLevel(); }
 	void SetDcBlock(bool isOn) { _frontEnd.SetDcBlock(isOn); } // any thread
 
+	// What the Record stream is while the producer delivers raw, which has the decimation 1
+	static dsp::StreamInfo RecordStreamInfo(const dsp::StreamInfo& raw, int decimation);
 	// Before the producer starts. raw describes its blocks, with the decimation 1. Only while CanBeginRun().
 	void BeginRun(const dsp::StreamInfo& raw, int decimation);
 	bool CanBeginRun() const { return !_isRunGoing; }

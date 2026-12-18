@@ -56,24 +56,24 @@ public:
 	std::string ShortLabel() const override { return ModeName(Settings().mode); }
 
 	void SetRecording(bool on) override;
-	RecordingStatus GetRecordingStatus() const override;
+	RecordingStatus GetRecordingStatus() const override { return _recording.Status(); }
 	std::filesystem::path RecordingFolder() const override;
 	const std::filesystem::path& DefaultRecordingFolder() const { return _defaultRecordingFolder; }
 	void SetRecordingFolder(const std::filesystem::path& folder) override;
 
 private:
 	void SendControl();
+	RecordingTarget NextRecording() const;
 
 	audio::Mixer& _mixer;
 	const int _number;
 	const std::filesystem::path _defaultRecordingFolder;
-	bool _isClosing = false;
 	RadioControl _control; // the main thread's copy
 	dsp::SignalLevel _audioLevel;
 	RadioStatus _status;
 
 	const base::Ref<audio::MixerInput> _output;
-	RecordingWriter _recording; // before the thread, which writes to it until it ends
+	RecordingSwitch _recording; // before the thread, which writes to it until it ends
 	RadioProcessor _processor;
 	ProcessingThread _thread; // last, so that it ends before anything it uses
 };

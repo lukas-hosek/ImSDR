@@ -36,7 +36,6 @@ static void DrawHealthTextLeftOf(float right, float top, ImU32 color, const std:
 	DrawHealthText(ImVec2(right - ImGui::CalcTextSize(text.c_str()).x, top), color, text);
 }
 
-// "1.6 ms", "210 ms", "1.2 s": two digits are enough to tell a hiccup from a stall
 // Its items are placed by hand. This is what tells the window how far they reach, and where the next part starts.
 static void EndHealthPart(ImVec2 origin, ImVec2 size)
 {
@@ -44,6 +43,7 @@ static void EndHealthPart(ImVec2 origin, ImVec2 size)
 	ImGui::Dummy(size);
 }
 
+// "1.6 ms", "210 ms", "1.2 s": two digits are enough to tell a hiccup from a stall
 static std::string FormatGapLength(double seconds)
 {
 	if (seconds >= 1)

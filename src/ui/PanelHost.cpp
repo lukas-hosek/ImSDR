@@ -2,11 +2,11 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "ui/PanelHost.hpp"
 
+#include "io/DiskSpace.hpp"
 #include "modules/IRecordable.hpp"
 #include "platform/Folders.hpp"
 
 #include <algorithm>
-#include <system_error>
 #include <utility>
 
 namespace ui
@@ -17,15 +17,6 @@ PanelHost::PanelHost(const platform::Window& window, SourcePicker& sourcePicker,
 {
 }
 
-// The default folder is only made by the first recording, so the dialog may have to start above it
-static std::filesystem::path ExistingFolderAbove(std::filesystem::path folder)
-{
-	std::error_code error;
-	while (!folder.empty() && !std::filesystem::is_directory(folder, error) && folder.has_relative_path())
-		folder = folder.parent_path();
-	return folder;
-}
-
 void PanelHost::AskForRecordingFolder(modules::IModule& module)
 {
 	const modules::IRecordable* const recordable = module.AsRecordable();
@@ -33,7 +24,8 @@ void PanelHost::AskForRecordingFolder(modules::IModule& module)
 		return;
 	_folderModule = &module;
 	_error.clear();
-	_folderDialog.Show(ExistingFolderAbove(recordable->RecordingFolder()));
+	// The default folder is only made by the first recording, so the dialog may have to start above it
+	_folderDialog.Show(io::ExistingFolderAbove(recordable->RecordingFolder()));
 }
 
 std::string PanelHost::DescribeFolder(const std::filesystem::path& folder) const
@@ -43,7 +35,7 @@ std::string PanelHost::DescribeFolder(const std::filesystem::path& folder) const
 
 bool PanelHost::Exists(const modules::IModule& module) const
 {
-	if (&module == &_receiver.Source())
+	if (&module == &_receiver.Source() || &module == &_receiver.Recorder())
 		return true;
 	return std::ranges::any_of(_receiver.Demodulators(),
 		[&module](const std::unique_ptr<modules::IDemodulator>& demodulator) { return demodulator.get() == &module; });

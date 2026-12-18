@@ -8,6 +8,7 @@
 #include "support/FakeRecordingDisk.hpp"
 #include "support/TemporaryFolder.hpp"
 #include "support/Test.hpp"
+#include "support/UpdateUntil.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -22,21 +23,9 @@ using State = modules::RecordingStatus::State;
 static const std::chrono::system_clock::time_point kWriterTestTime =
 	std::chrono::sys_days(std::chrono::year_month_day(2026y, std::chrono::December, 13d)) + 8h;
 
-static bool UpdateWriterUntil(modules::RecordingWriter& writer, const std::function<bool()>& isDone)
-{
-	for (auto end = std::chrono::steady_clock::now() + 5s; std::chrono::steady_clock::now() < end;)
-	{
-		writer.Update();
-		if (isDone())
-			return true;
-		std::this_thread::sleep_for(1ms);
-	}
-	return false;
-}
-
 static bool UpdateWriterUntilState(modules::RecordingWriter& writer, State state)
 {
-	return UpdateWriterUntil(writer, [&] { return writer.Status().state == state; });
+	return test::UpdateUntil(writer, [&] { return writer.Status().state == state; });
 }
 
 static modules::RecordingStart MakeWriterStart(double sampleRate = 1e6)
@@ -111,7 +100,7 @@ TEST(RecordingWriterFinishesWhileTheDiskIsBehind)
 	test::FakeRecordingDiskScope disk;
 	modules::RecordingWriter writer("Disk", test::OpenFakeRecordingFile);
 	writer.BeginFile(MakeWriterStart());
-	CHECK(UpdateWriterUntil(writer, [&] { return disk->openCount == 1; }));
+	CHECK(test::UpdateUntil(writer, [&] { return disk->openCount == 1; }));
 	disk->isHeld = true;
 	for (int block = 0; block < 100; ++block)
 		CHECK(writer.Write(test::MakeCi16Samples(block * 1000, 1000)));
@@ -135,13 +124,13 @@ TEST(RecordingWriterHearsOfAFileAtOnce)
 	// Before a piece is full: at a high rate, the few pieces that always exist last only a moment
 	const auto begin = std::chrono::steady_clock::now();
 	writer.BeginFile(MakeWriterStart());
-	CHECK(UpdateWriterUntil(writer, [&] { return disk->openCount == 1; }));
+	CHECK(test::UpdateUntil(writer, [&] { return disk->openCount == 1; }));
 	CHECK(std::chrono::steady_clock::now() - begin < 500ms);
 
 	CHECK(writer.Write(test::MakeCi16Samples(0, 100)));
 	writer.BeginSegment(MakeWriterStart());
 	const auto segment = std::chrono::steady_clock::now();
-	CHECK(UpdateWriterUntil(writer, [&]
+	CHECK(test::UpdateUntil(writer, [&]
 	{
 		const std::scoped_lock lock(disk->mutex);
 		return disk->captures.size() == 2;
@@ -159,7 +148,7 @@ TEST(RecordingWriterBufferFitsEachFile)
 	{
 		writer.BeginFile(MakeWriterStart(sampleRate));
 		const int fileNumber = disk->openCount + 1;
-		CHECK(UpdateWriterUntil(writer, [&] { return disk->openCount == fileNumber; }));
+		CHECK(test::UpdateUntil(writer, [&] { return disk->openCount == fileNumber; }));
 		disk->isHeld = isHeld;
 		size_t accepted = 0;
 		// Without the disk held, most pieces are still waiting to be filled when the file ends
@@ -186,13 +175,82 @@ TEST(RecordingWriterBufferFitsEachFile)
 	checkAudioBuffer(acceptedWhileHeld(48'000, true));
 }
 
+// A file can begin while the disk thread still has samples of the last one
+TEST(RecordingWriterBufferIsNotThatOfTheLastFile)
+{
+	test::FakeRecordingDiskScope disk;
+	modules::RecordingWriter writer("Disk", test::OpenFakeRecordingFile);
+	writer.BeginFile(MakeWriterStart(48'000));
+	CHECK(test::UpdateUntil(writer, [&] { return disk->openCount == 1; }));
+	disk->isHeld = true;
+	while (writer.Write(test::MakeCi16Samples(0, 1000)))
+		continue;
+	writer.EndFile();
+	writer.BeginFile(MakeWriterStart(1e6));
+	disk->isHeld = false;
+	// No piece was free, so the disk thread hears of the new file with the first piece of its samples
+	CHECK(test::UpdateUntil(writer, [&]
+	{
+		static_cast<void>(writer.Write(test::MakeCi16Samples(0, 10'000)));
+		return disk->openCount == 2;
+	}));
+	disk->isHeld = true;
+	while (writer.Write(test::MakeCi16Samples(0, 1000)))
+		continue;
+	writer.Update();
+	CHECK(writer.Status().bytesWaiting >= 16'000'000);
+	disk->isHeld = false;
+}
+
+// The whole span of a fast SDR: each block of 1 MB takes 13 ms, which may be less than the disk thread needs to begin
+TEST(RecordingWriterHasRoomForTheFirstBlocks)
+{
+	test::FakeRecordingDiskScope disk;
+	modules::RecordingWriter writer("Disk", test::OpenFakeRecordingFile, size_t{8} << 20);
+	const std::vector<std::byte> block = test::MakeCi16Samples(0, 1 << 18);
+	writer.BeginFile(MakeWriterStart(20e6));
+	for (int i = 0; i < 6; ++i)
+		CHECK(writer.Write(block));
+	writer.EndFile();
+	CHECK(UpdateWriterUntilState(writer, State::Off));
+	CHECK_EQUAL(writer.Status().lostSamples, 0u);
+	CHECK_EQUAL(disk->bytes.size(), 6 * block.size());
+
+	// At a low rate, the same pieces go to the disk long before they are full
+	writer.BeginFile(MakeWriterStart(48'000));
+	CHECK(writer.Write(test::MakeCi16Samples(0, 20'000)));
+	CHECK(test::UpdateUntil(writer, [&] { return writer.Status().bytes == 65'536u; }));
+	writer.EndFile();
+	CHECK(UpdateWriterUntilState(writer, State::Off));
+	CHECK_EQUAL(writer.Status().bytes, 80'000u);
+
+	// So they count for less in the buffer, which can be filled to the end at any rate
+	for (const double sampleRate : {2e6, 48e3})
+	{
+		const int fileNumber = disk->openCount + 1;
+		writer.BeginFile(MakeWriterStart(sampleRate));
+		CHECK(test::UpdateUntil(writer, [&] { return disk->openCount == fileNumber; }));
+		disk->isHeld = true;
+		size_t accepted = 0;
+		while (writer.Write(test::MakeCi16Samples(0, 1000)))
+			accepted += 4000;
+		const double seconds = double(accepted) / 4 / sampleRate;
+		CHECK(seconds >= 4 && seconds < 5.5);
+		writer.Update();
+		CHECK(writer.Health().fill > 0.9f);
+		disk->isHeld = false;
+		writer.EndFile();
+		CHECK(UpdateWriterUntilState(writer, State::Off));
+	}
+}
+
 // While the buffer is full, a segment waits for the next piece, after the samples before it
 TEST(RecordingWriterSegmentWaitsForAPiece)
 {
 	test::FakeRecordingDiskScope disk;
 	modules::RecordingWriter writer("Disk", test::OpenFakeRecordingFile);
 	writer.BeginFile(MakeWriterStart());
-	CHECK(UpdateWriterUntil(writer, [&] { return disk->openCount == 1; }));
+	CHECK(test::UpdateUntil(writer, [&] { return disk->openCount == 1; }));
 	disk->isHeld = true;
 	int block = 0;
 	while (writer.Write(test::MakeCi16Samples(block * 1000, 1000)))
@@ -228,7 +286,7 @@ TEST(RecordingWriterLosesWholeBlocksWhileTheDiskIsSlow)
 	modules::RecordingWriter writer("Disk", test::OpenFakeRecordingFile);
 	writer.BeginFile(MakeWriterStart());
 	// By then the disk thread has made the buffer for the file
-	CHECK(UpdateWriterUntil(writer, [&] { return disk->openCount == 1; }));
+	CHECK(test::UpdateUntil(writer, [&] { return disk->openCount == 1; }));
 	disk->isHeld = true;
 
 	int block = 0;
@@ -308,7 +366,7 @@ TEST(RecordingWriterStopsWhenTheDiskIsFull)
 	test::FakeRecordingDiskScope disk;
 	modules::RecordingWriter writer("Disk", test::OpenFakeRecordingFile);
 	writer.BeginFile(MakeWriterStart());
-	CHECK(UpdateWriterUntil(writer, [&] { return disk->openCount == 1; }));
+	CHECK(test::UpdateUntil(writer, [&] { return disk->openCount == 1; }));
 	{
 		const std::scoped_lock lock(disk->mutex);
 		disk->writeError = "Disk full";
@@ -321,7 +379,7 @@ TEST(RecordingWriterStopsWhenTheDiskIsFull)
 	CHECK(!writer.Write(test::MakeCi16Samples(0, 10)));
 	CHECK_EQUAL(disk->finishCount, 1);
 	writer.EndFile();
-	CHECK(UpdateWriterUntil(writer, [&] { return writer.Status().bytesWaiting == 0; }));
+	CHECK(test::UpdateUntil(writer, [&] { return writer.Status().bytesWaiting == 0; }));
 	CHECK(writer.Status().state == State::Failed);
 	CHECK_EQUAL(disk->finishCount, 1);
 }
@@ -342,7 +400,7 @@ TEST(RecordingWriterKeepsTheWavHeaderUpToDate)
 			| uint32_t(bytes[79]) << 24;
 	};
 	// Without a crash, a second is the longest that the header can lag behind
-	CHECK(UpdateWriterUntil(writer, [&] { return headerDataBytes() >= 131'072; }));
+	CHECK(test::UpdateUntil(writer, [&] { return headerDataBytes() >= 131'072; }));
 	writer.EndFile();
 	CHECK(UpdateWriterUntilState(writer, State::Off));
 	CHECK_EQUAL(headerDataBytes(), 40'384u * 4);
@@ -356,7 +414,7 @@ TEST(RecordingWriterCloseFinishesTheOpenFile)
 	writer.BeginFile(MakeWriterStart());
 	CHECK(writer.Write(test::MakeCi16Samples(0, 1000)));
 	writer.Close();
-	CHECK(UpdateWriterUntil(writer, [&] { return writer.IsClosed(); }));
+	CHECK(test::UpdateUntil(writer, [&] { return writer.IsClosed(); }));
 	CHECK(ReadWriterTestFile(folder.Path() / "x.sigmf-data") == test::MakeCi16Samples(0, 1000));
 }
 

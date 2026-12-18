@@ -2,4 +2,5 @@
 # ImSDR - copyright (c) 2026 Lukas Hosek
 imsdr_add_library(app
 	SOURCES App.cpp
-	PUBLIC imsdr_ui imsdr_hackrf_panel imsdr_player_panel imsdr_radio_panel imsdr_sdl_audio)
+	PUBLIC imsdr_ui imsdr_hackrf_panel imsdr_player_panel imsdr_radio_panel imsdr_recorder_panel
+		imsdr_sdl_audio)

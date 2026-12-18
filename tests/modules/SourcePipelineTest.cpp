@@ -3,6 +3,7 @@
 #include "modules/SourcePipeline.hpp"
 #include "support/StreamCollector.hpp"
 #include "support/Test.hpp"
+#include "support/UpdateUntil.hpp"
 
 #include <functional>
 #include <thread>
@@ -20,12 +21,7 @@ constexpr dsp::StreamInfo kRawStream = {
 
 static void UpdateUntil(SourcePipeline& pipeline, const std::function<bool()>& isDone)
 {
-	for (int i = 0; i < 5000 && !isDone(); ++i)
-	{
-		std::this_thread::sleep_for(1ms);
-		pipeline.Update();
-	}
-	CHECK(isDone());
+	CHECK(test::UpdateUntil(pipeline, isDone));
 }
 
 static void RunOneBlock(SourcePipeline& pipeline, RunEnd end)

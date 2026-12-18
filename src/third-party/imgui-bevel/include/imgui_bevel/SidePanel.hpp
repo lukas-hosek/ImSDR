@@ -28,6 +28,10 @@ public:
 	// masks and the result are those of KeyGroup::Render.
 	int Section(const char* title, KeyGroup& keys, uint32_t onMask = 0);
 
+	// The windows that follow stand at the bottom of the column while there is room, and otherwise right below the ones
+	// before, to scroll with them. At most once between Begin and End.
+	void AlignRestToBottom();
+
 private:
 	void RenderScrollbar(ImGuiWindow& column, const ImRect& track);
 
@@ -36,6 +40,11 @@ private:
 	// Of the last frame: whether the windows were taller than the column, so that the scrollbar takes its room
 	bool _isOverfull{false};
 	ImRect _scrollbar;
+	// The room left above the windows at the bottom, and where they began, in the column
+	float _roomAboveRest{0.0f};
+	float _restTop{-1.0f};
+	// Of the last frame, as the windows at the bottom are placed before they are drawn
+	float _restHeight{0.0f};
 	ImGuiWindow* _column{nullptr};
 	// Between the top of the thumb and the mouse where the drag began
 	float _grabOffset{0.0f};

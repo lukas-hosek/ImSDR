@@ -160,15 +160,27 @@ void PlayerSource::Start()
 	BeginRun();
 }
 
-void PlayerSource::BeginRun()
+dsp::StreamInfo PlayerSource::RawStreamInfo() const
 {
 	const io::SigMfMetadata& metadata = _reader->Metadata();
-	_pipeline.BeginRun({
+	return {
 		.format = metadata.format,
 		.sampleRate = metadata.sampleRate,
 		.maxBlockSamples = _blockSamples,
 		.effectiveBits = EffectiveBits(metadata.format),
-	}, _settings.decimation);
+	};
+}
+
+dsp::StreamInfo PlayerSource::RecordStreamInfo() const
+{
+	if (!_reader)
+		return {};
+	return SourcePipeline::RecordStreamInfo(RawStreamInfo(), _settings.decimation);
+}
+
+void PlayerSource::BeginRun()
+{
+	_pipeline.BeginRun(RawStreamInfo(), _settings.decimation);
 	_isRestarting = false;
 	_runEnd = dsp::RunEnd::Stopped;
 	_status.state = SourceState::Running;

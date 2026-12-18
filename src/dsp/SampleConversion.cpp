@@ -90,4 +90,31 @@ void ConvertToCi16(std::span<const std::complex<float>> samples, float fullScale
 	std::copy_n(lastComponents.begin(), 2 * rest, components.begin() + static_cast<std::ptrdiff_t>(2 * i));
 }
 
+template <size_t FieldBytes>
+static void SwapFields(std::span<const std::byte> bytes, std::span<std::byte> swapped)
+{
+	size_t i = 0;
+	for (; i + base::Bytes32::kSize <= bytes.size(); i += base::Bytes32::kSize)
+		base::Bytes32::Load(&bytes[i]).SwapNeighbours<FieldBytes>().Store(&swapped[i]);
+
+	// The rest goes through an array, so that nothing is read or written behind the end
+	const size_t rest = bytes.size() - i;
+	std::array<std::byte, base::Bytes32::kSize> last = {};
+	std::copy_n(bytes.begin() + static_cast<std::ptrdiff_t>(i), rest, last.begin());
+	base::Bytes32::Load(last.data()).SwapNeighbours<FieldBytes>().Store(last.data());
+	std::copy_n(last.begin(), rest, swapped.begin() + static_cast<std::ptrdiff_t>(i));
+}
+
+void SwapIq(std::span<const std::byte> bytes, SampleFormat format, std::span<std::byte> swapped)
+{
+	assert(swapped.size() == bytes.size() && bytes.size() % static_cast<size_t>(BytesPerSample(format)) == 0);
+	switch (format)
+	{
+	case SampleFormat::Ci8:
+	case SampleFormat::Cu8: SwapFields<1>(bytes, swapped); break;
+	case SampleFormat::Ci16: SwapFields<2>(bytes, swapped); break;
+	case SampleFormat::Cf32: SwapFields<4>(bytes, swapped); break;
+	}
+}
+
 } // namespace dsp

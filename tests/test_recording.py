@@ -11,8 +11,10 @@ import wave
 
 import numpy as np
 import pytest
+import sigmf.validate
 
 from .conftest import tool
+from .signals import sigmf as recording
 
 KILL_AFTER = 2.5  # seconds of recording
 
@@ -139,3 +141,69 @@ def test_wav_beyond_4_gb_becomes_rf64(tmp_path):
 		file.seek(80 + (frame_count - 1000) * 4)
 		last = np.frombuffer(file.read(), np.int16).reshape(-1, 2)
 	assert np.array_equal(last, expected_samples(np.arange(frame_count - 1000, frame_count)))
+
+
+def copy_through_player(source, folder, file_format="native", decimation=1):
+	"""Plays a recording and records what the player plays, see Copy() in the tool. Returns the copy's metadata and
+	the bytes of its samples"""
+	command = [*tool("imsdr_record_tool"), "copy", f"file={source}", f"folder={folder}", f"format={file_format}",
+		f"decimation={decimation}"]
+	result = subprocess.run(command, capture_output=True, text=True, timeout=60)
+	assert result.returncode == 0, result.stderr
+	metadata = json.loads((folder / "copy.sigmf-meta").read_text())
+	# As other programs expect it. Raises an exception with what is wrong.
+	sigmf.validate.validate(metadata)
+	return metadata, (folder / "copy.sigmf-data").read_bytes()
+
+
+def write_source(folder, data_type, sample_count=250_000, rate=1_000_000):
+	"""Noise that uses the whole range of the data type, with its spectrum above the centre only"""
+	random = np.random.default_rng(7)
+	t = np.arange(sample_count) / rate
+	noise = 0.2 * (random.standard_normal(sample_count) + 1j * random.standard_normal(sample_count))
+	samples = noise + 0.3 * np.exp(2j * np.pi * 60_000 * t)
+	return recording.write(folder / "source", samples, data_type, rate, 433.92e6, time="2025-10-26T00:30:00.250000Z")
+
+
+@pytest.mark.parametrize("data_type", recording.DATA_TYPES)
+def test_copy_is_identical(tmp_path, data_type):
+	source = write_source(tmp_path, data_type)
+	metadata, data = copy_through_player(source, tmp_path / "out")
+	assert data == source.with_suffix(".sigmf-data").read_bytes()
+	assert metadata["global"]["core:datatype"] == data_type
+	assert metadata["global"]["core:sample_rate"] == 1_000_000
+	assert "source.sigmf-meta" in metadata["global"]["core:description"]
+	capture, = metadata["captures"]
+	assert capture["core:sample_start"] == 0 and capture["core:frequency"] == 433.92e6
+	assert capture["core:datetime"] == "2025-10-26T00:30:00.250000Z"
+
+
+@pytest.mark.parametrize("data_type", ["ci8", "cu8"])
+def test_copy_in_another_format(tmp_path, data_type):
+	source = write_source(tmp_path, data_type)
+	samples, _ = recording.read(source)
+	for file_format, expected_type, full_scale in (("ci16", "ci16_le", 2**14 / 2**15), ("cf32", "cf32_le", 1)):
+		folder = tmp_path / file_format
+		metadata, _ = copy_through_player(source, folder, file_format)
+		assert metadata["global"]["core:datatype"] == expected_type
+		copied, _ = recording.read(folder / "copy.sigmf-meta")
+		assert len(copied) == len(samples)
+		# Both can hold 8-bit samples exactly
+		assert np.max(np.abs(copied - samples * full_scale)) < 1e-6
+
+
+def test_copy_with_decimation(tmp_path):
+	"""The same signal at the same frequency, with a quarter of the rate"""
+	source = write_source(tmp_path, "ci8")
+	metadata, data = copy_through_player(source, tmp_path / "out", decimation=4)
+	assert metadata["global"]["core:datatype"] == "ci16_le"
+	assert metadata["global"]["core:sample_rate"] == 250_000
+	assert metadata["global"]["core:description"].endswith("; decimated by 4")
+	assert metadata["captures"][0]["core:frequency"] == 433.92e6
+	assert len(data) / 4 == pytest.approx(250_000 / 4, abs=100)
+	samples = recording.from_bytes(data, "ci16_le")[1000:-1000]
+	spectrum = np.abs(np.fft.fft(samples * np.hanning(len(samples)))) / (len(samples) / 2)
+	frequencies = np.fft.fftfreq(len(samples), 1 / 250_000)
+	assert frequencies[np.argmax(spectrum)] == pytest.approx(60_000, abs=5)
+	# At half the scale, which leaves room for the filter's overshoot
+	assert np.max(spectrum) == pytest.approx(0.15, rel=0.05)

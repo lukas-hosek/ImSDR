@@ -2,6 +2,8 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #pragma once
 
+#include <string>
+
 namespace dsp
 {
 
@@ -21,6 +23,7 @@ struct Converter
 
 	double ToRf(double tunerHz) const;
 	double ToTuner(double rfHz) const;
+	std::string Describe() const; // "RF = SDR + 9750 MHz", empty without one
 	// The spectrum arrives upside down
 	bool IsMirroring() const { return mixing == Mixing::LoMinusSdr; }
 

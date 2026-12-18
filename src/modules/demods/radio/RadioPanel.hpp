@@ -6,6 +6,7 @@
 #include "modules/demods/radio/RadioModule.hpp"
 #include "modules/panels/PanelRegistry.hpp"
 #include "modules/panels/RailIcons.hpp"
+#include "modules/panels/RecordingRows.hpp"
 
 #include <array>
 #include <imgui_bevel/Checkbox.hpp>
@@ -45,7 +46,6 @@ private:
 	void DrawNoiseBlanker(bool& isOn);
 	void DrawNotch(bool& isOn);
 	void DrawRecordingSettings(RadioSettings& settings);
-	void DrawRecordingFolder(RadioSettings& settings);
 	void DrawRadioSettings(RadioSettings& settings);
 
 	RadioModule& _radio;
@@ -73,8 +73,7 @@ private:
 	bevel::KeyGroup _cwPitchKeys;
 	bevel::Checkbox _peakFilterBox{"peak filter"};
 	bevel::ComboBox _formatList{"format"};
-	bevel::ComboBox _folderList{"folder"};
-	bevel::TextField _nameField{"name"};
+	RecordingRows _recordingRows;
 	bevel::Checkbox _whenOpenBox{"when open"};
 	bevel::TextField _labelField{"label"};
 	bevel::ComboBox _snapList{"snap"};
