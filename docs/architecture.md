@@ -133,6 +133,7 @@ Measured on the development PC (Ryzen 9 9950X3D), with a timer in place of a rea
 - The long reserve for a slow disk comes after the recorder: a buffer of 4 s in the format that is written. That is 160 MB for the raw full span at 20 MS/s, but only 64 MB for a 4 MHz slice in ci16. It exists only while recording, except for 8 MB that the first samples need.
 - The producer reads a list of queues that never changes. To add or remove a consumer, the main thread puts a new list in its place, and frees the old one when the producer can't be using it any more. So the producer needs no lock.
 - A source is destroyed only after all its blocks are back in the pool.
+- A pool lives for one run, so every start and stop allocates and frees many blocks of up to 1 MB, as a recording does with its disk buffer. `platform::SetUpAllocator()` keeps glibc from putting such pieces on the heap, where they left holes that the system didn't get back: the app grew to 500 MB within some hours of starting and stopping.
 
 - A jump in the running sample count tells a consumer that it missed blocks, and how many samples.
 - A gap in a recording starts a new SigMF capture segment whose `core:global_index` shows its length. The metadata file is written at the start of a recording, and a WAV header is brought up to date every second, so the data stays usable after a crash.

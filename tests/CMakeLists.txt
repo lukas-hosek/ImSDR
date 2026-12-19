@@ -67,7 +67,8 @@ if(NOT IMSDR_SANITIZER STREQUAL "thread")
 	set(gpu_tool $<TARGET_FILE:imsdr_gpu_tool>)
 endif()
 imsdr_add_test(platform
-	SOURCES platform/AppIconTest.cpp platform/FoldersTest.cpp platform/ProcessTest.cpp platform/ThreadsTest.cpp
+	SOURCES platform/AllocatorTest.cpp platform/AppIconTest.cpp platform/FoldersTest.cpp
+		platform/ProcessTest.cpp platform/ThreadsTest.cpp
 	LIBRARIES imsdr_platform)
 target_compile_definitions(test_platform PRIVATE IMSDR_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
 imsdr_add_test(app SOURCES app/SessionTest.cpp LIBRARIES imsdr_app)

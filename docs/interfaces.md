@@ -1233,7 +1233,7 @@ When the source stops or is unplugged, the run ends. Open recordings are finishe
 | `io/` | The file formats: SigMF reading and writing, WAV and RF64 writing, recording names; later FLAC |
 | `modules/` | The interfaces, `ModuleRegistry`, `ProcessingThread`, `LevelRelay`, `SourcePipeline`, `RecordingWriter`, `RecordingSwitch` and `RecordingFollower` |
 | `modules/panels/` | `IModulePanel`, `IPanelHost`, `PanelRegistry`, `DecimationKeys`, `CorrectionKeys`, `RecordingRows`, the texts of a recording, `ToMeter()` |
-| `platform/` | The window, the file and folder dialog, the home, config and default recording folders (`Folders.hpp`), threads |
+| `platform/` | The window, the file and folder dialog, the home, config and default recording folders (`Folders.hpp`), threads, the memory allocator |
 | `modules/sources/hackrf/`, `modules/sources/player/`, `modules/demods/radio/`, `modules/recorder/` | Two libraries each: `imsdr_hackrf` without ImGui, `imsdr_hackrf_panel` with it |
 | `engine/` | `Receiver`, `ConverterPresets`, `BookmarkStore`. Uses the modules, never the panels |
 | `app/` | `App` with the main loop, and `SessionFile` |

@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "app/App.hpp"
 #include "base/Thread.hpp"
+#include "platform/Allocator.hpp"
 #include "platform/Threads.hpp"
 
 #include <cstdio>
@@ -11,6 +12,8 @@
 
 int main(int argc, char** argv)
 {
+	platform::SetUpAllocator();
+
 	app::Options options;
 	for (const std::string_view argument : std::span(argv + 1, argv + argc))
 	{
