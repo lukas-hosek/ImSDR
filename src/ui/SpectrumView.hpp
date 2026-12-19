@@ -68,15 +68,19 @@ public:
 	SpectrumViewSettings settings;
 
 private:
-	void RenderSpectrum(const ImRect& area, const FrequencyAxis& axis, const gpu::SpectrumLine& trace);
+	void RenderSpectrum(const ImRect& area, const FrequencyAxis& axis, const gpu::SpectrumRange& span,
+		const gpu::SpectrumLine& trace);
 	void DrawTrace(ImDrawList* draw, const ImRect& area, const FrequencyAxis& axis, const gpu::SpectrumLine& trace);
 	void DrawLevelGrid(ImDrawList* draw, const ImRect& area) const;
+	static void DrawCenterLine(
+		const ImRect& area, const FrequencyAxis& axis, const gpu::SpectrumRange& span, ImU32 color);
 	// Returns the new level while the user drags the label
 	[[nodiscard]] float RenderLevelLimit(const char* id, const ImRect& area, bool isTop, float level);
 	void DrawFrequencyAxis(const ImRect& area, const FrequencyAxis& axis) const;
 	void RenderScrollBar(const ImRect& area, const gpu::SpectrumRange& span);
 	void RenderSplitter(const ImRect& area, float regionsHeight);
-	void RenderWaterfall(const ImRect& area, const FrequencyAxis& axis, gpu::Waterfall& waterfall);
+	void RenderWaterfall(const ImRect& area, const FrequencyAxis& axis, const gpu::SpectrumRange& span,
+		gpu::Waterfall& waterfall);
 
 	SpectrumNavigation _navigation;
 	std::vector<FrequencyTick> _ticks;

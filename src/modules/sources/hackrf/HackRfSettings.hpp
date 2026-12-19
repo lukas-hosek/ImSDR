@@ -2,6 +2,8 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #pragma once
 
+#include "modules/IqCorrections.hpp"
+
 #include <array>
 
 namespace modules
@@ -14,7 +16,7 @@ struct HackRfSettings
 	int vgaGain = 30; // dB
 	bool preamp = false;
 	bool biasTee = false; // puts 3.3 V on the antenna port
-	bool dcBlock = true;
+	IqCorrections corrections = {.dcBlock = true};
 
 	// These interrupt the samples, so they can't change while the source is locked
 	double sampleRate = 8'000'000; // of the hardware, before the decimation

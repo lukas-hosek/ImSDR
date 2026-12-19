@@ -40,6 +40,7 @@ void PlayerPanel::DrawBody()
 {
 	PlayerSettings settings = _source.Settings();
 	DrawFile();
+	_correctionKeys.Render(settings.corrections, BalancerObstacle());
 	_decimationKeys.Render(settings.decimation, IsLocked());
 	bevel::Form::Row("Loop", kPanelControlColumn);
 	_loopBox.Render(settings.loop, settings.loop ? "on" : "off");
@@ -47,6 +48,15 @@ void PlayerPanel::DrawBody()
 		bevel::Form::LockNote(LockText(_source.LockHolder()).c_str());
 	if (settings != _source.Settings())
 		_source.SetSettings(settings);
+}
+
+const char* PlayerPanel::BalancerObstacle() const
+{
+	if (_source.CanBalance())
+		return nullptr;
+	return IqCorrections::IsBalanced(_source.FileMetadata()->description) ?
+		"The images were removed when it was recorded" :
+		"Not for a slice: its images are mirrored around the centre of the whole span";
 }
 
 void PlayerPanel::DrawFile() const

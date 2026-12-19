@@ -19,7 +19,7 @@ Nothing outside a source sees anything but these two streams.
 | | DSP stream | Record stream |
 |---|---|---|
 | Format | Always cf32, ±1.0 = ADC full scale | Native type, or cf32 |
-| Content | Converted, DC-blocked, decimated | Decimation off: the hardware bytes as received. Decimation on: the same buffer as the DSP stream |
+| Content | Converted, decimated, and corrected as the user chose | Decimation off: the hardware bytes as received. Decimation on: the same buffer as the DSP stream |
 | Used by | FFT and waterfall, demodulators, slice recording | Full-span recording |
 
 A **run** lasts from one start of the source to its end. Sample rate, decimation and format are fixed within a run; changing one ends the run and begins another.
@@ -30,15 +30,30 @@ A **run** lasts from one start of the source to its end. Sample rate, decimation
 ### Front-end
 
 ```
-hardware buffer -> cf32, un-mirror -> DC block -> half-band cascade ÷D -> DSP stream
+hardware buffer -> cf32, un-mirror -> DC block -> half-band cascade ÷D -> IQ balancer -> DSP stream
 ```
 
 - Decimation uses half-band FIRs, ÷2 each, with 78 dB of stopband. The inner 90% of the new span is free of folded signals. A plain sum-and-shift rejects aliases by only about 13 dB.
 - The filters start afresh after a gap, a jump or a retune, so that no sample mixes the signals from before and after.
 - The DC block follows the average with a time constant of 20 ms, so it only removes about 8 Hz on both sides of the centre.
+- The DC block and the IQ balancer can be switched at any time. For the HackRF the DC block is on at first, and everything else is off.
 - With a converter whose LO is above the RF, the front-end swaps I and Q. This mirrors the spectrum and adds only a constant phase shift. Unlike flipping the sign of Q it is lossless in every integer format: `ci8` has −128 but no +128. Everything that reads the DSP stream gets an upright signal. The raw Record stream stays as received, and its blocks say that it is mirrored.
 - Run the HackRF at 8 MS/s or more and decimate in software: its analog filters are poor at low rates.
 - It runs on the CPU. If heavy DSP moves to the GPU, the whole front-end moves with it, so there is never a second conversion path.
+
+### IQ balancer
+
+A zero-IF tuner has separate analog paths for I and Q. They differ a little in gain, phase and delay, so every signal appears a second time, weaker, mirrored around the centre: y = x + c·x\*. The balancer (`dsp::IqBalancer`) finds c while it receives and subtracts the image, z = y − c·y\*.
+
+- **c is a line over frequency,** c(f) = c0 + c1·f. The slope covers a difference in delay. One value for the whole band isn't enough: it fits the strongest station, and made the images of 9 out of 13 stations stronger in one measurement.
+- **The estimate** (`dsp::IqImbalanceEstimator`) comes from the averages P(f) of |Y(f)|² and C(f) of Y(f)·Y(−f) over up to 1000 transforms per second, with 2048 bins. Two different signals at f and −f have nothing in common, so C(f) ≈ c(−f)·P(f) + c(f)·P(−f). The line is a least squares fit over all pairs of bins, each with the weight 1/(P(f)·P(−f)).
+- **What would mislead it is left out:** pairs less than 10 dB above the noise, because the converter's rounding noise has no image, the outer tenth of the band, where the analog filters differ most, and 10 kHz around the centre, because an AM carrier there is its own mirror image.
+- **It is cautious:** c0 and c1 are expected to be near zero, ±0.02 and ±0.005, until the signals say otherwise. Two stations that mirror each other can hardly tell c0 and c1 apart. Then the balancer gains little, and for the first seconds an image may be a few dB stronger than without it.
+- The first result takes 0.3 s, and the averages reach back about 5 s. At sample rates below 2 MS/s, with fewer transforms, both take longer. A result stays while there are no signals, and after a retune until there is a new one. A new one is faded in within 20 ms.
+- The correction is a short filter on the conjugated samples. It needs six samples from after each one, and does without them at the end of a block, so the signal isn't delayed.
+- It runs after the decimation, which keeps the band symmetric around the centre. A slice isn't symmetric any more, so a recorded slice can't be balanced later.
+
+Measured with a HackRF at 20 MS/s in the FM band and at 935 MHz: I and Q arrive about 0.1 ns apart. The images are 48 to 57 dB below their signals, and with the balancer 59 to 72 dB. So it matters only for the strongest signals, and is off by default.
 
 ## Threads
 
@@ -59,7 +74,7 @@ Main thread: UI, spectrum FFT, drawing
 | USB (libhackrf's own) | Copies the transfer into a block and queues it, nothing else | Realtime |
 | Player, instead of the USB thread | Reads the file, and delivers the blocks at the rate at which they were received | Raised |
 | Envelope, for a file being played | Reads short pieces spread over the whole file once, for the level along it in the transport bar | Normal |
-| Front-end | Conversion, level, DC block, decimation; publishes the DSP stream | Raised |
+| Front-end | Conversion, level, DC block, decimation, IQ balancer; publishes the DSP stream | Raised |
 | One per demodulator | Its whole chain, up to the audio queue | Raised |
 | Recorder | Slice extraction and format conversion | Raised |
 | Disk, one per radio and one for the recorder | Opens, writes and closes the files | Normal |
@@ -93,6 +108,7 @@ Measured on the development PC (Ryzen 9 9950X3D), with a timer in place of a rea
 | One WFM radio at 20 MS/s, from the DSP stream to the audio | 4.2% of a core, of which 3.5% cut out its channel |
 | Cutting a slice of 250 kHz or 4 MHz out of 20 MS/s | 3.4% or 8.6% of a core |
 | Front-end at 20 MS/s: conversion, level, DC block, decimation | 0.1%, 0.4%, 0.5% and up to 3.7% of a core |
+| IQ balancer at 20 MS/s without decimation | 3.7% of a core, of which 2.3% for the estimate |
 | Fitting one radio's audio to the clock of the sound card | Less than 0.1% of a core |
 
 ## IQ blocks
@@ -161,6 +177,7 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 - Demodulators and the slice always stay inside the SDR span. A band that sticks out is moved inwards, whether the cause is a retune of the SDR, a wider mode or filter, or a lower sample rate.
 - Only tuning a demodulator past the edge with its dial, or clicking a bookmark outside the span, retunes the SDR, just enough. Dragging it in the spectrum stops at the edge.
 - In the spectrum, each band has a passband, a centre line and a tag at the top, "2 · USB · 14.200", with the number only while there is more than one band. The waterfall repeats its edges, dashed. The selected band is in the accent colour and drawn last; it has grips on its edges where they can be dragged (not in WFM). The left button on the tag or the centre line selects the band, and dragging moves it on the grid of its mode, which the user picks in its popover. Nothing moves before the mouse has gone ImGui's drag threshold, so that a click only selects, also a band that lies off its grid. An edge selects too, and drags with the same rounding as the picture, but not past the edge of the span; a tag beside it shows the edge's distance from the centre, "high 2700 Hz". `ui::BandOverlay` draws all this and turns the mouse into actions, and `ui::MainView` hands them to the engine. Whatever was drawn before in the spectrum, such as the level labels, takes the mouse first.
+- A dashed line marks the centre of the span, where reception is poor: in the spectrum behind everything but the grid, and fainter in the waterfall. It can't be clicked. `ui::SpectrumView` draws it.
 - One module is selected at a time, by a click on its window's header or on its band. The second dial follows it; while the source is selected, it says DEMOD and shows dashes.
 - The source reports its tunable range: normally everything the hardware can receive through the current converter, but only the current span while the SDR is locked or a file is played. Dials stop at its ends, and bookmarks that don't fit into it are greyed out. While the SDR is locked, bookmarks of slices and Baseband bookmarks are always greyed out. With a file, Baseband bookmarks are too.
 - A band can be wider than the whole span: 2 MS/s decimated by 16 leaves 125 kHz, less than any WFM filter. The radio is then silent and its summary says why. A slice that doesn't fit can't be recorded.

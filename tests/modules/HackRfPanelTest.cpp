@@ -19,6 +19,7 @@ struct HackRfPanelTester
 		kLna,
 		kVga,
 		kSwitches,
+		kCorrections,
 		kRate,
 		kFilter,
 		kDecimation,
@@ -79,9 +80,8 @@ TEST(HackRfPanelHasAKeyForEachSwitch)
 	HackRfPanelTester tester;
 	const std::vector<ImVec2> keys =
 		tester.KeysBeside(tester.ControlsFromTheTop()[HackRfPanelTester::kSwitches]);
-	CHECK_EQUAL(keys.size(), 3u);
-	bool HackRfSettings::*const switches[] = {
-		&HackRfSettings::preamp, &HackRfSettings::biasTee, &HackRfSettings::dcBlock};
+	CHECK_EQUAL(keys.size(), 2u);
+	bool HackRfSettings::*const switches[] = {&HackRfSettings::preamp, &HackRfSettings::biasTee};
 	for (size_t index = 0; index < keys.size(); ++index)
 	{
 		HackRfSettings expected = tester.Settings();
@@ -92,6 +92,28 @@ TEST(HackRfPanelHasAKeyForEachSwitch)
 		tester.gui.Click(keys[index]);
 		CHECK(tester.Settings() == expected);
 	}
+}
+
+TEST(HackRfPanelSwitchesTheCorrections)
+{
+	HackRfPanelTester tester;
+	const std::vector<ImVec2> keys =
+		tester.KeysBeside(tester.ControlsFromTheTop()[HackRfPanelTester::kCorrections]);
+	CHECK_EQUAL(keys.size(), 2u);
+	// The DC block is on at first, and the balancer off
+	HackRfSettings expected = tester.Settings();
+	CHECK(expected.corrections.dcBlock && !expected.corrections.iqBalancer);
+	expected.corrections.dcBlock = false;
+	tester.gui.Click(keys[0]);
+	CHECK(tester.Settings() == expected);
+	CHECK(tester.gui.ReadText().contains("Removes the DC spike"));
+	expected.corrections.iqBalancer = true;
+	tester.gui.Click(keys[1]);
+	CHECK(tester.Settings() == expected);
+	CHECK(tester.gui.ReadText().contains("Removes the mirror images"));
+	expected.corrections.iqBalancer = false;
+	tester.gui.Click(keys[1]);
+	CHECK(tester.Settings() == expected);
 }
 
 TEST(HackRfPanelSetsTheRateAndTheDecimation)
@@ -175,7 +197,7 @@ TEST(HackRfPanelSetsPpmAndResetsEverything)
 	settings.lnaGain = 8;
 	settings.vgaGain = 10;
 	settings.preamp = true;
-	settings.dcBlock = false;
+	settings.corrections = {.iqBalancer = true};
 	settings.sampleRate = 4e6;
 	settings.filterWidth = modules::kHackRfFilterWidths[0];
 	settings.decimation = 4;
@@ -196,7 +218,8 @@ TEST(HackRfPanelGreysOutWhatIsLocked)
 		for (const int control : {HackRfPanelTester::kRate, HackRfPanelTester::kFilter})
 			CHECK_EQUAL(tester.gui.CanUse(controls[static_cast<size_t>(control)]), !isLocked);
 		CHECK_EQUAL(tester.gui.CanUse(decimationKey), !isLocked);
-		for (const int control : {HackRfPanelTester::kLna, HackRfPanelTester::kVga, HackRfPanelTester::kSwitches})
+		for (const int control : {HackRfPanelTester::kLna, HackRfPanelTester::kVga, HackRfPanelTester::kSwitches,
+				 HackRfPanelTester::kCorrections})
 			CHECK(tester.gui.CanUse(controls[static_cast<size_t>(control)]));
 		CHECK_EQUAL(tester.gui.ReadText().contains("Locked while Baseband records"), isLocked);
 	};

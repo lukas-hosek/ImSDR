@@ -36,8 +36,7 @@ constexpr const char* kAutomaticFilter = "Auto · ¾ of rate";
 enum HackRfSwitch
 {
 	kPreampSwitch,
-	kBiasTeeSwitch,
-	kDcBlockSwitch
+	kBiasTeeSwitch
 };
 
 // "Span 500 kHz · 500 kS/s to the DSP"
@@ -53,7 +52,7 @@ static std::string DescribeSpan(const HackRfSettings& settings)
 static float ToAdcMeter(float amplitude) { return ToMeter(amplitude / kHighestAdcValue, kAdcMeterRange); }
 
 HackRfPanel::HackRfPanel(HackRfSource& source)
-	: _source(source), _switches("switches", {{"Preamp"}, {"Bias-T"}, {"DC block"}}),
+	: _source(source), _switches("switches", {{"Preamp"}, {"Bias-T"}}),
 	  _adcMeter(kAdcHeadroom / kAdcMeterRange)
 {
 	_filterOptions.push_back({.label = kAutomaticFilter});
@@ -72,6 +71,7 @@ void HackRfPanel::DrawBody()
 	HackRfSettings settings = _source.Settings();
 	DrawGains(settings);
 	DrawSwitches(settings);
+	_correctionKeys.Render(settings.corrections);
 	DrawAdcLevel();
 	bevel::Form::Rule(kBodyRuleMargin);
 	DrawSampleRate(settings);
@@ -99,19 +99,16 @@ void HackRfPanel::DrawGains(HackRfSettings& settings)
 
 void HackRfPanel::DrawSwitches(HackRfSettings& settings)
 {
-	const uint32_t onMask = (settings.preamp ? 1u << kPreampSwitch : 0u) |
-		(settings.biasTee ? 1u << kBiasTeeSwitch : 0u) | (settings.dcBlock ? 1u << kDcBlockSwitch : 0u);
+	const uint32_t onMask =
+		(settings.preamp ? 1u << kPreampSwitch : 0u) | (settings.biasTee ? 1u << kBiasTeeSwitch : 0u);
 	switch (bevel::Form::KeyRow("RF", _switches, onMask, kPanelControlColumn))
 	{
 	case kPreampSwitch: settings.preamp = !settings.preamp; break;
 	case kBiasTeeSwitch: settings.biasTee = !settings.biasTee; break;
-	case kDcBlockSwitch: settings.dcBlock = !settings.dcBlock; break;
 	default: break;
 	}
 	if (_switches.HoveredKey() == kBiasTeeSwitch)
 		bevel::Tooltip("Puts 3.3 V on the antenna port");
-	else if (_switches.HoveredKey() == kDcBlockSwitch)
-		bevel::Tooltip("Removes the DC spike at the centre");
 }
 
 void HackRfPanel::DrawAdcLevel()

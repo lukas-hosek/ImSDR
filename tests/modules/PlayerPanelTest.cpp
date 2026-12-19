@@ -6,9 +6,16 @@
 #include "support/TemporaryFolder.hpp"
 #include "support/Test.hpp"
 
+#include <format>
+
 // Draws either the window's content or that of the cog's popover
 struct PlayerPanelTester
 {
+	std::vector<ImVec2> KeysBeside(ImVec2 first)
+	{
+		return gui.FindControls({modules::kPanelControlColumn, first.y}, {400, first.y});
+	}
+
 	modules::PlayerSource source;
 	test::FakePanelHost host;
 	modules::PlayerPanel panel{source, host};
@@ -25,12 +32,12 @@ struct PlayerPanelTester
 	}};
 };
 
-static std::filesystem::path WriteBand(const test::TemporaryFolder& folder)
+static std::filesystem::path WriteBand(const test::TemporaryFolder& folder, std::string_view description = {})
 {
 	folder.Write("band.sigmf-data", std::string(4000, '\0'));
-	return folder.Write("band.sigmf-meta", R"({
-		"global": {"core:datatype": "ci16_le", "core:sample_rate": 2400000},
-		"captures": [{"core:sample_start": 0, "core:frequency": 98.7e6}]})");
+	return folder.Write("band.sigmf-meta", std::format(R"({{
+		"global": {{"core:datatype": "ci16_le", "core:sample_rate": 2400000, "core:description": "{}"}},
+		"captures": [{{"core:sample_start": 0, "core:frequency": 98.7e6}}]}})", description));
 }
 
 TEST(PlayerPanelDescribesTheFile)
@@ -57,17 +64,49 @@ TEST(PlayerPanelSetsDecimationAndLoop)
 {
 	PlayerPanelTester tester;
 	const std::vector<ImVec2> controls = tester.gui.FindControls({110, 0}, {110, 200});
-	CHECK_EQUAL(controls.size(), 2u);
-	const std::vector<ImVec2> keys = tester.gui.FindControls({modules::kPanelControlColumn, controls[0].y}, {400, controls[0].y});
+	CHECK_EQUAL(controls.size(), 3u);
+	const std::vector<ImVec2> keys = tester.KeysBeside(controls[1]);
 	CHECK_EQUAL(1 << (keys.size() - 1), modules::PlayerSource::kMaxDecimation);
 	tester.gui.Click(keys[3]);
 	CHECK_EQUAL(tester.source.Settings().decimation, 8);
 	CHECK(tester.source.Settings().loop);
-	tester.gui.Click(controls[1]);
+	tester.gui.Click(controls[2]);
 	CHECK(!tester.source.Settings().loop);
-	tester.gui.Click(controls[1]);
+	tester.gui.Click(controls[2]);
 	CHECK(tester.source.Settings().loop);
 	CHECK_EQUAL(tester.source.Settings().decimation, 8);
+}
+
+TEST(PlayerPanelSwitchesTheCorrections)
+{
+	const test::TemporaryFolder folder;
+	PlayerPanelTester tester;
+	tester.source.OpenFile(WriteBand(folder, "HackRF One, LNA 8 dB, VGA 26 dB"));
+	const std::vector<ImVec2> keys = tester.KeysBeside(tester.gui.FindControls({110, 25}, {110, 200}).at(0));
+	CHECK_EQUAL(keys.size(), 2u);
+	const auto corrections = [&tester] { return tester.source.Settings().corrections; };
+	CHECK(corrections() == modules::IqCorrections());
+	tester.gui.Click(keys[0]);
+	CHECK((corrections() == modules::IqCorrections{.dcBlock = true}));
+	tester.gui.Click(keys[1]);
+	CHECK((corrections() == modules::IqCorrections{.dcBlock = true, .iqBalancer = true}));
+	CHECK(tester.gui.ReadText().contains("Removes the mirror images"));
+
+	// Every file starts without them
+	tester.source.OpenFile(WriteBand(folder, "HackRF One, LNA 8 dB, VGA 26 dB, DC block, IQ balancer; decimated by 4"));
+	CHECK(corrections() == modules::IqCorrections());
+	tester.gui.Click(keys[1]);
+	CHECK(corrections() == modules::IqCorrections());
+	CHECK(tester.gui.ReadText().contains("The images were removed when it was recorded"));
+	tester.gui.Click(keys[0]);
+	CHECK((corrections() == modules::IqCorrections{.dcBlock = true}));
+	CHECK(!tester.gui.ReadText().contains("images"));
+
+	tester.source.OpenFile(WriteBand(folder, "HackRF One, LNA 8 dB, VGA 26 dB; cut out of a span of 8 MHz"));
+	tester.gui.Click(keys[1]);
+	CHECK(corrections() == modules::IqCorrections());
+	CHECK(tester.gui.ReadText().contains("Not for a slice"));
+	tester.source.Close();
 }
 
 TEST(PlayerPanelCorrectsWhatTheFileSays)
@@ -122,11 +161,12 @@ TEST(PlayerPanelGreysOutWhatIsLocked)
 	PlayerPanelTester tester;
 	tester.source.OpenFile(WriteBand(folder));
 	const std::vector<ImVec2> controls = tester.gui.FindControls({110, 25}, {110, 200});
-	CHECK_EQUAL(controls.size(), 2u);
+	CHECK_EQUAL(controls.size(), 3u);
 	CHECK(!tester.gui.ReadText().contains("Locked"));
 	tester.source.SetLock("Baseband");
-	CHECK(!tester.gui.CanUse(controls[0]));
-	CHECK(tester.gui.CanUse(controls[1])); // Loop
+	CHECK(tester.gui.CanUse(controls[0])); // Correct
+	CHECK(!tester.gui.CanUse(controls[1])); // Decimate
+	CHECK(tester.gui.CanUse(controls[2])); // Loop
 	CHECK(tester.gui.ReadText().contains("Locked while Baseband records"));
 
 	tester.isSettings = true;

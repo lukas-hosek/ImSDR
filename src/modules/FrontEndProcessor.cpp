@@ -15,10 +15,17 @@ void FrontEndProcessor::PrepareRun(int decimation, dsp::BlockPool& pool)
 	_pool = &pool;
 }
 
+void FrontEndProcessor::SetCorrections(const IqCorrections& corrections)
+{
+	_isDcBlockOn = corrections.dcBlock;
+	_isIqBalancerOn = corrections.iqBalancer;
+}
+
 void FrontEndProcessor::StreamStarted(const dsp::StreamInfo& stream)
 {
 	_dcBlock.emplace(stream.sampleRate);
 	_cascade.emplace(_decimation, stream.maxBlockSamples);
+	_iqBalancer.emplace(stream.sampleRate / _decimation);
 	_undecimated.Reset(_decimation > 1 ? static_cast<size_t>(stream.maxBlockSamples) : 0);
 	_nextSample = 0;
 	_nextInfo = {};
@@ -35,6 +42,22 @@ void FrontEndProcessor::MarkNextBlock(const dsp::BlockInfo& info)
 	_nextInfo.jumped |= waiting.jumped;
 	_nextInfo.dcBlocked = _wasDcBlockOn;
 	_nextInfo.mirrored = false;
+}
+
+// After the decimation, where there are fewer samples. The images are still mirrored around the centre there.
+void FrontEndProcessor::Balance(std::span<std::complex<float>> samples, bool isRetuned, bool isMirrored)
+{
+	const bool isOn = _isIqBalancerOn.load(std::memory_order_relaxed);
+	const bool wasOn = std::exchange(_wasIqBalancerOn, isOn);
+	// The other way round, the receiver's imbalance is another one
+	const bool isTurnedAround = std::exchange(_wasMirrored, isMirrored) != isMirrored;
+	if (!isOn)
+		return;
+	if (!wasOn || isTurnedAround)
+		_iqBalancer->Reset();
+	else if (isRetuned)
+		_iqBalancer->Restart();
+	_iqBalancer->Process(samples);
 }
 
 void FrontEndProcessor::Process(const dsp::Block& block)
@@ -74,6 +97,7 @@ void FrontEndProcessor::Process(const dsp::Block& block)
 	}
 	if (sampleCount == 0)
 		return;
+	Balance(output->WritableSamples(), _nextInfo.retuned, block.Info().mirrored);
 
 	_dspStream.Publish(output);
 	if (_decimation > 1)

@@ -71,6 +71,9 @@ void PlayerSource::SetSettings(const PlayerSettings& settings)
 	_settings = next;
 	_control.loop = _settings.loop;
 	SendControl();
+	// What a new file allows isn't known before it is read
+	if (!isNewFile)
+		ApplyCorrections();
 
 	if (isNewFile)
 		ChangeFile();
@@ -91,6 +94,7 @@ void PlayerSource::OpenFile(const std::filesystem::path& file)
 	// Also if it is the same file again: it may have changed on the disk, or couldn't be read before
 	_settings.file = file;
 	_settings.overrides = {};
+	_settings.corrections = {};
 	ChangeFile();
 }
 
@@ -123,6 +127,20 @@ void PlayerSource::ReadFile()
 	_status.state = SourceState::Stopped;
 	_status.device = std::string_view(DescribeFile(_fileMetadata));
 	ApplyOverrides();
+	ApplyCorrections();
+}
+
+bool PlayerSource::CanBalance() const
+{
+	return !_reader || (!IqCorrections::IsBalanced(_fileMetadata.description) &&
+		!_fileMetadata.description.contains(kSliceDescription));
+}
+
+void PlayerSource::ApplyCorrections()
+{
+	if (!CanBalance())
+		_settings.corrections.iqBalancer = false;
+	_pipeline.SetCorrections(_settings.corrections);
 }
 
 void PlayerSource::ApplyOverrides()
@@ -285,12 +303,13 @@ double PlayerSource::SampleRate() const
 	return _reader ? _reader->Metadata().sampleRate / _settings.decimation : 0;
 }
 
-std::string PlayerSource::DescribeHardware(IqStreamKind) const
+std::string PlayerSource::DescribeHardware(IqStreamKind stream) const
 {
-	const std::string name = base::ToUtf8(_settings.file.filename());
-	if (!_reader || _reader->Metadata().description.empty())
-		return std::format("Copied from {}", name);
-	return std::format("Copied from {}: {}", name, _reader->Metadata().description);
+	std::string description = std::format("Copied from {}{}", base::ToUtf8(_settings.file.filename()),
+		_settings.corrections.Describe(stream, _settings.decimation));
+	if (_reader && !_reader->Metadata().description.empty())
+		description += ": " + _reader->Metadata().description;
+	return description;
 }
 
 double PlayerSource::Duration() const

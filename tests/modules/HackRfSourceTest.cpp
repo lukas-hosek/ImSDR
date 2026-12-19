@@ -202,7 +202,7 @@ TEST(HackRfChangesOnlyWhatIsNew)
 	// Setting the rate changes the filter as well
 	change([](HackRfSettings& settings) { settings.ppm = 10; },
 		{"rate 7999920.0", "filter 5000000", "frequency 99999000"});
-	change([](HackRfSettings& settings) { settings.dcBlock = false; }, {});
+	change([](HackRfSettings& settings) { settings.corrections = {.iqBalancer = true}; }, {});
 	CHECK_EQUAL(source.SampleRate(), 8e6);
 
 	UpdateUntil(source, [&record] { return record.TotalSamples() > 0; });
@@ -448,15 +448,15 @@ TEST(LockedHackRfKeepsItsStream)
 	source.Tune(200e6, {});
 	const HackRfSettings before = source.Settings();
 	source.SetLock("Baseband");
-	source.SetSettings({.lnaGain = 8, .vgaGain = 2, .preamp = true, .biasTee = true, .dcBlock = false,
-		.sampleRate = 2e6, .filterWidth = 5e6, .decimation = 2, .ppm = 1});
+	source.SetSettings({.lnaGain = 8, .vgaGain = 2, .preamp = true, .biasTee = true,
+		.corrections = {.iqBalancer = true}, .sampleRate = 2e6, .filterWidth = 5e6, .decimation = 2, .ppm = 1});
 	source.Tune(300e6, {});
 	HackRfSettings expected = before;
 	expected.lnaGain = 8;
 	expected.vgaGain = 2;
 	expected.preamp = true;
 	expected.biasTee = true;
-	expected.dcBlock = false;
+	expected.corrections = {.iqBalancer = true};
 	CHECK(source.Settings() == expected);
 	CHECK_EQUAL(source.CenterFrequency(), 200e6);
 	CHECK_EQUAL(source.GetTunableRange().lowest, 196e6);
@@ -514,14 +514,19 @@ TEST(HackRfStateSurvivesSaving)
 {
 	HackRfTester tester;
 	HackRfSource source(tester.control, kSerial);
-	source.SetSettings({.lnaGain = 8, .vgaGain = 2, .preamp = true, .biasTee = true, .dcBlock = false,
-		.sampleRate = 2e6, .filterWidth = 5e6, .decimation = 2, .ppm = 1.5});
+	source.SetSettings({.lnaGain = 8, .vgaGain = 2, .preamp = true, .biasTee = true,
+		.corrections = {.iqBalancer = true}, .sampleRate = 2e6, .filterWidth = 5e6, .decimation = 2, .ppm = 1.5});
 	HackRfSource copy(tester.control, kSerial);
 	CHECK(copy.LoadState(source.SaveState(), modules::StateUse::Session).has_value());
 	CHECK(copy.Settings() == source.Settings());
 	CHECK(!copy.LoadState("{", modules::StateUse::Session).has_value());
 	CHECK(copy.Settings() == source.Settings());
-	CHECK_EQUAL(copy.DescribeHardware(IqStreamKind::Record), "HackRF One, LNA 8 dB, VGA 2 dB, Preamp, Bias-T");
+	CHECK_EQUAL(copy.DescribeHardware(IqStreamKind::Record),
+		"HackRF One, LNA 8 dB, VGA 2 dB, Preamp, Bias-T, IQ balancer");
+	// From before there was a balancer
+	CHECK(copy.LoadState(R"({"lnaGain": 16, "dcBlock": true})", modules::StateUse::Session).has_value());
+	CHECK((copy.Settings() == HackRfSettings{.lnaGain = 16}));
+	CHECK((copy.Settings().corrections == modules::IqCorrections{.dcBlock = true}));
 	CloseAndWait(source);
 	CloseAndWait(copy);
 }
@@ -536,9 +541,12 @@ TEST(HackRfDescribesWhatIsRecorded)
 	CHECK(stream.format == dsp::SampleFormat::Ci8);
 	CHECK_EQUAL(stream.sampleRate, 8e6);
 	CHECK_EQUAL(stream.decimation, 1);
-	// The DC block doesn't touch the samples as received
+	// The corrections don't touch the samples as received
 	CHECK_EQUAL(source.DescribeHardware(IqStreamKind::Record), "HackRF One, LNA 8 dB, VGA 2 dB");
 	CHECK_EQUAL(source.DescribeHardware(IqStreamKind::Dsp), "HackRF One, LNA 8 dB, VGA 2 dB, DC block");
+	source.SetSettings({.lnaGain = 8, .vgaGain = 2, .corrections = {.dcBlock = true, .iqBalancer = true}});
+	CHECK_EQUAL(source.DescribeHardware(IqStreamKind::Record), "HackRF One, LNA 8 dB, VGA 2 dB");
+	CHECK_EQUAL(source.DescribeHardware(IqStreamKind::Dsp), "HackRF One, LNA 8 dB, VGA 2 dB, DC block, IQ balancer");
 
 	source.SetSettings({.lnaGain = 8, .vgaGain = 2, .sampleRate = 8e6, .decimation = 4});
 	source.Tune(739.55e6, {dsp::Converter::Mixing::SdrPlusLo, 9750e6});

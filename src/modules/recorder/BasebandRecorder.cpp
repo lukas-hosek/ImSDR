@@ -3,6 +3,7 @@
 #include "modules/recorder/BasebandRecorder.hpp"
 
 #include "base/FrequencyText.hpp"
+#include "modules/IqCorrections.hpp"
 #include "modules/SettingsJson.hpp"
 
 #include <algorithm>
@@ -183,7 +184,7 @@ RecordingTarget BasebandRecorder::Target() const
 	if (const int decimation = Stream().decimation; decimation > 1)
 		description += std::format("; decimated by {}", decimation);
 	if (IsSlice() && _source != nullptr)
-		description += std::format("; cut out of a span of {}", base::MegahertzText(_source->SampleRate()));
+		description += std::format("; {} {}", kSliceDescription, base::MegahertzText(_source->SampleRate()));
 	return {
 		.format = io::FileFormat::SigMf,
 		.folder = RecordingFolder(),

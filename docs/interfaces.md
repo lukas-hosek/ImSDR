@@ -704,8 +704,8 @@ public:
 	// While a module records that needs it, refuses every setting that would interrupt the samples
 	virtual void SetLock(std::string_view holder) = 0; // the label of that module, empty = not locked
 
-	// For the description of a recording: "HackRF One, LNA 24 dB, VGA 30 dB". The DC block is only mentioned if the
-	// samples of that stream went through it.
+	// For the description of a recording: "HackRF One, LNA 24 dB, VGA 30 dB". The DC block and the IQ balancer are only
+	// mentioned if the samples of that stream went through them.
 	virtual std::string DescribeHardware(IqStreamKind stream) const = 0; // Dsp or Record
 	// What the Record stream will be in the next run, or is in this one. Its rate is 0 while the source has none.
 	virtual dsp::StreamInfo RecordStreamInfo() const = 0;
@@ -742,7 +742,9 @@ public:
 
 - `Tune()` takes the tuner's frequency and the converter together, so that a block is never marked with a mix of old and new values. The tuner goes as near to the frequency as it can. The source only uses the converter to mark its blocks with the RF and to undo mirroring. If only the LO changes, the next block has another centre frequency but isn't marked as `retuned`: the samples go on without a break, and no filter has to start afresh.
 - `GetTunableRange()` covers what can be received, so it reaches half a span beyond the lowest and highest centre frequency of the tuner. It is in RF, with the converter of the last `Tune()`. See "Tunable range" for what the engine does with it.
-- The player has no DC block: a file shows what was recorded.
+- **DC block and IQ balancer** are the same for all sources. Each source's settings have an `IqCorrections`, with defaults of its own, and the source hands it to `SourcePipeline::SetCorrections()`. `IqCorrections::Describe()` writes them into the description of a recording, and the row `CorrectionKeys` switches them in the panel.
+- In the player both are off at first, so a file shows what was recorded, and opening a file turns them off again.
+- The player can't balance a file that already was when it was recorded, nor a slice, whose images were mirrored around another centre. It knows both from the file's description, `CanBalance()` tells the panel, and the key is greyed out with a tooltip that says why. A correction that is switched while a recording runs isn't in its description, which is that of its start.
 - The player can't be tuned. It marks its blocks with the RF centre frequency and the time stored in the file, and ignores the converter passed to `Tune()`. If the file has no time, `time` keeps its default value, and recordings made from it have no `core:datetime` and are named by the current time.
 - **The player has no pause.** Like any source it only has `Start()` and `Stop()`. `Stop()` ends the run, which also finishes recordings, but keeps the position, and `Start()` goes on from there. The Play key in the top bar and the Play and Stop keys in the transport bar call the same two methods.
 - At the end of a file the player stops by itself, unless Loop is on. The next `Start()` then begins at the start of the file.
@@ -752,7 +754,7 @@ public:
 - The centre frequency and the converter belong to the engine, so a source's saved state contains neither.
 - Every device keeps its own settings: the engine stores a source's state by `TypeId()` and device id. The PPM correction, for example, is right for one HackRF only.
 - The source picker is the only place to switch devices. A source's panel just shows the serial number.
-- `HackRfSource::AdcLevel()` is for the meter in its window: the level at the device's converter, before the DC block and the decimation. The front-end measures every block, and the source fetches the result in `Update()`, with the highest peak since the last frame, so that the meter shows even the shortest clipping.
+- `HackRfSource::AdcLevel()` is for the meter in its window: the level at the device's converter, before the corrections and the decimation. The front-end measures every block, and the source fetches the result in `Update()`, with the highest peak since the last frame, so that the meter shows even the shortest clipping.
 - Whether the HackRF uses an external clock is asked every time the device is opened, so it is known as soon as the device is plugged in.
 - "Reset" in the HackRF's popover puts all settings of this device back to their defaults, also those in its window. It leaves the frequency alone, which belongs to the engine.
 - Choosing a source that plays files opens the file dialog first, also when that source is already active. The source only changes once a file is picked. Opening the file that is already open reads it again. Another file stops the source like another source does, so it also ends a recording.
@@ -762,7 +764,7 @@ public:
 - The transport bar shows while the active source plays files, greyed out until it has one. Its Play key only starts, the scrub bar calls `Seek()`, and the eject key goes back to the first SDR in the source picker; without one it is greyed out.
 - A new source or a new file is stopped until the user presses Play.
 - A source's `Health()` is that of the raw queue in front of its front-end. Samples lost there are missing for everyone, but are counted only there. The source's row in the tooltip adds them to the hardware's gaps.
-- **While it is locked**, the HackRF refuses changes to the sample rate, decimation, baseband filter, centre frequency and PPM correction. Its panel greys them out and names the module that holds the lock. Gains, Preamp, Bias-T and DC block stay usable. The player refuses changes to the decimation and to its file's format, rate and centre, but can still jump: a file can be played again.
+- **While it is locked**, the HackRF refuses changes to the sample rate, decimation, baseband filter, centre frequency and PPM correction. Its panel greys them out and names the module that holds the lock. Gains, Preamp, Bias-T, DC block and IQ balancer stay usable. The player refuses changes to the decimation and to its file's format, rate and centre. It can still be corrected, and it can jump: a file can be played again.
 - All libhackrf calls run on one device control thread, owned by the HackRF's provider (`HackRfControl`). It opens and sets up the device, looks for devices once a second, and polls the loss counter.
   - Each source has a `HackRfSession` there. The source sends it the whole state it wants in one message, and the session calls the device only for what differs. The session's report comes back the same way.
   - The device is open only while it receives, so that other programs can use it in the meantime. To show the firmware's version, it is opened for a moment once it is plugged in.
@@ -873,7 +875,7 @@ public:
 - **A capture segment begins** after samples that were lost, in the hardware, in the recorder's queue or because its disk was too slow, and after a jump in a played file. `core:global_index` counts what the recorder itself lost; the hardware doesn't say how many samples it loses. A retuned block begins one too: the lock allows no retune, but one from just before the press of REC can still be on its way.
 - **Every end of a run ends the file,** because a file has one sample rate. With another source, an armed recording is released, and a running one is finished with what is still queued. The processor hears of a release only if there is no such file: it would end the file at once, and REC would stay on for good, as only the end of a run releases it.
 - **Once it is closed,** it takes no input any more. The source waits until all its blocks are back, so one that lay in the queue of a closed recorder would keep the app from quitting.
-- **The description** is the source's `DescribeHardware()` with the decimation: "HackRF One, LNA 24 dB, VGA 30 dB, DC block; RF = SDR + 9750 MHz; decimated by 4; cut out of a span of 2 MHz".
+- **The description** is the source's `DescribeHardware()` with the decimation: "HackRF One, LNA 24 dB, VGA 30 dB, DC block, IQ balancer; RF = SDR + 9750 MHz; decimated by 4; cut out of a span of 2 MHz". The player looks for "IQ balancer" and "cut out of a span of" in it.
 - **A bookmark of a slice** sets its width and switches to Slice. The format, folder and name stay, and the engine sets the frequency.
 
 - **While it records**, it needs the SDR lock, and its own capture mode and format and the slice's width and frequency are locked too. Folder and Name only count for the next file, so they stay usable. A stray click or drag can't damage a long recording.
@@ -929,7 +931,7 @@ public:
 }
 ```
 
-The sidebar draws what all modules share: header, REC key, cog, close key, popover frame and the key in the folded sidebar, with a demodulator's number on it. This is in `ui::ModuleWindow`, around a `bevel::DockWindow`; folded, it flies the same body out as a popover, under a title row with the header's keys but not the close key. A module whose `AsRecordable()` isn't null gets REC, left of the cog, and the window shows its recording as plate R does: the icon tells the state, the folded header puts "armed · " or the time before the panel's summary in the accent colour, or shows the error alone in amber, and the key in the folded sidebar gets a red dot while it records. An open window's header shows "armed", the time or the error alone, in the same colours, unless the panel's body does (`ShowsRecording()`), as the recorder's. `ui/RecordingLook.hpp` has the red and the key, and `modules/panels/RecordingText.hpp` writes times as "03:41", sizes and the time left, for whatever else shows a recording. `ui::PanelHost` implements `IPanelHost`: the source picker opens files, and it shows the system's folder dialog and gives the folder to the module, if that still exists when the dialog closes. A panel only draws its own controls, laid out with `bevel::Form`. Rows that several panels have are classes in `modules/panels/`, such as `DecimationKeys`, and `RecordingRows` with the folder and the name of the recordings. `ToMeter()` in `LevelScale.hpp` gives all meters the same scale. A short explanation goes behind a row's control with `Form::Info()`. The spectrum draws the bands from `ITunable`, so no module draws on it.
+The sidebar draws what all modules share: header, REC key, cog, close key, popover frame and the key in the folded sidebar, with a demodulator's number on it. This is in `ui::ModuleWindow`, around a `bevel::DockWindow`; folded, it flies the same body out as a popover, under a title row with the header's keys but not the close key. A module whose `AsRecordable()` isn't null gets REC, left of the cog, and the window shows its recording as plate R does: the icon tells the state, the folded header puts "armed · " or the time before the panel's summary in the accent colour, or shows the error alone in amber, and the key in the folded sidebar gets a red dot while it records. An open window's header shows "armed", the time or the error alone, in the same colours, unless the panel's body does (`ShowsRecording()`), as the recorder's. `ui/RecordingLook.hpp` has the red and the key, and `modules/panels/RecordingText.hpp` writes times as "03:41", sizes and the time left, for whatever else shows a recording. `ui::PanelHost` implements `IPanelHost`: the source picker opens files, and it shows the system's folder dialog and gives the folder to the module, if that still exists when the dialog closes. A panel only draws its own controls, laid out with `bevel::Form`. Rows that several panels have are classes in `modules/panels/`, such as `DecimationKeys` and `CorrectionKeys`, and `RecordingRows` with the folder and the name of the recordings. `ToMeter()` in `LevelScale.hpp` gives all meters the same scale. A short explanation goes behind a row's control with `Form::Info()`. The spectrum draws the bands from `ITunable`, so no module draws on it.
 
 ## Registration
 
@@ -1229,7 +1231,7 @@ When the source stops or is unplugged, the run ends. Open recordings are finishe
 | `audio/` | `Mixer`, `MixerInput`, `IAudioOut`, `SdlAudioOut` |
 | `io/` | The file formats: SigMF reading and writing, WAV and RF64 writing, recording names; later FLAC |
 | `modules/` | The interfaces, `ModuleRegistry`, `ProcessingThread`, `LevelRelay`, `SourcePipeline`, `RecordingWriter`, `RecordingSwitch` and `RecordingFollower` |
-| `modules/panels/` | `IModulePanel`, `IPanelHost`, `PanelRegistry`, `DecimationKeys`, `RecordingRows`, the texts of a recording, `ToMeter()` |
+| `modules/panels/` | `IModulePanel`, `IPanelHost`, `PanelRegistry`, `DecimationKeys`, `CorrectionKeys`, `RecordingRows`, the texts of a recording, `ToMeter()` |
 | `platform/` | The window, the file and folder dialog, the home, config and default recording folders (`Folders.hpp`), threads |
 | `modules/sources/hackrf/`, `modules/sources/player/`, `modules/demods/radio/`, `modules/recorder/` | Two libraries each: `imsdr_hackrf` without ImGui, `imsdr_hackrf_panel` with it |
 | `engine/` | `Receiver`, `ConverterPresets`, `BookmarkStore`. Uses the modules, never the panels |

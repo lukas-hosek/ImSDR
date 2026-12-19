@@ -6,12 +6,15 @@
 #include "support/Test.hpp"
 #include "support/UpdateUntil.hpp"
 
+#include <complex>
 #include <cstring>
+#include <format>
 #include <functional>
 #include <span>
 
 using namespace std::chrono_literals;
 using dsp::RunEnd;
+using modules::IqStreamKind;
 using modules::PlayerSettings;
 using modules::PlayerSource;
 using modules::SourceState;
@@ -543,10 +546,12 @@ TEST(LockedPlayerKeepsItsStream)
 	PlayerSource player;
 	player.SetSettings({.file = path, .decimation = 2});
 	player.SetLock("Baseband");
-	player.SetSettings({.file = "other.sigmf-meta", .decimation = 8, .loop = false});
+	player.SetSettings({.file = "other.sigmf-meta", .corrections = {.dcBlock = true}, .decimation = 8, .loop = false});
 	CHECK(player.Settings().file == path);
 	CHECK_EQUAL(player.Settings().decimation, 2);
 	CHECK(!player.Settings().loop);
+	// This doesn't interrupt the samples
+	CHECK(player.Settings().corrections.dcBlock);
 	player.OpenFile("other.sigmf-meta");
 	CHECK(player.File() == path);
 	player.SetLock("");
@@ -570,7 +575,89 @@ TEST(PlayerKnowsWhatIsRecorded)
 	stream = player.RecordStreamInfo();
 	CHECK(stream.format == dsp::SampleFormat::Cf32);
 	CHECK_EQUAL(stream.sampleRate, player.SampleRate());
+
+	CHECK_EQUAL(player.DescribeHardware(IqStreamKind::Record), "Copied from numbers.sigmf-meta: Test");
+	settings.corrections = {.dcBlock = true, .iqBalancer = true};
+	player.SetSettings(settings);
+	CHECK_EQUAL(player.DescribeHardware(IqStreamKind::Record),
+		"Copied from numbers.sigmf-meta, DC block, IQ balancer: Test");
+	// Without decimation, it is a copy of the file's own samples
+	settings.decimation = 1;
+	player.SetSettings(settings);
+	CHECK_EQUAL(player.DescribeHardware(IqStreamKind::Record), "Copied from numbers.sigmf-meta: Test");
+	CHECK_EQUAL(player.DescribeHardware(IqStreamKind::Dsp),
+		"Copied from numbers.sigmf-meta, DC block, IQ balancer: Test");
 	player.Close();
+}
+
+TEST(PlayerCorrectsItsSamples)
+{
+	const test::TemporaryFolder folder;
+	folder.Write("offset.sigmf-data", std::string(400'000, 64)); // 0.5 + 0.5i
+	const std::filesystem::path file = folder.Write("offset.sigmf-meta",
+		R"({"global": {"core:datatype": "ci8", "core:sample_rate": 1e6}, "captures": [{"core:sample_start": 0}]})");
+	PlayerSource player;
+	StreamCollector dsp(player.DspStream());
+	player.OpenFile(file);
+	PlayerSettings settings = player.Settings();
+	settings.corrections.dcBlock = true;
+	player.SetSettings(settings);
+	player.Start();
+	UpdateUntil(player, [&dsp] { return dsp.TotalSamples() > 50'000; });
+	CloseAndWait(player);
+	dsp.Close();
+	const std::vector<std::byte> bytes = dsp.Runs()[0].bytes;
+	CHECK(bytes.size() > 50'000 * sizeof(std::complex<float>));
+	std::vector<std::complex<float>> samples(bytes.size() / sizeof(std::complex<float>));
+	std::memcpy(samples.data(), bytes.data(), bytes.size());
+	for (const std::complex<float> sample : samples)
+		CHECK(std::abs(sample) < 1e-6f);
+}
+
+TEST(PlayerBalancesOnlyWhatHasImages)
+{
+	const test::TemporaryFolder folder;
+	folder.Write("band.sigmf-data", std::string(4000, '\0'));
+	const auto describe = [&folder](std::string_view description)
+	{
+		return folder.Write("band.sigmf-meta", std::format(R"({{
+			"global": {{"core:datatype": "ci8", "core:sample_rate": 1e6, "core:description": "{}"}},
+			"captures": [{{"core:sample_start": 0}}]}})", description));
+	};
+	const auto canBalance = [&](std::string_view description)
+	{
+		PlayerSource player;
+		player.OpenFile(describe(description));
+		CHECK(!player.Settings().corrections.iqBalancer);
+		PlayerSettings settings = player.Settings();
+		settings.corrections = {.dcBlock = true, .iqBalancer = true};
+		player.SetSettings(settings);
+		CHECK(player.Settings().corrections.dcBlock);
+		CHECK_EQUAL(player.Settings().corrections.iqBalancer, player.CanBalance());
+
+		// Also after a restart of the app, but not for another file
+		PlayerSource copy;
+		CHECK(copy.LoadState(player.SaveState(), modules::StateUse::Session).has_value());
+		CHECK(copy.Settings() == player.Settings());
+		copy.OpenFile(describe(description));
+		CHECK(copy.Settings().corrections == modules::IqCorrections());
+		CloseAndWait(player);
+		CloseAndWait(copy);
+		return settings.corrections.iqBalancer && player.CanBalance();
+	};
+	CHECK(canBalance(""));
+	CHECK(canBalance("HackRF One, LNA 8 dB, VGA 26 dB"));
+	CHECK(canBalance("HackRF One, LNA 8 dB, VGA 26 dB, DC block; decimated by 4"));
+	CHECK(!canBalance("HackRF One, LNA 8 dB, VGA 26 dB, DC block, IQ balancer; decimated by 4"));
+	CHECK(!canBalance("Copied from x.sigmf-meta, IQ balancer: HackRF One, LNA 8 dB, VGA 26 dB"));
+	CHECK(!canBalance("HackRF One, LNA 8 dB, VGA 26 dB; cut out of a span of 8 MHz"));
+
+	// A file that changed in the meantime
+	PlayerSource player;
+	CHECK(player.LoadState(std::format(R"({{"file": "{}", "corrections": {{"iqBalancer": true}}}})",
+		describe("IQ, IQ balancer").string()), modules::StateUse::Session).has_value());
+	CHECK(!player.Settings().corrections.iqBalancer);
+	CloseAndWait(player);
 }
 
 TEST(PlayerStateSurvivesSaving)
@@ -582,6 +669,7 @@ TEST(PlayerStateSurvivesSaving)
 	player.SetSettings({
 		.file = folder.Path() / "Žluť \"1\"" / "x.sigmf-meta",
 		.overrides = {.format = dsp::SampleFormat::Cu8, .sampleRate = 2.4e6, .centerFrequency = 433.92e6},
+		.corrections = {.dcBlock = true, .iqBalancer = true},
 		.decimation = 8,
 		.loop = false,
 	});

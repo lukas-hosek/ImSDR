@@ -29,7 +29,7 @@ public:
 
 	// Of the raw samples: see FrontEndProcessor. Only one caller gets each peak.
 	dsp::SignalLevel TakeRawLevel() { return _frontEnd.TakeRawLevel(); }
-	void SetDcBlock(bool isOn) { _frontEnd.SetDcBlock(isOn); } // any thread
+	void SetCorrections(const IqCorrections& corrections) { _frontEnd.SetCorrections(corrections); } // any thread
 
 	// What the Record stream is while the producer delivers raw, which has the decimation 1
 	static dsp::StreamInfo RecordStreamInfo(const dsp::StreamInfo& raw, int decimation);

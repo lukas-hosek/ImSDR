@@ -19,6 +19,7 @@ namespace ui
 constexpr float kLabelFontSize = 10.0f;
 constexpr float kFrequencyAxisHeight = 20.0f;
 constexpr float kTraceWidth = 1.25f;
+constexpr float kWaterfallCenterLineAlpha = 0.3f;
 constexpr float kMinSpectrumHeight = 80.0f;
 constexpr float kMinWaterfallHeight = 60.0f;
 constexpr float kMinTickSpacing = 80.0f;
@@ -130,9 +131,9 @@ SpectrumViewActions SpectrumView::Render(ImVec2 size, const gpu::SpectrumRange& 
 	const FrequencyAxis axis(_navigation.Visible(span), area.Min.x, area.GetWidth());
 	_ticks = span.sampleRate > 0 ? axis.Ticks(Scaled(kMinTickSpacing)) : std::vector<FrequencyTick>();
 
-	RenderSpectrum(spectrumArea, axis, trace);
+	RenderSpectrum(spectrumArea, axis, span, trace);
 	DrawFrequencyAxis(ImRect(area.Min.x, axisTop, area.Max.x, scrollBarTop), axis);
-	RenderWaterfall(waterfallArea, axis, waterfall);
+	RenderWaterfall(waterfallArea, axis, span, waterfall);
 	RenderSplitter(ImRect(area.Min.x, splitterTop, area.Max.x, waterfallTop), regionsHeight);
 	// Last, as they lie over everything, but give way to the items drawn before
 	actions.bookmark = _bookmarkTags.HandleClicks(spectrumArea, axis, bookmarks);
@@ -144,7 +145,8 @@ SpectrumViewActions SpectrumView::Render(ImVec2 size, const gpu::SpectrumRange& 
 	return actions;
 }
 
-void SpectrumView::RenderSpectrum(const ImRect& area, const FrequencyAxis& axis, const gpu::SpectrumLine& trace)
+void SpectrumView::RenderSpectrum(const ImRect& area, const FrequencyAxis& axis, const gpu::SpectrumRange& span,
+	const gpu::SpectrumLine& trace)
 {
 	ImDrawList* const draw = ImGui::GetWindowDrawList();
 	draw->PushClipRect(area.Min, area.Max, true);
@@ -155,6 +157,7 @@ void SpectrumView::RenderSpectrum(const ImRect& area, const FrequencyAxis& axis,
 		draw->AddRectFilled(ImVec2(x, area.Min.y), ImVec2(x + edge, area.Max.y), GridColor());
 	}
 	DrawLevelGrid(draw, area);
+	DrawCenterLine(area, axis, span, bevel::GetStyle().colors.sliderTick);
 	if (axis.Range().Width() > 0)
 		DrawTrace(draw, area, axis, trace);
 	settings.SetMaxDb(RenderLevelLimit("max", area, true, settings.maxDb));
@@ -209,6 +212,18 @@ void SpectrumView::DrawLevelGrid(ImDrawList* draw, const ImRect& area) const
 		draw->AddText(ImVec2(area.Min.x + Scaled(6), std::round(y - lineHeight / 2)),
 			bevel::GetStyle().colors.mutedText, std::format("{:.0f}", level).c_str());
 	}
+}
+
+// Reception is poor there, and nothing else shows it once the DC block has removed the spike. The line is drawn before
+// everything that the user works with.
+void SpectrumView::DrawCenterLine(
+	const ImRect& area, const FrequencyAxis& axis, const gpu::SpectrumRange& span, ImU32 color)
+{
+	const modules::FrequencyRange& visible = axis.Range();
+	if (span.centerFrequency <= visible.lowest || span.centerFrequency >= visible.highest)
+		return;
+	const float x = std::floor(axis.PositionOf(span.centerFrequency));
+	DrawDashedLine(ImGui::GetWindowDrawList(), ImVec2(x, area.Min.y), area.GetHeight(), true, color);
 }
 
 float SpectrumView::RenderLevelLimit(const char* id, const ImRect& area, bool isTop, float level)
@@ -291,7 +306,8 @@ void SpectrumView::RenderSplitter(const ImRect& area, float regionsHeight)
 		settings.spectrumShare = height / regionsHeight;
 }
 
-void SpectrumView::RenderWaterfall(const ImRect& area, const FrequencyAxis& axis, gpu::Waterfall& waterfall)
+void SpectrumView::RenderWaterfall(const ImRect& area, const FrequencyAxis& axis, const gpu::SpectrumRange& span,
+	gpu::Waterfall& waterfall)
 {
 	if (axis.Range().Width() <= 0)
 		return;
@@ -320,6 +336,10 @@ void SpectrumView::RenderWaterfall(const ImRect& area, const FrequencyAxis& axis
 	}
 	_waterfallImage.Draw(ImGui::GetWindowDrawList(), area.Min, area.Max, extent,
 		bevel::Bevel::FrameRadius() - bevel::Bevel::EdgeWidth(), ImDrawFlags_RoundCornersBottom);
+	// The waterfall is dark in every theme
+	const bevel::Palette& colors = bevel::GetStyle().colors;
+	const ImU32 lightColor = bevel::GetStyle().isLight ? colors.popoverBg : colors.valueText;
+	DrawCenterLine(area, axis, span, bevel::WithAlpha(lightColor, kWaterfallCenterLineAlpha));
 }
 
 } // namespace ui

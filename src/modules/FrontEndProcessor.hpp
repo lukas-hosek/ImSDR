@@ -6,17 +6,21 @@
 #include "dsp/BlockStream.hpp"
 #include "dsp/DcBlock.hpp"
 #include "dsp/HalfbandDecimator.hpp"
+#include "dsp/IqBalancer.hpp"
 #include "modules/IBlockProcessor.hpp"
+#include "modules/IqCorrections.hpp"
 #include "modules/LevelRelay.hpp"
 
 #include <atomic>
+#include <complex>
 #include <cstdint>
 #include <optional>
+#include <span>
 
 namespace modules
 {
 
-// Turns a source's raw blocks into those of the DSP stream: cf32, upright, DC-blocked and decimated
+// Turns a source's raw blocks into those of the DSP stream: cf32, upright, decimated and corrected
 class FrontEndProcessor final : public IBlockProcessor
 {
 public:
@@ -26,7 +30,7 @@ public:
 	// Main thread, before the raw stream's run begins. The pool is that of the DSP stream's blocks.
 	void PrepareRun(int decimation, dsp::BlockPool& pool);
 	// Any thread
-	void SetDcBlock(bool isOn) { _isDcBlockOn = isOn; }
+	void SetCorrections(const IqCorrections& corrections);
 	// Main thread: how many runs have ended, with everything published
 	uint32_t FinishedRunCount() const { return _finishedRunCount.load(std::memory_order_acquire); }
 	// Main thread: the raw samples' level, before anything is filtered out. The power is that of the last block, the
@@ -41,10 +45,12 @@ public:
 
 private:
 	void MarkNextBlock(const dsp::BlockInfo& info);
+	void Balance(std::span<std::complex<float>> samples, bool isRetuned, bool isMirrored);
 
 	dsp::BlockStream& _dspStream;
 	dsp::BlockStream& _recordStream;
 	std::atomic<bool> _isDcBlockOn = false;
+	std::atomic<bool> _isIqBalancerOn = false;
 	std::atomic<uint32_t> _finishedRunCount = 0;
 	LevelRelay _rawLevel;
 
@@ -54,9 +60,12 @@ private:
 
 	std::optional<dsp::DcBlock> _dcBlock;
 	std::optional<dsp::HalfbandCascade> _cascade;
+	std::optional<dsp::IqBalancer> _iqBalancer;
 	base::AlignedBuffer<std::complex<float>> _undecimated;
 	bool _isRunGoing = false;
 	bool _wasDcBlockOn = false;
+	bool _wasIqBalancerOn = false;
+	bool _wasMirrored = false;
 	uint64_t _nextSample = 0;
 	dsp::BlockInfo _nextInfo; // the flags stay until there is a block that carries them
 };

@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "modules/FrontEndProcessor.hpp"
+#include "support/AllocationCounter.hpp"
 #include "support/Test.hpp"
 
 #include <array>
 #include <chrono>
 #include <cstring>
+#include <functional>
 #include <numbers>
+#include <random>
 
 using namespace std::chrono_literals;
 
@@ -14,16 +17,17 @@ using namespace std::chrono_literals;
 class FrontEndFixture final
 {
 public:
-	explicit FrontEndFixture(int decimation) : _decimation(decimation)
+	explicit FrontEndFixture(int decimation, int blockSamples = kBlockSamples)
+		: _decimation(decimation), _blockSamples(blockSamples)
 	{
 		_dspStream.Add(_dspReader);
 		_recordStream.Add(_recordReader);
-		_dspStream.BeginRun({.sampleRate = 1000, .maxBlockSamples = kBlockSamples}, _dspPool);
+		_dspStream.BeginRun({.sampleRate = 1000, .maxBlockSamples = blockSamples}, _dspPool);
 		if (decimation > 1)
-			_recordStream.BeginRun({.sampleRate = 1000, .maxBlockSamples = kBlockSamples}, _dspPool);
+			_recordStream.BeginRun({.sampleRate = 1000, .maxBlockSamples = blockSamples}, _dspPool);
 		processor.PrepareRun(decimation, _dspPool);
 		processor.StreamStarted(
-			{.format = dsp::SampleFormat::Ci8, .sampleRate = 1000, .maxBlockSamples = kBlockSamples});
+			{.format = dsp::SampleFormat::Ci8, .sampleRate = 1000, .maxBlockSamples = blockSamples});
 		_dspReader->Read();
 		if (decimation > 1)
 			_recordReader->Read();
@@ -38,13 +42,22 @@ public:
 	// frequency in turns per sample
 	void ProcessTone(const dsp::BlockInfo& info, int sampleCount, std::complex<float> firstValue, double frequency)
 	{
+		ProcessSamples(info, sampleCount, [=](size_t index)
+		{
+			const double phase = 2 * std::numbers::pi * frequency * static_cast<double>(index);
+			return firstValue * std::complex<float>(std::polar(1.0, phase));
+		});
+	}
+
+	void ProcessSamples(
+		const dsp::BlockInfo& info, int sampleCount, const std::function<std::complex<float>(size_t)>& sampleAt)
+	{
 		const base::Ref<dsp::Block> block = _rawPool.TryAcquire();
 		block->Prepare(info, dsp::SampleFormat::Ci8, sampleCount);
 		const std::span<std::byte> bytes = block->WritableBytes();
 		for (size_t i = 0; i < bytes.size() / 2; ++i)
 		{
-			const double phase = 2 * std::numbers::pi * frequency * static_cast<double>(i);
-			const std::complex<float> value = firstValue * std::complex<float>(std::polar(1.0, phase));
+			const std::complex<float> value = sampleAt(i);
 			bytes[2 * i] = static_cast<std::byte>(static_cast<int8_t>(value.real() * 128));
 			bytes[2 * i + 1] = static_cast<std::byte>(static_cast<int8_t>(value.imag() * 128));
 		}
@@ -63,12 +76,15 @@ public:
 		return block;
 	}
 
+	int Decimation() const { return _decimation; }
+
 	static constexpr int kBlockSamples = 64;
 
 private:
 	int _decimation;
-	dsp::BlockPool _rawPool{2 * kBlockSamples};
-	dsp::BlockPool _dspPool{(kBlockSamples + 1) * sizeof(std::complex<float>)};
+	int _blockSamples;
+	dsp::BlockPool _rawPool{2 * static_cast<size_t>(_blockSamples)};
+	dsp::BlockPool _dspPool{static_cast<size_t>(_blockSamples + 1) * sizeof(std::complex<float>)};
 	dsp::BlockPool::Reservation _rawReservation = _rawPool.Reserve(1);
 	dsp::BlockPool::Reservation _dspReservation = _dspPool.Reserve(1);
 	dsp::BlockStream _dspStream;
@@ -142,16 +158,16 @@ TEST(FrontEndGivesUprightSignalsThroughEveryConverter)
 TEST(FrontEndRemovesDc)
 {
 	FrontEndFixture fixture(1);
-	fixture.processor.SetDcBlock(true);
+	fixture.processor.SetCorrections({.dcBlock = true});
 	fixture.Process({});
 	const dsp::BlockRef block = fixture.NextBlock();
 	CHECK(block->Info().dcBlocked);
 	CHECK(std::abs(block->Samples()[0]) < 1e-6f);
 
 	// The signal may have another DC part once it is switched on again
-	fixture.processor.SetDcBlock(false);
+	fixture.processor.SetCorrections({});
 	fixture.Process({});
-	fixture.processor.SetDcBlock(true);
+	fixture.processor.SetCorrections({.dcBlock = true});
 	fixture.NextBlock();
 	fixture.Process({}, FrontEndFixture::kBlockSamples, {-0.5f, 0});
 	CHECK(std::abs(fixture.NextBlock()->Samples()[0]) < 1e-6f);
@@ -161,7 +177,7 @@ TEST(FrontEndRemovesDc)
 TEST(FrontEndMeasuresTheRawLevel)
 {
 	FrontEndFixture fixture(4);
-	fixture.processor.SetDcBlock(true);
+	fixture.processor.SetCorrections({.dcBlock = true});
 	CHECK_EQUAL(fixture.processor.TakeRawLevel().peak, 0.0f);
 	fixture.Process({}, FrontEndFixture::kBlockSamples, {0.5f, -0.75f});
 	fixture.Process({}, FrontEndFixture::kBlockSamples, {0.25f, 0});
@@ -243,4 +259,103 @@ TEST(FrontEndFiltersNeverMixTwoSignals)
 	CHECK_EQUAL(levelAfter({.retuned = true}, 0), 0.0f);
 	CHECK_EQUAL(levelAfter({.samplesLost = true}, 0), 0.0f);
 	CHECK_EQUAL(levelAfter({.jumped = true}, 0), 0.0f);
+}
+
+// A tone with an image, in the noise of a receiver, and how strong the image is in the output
+class ImageTester final
+{
+public:
+	explicit ImageTester(int decimation)
+		: fixture(decimation, kBlockSamples), _frequency(kOutputFrequency / decimation) {}
+
+	// The strength of the image in the block, as a part of the tone's
+	float Process(const dsp::BlockInfo& info = {})
+	{
+		// Continued from block to block, as these are no whole number of turns
+		fixture.ProcessSamples(info, kBlockSamples, [this](size_t)
+		{
+			_phase = std::remainder(_phase + 2 * std::numbers::pi * _frequency, 2 * std::numbers::pi);
+			const std::complex<float> tone = 0.6f * std::complex<float>(std::polar(1.0, _phase));
+			return tone + kImage * std::conj(tone) + std::complex<float>(_noise(_random), _noise(_random));
+		});
+		const dsp::BlockRef block = fixture.NextBlock();
+		std::complex<float> product;
+		float power = 0;
+		for (const std::complex<float> sample : block->Samples())
+		{
+			product += sample * sample;
+			power += std::norm(sample);
+		}
+		// The tone and its image turn in opposite directions, so only their product stands still
+		return std::abs(product) / power / 2;
+	}
+
+	// Until the balancer has made its first estimate and has faded it in
+	float ProcessUntilBalanced()
+	{
+		float image = 0;
+		for (int sampleCount = 0; sampleCount < 400 * 2048 * fixture.Decimation(); sampleCount += kBlockSamples)
+			image = Process();
+		return image;
+	}
+
+	static constexpr std::complex<float> kImage{0.03f, 0.04f};
+	static constexpr float kGone = 0.004f;
+	static constexpr int kBlockSamples = 8192;
+	FrontEndFixture fixture;
+
+private:
+	static constexpr double kOutputFrequency = 0.2; // in turns per sample of the output
+
+	double _frequency;
+	double _phase = 0;
+	std::minstd_rand _random;
+	std::normal_distribution<float> _noise{0, 0.006f};
+};
+
+TEST(FrontEndRemovesImages)
+{
+	for (const int decimation : {1, 4})
+	{
+		ImageTester tester(decimation);
+		CHECK_NEAR(tester.ProcessUntilBalanced(), 0.05, 0.002);
+		tester.fixture.processor.SetCorrections({.iqBalancer = true});
+		CHECK_NEAR(tester.Process(), 0.05, 0.002);
+		CHECK(tester.ProcessUntilBalanced() < ImageTester::kGone);
+
+		tester.fixture.processor.SetCorrections({});
+		CHECK_NEAR(tester.Process(), 0.05, 0.002);
+		// Begins again, as the receiver may have changed in the meantime
+		tester.fixture.processor.SetCorrections({.iqBalancer = true});
+		CHECK_NEAR(tester.Process(), 0.05, 0.002);
+		CHECK(tester.ProcessUntilBalanced() < ImageTester::kGone);
+	}
+}
+
+TEST(FrontEndKeepsItsBalanceAfterTuning)
+{
+	ImageTester tester(1);
+	tester.fixture.processor.SetCorrections({.iqBalancer = true});
+	tester.ProcessUntilBalanced();
+	CHECK(tester.Process({.retuned = true}) < ImageTester::kGone);
+	CHECK(tester.Process({.jumped = true}) < ImageTester::kGone);
+	CHECK(tester.Process() < ImageTester::kGone);
+	// The other way round, the old correction would make this image twice as strong
+	CHECK_NEAR(tester.Process({.mirrored = true}), 0.05, 0.002);
+	CHECK_NEAR(tester.Process({.mirrored = true}), 0.05, 0.002);
+}
+
+TEST(FrontEndBalancesWithoutAllocating)
+{
+	ImageTester tester(4);
+	tester.fixture.processor.SetCorrections({.dcBlock = true, .iqBalancer = true});
+	tester.Process();
+	const uint64_t before = test::AllocationCount();
+	CHECK(tester.ProcessUntilBalanced() < ImageTester::kGone);
+	tester.Process({.retuned = true});
+	tester.fixture.processor.SetCorrections({});
+	tester.Process();
+	tester.fixture.processor.SetCorrections({.iqBalancer = true});
+	tester.Process();
+	CHECK_EQUAL(test::AllocationCount(), before);
 }

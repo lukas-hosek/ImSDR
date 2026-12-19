@@ -34,6 +34,7 @@ struct PlayerSettings
 	int version = 1;
 	std::filesystem::path file; // empty: none
 	FileOverrides overrides; // forgotten when a file is opened
+	IqCorrections corrections; // the same
 	int decimation = 1;
 	bool loop = true;
 
@@ -59,6 +60,8 @@ public:
 	const io::SigMfMetadata* FileMetadata() const { return _reader ? &_fileMetadata : nullptr; }
 	const io::SigMfMetadata* PlayedMetadata() const { return _reader ? &_reader->Metadata() : nullptr; }
 	const std::string& LockHolder() const { return _lockHolder; }
+	// Not if the file's images are gone already, or if it is a slice: they were mirrored around another centre
+	bool CanBalance() const;
 
 	std::string_view TypeId() const override { return kTypeId; }
 	std::string Label() const override { return "Baseband player"; }
@@ -116,6 +119,7 @@ private:
 	void ReadFile();
 	// Only while the playing thread doesn't use the reader
 	void ApplyOverrides();
+	void ApplyCorrections();
 	dsp::StreamInfo RawStreamInfo() const; // only with a file
 	void BeginRun();
 	void RequestEnd(dsp::RunEnd end);

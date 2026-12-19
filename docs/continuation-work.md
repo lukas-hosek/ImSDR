@@ -2,151 +2,21 @@
 
 Work that goes beyond [plan.md](plan.md). Each chapter has what was decided and found out so far, so that the work can start from there. When a chapter is implemented, its design moves to [architecture.md](architecture.md) and [interfaces.md](interfaces.md), and the chapter is deleted.
 
-## IQ imbalance correction
+## IQ imbalance of the Airspy HF+
 
-Not started. ImSDR has only a DC block, which doesn't help against this.
+Not started. It belongs to the Airspy HF+ source, which doesn't exist yet. ImSDR has an IQ balancer, see [architecture.md](architecture.md), but this device brings its own.
 
-### The problem
+- The user chooses between the device's correction, ours and none. The device's own is the default. A key can only turn one on and off, so the choice needs a place of its own, such as the cog's popover.
+- Only "ours" reaches `SourcePipeline::SetCorrections()`. The two must never run together: the library shifts the frequency after its correction, so the centre of the stream is no longer the point around which the images are mirrored.
+- It is needed only at the zero-IF sample rates. `airspyhf_is_low_if()` tells which they are.
+- The library delivers corrected samples, so with its correction a recording as received has no images either. Its description has to say so, or the player would offer to balance it.
 
-A zero-IF tuner has separate analog paths for I and Q. Their gains differ slightly, and their phases aren't exactly 90° apart. Every signal then appears a second time, weaker, mirrored around the centre: a station at +300 kHz leaves an image at −300 kHz.
-
-| Gain error | Phase error | Image, relative to the signal |
-|---|---|---|
-| 1 dB | 0° | −25 dB |
-| 0.1 dB | 1° | −40 dB |
-| 0.03 dB | 0.2° | −52 dB |
-
-- The imbalance changes with the LO frequency, the gain and the temperature.
-- It also changes across the band, because the analog filters of I and Q differ. A delay of τ between them adds an image of about π·f·τ at the offset f: 1 ns at ±10 MHz is −30 dB.
-- To tell an image from a signal, retune the hardware by Δ. A signal keeps its RF frequency, an image moves by 2Δ.
-
-### Decisions
-
-- We use our own algorithm, and it compares mirrored FFT bins. The HackRF needs it, because neither the device nor libhackrf has a correction.
-- The correction is on by default. Its setting is out of the way, in the popover of the cog on the source's window (plate I).
-- Where a device brings its own algorithm, as the Airspy HF+ does, the setting chooses between that one, ours and none. The device's own is the default.
-- The player corrects recordings too, also by default. It leaves files alone that were corrected before they were written.
-
-### Devices
-
-| Source | Needs it | Built-in correction | Choices, the default first |
-|---|---|---|---|
-| HackRF | Yes, its last stage is zero-IF | None | ImSDR, off |
-| Airspy HF+ | At its zero-IF sample rates. `airspyhf_is_low_if()` tells which | In `libairspyhf`, also with mirrored bins | Airspy, ImSDR, off |
-| Player | If the file has the images of the receiver it came from | None | ImSDR, off |
-| Airspy R2 and Mini, RTL-SDR with the R820T tuner | No: one ADC samples a real IF, and I and Q are made digitally. To be confirmed when they are added | None needed | No setting |
-
-The built-in correction of the Airspy HF+ has no switch of its own (`libairspyhf` 1.8.1):
+The built-in correction has no switch of its own (`libairspyhf` 1.8.1):
 
 - `airspyhf_set_lib_dsp(device, 0)` turns off the IQ correction, the IF shift and the fine tuning together. The hardware tunes only in steps of 1 kHz, so with our algorithm, or with none, the source has to do the rest of the tuning itself.
 - The IF shift moves the LO 5 kHz away from the wanted frequency, so that the DC spike isn't on it. It is worked out when a frequency is set, so the source has to tune again after switching.
-- The two algorithms must never run together. The library shifts the frequency after its correction, so the centre of the stream is no longer the point around which the images are mirrored.
 
-### The setting
-
-Plate I (`PopSdr.dc.html`) is the cog's popover for both kinds of source: DEVICE with Serial, Clock and PPM for the HackRF, and FILE with Samples, Rate and Centre for the player. The code is in `HackRfPanel::DrawSettings()` and `PlayerPanel::DrawSettings()`. Proposal, as the plate doesn't have it yet:
-
-- A row "IQ correction" below PPM or Centre, with a key for each choice, like the Clock row.
-- It belongs to the source's settings, so every device keeps its own, and the HackRF's Reset turns it back on.
-- In the player it isn't one of the corrections of the metadata, so opening another file doesn't change it.
-- It stays usable while the SDR is locked, like the DC block.
-
-### Recordings
-
-| Recording | Has the images |
-|---|---|
-| Full span, decimation off | Yes: it has the hardware's bytes as received. The exception is the Airspy HF+ with its built-in correction, whose library delivers corrected samples |
-| Full span, decimation on | Not if the correction was on: it is the DSP stream |
-| Slice | Not if the correction was on. If it was off, the player can't correct it either, because the images are mirrored around the SDR's centre and not around the slice's |
-
-So the player has to know of a file whether it was corrected, and whether it is a slice. Our files have only standard SigMF fields, with the processing as readable text in `core:description`. Proposal: the recorder writes "IQ-corrected" and "slice" there, and the player looks for these words. It corrects all other files, also those of other programs.
-
-This changes the rule in [interfaces.md](interfaces.md) that a file shows what was recorded, which is why the player has no DC block.
-
-### The algorithm
-
-The received samples are y = α·x + β·x\*, where x is the true signal. The correction subtracts the image:
-
-```
-z = y − c·y*                        c is one complex number
-Z(f) = Y(f) − c(f)·conj(Y(−f))      the same with a c for each frequency
-```
-
-Two different signals at +f and −f are uncorrelated. What correlation there is comes from the imbalance, so c follows from averages over many FFTs:
-
-```
-P(f) = average of |Y(f)|²
-C(f) = average of Y(f)·Y(−f)  ≈  c(−f)·P(f) + c(f)·P(−f)
-```
-
-- **One c for the whole band:** c = Σ r·C(f) / Σ r·(P(f) + P(−f)), where r is the stronger power of the pair divided by the weaker one. A strong signal with nothing at its mirror frequency tells the most.
-- **A line over frequency:** c(f) = c0 + c1·f, by weighted least squares over all pairs. This covers a delay between I and Q. It is applied with a short filter on the conjugated samples instead of one multiplication.
-- **A cautious line:** the same fit with three changes. Each pair has the weight 1/(P(f)·P(−f)), which is its certainty. Pairs less than 10 dB above the noise floor are left out. c0 and c1 are expected to be near zero, ±0.05, until the signals say otherwise.
-
-In all of them the bins around the centre are left out, ±9 kHz in the simulation. A signal at the centre is its own mirror image, so an AM carrier there looks like imbalance. A DC offset falls into the same bins, so the DC block can be off: in the simulation, an offset 8 dB below the signals made no difference.
-
-### Simulation
-
-One second at 2.4 MS/s, rounded to 8 bits like the HackRF's samples, with 0.3 dB of gain error and 1.5° of phase error. 2048 bins with a Hann window, no overlap. Five runs with different random signals. "Filter mismatch" adds a delay of 20 ns to Q. These errors are guesses, not measurements of a HackRF.
-
-The values say how far the image is below its signal, in dB, so higher is better. Each is the median of the five runs at the worst of five frequencies: −700, −300, 200, 500 and 1100 kHz.
-
-| Band | Uncorrected | Statistics | Bins, one c | Bins, line | Bins, cautious line |
-|---|---|---|---|---|---|
-| Four FM stations | 33 | 91 | 95 | 82 | 83 |
-| One strong FM station | 33 | 96 | 95 | 64 | 67 |
-| Two FM stations at mirrored frequencies | 33 | 60 | 61 | **24** | 35 |
-| Noise only | 33 | 69 | 68 | 36 | 33 |
-| AM carrier exactly at the centre | 33 | 54 | 85 | 52 | 57 |
-| AM carrier 200 Hz from the centre | 33 | 79 | 83 | 60 | 51 |
-| FM station at the centre | 33 | 69 | 84 | 61 | 56 |
-| Four FM stations, filter mismatch | 24 | **23** | **23** | 77 | 77 |
-| One strong FM station, filter mismatch | 24 | **22** | **22** | 63 | 60 |
-| AM carrier at the centre, filter mismatch | 24 | **22** | **22** | 55 | 53 |
-| Two mirrored FM stations, filter mismatch | 24 | not run | 25 | **23** | 32 |
-
-Bold: worse than no correction. "Statistics" is the other blind method, c = E[y²] / (2·E[|y|²]), as in SDRangel, here with the centre ±10 kHz left out of the estimate. With the centre left in, an AM carrier there brought the image up to 12 dB below its signal.
-
-What follows from it:
-
-- **One c isn't enough if the filters differ.** It fits the strongest station, which got 56 dB in the four-station band, and leaves the others slightly worse than before. Only a fit over frequency corrects the whole band, and that needs mirrored bins.
-- **The line needs signals on uneven pairs.** When mirrored signals are about equally strong, nothing tells c0 and c1 apart. The cautious line avoids most of the damage, but not all: in one of the five runs the two mirrored stations ended at 27 dB, against 33 dB uncorrected.
-- **The weights matter.** The ADC's rounding noise comes after the imbalance and has no image. An early version, with the cautious line's weights but without leaving out the noise, trusted those bins and got 39 dB with one c for the two mirrored stations, instead of 61.
-- **The mismatch was the ideal case for a line,** a pure delay. Real filters also differ in shape, most of all near the band's edges.
-
-### In the code
-
-- The place is the front-end (`FrontEndProcessor`), after the DC block and the decimation, where the canvas has it as a later step, in the note "Sources, decoders, formats and DSP" on the page "Not implemented yet". The decimated band is still symmetric around the centre, so a signal and its image are kept or dropped together, and the correction runs at the lower rate.
-- The estimator and the correction are separate classes in `dsp/`. The estimator can use `dsp::Fft`. It needs only some of the blocks, so it can skip most of them at high rates. It allocates nothing while it runs.
-- The estimate starts again after a change of the LO, the gains, the sample rate, the baseband filter or the converter's mirroring. Until there is a new one, the last is a better start than none.
-- A new c is faded in over a block, so that it doesn't click. The estimate is held while the signals are weak.
-- `BlockInfo` gets a flag like `dcBlocked`, from which the recorder knows what to write into the file's description.
-- The reference in `tests/reference/` is a numpy version, as for the other DSP routines. The benchmark gets both classes.
-
-### Next steps
-
-1. **Measure a HackRF.** Receive a strong FM station at several offsets on both sides of the centre, and measure the image at each. Repeat it with other gains, baseband filters, RF frequencies and at 20 MS/s. This tells how strong the images are, whether c changes across the band, and whether a line describes it.
-2. **Choose the fit** by the result: one c, the cautious line, or a curve. Since the correction is on by default and hidden, it must never leave an image stronger than it was. Try longer averages, and falling back to one c or to the last estimate when the pairs say too little about c1.
-3. **Implement it** for the HackRF and the player, with tests for all bands in the table above.
-4. **Add the choice** of the algorithm together with the Airspy HF+ source.
-
-### Open questions
-
-- The row in plate I, as proposed under [The setting](#the-setting). The user adds it to the canvas, whose page "Current state" shows only what is implemented. Until then, leave the plate as it is.
-- The words in a file's description, as proposed under [Recordings](#recordings). They can be added to the baseband recorder before the correction exists, so that the player can tell early files apart, too.
-
-### How others do it
-
-| | Approach |
-|---|---|
-| [Airspy HF+ library](https://github.com/airspy/airspyhf/blob/master/libairspyhf/src/iqbalancer.c) | Mirrored bins, one c. Prefers strong bins with weak mirrors, leaves out the centre and the edges, adjusts c in small steps, averages the last four and fades them in |
-| SDR# | Mirrored bins, according to [osmocom's libosmo-dsp](https://gitea.osmocom.org/osmith/libosmo-dsp/src/tag/0.3.0/src/iqbal.c), which was inspired by it |
-| Gqrx | [gr-iqbal](https://lists.gnu.org/archive/html/discuss-gnuradio/2013-03/msg00245.html) through [gr-osmosdr](https://github.com/osmocom/gr-osmosdr/blob/master/lib/source_impl.cc): mirrored bins, one c |
-| [SDRangel](https://github.com/f4exb/sdrangel/blob/master/sdrbase/dsp/dspdevicesourceengine.cpp) | Statistics, with running averages; off by default |
-| [SDR++](https://github.com/AlexandreRouma/SDRPlusPlus/blob/master/core/src/gui/menus/source.cpp) | None. Its "IQ Correction" turns on only the DC block |
-| [USRP (UHD)](https://uhd.readthedocs.io/en/latest/page_calibration.html) | Calibration over the LO frequencies with its own transmitter. Not possible with the HackRF, which can't transmit while it receives |
-
-SDRangel is under the GPL, so none of its code may be copied into ImSDR, which is under the MIT license. The Airspy HF+ library has a BSD license that requires its copyright notice to be kept. Check the license of any other project before using its code.
+The Airspy R2 and Mini, and the RTL-SDR with the R820T tuner, should need no balancer: one ADC samples a real IF, and I and Q are made digitally. To be confirmed when they are added. `CorrectionKeys` then needs a way to leave out that key.
 
 ## Start and end of a transmission
 

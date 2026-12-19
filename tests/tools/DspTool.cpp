@@ -13,6 +13,8 @@
 #include "dsp/FmDemodulator.hpp"
 #include "dsp/FrequencyShifter.hpp"
 #include "dsp/HalfbandDecimator.hpp"
+#include "dsp/IqBalancer.hpp"
+#include "dsp/IqImbalanceEstimator.hpp"
 #include "dsp/NfmDemodulator.hpp"
 #include "dsp/NoiseBlanker.hpp"
 #include "dsp/PeakFilter.hpp"
@@ -91,6 +93,27 @@ static void RemoveDc(const Arguments& arguments)
 	{
 		dcBlock.Process(samples);
 		WriteBlock<Complex>(samples);
+	});
+}
+
+static void Balance(const Arguments& arguments)
+{
+	dsp::IqBalancer balancer(arguments.Number("rate"));
+	ForEachBlock<Complex>(arguments, [&](std::span<Complex> samples)
+	{
+		balancer.Process(samples);
+		WriteBlock<Complex>(samples);
+	});
+}
+
+// The offset and the slope after every block
+static void EstimateImbalance(const Arguments& arguments)
+{
+	dsp::IqImbalanceEstimator estimator(arguments.Number("rate"));
+	ForEachBlock<Complex>(arguments, [&](std::span<const Complex> samples)
+	{
+		estimator.Add(samples);
+		WriteBlock<std::complex<double>>(std::array{estimator.Result().offset, estimator.Result().slope});
 	});
 }
 
@@ -455,6 +478,7 @@ static const Routines kRoutines = {
 	{"swap_iq", SwapIq},
 	{"dc_block", RemoveDc},
 	{"automatic_gain", ControlGain},
+	{"balance", Balance},
 	{"blank_noise", BlankNoise},
 	{"de_emphasis", RemoveEmphasis},
 	{"decimate", Decimate},
@@ -465,6 +489,7 @@ static const Routines kRoutines = {
 	{"demodulate_nfm", DemodulateNfm},
 	{"demodulate_rds", DemodulateRds},
 	{"down_convert", DownConvert},
+	{"estimate_imbalance", EstimateImbalance},
 	{"fft", Transform},
 	{"measure_level", Measure},
 	{"peak_filter", FilterPeak},

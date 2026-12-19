@@ -3,6 +3,7 @@
 #pragma once
 
 #include "modules/ModuleRegistry.hpp"
+#include "modules/panels/CorrectionKeys.hpp"
 #include "modules/panels/DecimationKeys.hpp"
 #include "modules/panels/PanelRegistry.hpp"
 #include "modules/panels/RailIcons.hpp"
@@ -34,10 +35,12 @@ private:
 	bool IsLocked() const { return !_source.LockHolder().empty(); }
 	bool CanCorrectFile() const { return _source.PlayedMetadata() != nullptr && !IsLocked(); }
 	void DrawFile() const;
+	const char* BalancerObstacle() const; // null if there is none
 	void DrawFormat(FileOverrides& overrides);
 
 	PlayerSource& _source;
 	IPanelHost& _host;
+	CorrectionKeys _correctionKeys;
 	DecimationKeys _decimationKeys{PlayerSource::kMaxDecimation};
 	bevel::Checkbox _loopBox{"loop"};
 	bevel::ComboBox _formatList{"samples"};

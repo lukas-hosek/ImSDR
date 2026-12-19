@@ -20,7 +20,7 @@ HackRfSource::HackRfSource(HackRfControl& control, std::string serialNumber)
 	: _control(control), _pipeline("hackrf front-end"),
 	  _session(base::MakeRef<HackRfSession>(control, _pipeline, std::move(serialNumber)))
 {
-	_pipeline.SetDcBlock(Settings().dcBlock);
+	_pipeline.SetCorrections(Settings().corrections);
 	_control.Add(_session);
 	Send();
 	UpdateStatus();
@@ -49,7 +49,7 @@ void HackRfSource::SetSettings(const HackRfSettings& settings)
 	}
 	const bool needsNewRun = next.sampleRate != last.sampleRate || next.decimation != last.decimation;
 	_request.settings = next;
-	_pipeline.SetDcBlock(next.dcBlock);
+	_pipeline.SetCorrections(next.corrections);
 	if (needsNewRun && _request.isRunWanted)
 	{
 		_isRestarting = true;
@@ -216,13 +216,10 @@ FrequencyRange HackRfSource::GetTunableRange() const
 std::string HackRfSource::DescribeHardware(IqStreamKind stream) const
 {
 	const HackRfSettings& settings = Settings();
-	// The samples as received aren't changed by it
-	const bool isAsReceived = stream == IqStreamKind::Record && settings.decimation == 1;
-	const bool isDcBlocked = settings.dcBlock && !isAsReceived;
 	const std::string converter = _request.converter.Describe();
 	return std::format("{}, LNA {} dB, VGA {} dB{}{}{}{}{}", Label(), settings.lnaGain, settings.vgaGain,
-		settings.preamp ? ", Preamp" : "", settings.biasTee ? ", Bias-T" : "", isDcBlocked ? ", DC block" : "",
-		converter.empty() ? "" : "; ", converter);
+		settings.preamp ? ", Preamp" : "", settings.biasTee ? ", Bias-T" : "",
+		settings.corrections.Describe(stream, settings.decimation), converter.empty() ? "" : "; ", converter);
 }
 
 std::vector<SourceDevice> HackRfProvider::Devices() const

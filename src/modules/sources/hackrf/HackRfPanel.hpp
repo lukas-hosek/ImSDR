@@ -3,6 +3,7 @@
 #pragma once
 
 #include "modules/ModuleRegistry.hpp"
+#include "modules/panels/CorrectionKeys.hpp"
 #include "modules/panels/DecimationKeys.hpp"
 #include "modules/panels/PanelRegistry.hpp"
 #include "modules/panels/RailIcons.hpp"
@@ -43,6 +44,7 @@ private:
 	bevel::StopSlider _lnaSlider{"lna", true};
 	bevel::StopSlider _vgaSlider{"vga"};
 	bevel::KeyGroup _switches;
+	CorrectionKeys _correctionKeys;
 	bevel::LevelMeter _adcMeter;
 	bevel::StopSlider _rateSlider{"rate", true};
 	bevel::ComboBox _filterList{"filter"};
