@@ -1,6 +1,6 @@
 # Continuation work
 
-Work that goes beyond [plan.md](plan.md). Each chapter has what was decided and found out so far, so that the work can start from there. When a chapter is implemented, its design moves to [architecture.md](architecture.md) and [interfaces.md](interfaces.md), and the chapter is deleted.
+Work that isn't in ImSDR yet. Each chapter has what was decided and found out so far, so that the work can start from there. When a chapter is implemented, its design moves to [architecture.md](architecture.md) and [interfaces.md](interfaces.md), and the chapter is deleted.
 
 ## IQ imbalance of the Airspy HF+
 
@@ -80,7 +80,7 @@ The reason is that 150.0 and 151.4 Hz are only 1.4 Hz apart. With both in the li
 - The squelch needs about 0.45 s for each of them, even for exactly the right tone.
 - **It never opens for a transmitter that is slightly off towards the other one.** For 151.4 Hz, 0.25 Hz too low is already the limit, 0.17%.
 
-This was tried with the real code and taken out again, because v1 was being worked on. Without 150.0 Hz, every tone opened with a transmitter 0.4% off in either direction, and 151.4 Hz also opened for a station that sends 150.0 Hz. It takes:
+This was tried with the real code and taken out again, because the first version was being worked on. Without 150.0 Hz, every tone opened with a transmitter 0.4% off in either direction, and 151.4 Hz also opened for a station that sends 150.0 Hz. It takes:
 
 - `src/dsp/ToneSquelch.hpp`: the list, now 50 tones. In `ToneSquelch.cpp` only comments change: the closest tones are then 67.0 and 69.3 Hz, 3.4 times apart once the filters have risen.
 - `tests/reference/noise.py`: `CTCSS_TONES`, which has to be the same list.
@@ -109,3 +109,88 @@ Not started. The tone squelch moves from the popover of the radio's cog into its
 ### Plates
 
 The NFM radio's window, and J2 without its row. The plates show the app as it is, so they change together with it.
+
+## Checks by hand
+
+Not started. No automatic test can tell these, or none has:
+
+- Listen to each mode on real signals: clicks, AGC pumping, the stereo image, the tails of the squelch.
+- Listen to the noise blanker, the notch and the noise reduction with real interference, and try the tone squelch with a real two-way radio.
+- RDS of real stations: the name and text come, also those with accents, and a station that changes its name every few seconds looks right.
+- Unplug the HackRF and plug it in again while it receives, and while it records.
+- The feel of tuning, dragging, zooming, panning and the wheel over the digits.
+- A real converter.
+- After `sudo cmake --install build`, ImSDR is in the application menu with its icon, and its window's button in the panel has the same one.
+
+## Recording 20 MHz on an old laptop
+
+Not started. The question is whether ImSDR can record the whole span of the HackRF at 20 MHz, as received, for an hour on a modest laptop without losing a sample. It is a test, not a feature: what comes out of it are numbers, and fixes if it fails.
+
+The laptop is an Acer Swift 5 (SF514-54T-56LQ). SatDump couldn't keep up with recording baseband on it, although its SSD is fast enough. SatDump also lost the sync for a line now and then while it only decoded AHRPT, without recording. So the disk may not be the only problem, and the steps below add one part of the computer at a time.
+
+### What it takes
+
+| Part | Needed at 20 MHz | What ImSDR has in reserve |
+|---|---|---|
+| USB | 40 MB/s, close to the most that USB 2 can do | 26 ms in libhackrf's buffer |
+| Disk | 40 MB/s, 144 GB for an hour | 4 s, or 160 MB of memory |
+| Signal processing | A few percent of a core on the development PC | 0.25 s in each queue |
+| Graphics | Vulkan 1.3 | Nothing is lost if a frame is late |
+
+For the disk, the longest pause matters, not the average speed. On the development PC, one `write()` took up to 166 ms during a large file copy.
+
+### Before the test
+
+- The CPU has to have AVX2 and FMA, and the GPU Vulkan 1.3. The first command has to print both names. The second has to show the Intel GPU, not only `llvmpipe`, which draws on the CPU:
+
+  ```sh
+  grep -o -w -E 'avx2|fma' /proc/cpuinfo | sort -u
+  vulkaninfo --summary | grep -E 'deviceName|apiVersion'
+  ```
+
+- Build ImSDR on the laptop as the [README](../README.md) describes. The tests have to be built too, which is the default.
+- `rtkit` has to be installed and running, or the USB thread gets no realtime priority: `systemctl status rtkit-daemon`.
+- Plug the HackRF directly into the laptop, without a hub. Use mains power, and turn off sleep and the screen lock.
+- At least 170 GB have to be free, on ext4 or a similar file system. FAT32 ends at 4 GB, which is less than two minutes.
+- Note down the CPU, the memory, the SSD's model, whether the disk is encrypted, the distribution and the kernel.
+
+### The steps
+
+Each step adds something to the one before. When one fails, find out why before going on.
+
+1. **USB only**, without a window or a disk: `build/tests/imsdr_hackrf_tool 600`. It ends with exit code 0 if nothing was lost. Note down the hardware gaps, the longest of them, and how full the raw queue got.
+2. **With the app:** receive at 20 MHz for ten minutes with one WFM radio playing, and the spectrum and waterfall in view. The status bar must not report a loss.
+3. **A short recording:** leave everything as it is, and record the full span for ten minutes in the format "SigMF · native (ci8)". That is 24 GB.
+4. **The real test:** the same for an hour.
+5. **On battery:** step 3 again, as the laptop will be used outdoors. Processors are often slowed down then.
+
+A recording passes if the status bar reported no loss and its metadata has a single capture, because every gap starts a new one:
+
+```sh
+python3 -c "import json, sys; print(len(json.load(open(sys.argv[1]))['captures']))" <recording>.sigmf-meta
+```
+
+### If samples are lost
+
+| Lost in | Likely part | What to try |
+|---|---|---|
+| Step 1 | USB, or the system lets the thread wait | Another port, the CPU governor `performance`, and 16 and 10 MHz to find the limit. Other programs that use libhackrf would probably lose samples there too. |
+| Step 2 only | CPU or GPU, perhaps slowed down by heat | Lower frame cap in the Display popover, then the same with the window minimised. Watch the clock and the temperature with `turbostat`. |
+| Step 3 or 4 only | Disk | Measure its pauses without ImSDR, see below. If they are longer than 4 s, a larger buffer helps: another 10 s take 400 MB. |
+| Step 4 only, after a while | Heat, or the SSD's fast cache is full | The time of the first loss tells: the metadata has the position of each gap. |
+
+`fio` writes at the same speed as the recorder and reports the longest pause as the `max` of `clat`:
+
+```sh
+fio --name=pauses --filename=<folder>/pauses.bin --rw=write --bs=1M --rate=40M --size=24G
+```
+
+### Compared with SatDump
+
+Still to be found out: the sample rate and format in which SatDump couldn't keep up. In cf32 it would have to write 160 MB/s at 20 MHz, four times as much as ImSDR in ci8.
+
+Once the steps pass, record a satellite's AHRPT pass with ImSDR and let SatDump decode the file. If lines still lose their sync although the recording has no gap, the reason is the reception, not the computer.
+
+### Afterwards
+
+The results go into [architecture.md](architecture.md) beside those of the development PC, and into the [README](../README.md) as what a computer needs for 20 MHz. Then this chapter is deleted.
