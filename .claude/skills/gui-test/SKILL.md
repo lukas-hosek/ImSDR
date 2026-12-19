@@ -1,15 +1,16 @@
 ---
 name: gui-test
-description: Launch ImSDR on the X display, drive it with the mouse and keys, and take screenshots to check its look and behaviour. Use when asked to check, test, run or screenshot the app, and after a UI change.
+description: Launch ImSDR in a nested X display or on the user's, drive it with the mouse and keys, and take screenshots to check its look and behaviour. Use when asked to check, test, run or screenshot the app, and after a UI change.
 ---
 
 # Testing ImSDR's GUI
 
-`gui.py` (next to this file) launches `build/imsdr` and drives it over X11. It needs an X session (`:0` here). `GUI_TEST_BINARY` and `GUI_TEST_TITLE` point it at another app, such as the imgui-bevel demo.
+`gui.py` (next to this file) launches `build/imsdr` and drives it over X11, by default in a nested display that leaves the user's pointer alone. It needs an X session (`:0` here). `GUI_TEST_BINARY` and `GUI_TEST_TITLE` point it at another app, such as the imgui-bevel demo.
 
 ```sh
 G=".venv/bin/python .claude/skills/gui-test/gui.py"   # from the repository root
-$G start                          # launches the app, waits for its window
+$G start                          # launches the app in a nested display, waits for its window
+$G start --native                 # or on the user's screen, with their pointer
 $G start -- --vulkan-validation <file>.sigmf-meta   # the app's own arguments go after --
 $G shot <scratchpad>/a.png        # the whole window, 1:1 pixels
 $G shot <scratchpad>/z.png 0 0 800 120   # crop x y w h, to read small text
@@ -23,7 +24,7 @@ $G drag X1 Y1 X2 Y2 [--button middle|right]
 $G key shift+a Return             # X keysym names, for text fields
 $G resize 1024 640                # asks for a size of the window, in pixels, and prints the one it got
 $G wait 1
-$G stop                           # closes the window, then waits until the app exits
+$G stop                           # closes the window, waits until the app exits, then closes the nested display
 ```
 
 Coordinates are relative to the window's content, the same pixels as a full `shot`. They depend on the window size and DPI scale, so find them in a fresh shot. `SDL_VIDEO_X11_SCALING_FACTOR=2 $G start …` runs the app at 2x scale, and `=1` at 1x. To compare it with the design, use 1x and the `design-sync` skill.
@@ -34,12 +35,24 @@ Under the frequencies lies a scroll bar, whose thumb stands for the visible part
 
 From left to right, the top bar has the Play key, the source picker, the dial of the SDR, the converter's key and the dial of the radio, and at its right end the two keys of the bookmarks and the Display key, whose popover sets the FFT, the waterfall's palette and speed, and the frame cap. The converter's popover lists the presets, then an LO and how it is mixed; what is set by hand shows as "Manual" in the list until "Save as preset…" adds it, with its name ready to be typed over. The first bookmark key adds one of the selected module, and opens the list with its name ready to be typed over; the second only opens the list, where a click tunes, a double click renames and the small × removes. In the spectrum, they are the tags along the bottom. They are kept in `build/gui-test/config/imsdr/bookmarks.json`, which can be edited while the app isn't running. Below it is the sidebar: under its heading, RECEIVER, the window of the active source, then a heading DEMODULATORS whose + key adds a radio, then the windows of the radios, each with a × key that removes it. Their chevrons fold them, and their cogs open more settings. A radio's header has REC left of its cog: pressed while the source is stopped, it arms; the header shows the time or "armed", folded before the summary, and the rail key a red dot while it records. The radio's window starts with a row of mode keys, WFM to CW; the cog's popover has the options of the current mode, then RECORDING with the format, folder, name and "record when open". At the bottom of the sidebar, or of the rail, is the window of the baseband recorder, BASEBAND, with REC in its header; its first row shows the recording's time and size, "armed" or the error. It records the source's whole span, or with the Slice key a part of it, which shows on the spectrum like a radio, tagged "IQ". Once its title is clicked, the second dial tunes it. While it records, the SDR is locked, and the note about it in the source's window moves the windows below it down, also the recorder's REC key: a padlock on its dial, which moves the converter's key a little to the right, the rate, filter, decimation and PPM greyed out in the source's window and popover, the converter's popover, and the recorder's own Capture, Width, Centre and Format. With Slice the window has one row more, so its header is higher up. Quitting finishes the recordings, under a dialog if that takes a while; `stop` then gives up waiting after a few seconds, but the app exits by itself. A preloaded `write()` that sleeps makes the disk slow enough to see it. To see a failed recording, put a file where `build/gui-test/home/ImSDR/Recordings` would be. The key in the RECEIVER heading folds the sidebar to a rail of icon keys, which fly the windows out beside it; the rail's top key unfolds it. When the windows don't fit, they scroll together, and the scrollbar takes the room at the sidebar's right edge, so the keys there move left. The splitter right of the sidebar sets its width. While the player is the source, a transport bar runs along the bottom of the view: keys back to the start, Play and Stop, the time, the scrub bar with the level along the file (a click jumps, a drag scrubs, hovering shows the time), the same two keys for bookmarks of places in the file, which the scrub bar marks, and the eject key, which goes back to the SDR. The window of the HackRF and that of the player have a row "Correct" with the keys DC block and IQ balancer; in the player, opening a file turns both off, and the balancer is greyed out for a slice and for a file that was recorded with it. The balancer needs about a second with strong signals before the images sink. The player's cog opens its FILE popover, where the file's sample format, rate and centre can be corrected. The status bar along the bottom shows the source, Rate, Buffer, Dropped and CPU; hovering Buffer or Dropped shows a tooltip with a row per module, and both turn amber once samples were lost. Stopping the app for a second with `kill -STOP` and `kill -CONT` makes the HackRF lose samples. The theme key is in the bottom right corner.
 
+## Nested or native
+The nested display is Xephyr (packages `xserver-xephyr` and `xinput`), an X server that shows its screen of 1600 × 1000 in a window. The app has a pointer and a focus of its own there, and the user can go on working: what they do over the window is ignored, only closing it ends the app. The commands after `start` use the display that `start` chose.
+
+Use `--native` only for what the nested display can't show, and tell the user before, as it takes their pointer:
+- **Speed:** Vulkan runs on the real GPU in both, but showing a frame in the nested display is slow and takes a whole CPU core.
+- **The desktop:** what its window manager and its file dialogs do, and the icon.
+- **A window larger than 1600 × 1000**, such as 1440 × 900 at 2x scale.
+
+In the nested display, SDL runs the program `zenity` for a file dialog, so that it doesn't open on the user's screen. Put a script of that name first in the `PATH` to answer it: it prints the path, or ends with 1 to cancel. `tests/long_run/app.py` does it.
+
+`tests/long_run` uses the app like this for hours, at random. Its `controls.py` has the positions of all controls at 1440 × 900.
+
 ## Rules
 - **An instance the user opened is theirs.** `start` refuses to run beside one, as it may hold the HackRF. Ask the user to close it; never kill it or click in it.
 - **Screenshots go in the session scratchpad.** Give the user their full paths.
 - **Capture only the app's window**, as `shot` does. The rest of the screen is the user's private business.
-- **Not while the screen is locked.** A shot would capture the lock screen, and keys would go into its password field. Every command but `stop`, `geometry`, `diff` and `wait` refuses then; wait until the user unlocks it.
-- It moves the user's real pointer and takes the focus, so keep runs short. Always `release` what you `press`, and `stop` at the end.
+- **Native: not while the screen is locked.** A shot would capture the lock screen, and keys would go into its password field. Every command but `stop`, `geometry`, `diff` and `wait` refuses then; wait until the user unlocks it.
+- Native, it moves the user's real pointer and takes the focus, so keep runs short. Always `release` what you `press`, and `stop` at the end.
 - **The app is silent**: `start` sets `SDL_AUDIO_DRIVER` to `dummy`, unless it is set already. To check what would be heard, set it to `disk` and `SDL_AUDIO_DISK_OUTPUT_FILE` to a file in the scratchpad: that gets the samples as 32-bit floats, 48 kHz stereo.
 - **Saved state is separate**: `start` sets `XDG_CONFIG_HOME` to `build/gui-test/config`. Delete that folder for a first-run state: otherwise the app starts as it was left, also with its window size and the file it played. `session.json` there tells exactly what is set. It also sets `HOME` to `build/gui-test/home`, so recordings go to `build/gui-test/home/ImSDR/Recordings`, and a folder shows as `~/ImSDR/Recordings` as it would for the user.
 
@@ -53,7 +66,7 @@ From left to right, the top bar has the Play key, the source picker, the dial of
 
 ## Known quirks
 - A `drag` to a place outside the window stops on the way with the button still pressed. `release` it before going on.
-- The file dialog is a window of the desktop, not of the app. `shot` can't show it, and every command of `gui.py` takes the focus away from it. Open files with the argument instead.
+- The file dialog isn't part of the app's window. `shot` can't show it, and every command of `gui.py` takes the focus away from it. Open files with the argument instead, or answer the dialog with a script as above.
 - The first click after the pointer enters the window can be lost. Click an empty spot first.
 - While a popover or a list is open, a click outside only closes it. Click again for what is there.
 - If `start` fails, read `build/gui-test/app.log`.

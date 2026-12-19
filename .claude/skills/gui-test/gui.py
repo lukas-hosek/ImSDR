@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # ImSDR - copyright (c) 2026 Lukas Hosek
-"""Launch, drive and screenshot ImSDR on an X11 display.
+"""Launch, drive and screenshot ImSDR on an X11 display: a nested one of its own, or the user's with `start --native`.
 
 Coordinates are pixels relative to the window's content, the same as in a full `shot`.
 GUI_TEST_BINARY and GUI_TEST_TITLE point it at another app. It uses python-xlib and PIL rather than xwd, whose
 pixels come out garbled on an NVIDIA X server.
 """
 import argparse
+import json
 import os
 import signal
 import subprocess
@@ -19,13 +20,18 @@ from PIL import Image, ImageChops, ImageGrab
 from Xlib import X, XK, display, protocol
 from Xlib.ext import xtest
 
-DISPLAY = os.environ.get("DISPLAY", ":0")
+USER_DISPLAY = os.environ.get("DISPLAY", ":0")
 ROOT = Path(__file__).resolve().parents[3]
 BINARY = Path(os.environ.get("GUI_TEST_BINARY") or ROOT / "build" / "imsdr").resolve()
 TITLE = os.environ.get("GUI_TEST_TITLE", "ImSDR")
 WORK_DIR = ROOT / "build" / "gui-test"
 PID_FILE = WORK_DIR / "app.pid"
 LOG_FILE = WORK_DIR / "app.log"
+# Where `start` launched the app, for the commands that follow
+DISPLAY_FILE = WORK_DIR / "display.json"
+NESTED_SCREEN_SIZE = (1600, 1000)
+# What Xephyr passes on from the user's pointer and keys. It would get in the way of a click when they cross its window.
+NESTED_HOST_DEVICES = ("Xephyr virtual mouse", "Xephyr virtual keyboard")
 # The app's saved state goes here, so a test never reads or changes the user's own ~/.config/imsdr
 CONFIG_DIR = WORK_DIR / "config"
 # The app's home, so that recordings land in its ImSDR/Recordings rather than in the user's
@@ -55,20 +61,79 @@ def is_screen_locked():
 	return False
 
 
+def start_nested_display(log_path, title):
+	"""Runs Xephyr, an X server that shows its screen in a window, so that the app needs neither the user's pointer nor
+	their screen. Vulkan works in it on the real GPU. Returns the display's name and the PID."""
+	width, height = NESTED_SCREEN_SIZE
+	with open(log_path, "w") as log:
+		server = subprocess.Popen(["Xephyr", "-displayfd", "1", "-screen", f"{width}x{height}", "-title", title,
+			"-no-host-grab"], stdout=subprocess.PIPE, stderr=log, text=True, start_new_session=True)
+	number = server.stdout.readline().strip()
+	if not number:
+		raise RuntimeError(f"Xephyr doesn't start; see {log_path}")
+	name = f":{number}"
+	time.sleep(1)
+	try:
+		for device in NESTED_HOST_DEVICES:
+			subprocess.run(["xinput", "disable", device], check=True, env={**os.environ, "DISPLAY": name})
+	except (OSError, subprocess.CalledProcessError):
+		stop_nested_display(server.pid)
+		raise
+	return name, server.pid
+
+
+def stop_nested_display(pid):
+	for _ in range(100):
+		try:
+			# The PID may have been reused by some other program since
+			if Path(os.readlink(f"/proc/{pid}/exe")).name != "Xephyr":
+				return
+			os.kill(pid, signal.SIGTERM)
+		except OSError:
+			return # it has ended
+		time.sleep(0.1)
+
+
+def used_display():
+	"""The name of the display on which `start` launched the app, and the PID of its server if it is a nested one"""
+	try:
+		used = json.loads(DISPLAY_FILE.read_text())
+		return used["name"], used["server"]
+	except OSError:
+		return USER_DISPLAY, None
+
+
+def leave_display():
+	_, server = used_display()
+	if server is not None:
+		stop_nested_display(server)
+	DISPLAY_FILE.unlink(missing_ok=True)
+
+
 class Window:
 	"""The app's window, with the input that can be sent to it"""
 
-	def __init__(self):
-		self._display = display.Display(DISPLAY)
+	def __init__(self, display_name):
+		self._display = display.Display(display_name)
 		self._root = self._display.screen().root
 		self._window = None
+
+	def _has_window_manager(self):
+		"""A nested X server, such as Xephyr, has none"""
+		check = self._root.get_full_property(self._display.intern_atom("_NET_SUPPORTING_WM_CHECK"), X.AnyPropertyType)
+		return check is not None
+
+	def _top_level_windows(self):
+		if not self._has_window_manager():
+			return [window for window in self._root.query_tree().children
+				if window.get_attributes().map_state == X.IsViewable]
+		clients = self._root.get_full_property(self._display.intern_atom("_NET_CLIENT_LIST"), X.AnyPropertyType)
+		return [self._display.create_resource_object("window", client) for client in (clients.value if clients else [])]
 
 	def find(self):
 		"""Looks for a top-level window titled exactly TITLE: an editor with the project open only contains it"""
 		self._window = None
-		clients = self._root.get_full_property(self._display.intern_atom("_NET_CLIENT_LIST"), X.AnyPropertyType)
-		for window_id in clients.value if clients else []:
-			window = self._display.create_resource_object("window", window_id)
+		for window in self._top_level_windows():
 			name = window.get_full_property(self._display.intern_atom("_NET_WM_NAME"), 0)
 			title = name.value.decode("utf-8", "replace") if name else window.get_wm_name()
 			if title == TITLE:
@@ -97,12 +162,21 @@ class Window:
 
 	def activate(self):
 		"""Raises and focuses it, so shots show it uncovered and input doesn't land in another app"""
-		self._ask_window_manager("_NET_ACTIVE_WINDOW", [2, X.CurrentTime, 0, 0, 0])
-		time.sleep(0.3)
+		if self._has_window_manager():
+			self._ask_window_manager("_NET_ACTIVE_WINDOW", [2, X.CurrentTime, 0, 0, 0])
+			time.sleep(0.3)
+		else:
+			self._window.set_input_focus(X.RevertToParent, X.CurrentTime)
+			self._display.sync()
 		return self
 
 	def resize(self, width, height):
 		"""Asks the window manager for a size of the content, in pixels, after taking it out of maximised"""
+		if not self._has_window_manager():
+			self._window.configure(width=width, height=height)
+			self._display.sync()
+			time.sleep(0.5)
+			return
 		maximized = [self._display.intern_atom(f"_NET_WM_STATE_MAXIMIZED_{axis}") for axis in ("VERT", "HORZ")]
 		self._ask_window_manager("_NET_WM_STATE", [0, *maximized, 2, 0])
 		# Width and height only, from a pager: the window manager honours it like a user's resize
@@ -111,6 +185,12 @@ class Window:
 
 	def close(self):
 		"""Same as the title bar's close button"""
+		if not self._has_window_manager():
+			protocols, delete = (self._display.intern_atom(name) for name in ("WM_PROTOCOLS", "WM_DELETE_WINDOW"))
+			self._window.send_event(protocol.event.ClientMessage(
+				window=self._window, client_type=protocols, data=(32, [delete, X.CurrentTime, 0, 0, 0])))
+			self._display.sync()
+			return
 		self._ask_window_manager("_NET_CLOSE_WINDOW", [X.CurrentTime, 2, 0, 0, 0])
 
 	def _send(self, event_type, detail=0, **position):
@@ -168,8 +248,12 @@ def owned_pid():
 		return None
 
 
+def find_window():
+	return Window(used_display()[0]).require()
+
+
 def target():
-	return Window().require().activate()
+	return find_window().activate()
 
 
 def cmd_start(args):
@@ -182,16 +266,23 @@ def cmd_start(args):
 			"otherwise it is the user's: ask them to close it")
 	CONFIG_DIR.mkdir(parents=True, exist_ok=True)
 	HOME_DIR.mkdir(parents=True, exist_ok=True)
+	leave_display() # that of an app that has crashed
+	environment = {"SDL_AUDIO_DRIVER": "dummy", **os.environ, "XDG_CONFIG_HOME": str(CONFIG_DIR), "HOME": str(HOME_DIR)}
+	name, server = USER_DISPLAY, None
+	if not args.native:
+		name, server = start_nested_display(WORK_DIR / "xephyr.log", f"{TITLE} test")
+		# SDL would otherwise ask the desktop, which opens the file dialog on the user's screen
+		environment = {"SDL_FILE_DIALOG_DRIVER": "zenity", **environment, "SDL_VIDEO_DRIVER": "x11"}
+	DISPLAY_FILE.write_text(json.dumps({"name": name, "server": server}))
 	with open(LOG_FILE, "w") as log:
 		process = subprocess.Popen([str(BINARY), *args.extra], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
-			env={"SDL_AUDIO_DRIVER": "dummy", **os.environ, "DISPLAY": DISPLAY, "XDG_CONFIG_HOME": str(CONFIG_DIR),
-				"HOME": str(HOME_DIR)},
-			start_new_session=True)
+			env={**environment, "DISPLAY": name}, start_new_session=True)
 	PID_FILE.write_text(str(process.pid))
-	window = Window()
+	window = Window(name)
 	deadline = time.time() + 15
 	while time.time() < deadline:
 		if process.poll() is not None:
+			leave_display()
 			sys.exit(f"{BINARY.name} exited with {process.returncode}; see {LOG_FILE}")
 		if window.find():
 			# Give the first frames time to render
@@ -205,13 +296,15 @@ def cmd_start(args):
 def cmd_stop(args):
 	pid = owned_pid()
 	if pid is None:
+		leave_display()
 		sys.exit("no app started by gui.py runs; a running one is the user's, leave it")
-	window = Window()
+	window = Window(used_display()[0])
 	if window.find():
 		window.close()
 	for _ in range(50):
 		if owned_pid() is None:
 			PID_FILE.unlink(missing_ok=True)
+			leave_display()
 			print(f"{pid} exited")
 			return
 		time.sleep(0.1)
@@ -222,7 +315,7 @@ def cmd_stop(args):
 
 
 def cmd_geometry(args):
-	print(*Window().require().geometry())
+	print(*find_window().geometry())
 
 
 def cmd_resize(args):
@@ -238,7 +331,7 @@ def cmd_shot(args):
 	if args.crop:
 		x, y, width, height = x + args.crop[0], y + args.crop[1], args.crop[2], args.crop[3]
 	# Only the window's own area: the rest of the screen can show the user's private windows
-	ImageGrab.grab(bbox=(x, y, x + width, y + height), xdisplay=DISPLAY).save(args.path)
+	ImageGrab.grab(bbox=(x, y, x + width, y + height), xdisplay=used_display()[0]).save(args.path)
 	print(f"{args.path} {width}x{height}")
 
 
@@ -277,7 +370,7 @@ def cmd_press(args):
 
 
 def cmd_release(args):
-	Window().require().release(BUTTONS[args.button])
+	find_window().release(BUTTONS[args.button])
 
 
 def cmd_key(args):
@@ -303,8 +396,9 @@ def main():
 		command.set_defaults(run=run, uses_screen=uses_screen)
 		return command
 
-	add("start", cmd_start, "launch the app and wait for its window").add_argument(
-		"extra", nargs="*", help="the app's own arguments, after --")
+	start = add("start", cmd_start, "launch the app and wait for its window")
+	start.add_argument("--native", action="store_true", help="on the user's screen, with their pointer")
+	start.add_argument("extra", nargs="*", help="the app's own arguments, after --")
 	add("stop", cmd_stop, "close what start launched", uses_screen=False).add_argument(
 		"--force", action="store_true", help="SIGTERM it if closing the window doesn't end it")
 	add("geometry", cmd_geometry, "print the window's x y width height", uses_screen=False)
@@ -324,7 +418,8 @@ def main():
 	add("key", cmd_key, "press keys, by X keysym name").add_argument("names", nargs="+")
 	add("wait", cmd_wait, "wait between steps", uses_screen=False).add_argument("seconds", type=float)
 	args = parser.parse_args()
-	if args.uses_screen and is_screen_locked():
+	is_native = args.native if args.run is cmd_start else used_display()[1] is None
+	if args.uses_screen and is_native and is_screen_locked():
 		sys.exit("the screen is locked; wait until the user unlocks it")
 	args.run(args)
 
