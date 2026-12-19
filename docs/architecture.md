@@ -34,7 +34,7 @@ hardware buffer -> cf32, un-mirror -> DC block -> half-band cascade ÷D -> IQ ba
 ```
 
 - Decimation uses half-band FIRs, ÷2 each, with 78 dB of stopband. The inner 90% of the new span is free of folded signals. A plain sum-and-shift rejects aliases by only about 13 dB.
-- The filters start afresh after a gap, a jump or a retune, so that no sample mixes the signals from before and after.
+- The filters, also that of the IQ balancer, start afresh after a gap, a jump or a retune, so that no sample mixes the signals from before and after.
 - The DC block follows the average with a time constant of 20 ms, so it only removes about 8 Hz on both sides of the centre.
 - The DC block and the IQ balancer can be switched at any time. For the HackRF the DC block is on at first, and everything else is off.
 - With a converter whose LO is above the RF, the front-end swaps I and Q. This mirrors the spectrum and adds only a constant phase shift. Unlike flipping the sign of Q it is lossless in every integer format: `ci8` has −128 but no +128. Everything that reads the DSP stream gets an upright signal. The raw Record stream stays as received, and its blocks say that it is mirrored.
@@ -47,9 +47,15 @@ A zero-IF tuner has separate analog paths for I and Q. They differ a little in g
 
 - **c is a line over frequency,** c(f) = c0 + c1·f. The slope covers a difference in delay. One value for the whole band isn't enough: it fits the strongest station, and made the images of 9 out of 13 stations stronger in one measurement.
 - **The estimate** (`dsp::IqImbalanceEstimator`) comes from the averages P(f) of |Y(f)|² and C(f) of Y(f)·Y(−f) over up to 1000 transforms per second, with 2048 bins. Two different signals at f and −f have nothing in common, so C(f) ≈ c(−f)·P(f) + c(f)·P(−f). The line is a least squares fit over all pairs of bins, each with the weight 1/(P(f)·P(−f)).
-- **What would mislead it is left out:** pairs less than 10 dB above the noise, because the converter's rounding noise has no image, the outer tenth of the band, where the analog filters differ most, and 10 kHz around the centre, because an AM carrier there is its own mirror image.
-- **It is cautious:** c0 and c1 are expected to be near zero, ±0.02 and ±0.005, until the signals say otherwise. Two stations that mirror each other can hardly tell c0 and c1 apart. Then the balancer gains little, and for the first seconds an image may be a few dB stronger than without it.
-- The first result takes 0.3 s, and the averages reach back about 5 s. At sample rates below 2 MS/s, with fewer transforms, both take longer. A result stays while there are no signals, and after a retune until there is a new one. A new one is faded in within 20 ms.
+- **What would mislead it is left out:**
+  - Pairs less than 10 dB above the noise, because the converter's rounding noise has no image.
+  - The outer tenth of the band, where the analog filters differ most.
+  - The centre, because an AM carrier there is its own mirror image: 10 kHz on both sides, but at least 8 bins, which are 31 kHz at 8 MS/s.
+  - Pairs with more in common than a tenth of their power. No receiver is as bad, but two spurs of its own oscillator are like that.
+- **It trusts the result only as far as it repeats itself:** the edges of a short transmission near the centre reach both sides with a fixed phase, like an image, but the next one has another phase. So the averages are kept in 16 groups, which take turns every 25 transforms, and each group gets a line of its own. The result is their mean times 1 − 8·variance/|mean|², or zero if that is negative. This is done separately for c where the signals are and for the slope, whose errors are independent: a single station says much about the first and little about the second.
+- **If the signals say too little, the images stay as they are.** Bursts alone, or two equally strong stations that mirror each other, give no correction at first, or never. At a frequency far from all signals, where the line is only a guess, an image can get a few dB stronger.
+- The first result takes 0.4 s, the slope a few seconds, and the averages reach back about 5 s. At sample rates below 2 MS/s, with fewer transforms, all of them take longer. A result stays while there are no signals. A new one is faded in within 20 ms.
+- **Another frequency, gain or filter** changes the imbalance: with a HackRF at 96 MHz, another VGA gain or filter changed c by about as much as c itself. The measurement then starts again, and the last result stays until there is a new one. A recording doesn't say when the gain was changed, so there the old averages have to fade, which takes longer if the signals got weaker.
 - The correction is a short filter on the conjugated samples. It needs six samples from after each one, and does without them at the end of a block, so the signal isn't delayed.
 - It runs after the decimation, which keeps the band symmetric around the centre. A slice isn't symmetric any more, so a recorded slice can't be balanced later.
 
@@ -108,7 +114,7 @@ Measured on the development PC (Ryzen 9 9950X3D), with a timer in place of a rea
 | One WFM radio at 20 MS/s, from the DSP stream to the audio | 4.2% of a core, of which 3.5% cut out its channel |
 | Cutting a slice of 250 kHz or 4 MHz out of 20 MS/s | 3.4% or 8.6% of a core |
 | Front-end at 20 MS/s: conversion, level, DC block, decimation | 0.1%, 0.4%, 0.5% and up to 3.7% of a core |
-| IQ balancer at 20 MS/s without decimation | 3.7% of a core, of which 2.3% for the estimate |
+| IQ balancer at 20 MS/s without decimation | 3.3% of a core, of which 1.9% for the estimate |
 | Fitting one radio's audio to the clock of the sound card | Less than 0.1% of a core |
 
 ## IQ blocks

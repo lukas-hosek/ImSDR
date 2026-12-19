@@ -45,7 +45,8 @@ public:
 
 private:
 	void MarkNextBlock(const dsp::BlockInfo& info);
-	void Balance(std::span<std::complex<float>> samples, bool isRetuned, bool isMirrored);
+	void Balance(std::span<std::complex<float>> samples, bool isReceiverChanged, bool isMirrored);
+	void BeginAfresh(); // the next samples don't follow on from the last ones, so no filter may mix them
 
 	dsp::BlockStream& _dspStream;
 	dsp::BlockStream& _recordStream;

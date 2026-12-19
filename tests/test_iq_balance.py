@@ -47,16 +47,27 @@ def received(signal, imbalance, sample_rate=RATE):
 	return (np.round(samples.real * 128) + 1j * np.round(samples.imag * 128)).astype(np.complex64) / 128
 
 
+def estimates(run_dsp, samples, sample_rate=RATE):
+	"""The offset and the slope, 24 times per second"""
+	lines = run_dsp("estimate_imbalance", samples, np.complex128, rate=sample_rate, block=100_000)
+	return lines.reshape(-1, 2)
+
+
 def estimate(run_dsp, samples, sample_rate=RATE):
 	"""The offset and the slope, after all samples"""
-	lines = run_dsp("estimate_imbalance", samples, np.complex128, rate=sample_rate, block=100_000)
-	return lines.reshape(-1, 2)[-1]
+	return estimates(run_dsp, samples, sample_rate)[-1]
 
 
 def remaining_image(line, imbalance, frequency, sample_rate=RATE):
 	"""In dB, relative to its signal, with the correction's own errors. frequency is that of the signal."""
 	part = -np.atleast_1d(frequency) / (sample_rate / 2)
 	return db(imbalance.line(-np.atleast_1d(frequency)) - line[0] - line[1] * iq_balance.ramp_response(part))
+
+
+def strongest_image(run_dsp, samples, imbalance, frequency):
+	"""At the worst of all moments, and how strong it is without any correction"""
+	remaining = max(remaining_image(line, imbalance, frequency).max() for line in estimates(run_dsp, samples))
+	return remaining, db(imbalance.line(-np.atleast_1d(frequency))).max()
 
 
 # Each station's frequency and level
@@ -73,10 +84,10 @@ MIRRORED_BANDS = {
 }
 
 
-def fm_band(stations, seconds, sample_rate=RATE):
+def fm_band(stations, seconds, sample_rate=RATE, seed=0):
 	count = round(seconds * sample_rate)
-	return sum(fm_station(count, frequency, level, sample_rate, seed)
-		for seed, (frequency, level) in enumerate(stations))
+	return sum(fm_station(count, frequency, level, sample_rate, 10 * seed + number)
+		for number, (frequency, level) in enumerate(stations))
 
 
 def frequencies(stations):
@@ -88,7 +99,8 @@ def frequencies(stations):
 @pytest.mark.parametrize("sample_rate", [250_000, 4_000_000])
 def test_balancer_is_like_the_reference(run_dsp, sample_rate, block):
 	"""Long enough for two estimates, at a rate where every sample counts and at one where some are left out"""
-	seconds = 420 * max(iq_balance.SIZE / sample_rate, 1 / iq_balance.TRANSFORMS_PER_SECOND)
+	transforms = 2.05 * iq_balance.GROUPS * iq_balance.TRANSFORMS_PER_TURN
+	seconds = transforms * max(iq_balance.SIZE / sample_rate, 1 / iq_balance.TRANSFORMS_PER_SECOND)
 	stations = ((-0.3 * sample_rate, 0.2), (0.2 * sample_rate, 0.05))
 	samples = received(fm_band(stations, seconds, sample_rate), Imbalance(0.3, 1.5, 0.002 / sample_rate), sample_rate)
 	result = run_dsp("balance", samples, np.complex64, rate=sample_rate, block=block)
@@ -123,14 +135,66 @@ def test_difference_in_delay_is_found(run_dsp, delay):
 	assert np.abs(line - [imbalance.line(0), line[1]]).max() < 3e-4
 
 
+@pytest.mark.parametrize("seed", [1, 2, 3])
 @pytest.mark.parametrize("stations", MIRRORED_BANDS.values(), ids=MIRRORED_BANDS)
-def test_stations_that_mirror_each_other_take_longer(run_dsp, stations):
-	"""They say little about the imbalance, which the balancer mustn't make worse"""
+def test_stations_that_mirror_each_other_get_no_worse(run_dsp, stations, seed):
+	"""They say little about the imbalance. Only a strong one is found quickly."""
+	signal = fm_band(stations, 4, seed=seed)
+	remaining, uncorrected = strongest_image(
+		run_dsp, received(signal, IMBALANCES["small"]), IMBALANCES["small"], frequencies(stations))
+	assert remaining < uncorrected + 1
+	line = estimate(run_dsp, received(signal, IMBALANCES["large"]))
+	assert remaining_image(line, IMBALANCES["large"], frequencies(stations)).max() < -45
+
+
+def bursts(kind, seconds, count, seed):
+	"""At random times, each with a phase and a frequency of its own. Their edges are nearly their own mirror image."""
+	random = np.random.default_rng(seed)
+	signal = np.zeros(round(seconds * RATE), complex)
+	for _ in range(count):
+		if kind == "remote control": # on-off keying with 2000 bits per second
+			envelope = np.repeat(random.integers(0, 2, 50), RATE // 2000)
+			frequency = 3000 + 200 * random.normal()
+		elif kind == "carrier":
+			envelope = np.ones(RATE // 40)
+			frequency = 3000 + 200 * random.normal()
+		else: # the messages of an aircraft, with pulses of 0.5 us
+			bits = random.integers(0, 2, 120)
+			envelope = np.column_stack([bits, 1 - bits]).ravel()[np.arange(288) * 240 // 288]
+			frequency = 100e3 * random.normal()
+		phase = 2 * np.pi * (frequency * np.arange(len(envelope)) / RATE + random.uniform())
+		start = random.integers(0, len(signal) - len(envelope))
+		signal[start:start + len(envelope)] += 0.5 * envelope * np.exp(1j * phase)
+	return signal
+
+
+WHOLE_BAND = np.linspace(-0.9, 0.9, 61) * RATE / 2
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+@pytest.mark.parametrize("kind, count", [("remote control", 12), ("carrier", 12), ("aircraft", 300)])
+def test_bursts_are_no_imbalance(run_dsp, kind, count, seed):
 	imbalance = IMBALANCES["small"]
-	samples = received(fm_band(stations, 8), imbalance)
-	uncorrected = db(imbalance.line(frequencies(stations))).max()
-	assert remaining_image(estimate(run_dsp, samples[:RATE]), imbalance, frequencies(stations)).max() < -48
-	assert remaining_image(estimate(run_dsp, samples), imbalance, frequencies(stations)).max() < uncorrected
+	samples = received(bursts(kind, 4, count, seed), imbalance)
+	remaining, uncorrected = strongest_image(run_dsp, samples, imbalance, WHOLE_BAND)
+	assert remaining < uncorrected + 1
+
+
+def test_station_is_corrected_between_bursts(run_dsp):
+	imbalance = IMBALANCES["large"]
+	samples = received(bursts("remote control", 4, 12, seed=1) + fm_band(((600e3, 0.1),), 4), imbalance)
+	assert remaining_image(estimate(run_dsp, samples), imbalance, 600e3).max() < -55
+
+
+@pytest.mark.parametrize("level", [0.05, 0.02])
+def test_two_spurs_of_one_oscillator_are_no_imbalance(run_dsp, level):
+	"""They always have the same phase to each other, as if one were the other's image"""
+	imbalance = IMBALANCES["small"]
+	time = np.arange(4 * RATE) / RATE
+	spurs = 0.05 * np.exp(2j * np.pi * 700e3 * time) + level * np.exp(-2j * np.pi * 700e3 * time)
+	assert np.array_equal(estimate(run_dsp, received(spurs, imbalance)), [0, 0])
+	line = estimate(run_dsp, received(spurs + fm_band(((-300e3, 0.1),), 4), imbalance))
+	assert remaining_image(line, imbalance, WHOLE_BAND).max() < -62
 
 
 @pytest.mark.parametrize("frequency", [0, 200, 5000])
@@ -142,7 +206,9 @@ def test_carrier_at_the_centre_is_no_imbalance(run_dsp, frequency):
 def test_carrier_near_the_centre_is_corrected(run_dsp):
 	imbalance = IMBALANCES["small"]
 	line = estimate(run_dsp, received(am_station(RATE, 12_000, 0.3), imbalance))
-	assert remaining_image(line, imbalance, [12_000, 1e6, -1e6]).max() < -70
+	assert remaining_image(line, imbalance, 12_000).max() < -75
+	# So close to the centre, it can't tell that the image gets stronger towards the edges
+	assert remaining_image(line, imbalance, [1e6, -1e6]).max() < -65
 
 
 def test_estimate_stays_while_there_is_only_noise(run_dsp):

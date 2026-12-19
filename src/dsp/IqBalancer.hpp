@@ -20,7 +20,9 @@ public:
 	explicit IqBalancer(double sampleRate) : _sampleRate(sampleRate), _estimator(sampleRate) {}
 
 	void Process(std::span<std::complex<float>> samples);
-	void Restart() { _estimator.Restart(); } // for another frequency of the same receiver, whose imbalance is similar
+	void Interrupt(); // the next samples don't follow on from the last ones
+	// For another frequency, gain or filter. The last result stays until there is a new one, as it is often similar.
+	void Restart() { _estimator.Restart(); }
 	void Reset(); // as if new
 
 private:

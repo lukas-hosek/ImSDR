@@ -44,6 +44,16 @@ static ImU32 GridColor()
 		: Mixed(colors.wellFill, colors.wellHighlight, 0.5f);
 }
 
+void DrawCenterLine(ImDrawList* draw, const ImRect& area, const FrequencyAxis& axis, const gpu::SpectrumRange& span,
+	ImU32 color)
+{
+	const modules::FrequencyRange& visible = axis.Range();
+	if (span.centerFrequency <= visible.lowest || span.centerFrequency >= visible.highest)
+		return;
+	const float x = std::floor(axis.PositionOf(span.centerFrequency));
+	DrawDashedLine(draw, ImVec2(x, area.Min.y), area.GetHeight(), true, color);
+}
+
 void CalculateTrace(const gpu::SpectrumLine& line, const FrequencyAxis& axis, float left, float right,
 	std::vector<TracePoint>& points)
 {
@@ -157,7 +167,8 @@ void SpectrumView::RenderSpectrum(const ImRect& area, const FrequencyAxis& axis,
 		draw->AddRectFilled(ImVec2(x, area.Min.y), ImVec2(x + edge, area.Max.y), GridColor());
 	}
 	DrawLevelGrid(draw, area);
-	DrawCenterLine(area, axis, span, bevel::GetStyle().colors.sliderTick);
+	// Before everything that the user works with
+	DrawCenterLine(draw, area, axis, span, bevel::GetStyle().colors.sliderTick);
 	if (axis.Range().Width() > 0)
 		DrawTrace(draw, area, axis, trace);
 	settings.SetMaxDb(RenderLevelLimit("max", area, true, settings.maxDb));
@@ -212,18 +223,6 @@ void SpectrumView::DrawLevelGrid(ImDrawList* draw, const ImRect& area) const
 		draw->AddText(ImVec2(area.Min.x + Scaled(6), std::round(y - lineHeight / 2)),
 			bevel::GetStyle().colors.mutedText, std::format("{:.0f}", level).c_str());
 	}
-}
-
-// Reception is poor there, and nothing else shows it once the DC block has removed the spike. The line is drawn before
-// everything that the user works with.
-void SpectrumView::DrawCenterLine(
-	const ImRect& area, const FrequencyAxis& axis, const gpu::SpectrumRange& span, ImU32 color)
-{
-	const modules::FrequencyRange& visible = axis.Range();
-	if (span.centerFrequency <= visible.lowest || span.centerFrequency >= visible.highest)
-		return;
-	const float x = std::floor(axis.PositionOf(span.centerFrequency));
-	DrawDashedLine(ImGui::GetWindowDrawList(), ImVec2(x, area.Min.y), area.GetHeight(), true, color);
 }
 
 float SpectrumView::RenderLevelLimit(const char* id, const ImRect& area, bool isTop, float level)
@@ -339,7 +338,8 @@ void SpectrumView::RenderWaterfall(const ImRect& area, const FrequencyAxis& axis
 	// The waterfall is dark in every theme
 	const bevel::Palette& colors = bevel::GetStyle().colors;
 	const ImU32 lightColor = bevel::GetStyle().isLight ? colors.popoverBg : colors.valueText;
-	DrawCenterLine(area, axis, span, bevel::WithAlpha(lightColor, kWaterfallCenterLineAlpha));
+	DrawCenterLine(
+		ImGui::GetWindowDrawList(), area, axis, span, bevel::WithAlpha(lightColor, kWaterfallCenterLineAlpha));
 }
 
 } // namespace ui

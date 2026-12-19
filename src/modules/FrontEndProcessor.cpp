@@ -38,6 +38,7 @@ void FrontEndProcessor::MarkNextBlock(const dsp::BlockInfo& info)
 	_nextInfo = info;
 	_nextInfo.firstSample = _nextSample;
 	_nextInfo.retuned |= waiting.retuned;
+	_nextInfo.readjusted |= waiting.readjusted;
 	_nextInfo.samplesLost |= waiting.samplesLost;
 	_nextInfo.jumped |= waiting.jumped;
 	_nextInfo.dcBlocked = _wasDcBlockOn;
@@ -45,7 +46,7 @@ void FrontEndProcessor::MarkNextBlock(const dsp::BlockInfo& info)
 }
 
 // After the decimation, where there are fewer samples. The images are still mirrored around the centre there.
-void FrontEndProcessor::Balance(std::span<std::complex<float>> samples, bool isRetuned, bool isMirrored)
+void FrontEndProcessor::Balance(std::span<std::complex<float>> samples, bool isReceiverChanged, bool isMirrored)
 {
 	const bool isOn = _isIqBalancerOn.load(std::memory_order_relaxed);
 	const bool wasOn = std::exchange(_wasIqBalancerOn, isOn);
@@ -55,7 +56,7 @@ void FrontEndProcessor::Balance(std::span<std::complex<float>> samples, bool isR
 		return;
 	if (!wasOn || isTurnedAround)
 		_iqBalancer->Reset();
-	else if (isRetuned)
+	else if (isReceiverChanged)
 		_iqBalancer->Restart();
 	_iqBalancer->Process(samples);
 }
@@ -67,9 +68,8 @@ void FrontEndProcessor::Process(const dsp::Block& block)
 		_dcBlock->Reset();
 	_wasDcBlockOn = isDcBlockOn;
 	MarkNextBlock(block.Info());
-	// Otherwise the filters would mix the signals from before and after
 	if (block.Info().jumped || block.Info().retuned || block.Info().samplesLost)
-		_cascade->Reset();
+		BeginAfresh();
 
 	const base::Ref<dsp::Block> output = _pool->TryAcquire();
 	if (!output)
@@ -97,7 +97,7 @@ void FrontEndProcessor::Process(const dsp::Block& block)
 	}
 	if (sampleCount == 0)
 		return;
-	Balance(output->WritableSamples(), _nextInfo.retuned, block.Info().mirrored);
+	Balance(output->WritableSamples(), _nextInfo.retuned || _nextInfo.readjusted, block.Info().mirrored);
 
 	_dspStream.Publish(output);
 	if (_decimation > 1)
@@ -106,9 +106,15 @@ void FrontEndProcessor::Process(const dsp::Block& block)
 	_nextInfo = {};
 }
 
-void FrontEndProcessor::SamplesLost(uint64_t count)
+void FrontEndProcessor::BeginAfresh()
 {
 	_cascade->Reset();
+	_iqBalancer->Interrupt();
+}
+
+void FrontEndProcessor::SamplesLost(uint64_t count)
+{
+	BeginAfresh();
 	_nextSample += count / static_cast<uint64_t>(_decimation);
 }
 

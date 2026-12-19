@@ -71,6 +71,7 @@ void HackRfSession::StartRun(const HackRfRequest& request)
 	_sampleRate = request.settings.sampleRate;
 	_receivedSamples = 0;
 	_lastTuning.reset();
+	_isReadjusted = false;
 	_hasNewLosses = false;
 	_isSkipping = true;
 	_hasReceived = false;
@@ -148,6 +149,8 @@ HackRfResult HackRfSession::Apply(const HackRfRequest& request)
 	// After the device is tuned, so that no block gets the new frequency too early
 	if (isFirst || next.tuning != last.tuning)
 		_tuning.Write(next.tuning);
+	if (!isFirst && !next.HasSameAdjustment(last))
+		_isReadjusted = true;
 	_deviceState = next;
 	return {};
 }
@@ -248,6 +251,7 @@ void HackRfSession::Receive(std::span<const std::byte> samples)
 			.time = std::chrono::system_clock::now() -
 				std::chrono::duration_cast<std::chrono::system_clock::duration>(duration),
 			.retuned = _lastTuning && !tuning.HasSameSignal(*_lastTuning),
+			.readjusted = _isReadjusted.exchange(false),
 			.samplesLost = _hasNewLosses.exchange(false),
 			.mirrored = tuning.converter.IsMirroring(),
 			.converter = tuning.converter,

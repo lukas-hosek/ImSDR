@@ -10,6 +10,12 @@ namespace dsp
 
 constexpr double kFadeSeconds = 0.02; // a step would click
 
+void IqBalancer::Interrupt()
+{
+	_estimator.Interrupt();
+	_received = {};
+}
+
 void IqBalancer::Reset()
 {
 	_estimator.Reset();

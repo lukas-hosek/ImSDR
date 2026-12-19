@@ -104,6 +104,7 @@ TEST(FrontEndConvertsAndKeepsTheDescription)
 		.centerFrequency = 5e6,
 		.time = std::chrono::system_clock::time_point(5s),
 		.retuned = true,
+		.readjusted = true,
 		.samplesLost = true,
 		.converter = {dsp::Converter::Mixing::SdrMinusLo, 125e6},
 	};
@@ -115,12 +116,14 @@ TEST(FrontEndConvertsAndKeepsTheDescription)
 	CHECK(block->Info().time == info.time);
 	CHECK(block->Info().converter == info.converter);
 	CHECK(block->Info().retuned);
+	CHECK(block->Info().readjusted);
 	CHECK(block->Info().samplesLost);
 	CHECK(!block->Info().jumped);
 	CHECK(!block->Info().dcBlocked);
 
 	fixture.Process({});
-	CHECK(!fixture.NextBlock()->Info().retuned);
+	const dsp::BlockRef next = fixture.NextBlock();
+	CHECK(!next->Info().retuned && !next->Info().readjusted);
 }
 
 TEST(FrontEndTurnsMirroredSamplesUpright)
@@ -276,7 +279,7 @@ public:
 		{
 			_phase = std::remainder(_phase + 2 * std::numbers::pi * _frequency, 2 * std::numbers::pi);
 			const std::complex<float> tone = 0.6f * std::complex<float>(std::polar(1.0, _phase));
-			return tone + kImage * std::conj(tone) + std::complex<float>(_noise(_random), _noise(_random));
+			return tone + image * std::conj(tone) + std::complex<float>(_noise(_random), _noise(_random));
 		});
 		const dsp::BlockRef block = fixture.NextBlock();
 		std::complex<float> product;
@@ -293,16 +296,16 @@ public:
 	// Until the balancer has made its first estimate and has faded it in
 	float ProcessUntilBalanced()
 	{
-		float image = 0;
-		for (int sampleCount = 0; sampleCount < 400 * 2048 * fixture.Decimation(); sampleCount += kBlockSamples)
-			image = Process();
-		return image;
+		float strength = 0;
+		for (int sampleCount = 0; sampleCount < 450 * 2048 * fixture.Decimation(); sampleCount += kBlockSamples)
+			strength = Process();
+		return strength;
 	}
 
-	static constexpr std::complex<float> kImage{0.03f, 0.04f};
 	static constexpr float kGone = 0.004f;
 	static constexpr int kBlockSamples = 8192;
 	FrontEndFixture fixture;
+	std::complex<float> image{0.03f, 0.04f};
 
 private:
 	static constexpr double kOutputFrequency = 0.2; // in turns per sample of the output
@@ -343,6 +346,62 @@ TEST(FrontEndKeepsItsBalanceAfterTuning)
 	// The other way round, the old correction would make this image twice as strong
 	CHECK_NEAR(tester.Process({.mirrored = true}), 0.05, 0.002);
 	CHECK_NEAR(tester.Process({.mirrored = true}), 0.05, 0.002);
+}
+
+// Where the images get stronger along the band, the balancer needs the samples around each one
+TEST(FrontEndBalancerNeverMixesTwoSignals)
+{
+	constexpr int kBlockSamples = 8192;
+	FrontEndFixture fixture(1, kBlockSamples);
+	fixture.processor.SetCorrections({.iqBalancer = true});
+	double position = 0;
+	const auto processTones = [&]
+	{
+		fixture.ProcessSamples({}, kBlockSamples, [&position](size_t)
+		{
+			position += 2 * std::numbers::pi;
+			const std::complex<float> upper(std::polar(0.4, 0.21 * position));
+			const std::complex<float> lower(std::polar(0.4, -0.12 * position));
+			return upper + 0.06f * std::conj(upper) + lower - 0.03f * std::conj(lower);
+		});
+		fixture.NextBlock();
+	};
+	const auto levelAfter = [&](const dsp::BlockInfo& info)
+	{
+		fixture.Process(info, kBlockSamples, 0);
+		float level = 0;
+		const dsp::BlockRef block = fixture.NextBlock();
+		for (const std::complex<float> sample : block->Samples())
+			level = std::max(level, std::abs(sample));
+		return level;
+	};
+	for (int sampleCount = 0; sampleCount < 450 * 2048; sampleCount += kBlockSamples)
+		processTones();
+	CHECK(levelAfter({}) > 0.001f);
+	for (const dsp::BlockInfo& info : {dsp::BlockInfo{.retuned = true}, dsp::BlockInfo{.samplesLost = true},
+			 dsp::BlockInfo{.jumped = true}})
+	{
+		processTones();
+		CHECK_EQUAL(levelAfter(info), 0.0f);
+	}
+	processTones();
+	fixture.processor.SamplesLost(kBlockSamples);
+	CHECK_EQUAL(levelAfter({}), 0.0f);
+}
+
+// Otherwise the old averages would count for a long time
+TEST(FrontEndMeasuresAgainWhenTheReceiverChanges)
+{
+	for (const dsp::BlockInfo& info : {dsp::BlockInfo{.retuned = true}, dsp::BlockInfo{.readjusted = true}})
+	{
+		ImageTester tester(1);
+		tester.fixture.processor.SetCorrections({.iqBalancer = true});
+		tester.ProcessUntilBalanced();
+		CHECK(tester.ProcessUntilBalanced() < ImageTester::kGone);
+		tester.image = {-0.01f, 0.02f};
+		CHECK(tester.Process(info) > 0.02f);
+		CHECK(tester.ProcessUntilBalanced() < ImageTester::kGone);
+	}
 }
 
 TEST(FrontEndBalancesWithoutAllocating)

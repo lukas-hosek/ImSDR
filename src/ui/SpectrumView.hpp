@@ -30,6 +30,10 @@ struct TracePoint
 void CalculateTrace(const gpu::SpectrumLine& line, const FrequencyAxis& axis, float left, float right,
 	std::vector<TracePoint>& points);
 
+// Reception is poor at the centre of the span, and nothing else shows it once the DC block has removed the spike
+void DrawCenterLine(ImDrawList* draw, const ImRect& area, const FrequencyAxis& axis, const gpu::SpectrumRange& span,
+	ImU32 color);
+
 struct SpectrumViewSettings
 {
 	// The range of both the trace and the waterfall's colours, in whole dB
@@ -72,8 +76,6 @@ private:
 		const gpu::SpectrumLine& trace);
 	void DrawTrace(ImDrawList* draw, const ImRect& area, const FrequencyAxis& axis, const gpu::SpectrumLine& trace);
 	void DrawLevelGrid(ImDrawList* draw, const ImRect& area) const;
-	static void DrawCenterLine(
-		const ImRect& area, const FrequencyAxis& axis, const gpu::SpectrumRange& span, ImU32 color);
 	// Returns the new level while the user drags the label
 	[[nodiscard]] float RenderLevelLimit(const char* id, const ImRect& area, bool isTop, float level);
 	void DrawFrequencyAxis(const ImRect& area, const FrequencyAxis& axis) const;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
+#include "support/ImGuiTester.hpp"
 #include "support/Test.hpp"
 #include "ui/LiveSpectrum.hpp"
 #include "ui/SpectrumView.hpp"
@@ -123,6 +124,38 @@ TEST(LevelsFromAFileStayInTheirRange)
 	CHECK((levels(-20, -60) == std::pair(-80.0f, -60.0f)));
 	CHECK((levels(1e30f, -1e30f) == std::pair(-160.0f, -140.0f)));
 	CHECK((levels(-1e30f, 1e30f) == std::pair(-160.0f, 20.0f)));
+}
+
+TEST(CenterLineIsShownWhereTheCenterIsInView)
+{
+	constexpr ImU32 kColor = IM_COL32(1, 2, 3, 255);
+	const ImRect area(100, 50, 900, 250);
+	modules::FrequencyRange visible;
+	test::ImGuiTester gui([&]
+	{
+		const FrequencyAxis axis(visible, area.Min.x, area.GetWidth());
+		DrawCenterLine(ImGui::GetWindowDrawList(), area, axis, kRange, kColor);
+	});
+	const auto lineFor = [&](const modules::FrequencyRange& range)
+	{
+		visible = range;
+		gui.Frame();
+		return test::ImGuiTester::Extent(kColor);
+	};
+	// Also when it isn't in the middle
+	for (const auto& [range, x] : {std::pair(modules::FrequencyRange{99e6, 101e6}, 500.0f),
+			 std::pair(modules::FrequencyRange{99.9e6, 100.3e6}, 300.0f)})
+	{
+		const ImRect line = lineFor(range);
+		CHECK_NEAR(line.Min.x, x, 1);
+		CHECK_NEAR(line.GetWidth(), 1, 0.01);
+		CHECK_EQUAL(line.Min.y, area.Min.y);
+		// Dashed, so it may end a little above
+		CHECK(line.Max.y > area.Max.y - 10 && line.Max.y <= area.Max.y);
+	}
+	// Nothing at all, with the centre on either side
+	CHECK(lineFor({100.1e6, 100.5e6}).Min.x == FLT_MAX);
+	CHECK(lineFor({99.1e6, 99.5e6}).Min.x == FLT_MAX);
 }
 
 TEST(PalettesRunThroughTheirStops)

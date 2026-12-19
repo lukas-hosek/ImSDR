@@ -93,6 +93,7 @@ struct BlockInfo
 	double centerFrequency = 0; // Hz, RF at the antenna
 	std::chrono::system_clock::time_point time; // when the first sample was received, not when a file is played
 	bool retuned = false;       // the first block after the tuner got another frequency, see "Tuning"
+	bool readjusted = false;    // the first block after the receiver got another gain or filter
 	bool samplesLost = false;   // the hardware lost samples around here; how many is unknown
 	bool jumped = false;        // the user moved the player to another position before this block
 
@@ -345,7 +346,7 @@ public:
 - A module whose `CanTune()` is false also holds the SDR lock. The converter can't change then, so ignoring `SetCenter()` never leaves a module with an old one.
 - While a band isn't entirely inside the span of a block, a radio outputs silence. `RadioProcessor::SpanWidth()` tells the module the width of the running span, so that the panel can say why.
 - The level that a meter shows goes through `modules::LevelRelay`: the latest power, and the highest peak since the last frame.
-- **Retunes are not exact.** The HackRF doesn't say which sample is the first on the new frequency. The source marks the first block that arrives after the change with the new frequency and `retuned`. Samples near it may still belong to the old one, for about one USB transfer: 6.5 ms at 20 MS/s, 65 ms at 2 MS/s.
+- **Retunes are not exact.** The HackRF doesn't say which sample is the first on the new frequency. The source marks the first block that arrives after the change with the new frequency and `retuned`. Samples near it may still belong to the old one, for about one USB transfer: 6.5 ms at 20 MS/s, 65 ms at 2 MS/s. Another gain or filter is marked in the same way, with `readjusted`. Only the IQ balancer uses that, to measure again.
 
 ### Recording
 

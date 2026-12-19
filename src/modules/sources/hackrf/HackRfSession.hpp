@@ -94,6 +94,13 @@ private:
 		bool preamp = false;
 		bool biasTee = false;
 		Tuning tuning; // not for the device, but has to change with it
+
+		// If not, I and Q may also differ from each other in another way
+		bool HasSameAdjustment(const DeviceState& other) const
+		{
+			return filterWidth == other.filterWidth && lnaGain == other.lnaGain && vgaGain == other.vgaGain &&
+				preamp == other.preamp;
+		}
 	};
 
 	static DeviceState DescribeDevice(const HackRfRequest& request);
@@ -127,6 +134,7 @@ private:
 
 	// From the control thread to libhackrf's
 	base::TripleBuffer<Tuning> _tuning;
+	std::atomic<bool> _isReadjusted = false;
 	std::atomic<bool> _hasNewLosses = false;
 	std::atomic<bool> _isSkipping = false;
 	std::atomic<bool> _hasReceived = false;

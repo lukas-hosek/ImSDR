@@ -119,7 +119,8 @@ TEST(HackRfReceives)
 		CHECK(info.time + blockDuration + 1s > sendTimes[firstTransfer + i]);
 		CHECK_EQUAL(info.firstSample, i * kBlockSamples);
 		CHECK_EQUAL(info.centerFrequency, 100e6);
-		CHECK(!info.retuned && !info.samplesLost && !info.jumped && !info.mirrored && !info.dcBlocked);
+		CHECK(!info.retuned && !info.readjusted && !info.samplesLost && !info.jumped);
+		CHECK(!info.mirrored && !info.dcBlocked);
 		CHECK_EQUAL(static_cast<uint8_t>(run.bytes[i * kBlockSamples * 2]), static_cast<uint8_t>(firstTransfer + i));
 	}
 }
@@ -169,6 +170,47 @@ TEST(HackRfMarksTheFirstBlockAfterTuning)
 	for (const std::string& call : tester.desk.TakeCalls())
 		tunedCount += call.starts_with("frequency") ? 1 : 0;
 	CHECK_EQUAL(tunedCount, 2);
+}
+
+// The balancer has to measure again then
+TEST(HackRfMarksTheFirstBlockAfterAnotherGainOrFilter)
+{
+	HackRfTester tester;
+	HackRfSource source(tester.control, kSerial);
+	StreamCollector record(source.RecordStream());
+	source.Start();
+	const auto countMarked = [&record] { return std::ranges::count_if(record.Runs()[0].blocks,
+		[](const dsp::BlockInfo& info) { return info.readjusted; }); };
+	const auto receiveMore = [&]
+	{
+		const uint64_t enough = record.TotalSamples() + 10 * test::FakeHackRfDevice::kTransferSamples;
+		UpdateUntil(source, [&record, enough] { return record.TotalSamples() >= enough; });
+	};
+	receiveMore();
+	const std::vector<std::function<void(HackRfSettings&)>> adjustments = {
+		[](HackRfSettings& settings) { settings.lnaGain = 8; },
+		[](HackRfSettings& settings) { settings.vgaGain = 20; },
+		[](HackRfSettings& settings) { settings.preamp = true; },
+		[](HackRfSettings& settings) { settings.filterWidth = 5e6; },
+	};
+	int markedCount = 0;
+	for (const std::function<void(HackRfSettings&)>& adjust : adjustments)
+	{
+		HackRfSettings settings = source.Settings();
+		adjust(settings);
+		source.SetSettings(settings);
+		++markedCount;
+		UpdateUntil(source, [&] { return countMarked() == markedCount; });
+	}
+	HackRfSettings settings = source.Settings();
+	settings.biasTee = true;
+	settings.corrections.iqBalancer = true;
+	source.SetSettings(settings);
+	source.Tune(300e6, {});
+	receiveMore();
+	CHECK_EQUAL(countMarked(), markedCount);
+	CloseAndWait(source);
+	record.Close();
 }
 
 TEST(HackRfChangesOnlyWhatIsNew)
@@ -523,8 +565,8 @@ TEST(HackRfStateSurvivesSaving)
 	CHECK(copy.Settings() == source.Settings());
 	CHECK_EQUAL(copy.DescribeHardware(IqStreamKind::Record),
 		"HackRF One, LNA 8 dB, VGA 2 dB, Preamp, Bias-T, IQ balancer");
-	// From before there was a balancer
-	CHECK(copy.LoadState(R"({"lnaGain": 16, "dcBlock": true})", modules::StateUse::Session).has_value());
+	// From before there was a balancer. The DC block had another place then, so it is on again.
+	CHECK(copy.LoadState(R"({"lnaGain": 16, "dcBlock": false})", modules::StateUse::Session).has_value());
 	CHECK((copy.Settings() == HackRfSettings{.lnaGain = 16}));
 	CHECK((copy.Settings().corrections == modules::IqCorrections{.dcBlock = true}));
 	CloseAndWait(source);
