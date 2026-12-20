@@ -28,6 +28,13 @@
 	],
 	"buildPresets": [
 		{ "name": "default", "configurePreset": "default", "jobs": 0 },
+		{
+			"name": "app",
+			"displayName": "Only the app, without the tests",
+			"configurePreset": "default",
+			"targets": [ "imsdr" ],
+			"jobs": 0
+		},
 		{ "name": "thread", "configurePreset": "thread", "jobs": 0 },
 		{ "name": "address", "configurePreset": "address", "jobs": 0 }
 	],
@@ -43,6 +50,13 @@
 				{ "type": "configure", "name": "default" },
 				{ "type": "build", "name": "default" },
 				{ "type": "test", "name": "default" }
+			]
+		},
+		{
+			"name": "app",
+			"steps": [
+				{ "type": "configure", "name": "default" },
+				{ "type": "build", "name": "app" }
 			]
 		},
 		{

@@ -14,13 +14,23 @@
 		{
 			"label": "CMake Build",
 			"type": "shell",
-			"command": "cmake --build build -j$(nproc)",
+			"command": "cmake --build build --target imsdr -j$(nproc)",
 			"group": {
 				"kind": "build",
 				"isDefault": true
 			},
 			"problemMatcher": "$gcc",
 			"dependsOn": "CMake Configure",
+			"presentation": {
+				"reveal": "always"
+			}
+		},
+		{
+			"label": "CMake Build and Test",
+			"type": "shell",
+			"command": "cmake --workflow --preset default",
+			"group": "test",
+			"problemMatcher": "$gcc",
 			"presentation": {
 				"reveal": "always"
 			}

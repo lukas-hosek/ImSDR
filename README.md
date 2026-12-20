@@ -59,8 +59,10 @@ sudo apt install gdb vulkan-validationlayers mesa-vulkan-drivers python3-venv de
 git clone --recurse-submodules https://github.com/lukas-hosek/ImSDR.git
 cd ImSDR
 cmake -S . -B build
-cmake --build build -j$(nproc)
+cmake --build build --target imsdr -j$(nproc)
 ```
+
+This builds only the app. Without `--target imsdr`, the tests are built too.
 
 If you cloned without the submodules, fetch them with `git submodule update --init`.
 
@@ -108,7 +110,7 @@ This puts `imsdr` in `/usr/local/bin`, with an entry in the application menu and
   .venv/bin/pip install -r requirements.txt
   ```
 
-  `cmake --workflow --preset default` then builds everything and runs all tests. The presets `thread` and `address` do the same with ThreadSanitizer, and with AddressSanitizer and UndefinedBehaviorSanitizer
+  `cmake --workflow --preset default` then builds everything and runs all tests, and `cmake --workflow --preset app` builds only the app. The presets `thread` and `address` do the same with ThreadSanitizer, and with AddressSanitizer and UndefinedBehaviorSanitizer
 - `.venv/bin/python -m tests.long_run --hours 8` uses the app at random for hours: it starts, stops and switches the sources, tunes, adds and removes radios, records and plays the recordings back. It checks that nothing crashes, no samples are lost, the recordings are complete and the memory doesn't grow. It needs a HackRF, and runs in a nested X server with a pointer of its own (`xserver-xephyr`, `xinput`)
 - `.venv/bin/python -m tests.signals.band <path>` writes a SigMF recording of a band with one signal of every kind, to try things out without an antenna
 - The GUI tests drive the app in an X11 session: [.claude/skills/gui-test/SKILL.md](.claude/skills/gui-test/SKILL.md) explains how to use them

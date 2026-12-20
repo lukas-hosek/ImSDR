@@ -29,7 +29,7 @@ Status: the app plays SigMF recordings, with a transport bar to scrub through th
 - imgui-bevel for every UI control (see below)
 
 ## Build and run
-- Build: `cmake -S . -B build && cmake --build build -j$(nproc)`. The binary is `build/imsdr`; `.vscode/` relies on both paths
+- Build only the app: `cmake -S . -B build && cmake --build build --target imsdr -j$(nproc)`, or `cmake --workflow --preset app`. Without the target, the tests are built too, but not run. The binary is `build/imsdr`; `.vscode/` relies on both paths
 - Default build type is RelWithDebInfo: DSP is too slow at -O0
 - `cmake --install build` installs only the binary, the `.desktop` entry and the icon
 - `src/CMakeLists.txt` defines `imsdr_add_library()`. Each folder's `CMakeLists.txt` lists its sources explicitly and the libraries it may use
