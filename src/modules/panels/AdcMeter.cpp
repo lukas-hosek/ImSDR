@@ -11,12 +11,10 @@
 namespace modules
 {
 
-// The meter shows this many dB below the converter's highest value. The last ones are too much for a signal that may
-// still get stronger.
+// The meter shows this many dB below the converter's highest value
 constexpr float kAdcMeterRange = 50.0f;
-constexpr float kAdcHeadroom = 6.0f;
 
-AdcMeter::AdcMeter(float highestValue) : _highestValue(highestValue), _meter(kAdcHeadroom / kAdcMeterRange)
+AdcMeter::AdcMeter(float highestValue, float headroom) : _highestValue(highestValue), _meter(headroom / kAdcMeterRange)
 {
 }
 

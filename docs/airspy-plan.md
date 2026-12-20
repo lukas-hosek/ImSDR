@@ -58,6 +58,7 @@ How ImSDR gets its second SDR, on the branch `airspy`. The design of its window 
 | 5 | The gain mode is a `SegmentedControl` | A `KeyGroup` in a `Form::KeyRow`, which looks the same | It tells which key is under the mouse, for the tooltips, and every other choice in the panels is made like that |
 | 5 | The Airspy's popover on its own | The rows Serial, PPM and Reset are now `SdrDeviceRows` in `modules/panels/`, and the HackRF uses them too | They are the same for both. `HackRfPanelTest` passes without a change |
 | 5 | The box of USB packing always says "on" | It says "on" or "off" | As all other boxes in the app do |
+| After 5 | The dashed mark on the ADC meter is where the HackRF has it, 6 dB below the converter's highest value | It is at 14 dB. The HackRF keeps its own | The user's decision, after using it. It fits what step 5 found: strong stations overload the receiver before they fill the converter |
 
 ## Checks for the user
 

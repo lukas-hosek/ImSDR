@@ -43,7 +43,7 @@ private:
 	bevel::StopSlider _vgaSlider{"vga"};
 	bevel::KeyGroup _switches;
 	CorrectionKeys _correctionKeys;
-	AdcMeter _adcMeter{127.0f / 128.0f}; // of ci8
+	AdcMeter _adcMeter{127.0f / 128.0f, 6}; // of ci8
 	bevel::StopSlider _rateSlider{"rate", true};
 	bevel::ComboBox _filterList{"filter"};
 	std::vector<bevel::ComboOption> _filterOptions; // the automatic one first

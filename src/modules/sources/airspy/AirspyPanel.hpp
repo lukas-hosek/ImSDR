@@ -57,7 +57,9 @@ private:
 	GainStage _mixer{"Mixer"};
 	GainStage _vga{"VGA"};
 	bevel::KeyGroup _biasTeeKey{"bias-t", {{"Bias-T"}}};
-	AdcMeter _adcMeter{2047.0f / 2048.0f}; // of its 12 bits
+	// Of its 12 bits. The headroom is larger than the HackRF's, because strong stations overload this receiver before
+	// they fill the converter.
+	AdcMeter _adcMeter{2047.0f / 2048.0f, 14};
 	bevel::KeyGroup _rateKeys;
 	DecimationKeys _decimationKeys{kAirspyMaxDecimation};
 	bevel::Checkbox _packingBox{"usb packing"};

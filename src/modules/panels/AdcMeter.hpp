@@ -13,8 +13,9 @@ namespace modules
 class AdcMeter final
 {
 public:
-	// The highest value that the converter has, where 1 is its full scale
-	explicit AdcMeter(float highestValue);
+	// highestValue is that of the converter, where 1 is its full scale. The last part of the meter, headroom in dB, is
+	// marked as too much for a signal that may still get stronger.
+	AdcMeter(float highestValue, float headroom);
 
 	void Render(const dsp::SignalLevel& level);
 
