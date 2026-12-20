@@ -132,3 +132,78 @@ def test_strong_signal_outside_is_gone(run_dsp):
 		tone = np.exp(2j * np.pi * frequency * time).astype(np.complex64)
 		result = run_dsp("decimate", tone, np.complex64, factor=8, block=131_072)
 		assert db(result[200:]).max() < -78
+
+
+REAL_BLOCKS = [131_072, 98_304, 4096, 16]
+
+
+def real_noise(count, deviation, seed=1):
+	values = np.random.default_rng(seed).normal(0, deviation, count)
+	return np.clip(np.rint(values), -32768, 32767).astype(np.int16)
+
+
+def real_tone(frequency, count, amplitude=32767):
+	"""frequency is a part of the sample rate"""
+	return np.rint(amplitude * np.cos(2 * np.pi * frequency * np.arange(count) + 0.3)).astype(np.int16)
+
+
+def to_complex(components):
+	return components[::2] / 32768 + 1j * components[1::2] / 32768
+
+
+@pytest.mark.parametrize("block", REAL_BLOCKS)
+@pytest.mark.parametrize("deviation", [3000, 30_000], ids=["normal", "too strong"])
+def test_real_samples_become_iq(run_dsp, block, deviation):
+	samples = real_noise(200_000, deviation)
+	result = run_dsp("real_to_iq", samples, np.int16, block=block, skipped=-1)
+	expected = front_end.real_to_iq(samples)
+	assert len(result) == len(samples)
+	difference = np.abs(result.astype(int) - expected)
+	# Where a value is in the middle between two integers, the precision of a float decides
+	assert difference.max() <= 1 and np.count_nonzero(difference) < len(result) / 1000
+	assert (np.abs(expected.astype(int)).max() >= 32767) == (deviation == 30_000)
+
+
+def test_real_samples_that_nobody_takes(run_dsp):
+	"""What comes after a block without a result is the same as if it had had one"""
+	samples = real_noise(40_960, 3000)
+	everything = run_dsp("real_to_iq", samples, np.int16, block=4096, skipped=-1)
+	result = run_dsp("real_to_iq", samples, np.int16, block=4096, skipped=3)
+	assert np.array_equal(result, np.concatenate([everything[:3 * 4096], everything[4 * 4096:]]))
+
+
+@pytest.mark.parametrize("place", [-0.475, -0.3, -0.01, 0, 0.01, 0.2, 0.475])
+def test_real_carrier_becomes_upright_and_has_no_image(run_dsp, place):
+	"""The tuner delivers the spectrum mirrored, around a quarter of the rate: what was received above the centre is
+	below it. place is where it was received, as a part of the new rate"""
+	count = 10_000
+	samples = real_tone(0.25 - place / 2, 2 * count + 4000)
+	samples = samples[:len(samples) // 16 * 16]
+	iq = to_complex(run_dsp("real_to_iq", samples, np.int16, block=4096, skipped=-1))[1000:1000 + count]
+	spectrum = np.fft.fft(iq) / count
+	carrier = round(place * count) % count
+	assert db(spectrum[carrier]) == pytest.approx(0, abs=0.01)
+	spectrum[carrier] = 0
+	assert db(spectrum).max() < -78
+
+
+@pytest.mark.parametrize("block", [131_072, 1000, 7])
+def test_real_signal_level(run_dsp, block):
+	samples = real_noise(50_001, 8000)
+	result = run_dsp("measure_real_level", samples, np.float32, block=block).reshape(-1, 2)
+	expected = [front_end.real_signal_level(samples[i:i + block]) for i in range(0, len(samples), block)]
+	assert np.allclose(result, expected, rtol=1e-5)
+
+
+def test_real_carrier_at_full_scale_has_the_level_1(run_dsp):
+	level = run_dsp("measure_real_level", real_tone(0.01, 100_000), np.float32, block=100_000)
+	# None of its samples is exactly at the peak
+	assert np.allclose(level, [1, 1], rtol=1e-3)
+
+
+@pytest.mark.parametrize("value", [32767, -32768])
+@pytest.mark.parametrize("place", range(9))
+def test_real_peak_is_found_everywhere(run_dsp, place, value):
+	samples = np.full(9, 100, np.int16)
+	samples[place] = value
+	assert run_dsp("measure_real_level", samples, np.float32, block=9)[1] == abs(value) / 32768

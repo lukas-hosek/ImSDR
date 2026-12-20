@@ -2,7 +2,7 @@
 
 How ImSDR gets its second SDR, on the branch `airspy`. The design of its window is on the [proposals canvas](https://claude.ai/artifact/6Me72T1nmmD5wjehy396kS). This file has the order of the work, the checks, the progress, and where the work deviated from the plan. It is deleted when everything is done.
 
-**Progress:** 1 of 5 steps done. Next step: 2.
+**Progress:** 2 of 5 steps done. Next step: 3.
 
 ## Decisions
 
@@ -27,8 +27,9 @@ How ImSDR gets its second SDR, on the branch `airspy`. The design of its window 
 - [x] **1. Shared SDR classes.** What any SDR needs moves from `sources/hackrf/` to `sources/sdr/`: `SdrControl`, `SdrSession`, `SdrRequest`, `SdrReport`, `SdrSource`, `SdrProvider`, `ISdrDevice`, `ISdrLibrary`. The panel gives the ADC meter's scale, the text of the span and the shortened serial number to `modules/panels/`. The HackRF behaves as before.
   *Check:* `HackRfSourceTest`, `HackRfPanelTest` and `FakeHackRf` pass without a change; the thread sanitizer; `imsdr_hackrf_tool` with the real HackRF gives the same result before and after.
   *Measured:* 20 s at 20 MS/s, 12 s at 8 MS/s with 5 retunes a second, 8 s at 2 MS/s. Nothing lost, the first samples after 51, 81 and 177 ms, with both versions. At 20 MS/s the tool itself sometimes ends at once, also with the old version: it doesn't wait until the source says that it is running.
-- [ ] **2. Real samples to IQ, in `dsp/`.** `RealToIqConverter`: int16 real in, ci16 IQ out at half the rate. A shift by a quarter of the rate, then a half-band filter that leaves the inner 95 % of the span free of images. `MeasureLevel()` for real samples.
+- [x] **2. Real samples to IQ, in `dsp/`.** `RealToIqConverter`: int16 real in, ci16 IQ out at half the rate. A shift by a quarter of the rate, then a half-band filter that leaves the inner 95 % of the span free of images. `MeasureLevel()` for real samples.
   *Check:* equal to the Python reference, also with other block lengths; the spectrum the right way round; the images suppressed; the cost in `imsdr_benchmark`.
+  *Measured:* images below −78 dB up to 0.475 of the rate on both sides. For a span of 10 MHz, the conversion takes 3.2 % of a core and the level 0.2 %.
 - [ ] **3. The source, `sources/airspy/`.** Settings, session, source, the calls to libairspy, a fake device for the tests, and `imsdr_airspy_tool`. What it shares with `imsdr_hackrf_tool` moves into one place, and waits until the source is running.
   *Check:* the new tests, both sanitizers, no allocation in the receiving thread, and the real Airspy: both rates, with and without packing, while retuning, with decimation. FM stations appear at their true frequencies, the right way round, with no mirror images.
 - [ ] **4. Two additions to imgui-bevel's `Form`.** Keys at the right end of a row, for Auto, and a key row that moves left when its keys don't fit, for the gain mode in the narrowest sidebar.

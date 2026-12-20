@@ -20,6 +20,7 @@
 #include "dsp/PeakFilter.hpp"
 #include "dsp/RdsDecoder.hpp"
 #include "dsp/RdsDemodulator.hpp"
+#include "dsp/RealToIqConverter.hpp"
 #include "dsp/Resampler.hpp"
 #include "dsp/SampleConversion.hpp"
 #include "dsp/SignalLevel.hpp"
@@ -83,6 +84,25 @@ static void SwapIq(const Arguments& arguments)
 		std::vector<std::byte> swapped(bytes.size());
 		dsp::SwapIq(bytes, format, swapped);
 		WriteBlock<std::byte>(swapped);
+	});
+}
+
+// Leaves out the block with the number skipped, if there is one
+static void ConvertRealToIq(const Arguments& arguments)
+{
+	dsp::RealToIqConverter converter(arguments.Integer("block"));
+	const int skipped = arguments.Integer("skipped");
+	int number = 0;
+	ForEachBlock<int16_t>(arguments, [&](std::span<const int16_t> samples)
+	{
+		if (number++ == skipped)
+		{
+			converter.Skip(samples);
+			return;
+		}
+		std::vector<int16_t> components(samples.size());
+		converter.Process(samples, components.data());
+		WriteBlock<int16_t>(components);
 	});
 }
 
@@ -443,9 +463,10 @@ static void SquelchByTone(const Arguments& arguments)
 }
 
 // The power and the peak of each block
+template <class Sample>
 static void Measure(const Arguments& arguments)
 {
-	ForEachBlock<Complex>(arguments, [&](std::span<const Complex> samples)
+	ForEachBlock<Sample>(arguments, [&](std::span<const Sample> samples)
 	{
 		const dsp::SignalLevel level = dsp::MeasureLevel(samples);
 		WriteBlock<float>(std::array{level.power, level.peak});
@@ -491,9 +512,11 @@ static const Routines kRoutines = {
 	{"down_convert", DownConvert},
 	{"estimate_imbalance", EstimateImbalance},
 	{"fft", Transform},
-	{"measure_level", Measure},
+	{"measure_level", Measure<Complex>},
+	{"measure_real_level", Measure<int16_t>},
 	{"peak_filter", FilterPeak},
 	{"read_sigmf", ReadSigMf},
+	{"real_to_iq", ConvertRealToIq},
 	{"receive", Receive},
 	{"receive_rds", ReceiveRds},
 	{"resample", Resample},

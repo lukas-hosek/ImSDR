@@ -41,6 +41,17 @@ hardware buffer -> cf32, un-mirror -> DC block -> half-band cascade ÷D -> IQ ba
 - Run the HackRF at 8 MS/s or more and decimate in software: its analog filters are poor at low rates.
 - It runs on the CPU. If heavy DSP moves to the GPU, the whole front-end moves with it, so there is never a second conversion path.
 
+### Real samples
+
+Some receivers have only one analog-to-digital converter. It samples the tuner's intermediate frequency, at twice the rate of the span, and the tuner delivers that mirrored. `dsp::RealToIqConverter` makes ci16 IQ of it, before the samples get into a block:
+
+- Multiplying by 1, i, −1, −i, ... shifts the spectrum by a quarter of the rate. This puts the centre at 0 Hz, and the signal comes out upright.
+- A half-band filter then removes the other half of the spectrum, which is the mirror image, and every second sample is left out. After the shift every sample is either real or imaginary. So Q is only delayed, and I needs all of the filter's arithmetic.
+- The inner 95% of the span is free of images, by 78 dB or more. Towards the edges the filter ends, and there they appear.
+- A carrier at the full scale of the converter has the amplitude 1.0. I and Q of other signals can go beyond the range, where they are limited.
+
+I and Q come from the same converter, so there is no imbalance between them, and no DC spike at the centre.
+
 ### IQ balancer
 
 A zero-IF tuner has separate analog paths for I and Q. They differ a little in gain, phase and delay, so every signal appears a second time, weaker, mirrored around the centre: y = x + c·x\*. The balancer (`dsp::IqBalancer`) finds c while it receives and subtracts the image, z = y − c·y\*.
@@ -114,6 +125,7 @@ Measured on the development PC (Ryzen 9 9950X3D), with a timer in place of a rea
 | One WFM radio at 20 MS/s, from the DSP stream to the audio | 4.2% of a core, of which 3.5% cut out its channel |
 | Cutting a slice of 250 kHz or 4 MHz out of 20 MS/s | 3.4% or 8.6% of a core |
 | Front-end at 20 MS/s: conversion, level, DC block, decimation | 0.1%, 0.4%, 0.5% and up to 3.7% of a core |
+| Real samples to IQ, and their level, for a span of 10 MHz | 3.2% and 0.2% of a core |
 | IQ balancer at 20 MS/s without decimation | 3.3% of a core, of which 1.9% for the estimate |
 | Fitting one radio's audio to the clock of the sound card | Less than 0.1% of a core |
 

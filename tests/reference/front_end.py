@@ -43,6 +43,12 @@ def signal_level(samples):
 	return np.mean(np.abs(samples) ** 2), max(np.abs(samples.real).max(), np.abs(samples.imag).max())
 
 
+def real_signal_level(samples):
+	"""The same for real int16 samples, where a carrier at full scale also has the power 1"""
+	values = samples / 32768
+	return 2 * np.mean(values ** 2), np.abs(values).max()
+
+
 def halfband(passband, stopband_db=DESIGN_STOPBAND_DB):
 	"""All coefficients, with the zeros. passband is a part of the input's sample rate"""
 	transition = 0.5 - 2 * passband
@@ -55,6 +61,13 @@ def halfband(passband, stopband_db=DESIGN_STOPBAND_DB):
 	coefficients *= 0.5 / coefficients.sum()
 	coefficients[distance == 0] = 0.5
 	return coefficients[1:-1]
+
+
+def real_to_iq(samples):
+	"""ci16 at half the rate, from real int16 samples. Half of the signal is in its mirror image, hence the factor 2"""
+	shifted = samples * np.array([1, 1j, -1, -1j])[np.arange(len(samples)) % 4]
+	filtered = 2 * np.convolve(shifted, halfband(0.95 / 4))[:len(samples):2]
+	return to_ci16(filtered.astype(np.complex64), 1)
 
 
 def cascade_coefficients(factor):

@@ -12,6 +12,7 @@
 #include "dsp/PeakFilter.hpp"
 #include "dsp/RdsDecoder.hpp"
 #include "dsp/RdsDemodulator.hpp"
+#include "dsp/RealToIqConverter.hpp"
 #include "dsp/Resampler.hpp"
 #include "dsp/SampleConversion.hpp"
 #include "dsp/SignalLevel.hpp"
@@ -87,6 +88,20 @@ static void MeasureFrontEnd()
 		Measure(factor == 2 ? "decimation by 2" : "decimation by 16", kSampleRate, kBlockSamples,
 			[&] { cascade.Process(samples.Span(), output.Data()); });
 	}
+}
+
+// What a receiver needs that delivers real samples: 20 million a second for a span of 10 MHz, as the Airspy R2
+static void MeasureRealSamples()
+{
+	base::AlignedBuffer<int16_t> samples(kBlockSamples);
+	std::minstd_rand random;
+	for (int16_t& sample : samples.Span())
+		sample = static_cast<int16_t>(random());
+	base::AlignedBuffer<int16_t> components(kBlockSamples);
+	dsp::RealToIqConverter converter(kBlockSamples);
+	Measure("real samples to IQ", kSampleRate, kBlockSamples,
+		[&] { converter.Process(samples.Span(), components.Data()); });
+	Measure("level of real samples", kSampleRate, kBlockSamples, [&] { dsp::MeasureLevel(samples.Span()); });
 }
 
 static void MeasureAudio()
@@ -199,6 +214,7 @@ static void MeasureBroadcast()
 int main()
 {
 	tools::MeasureFrontEnd();
+	tools::MeasureRealSamples();
 	tools::MeasureRadio();
 	tools::MeasureNoiseFilters();
 	tools::MeasureBroadcast();

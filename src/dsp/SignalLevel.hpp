@@ -3,6 +3,7 @@
 #pragma once
 
 #include <complex>
+#include <cstdint>
 #include <span>
 
 namespace dsp
@@ -16,5 +17,7 @@ struct SignalLevel
 };
 
 SignalLevel MeasureLevel(std::span<const std::complex<float>> samples);
+// Of real samples, which only a receiver without IQ has. A carrier at full scale has the power 1 here as well.
+SignalLevel MeasureLevel(std::span<const int16_t> samples);
 
 } // namespace dsp

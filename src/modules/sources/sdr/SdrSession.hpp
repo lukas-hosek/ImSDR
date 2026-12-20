@@ -44,9 +44,9 @@ struct SdrReport
 // What to ask of a device whose clock runs so much too fast: it multiplies every frequency, so it gets a lower one
 inline double CorrectForClock(double hz, double ppm) { return hz / (1 + ppm * 1e-6); }
 
-// The half of a source that works with the device: it opens, starts and stops it, notices when it is gone, and marks the
-// samples, which go straight into the source's pipeline. What differs between the kinds of SDR is in Types, and in the
-// virtual methods. The methods that aren't here are in SdrSession.inl.
+// The half of a source that works with the device: it opens, starts and stops it, notices when it is gone, and marks
+// the samples, which go straight into the source's pipeline. What differs between the kinds of SDR is in Types, and in
+// the virtual methods. The methods that aren't here are in SdrSession.inl.
 template <class Types>
 class SdrSession : public ISdrSession
 {

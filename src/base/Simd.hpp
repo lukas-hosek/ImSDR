@@ -160,6 +160,15 @@ inline std::pair<Float8, Float8> SplitRealImaginary(Float8 first, Float8 second)
 		inOrder(_mm256_shuffle_ps(first.Value(), second.Value(), 0b11011101))};
 }
 
+// The opposite: four complex numbers in each of the two vectors
+inline std::pair<Float8, Float8> JoinRealImaginary(Float8 real, Float8 imaginary)
+{
+	// Each half of these vectors has two numbers in a row, and the halves have to be put in order
+	const __m256 low = _mm256_unpacklo_ps(real.Value(), imaginary.Value());
+	const __m256 high = _mm256_unpackhi_ps(real.Value(), imaginary.Value());
+	return {Float8(_mm256_permute2f128_ps(low, high, 0x20)), Float8(_mm256_permute2f128_ps(low, high, 0x31))};
+}
+
 // The angle of eight complex numbers, from -pi to pi. Exact to 4e-7, and 0 for a number that is 0.
 inline Float8 Angle(Float8 real, Float8 imaginary)
 {

@@ -108,6 +108,15 @@ TEST(RealAndImaginaryPartsSplit)
 	CHECK((ToArray(imaginary) == std::array<float, 8>{10, 11, 12, 13, 14, 15, 16, 17}));
 }
 
+TEST(RealAndImaginaryPartsJoin)
+{
+	const std::array<float, 8> imaginary = {11, 12, 13, 14, 15, 16, 17, 18};
+	const auto [first, second] =
+		base::JoinRealImaginary(Float8::Load(kCounting.data()), Float8::Load(imaginary.data()));
+	CHECK((ToArray(first) == std::array<float, 8>{1, 11, 2, 12, 3, 13, 4, 14}));
+	CHECK((ToArray(second) == std::array<float, 8>{5, 15, 6, 16, 7, 17, 8, 18}));
+}
+
 TEST(ComplexNumbersAreAddedTimesI)
 {
 	CHECK((ToArray(AddTimesI(Float8(0), Float8::Load(kCounting.data()))) ==
