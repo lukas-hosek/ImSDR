@@ -102,6 +102,7 @@ This puts `imsdr` in `/usr/local/bin`, with an entry in the application menu and
 ## Development
 
 - `.vscode/` has the build, run and debug tasks for VS Code
+- [docs/features.md](docs/features.md) lists what is implemented and what is planned
 - [docs/architecture.md](docs/architecture.md) describes the design, and [docs/interfaces.md](docs/interfaces.md) how a new source or demodulator fits in
 - The tests need Python with a few packages, `vulkan-validationlayers`, `mesa-vulkan-drivers` for a Vulkan driver that runs on the CPU, and `desktop-file-utils` to check the launcher entry. Set Python up before configuring the build:
 

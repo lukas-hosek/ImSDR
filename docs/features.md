@@ -1,0 +1,157 @@
+# Features
+
+What ImSDR does, and what is planned. The [design canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG) shows the UI in detail, and [architecture.md](architecture.md) and [interfaces.md](interfaces.md) describe how it works inside.
+
+## Implemented
+
+### HackRF One
+
+The HackRF's window in the sidebar has its gains, LNA and VGA, the Preamp and the Bias-T, the sample rate from 2 to 20 MS/s, the baseband filter, decimation in software, and a meter of the level at its converter. Its centre tunes from 1 MHz to 6 GHz. The cog's popover has the serial number, the clock and the PPM correction. Each HackRF keeps its settings under its serial number, except the Bias-T, which is always off at first, so that it never powers an antenna that shorts DC by surprise. When it is unplugged, it stops, and Play works again once it is back.
+
+![The HackRF's window while it receives](features/hackrf.png)
+
+### Airspy R2
+
+It receives from 24 to 1700 MHz, at 10 or 2.5 MS/s. Its gain is one of two presets, Sensitive or Linear, with one slider for the level, or set by hand for each stage of the tuner, where the LNA and the mixer can also set themselves. The window has the Bias-T, decimation and the converter's level too, and the cog's popover the serial number, USB packing and the PPM correction. The Airspy delivers real samples, and ImSDR makes IQ of them itself, because the conversion in libairspy leaves mirror images near the edges of the span. So it needs neither DC block nor IQ balancer.
+
+![The Airspy R2's window while it receives](features/airspy.png)
+
+### Baseband player
+
+It plays SigMF recordings in ci8, cu8, ci16 or cf32, from ImSDR or from other programs. "Baseband player…" in the source picker opens one, and so does a path on the command line. A transport bar under the waterfall has keys back to the start, Play and Stop, the time, a scrub bar with the level along the file, bookmarks of places in the recording, and a key that goes back to the SDR. The player can loop and decimate, and its cog's popover corrects what a file says about its sample format, rate and centre.
+
+![The transport bar while a recording plays, with places marked in it](features/player.png)
+
+### Tuning and converters
+
+The top bar has the Play key, the source picker and two frequency dials: the centre of the SDR, and the selected radio or slice. The wheel over a digit steps it, and a click opens a field to type a frequency into. A drag with the right button in the spectrum tunes the SDR too. The converter's key beside the first dial opens the presets for up- and down-converters: four that come with the app, Ham It Up, SpyVerter, QO-100 LNB and Ku LNB, and the user's own, saved from an LO set by hand. Every frequency shown is RF at the antenna, and a converter whose LO lies above the RF is turned upright.
+
+![The top bar: Play, the source picker, the SDR's dial, the converter's key and the radio's dial](features/top-bar.png)
+
+![The converter's popover, with the QO-100 LNB picked](features/converter.png)
+
+### Spectrum and waterfall
+
+They are calculated and drawn by the GPU, with ImSDR's own FFT in a Vulkan compute shader. The wheel zooms around the pointer, down to 50 kHz, and a drag with the middle button or the scroll bar under the frequencies moves the part that is visible. Dragging the ends of the dB axis sets the range of the colours, for both at once. A dashed line marks the centre of the span. The Display popover sets the size, the window and the averaging of the FFT, the line rate, the waterfall's palette and speed, and a cap on the frame rate that saves power.
+
+![The spectrum and the waterfall with two radios](features/spectrum.png)
+
+![The Display popover](features/display.png)
+
+### DC block and IQ balancer
+
+The HackRF and the player have both, in the row Correct of their window. The DC block removes the spike at the centre. The IQ balancer removes the weaker mirror images of strong signals on the other side of the centre. It measures them all the time from the signals themselves, so nothing is calibrated or stored, and with the HackRF the images end up 59 to 72 dB below their signals instead of 48 to 57. The HackRF begins with the DC block on and the balancer off, and a file that is opened with both off.
+
+### Radios
+
+Any number of radios, added with + and removed with ×, receive anywhere in the span and are mixed into one output. The modes are WFM in stereo with RDS, which shows the station's name and text, NFM, AM, USB, LSB and CW. Each mode has its filter widths as keys, and all but WFM any other width too, by dragging the edges of the band in the spectrum. Every mode has a squelch, and AM, USB, LSB and CW an AGC. The cog's popover has what a mode adds: de-emphasis, stereo and RDS in WFM; the tone squelch (CTCSS) and a cut below 300 Hz in NFM; an envelope or synchronous detector in AM; a noise blanker and an automatic notch in AM, USB and LSB, with noise reduction in USB and LSB; the pitch, a peak filter and a noise blanker in CW. Each mode keeps its own settings. A radio's band shows in the spectrum, where its tag drags it along a grid.
+
+![A WFM radio with RDS, and its settings beside it](features/radio.png)
+
+### Recording a radio
+
+REC in a radio's header records its audio as WAV, 16-bit stereo at 48 kHz, and as RF64 beyond 4 GB. With "record when open", it leaves out what the squelch keeps closed. The folder and the name, a pattern such as `{date}_{label}_{freq}`, are set in the radio's popover. REC pressed while the source is stopped arms the recording for the next Play. An existing file is never overwritten, and stopping, closing the radio or quitting always finishes the file.
+
+![A radio's header while it records](features/radio-rec.png)
+
+### Baseband recorder
+
+The window at the bottom of the sidebar records the SDR's whole span as SigMF: as received, which is ci8 from the HackRF and ci16 from the Airspy, or as ci16 or cf32. Or a slice of 250 kHz to 4 MHz, which is tuned like a radio and shows in the spectrum as "IQ". While it records, the SDR is locked: its tuning, rate, filters and converter, and the slice. It records from the player too, a slice of a wide recording, or all of it in another format or at a lower rate. A recording can be read after a crash, which loses at most the last seconds, and a full disk ends it cleanly.
+
+![The baseband recorder in Slice mode](features/recorder.png)
+
+### Bookmarks
+
+The first bookmark key in the top bar adds one of the selected module, named after it, or after the station that RDS names. The second opens the list, where a click applies a bookmark, a double click renames it and × removes it. A bookmark keeps a radio with its mode and settings, the slice, or only the centre frequency. Bookmarks show as tags along the bottom of the spectrum, and a click on one applies it. Places in a recording have bookmarks of their own, in the transport bar.
+
+![The bookmark list, and the bookmarks' tags along the bottom of the spectrum](features/bookmarks.png)
+
+### Sidebar
+
+The window of the source comes first, then the radios, and the baseband recorder at the bottom. Each window folds to its header with a summary. The whole sidebar folds to a rail of keys, which fly the windows out beside it, and a red dot on a key says that its module records. The splitter sets the sidebar's width, and windows that don't fit scroll together.
+
+![The sidebar folded to the rail, with a radio's window flown out](features/rail.png)
+
+### Status bar
+
+Along the bottom: what the source is, its sample rate, how full the fullest queue is (Buffer), how often samples were lost (Dropped), and how much CPU ImSDR needs. Hovering Buffer or Dropped shows a row for each module, and both turn amber once samples were lost, in the row where it happened. The key at the right end picks the theme: Navy, Crimson, Frost, Bone or Daylight.
+
+![The status bar with the tooltip of Buffer](features/status-bar.png)
+
+### Session and quitting
+
+At the next start, everything is as it was left: the sources with their settings, the frequencies, the converter, the radios, the recorder, the window and the view. Only the Bias-T is never stored, and neither receiving nor recording starts by itself. Quitting first finishes the recordings. If that takes longer than 0.3 s, a dialog lists them, with a key to quit at once.
+
+### App icon
+
+`cmake --install` installs the binary, a launcher entry in the application menu and the icon, which the window and its button in the panel show too.
+
+<img src="../data/imsdr.svg" alt="The app icon" width="64">
+
+## Planned
+
+### AGC in the radio's settings
+
+The AGC row leaves the radio's window, and the cog's popover gets an AGC section in AM, USB, LSB and CW. Off, Slow and Fast become presets of the rows Hang, Decay and Max gain, with Off a fixed gain of 40 dB by default. Hang is new in the DSP, and only in USB, LSB and CW: the gain stays down for that long after the signal weakens. CW starts on Fast. Everything is decided, on the canvas page "AGC in the radio's settings · proposal".
+
+### Crimson look
+
+Borrowed from Tracker UI v2: its colours on imgui-bevel's bevels, Space Grotesk with Geist Mono for figures, choices as flat pills of which only the active one is raised, and a colour of its own for each radio and the slice. The canvas page "Crimson look · proposals" has three variants, which can be mixed: A, slate pills and a small colour mark, closest to the tracker; B, each window in its own colour; C, crimson pills and tinted headers. Still open: which variant or mix, which fonts, whether it replaces imgui-bevel's Crimson or becomes a theme beside it, whether the pills change in every theme, as wifiscan uses them too, and the colour keys in the light themes.
+
+### Tone squelch in the radio's window
+
+In NFM, the Squelch row gets a list for the tone right of its slider, "CTCSS Off" or a tone such as "CTCSS 107.2", and the row leaves the popover. The list is as wide as its widest item, so imgui-bevel's `ComboBox` has to learn to tell that width. Decided; the plates aren't drawn yet. [More](https://github.com/lukas-hosek/ImSDR/blob/6ac78b4/docs/continuation-work.md#tone-squelch-in-the-radios-window).
+
+### Start and end of a transmission
+
+Today the squelch cuts off 3 to 21 ms of the start of a signal, and with "record when open" the transmissions follow each other without a gap. Decided: the audio is always 25 ms late, so that the squelch opens before the signal arrives, and the squelch tells where the signal began, so that the fade-in starts there and not in the hiss before it. With "record when open", the file goes on for 0.5 s after the squelch closes. The list of tones loses 150.0 Hz, which is only 1.4 Hz from 151.4 Hz, so that the tone squelch opens within 0.24 s, also for a transmitter that is slightly off. [The simulations and the plan for the code](https://github.com/lukas-hosek/ImSDR/blob/6ac78b4/docs/continuation-work.md#start-and-end-of-a-transmission).
+
+### Time axis on the waterfall
+
+The waterfall gets a time axis. Nothing about it is decided yet.
+
+### RTL-SDR and Airspy HF+
+
+More sources, each with the same two streams as the HackRF and the Airspy R2. The Airspy HF+ corrects its IQ imbalance itself, so its settings offer a choice: its own correction, which is the default, ImSDR's IQ balancer, or neither, never both. Without its library's correction there is also no fine tuning, so the source then has to tune the last kHz itself. [What is known so far](https://github.com/lukas-hosek/ImSDR/blob/6ac78b4/docs/continuation-work.md#iq-imbalance-of-the-airspy-hf).
+
+### Decoders for weather satellites
+
+LRPT, HRPT and LRIT/HRIT, as further kinds of demodulators with a window, a popover and a band in the spectrum. One that must not lose a sample, such as HRPT, takes the SDR lock like the baseband recorder. Still open is where their pictures are shown. Preferred: a tab of their own in the window's title bar, see below. The other options are a split pane right of the spectrum with a tab per decoder, tabs over the main area, the picture in place of the waterfall, or floating windows.
+
+### Title bar with tabs
+
+The app draws its own title bar, as Firefox does: the logo, the tabs SDR and Visualizer, and the keys of the window. It is an optional part of imgui-bevel that depends on SDL3: a borderless window whose bar `SDL_SetWindowHitTest` makes draggable, with rounded top corners where the compositor allows them. It is on the canvas page "Not implemented yet", plates W1 and W2, and the app is kept ready for it.
+
+### More recording formats
+
+Radio recordings as FLAC, which is then the default. Baseband as FLAC, 8-bit for the HackRF's whole span and 16-bit otherwise, for when disk space matters more than CPU: wideband noise shrinks by only 10 to 30 %, rates above about 1 MHz don't fit into FLAC's header, and the frames survive a crash. Baseband as WAV or RF64, for SDR# and SDR++.
+
+### Loop between two points
+
+The player loops between two points of a recording, set in the scrub bar.
+
+### Heavy DSP on the GPU
+
+The whole chain from the hardware's buffer to the DSP stream moves to the GPU, so that there is never a second conversion.
+
+### Windows
+
+A port to Windows. Nothing is built for it yet, but the code is kept portable.
+
+### Recording 20 MHz on a laptop
+
+A test, not a feature: whether a modest laptop, an Acer Swift 5, records the HackRF's whole span at 20 MHz for an hour without losing a sample. Step by step: USB alone, then the app, a recording of ten minutes, one of an hour, and one on battery. The results go into architecture.md and the README, as what a computer needs. [The steps, and what to try when samples are lost](https://github.com/lukas-hosek/ImSDR/blob/6ac78b4/docs/continuation-work.md#recording-20-mhz-on-an-old-laptop).
+
+## Checks by hand
+
+What no automatic test can tell, and is still to be checked:
+
+- Listen to each mode on real signals: clicks, AGC pumping, the stereo image, the tails of the squelch
+- Listen to the noise blanker, the notch and the noise reduction with real interference, and try the tone squelch with a real two-way radio
+- RDS of real stations: the name and text come, also those with accents, and a station that changes its name every few seconds looks right
+- Unplug the HackRF and the Airspy R2 and plug them in again, each while it receives and while it records
+- Switch on the Bias-T of the Airspy R2, with something on the antenna port that needs it
+- Run `.venv/bin/python -m tests.long_run` for at least half an hour, once the disk is replaced: it needs 50 GB of free space, so it can't run in `/dev/shm`. It uses only the HackRF, not the Airspy R2
+- The feel of tuning, dragging, zooming, panning and the wheel over the digits
+- A real converter
+- After `sudo cmake --install build`, ImSDR is in the application menu with its icon, and its window's button in the panel has the same one

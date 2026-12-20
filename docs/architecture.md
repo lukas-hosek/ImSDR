@@ -118,6 +118,8 @@ Main thread: UI, spectrum FFT, drawing
   - The two gain presets are tables of libairspy, which ImSDR has copied, so that the manual mode can begin with the values of a preset.
   - The Bias-T would stay on, so it is switched off whenever receiving ends.
   - PPM corrects only its frequency, because it has no sample rates in between.
+  - Weak lines in the spectrum are the device's own, not the conversion's: its real samples have them too. At 10 MS/s they are a comb at the centre, 94 to 101 dB below full scale, and at 2.5 MS/s hundreds of lines across the span, up to −84 dB. They show only at gains so low that the converter's own noise is the floor.
+  - libairspy detaches the kernel's own driver for the device (`airspy`, `/dev/swradio0`) when it opens it, so that driver needs no blacklisting.
 - A heavy decoder may use more threads internally. Demodulated symbols are small, so it can buffer many seconds of them.
 - The spectrum FFT runs on the main thread for now. Its code knows nothing about frames, so that it can move to its own thread later.
 
