@@ -18,7 +18,14 @@ public:
 	// In px at 1x scale: where that column starts, and the height of a control that isn't as tall as a field. With an
 	// empty label, the control has the whole width.
 	static void Row(const char* label, float controlColumn, float controlHeight = 0.0f);
-	// A row with keys, which are a little smaller than in a toolbar. The masks and the result are those of
+	// The same, but the control leaves room for these keys at the right end of the row, where KeysAtEnd draws them. A
+	// row without such keys can take those of its neighbours, so that its control is as long as theirs.
+	static void Row(const char* label, float controlColumn, const KeyGroup& keysAtEnd);
+	// Behind the control of such a row: keys that belong to it, such as one that sets a slider by itself. The masks and
+	// the result are those of KeyGroup::Render.
+	static int KeysAtEnd(KeyGroup& keys, uint32_t onMask, uint32_t disabledMask = 0);
+	// A row with keys, which are a little smaller than in a toolbar. Where the row is too short for them, they move
+	// left towards the label, unless it is only by a few pixels. The masks and the result are those of
 	// KeyGroup::Render.
 	static int KeyRow(
 		const char* label, KeyGroup& keys, uint32_t onMask, float controlColumn, uint32_t disabledMask = 0);

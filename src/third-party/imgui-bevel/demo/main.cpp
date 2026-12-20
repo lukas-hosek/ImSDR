@@ -217,6 +217,7 @@ private:
 	bevel::Popover _flyout{"flyout", kDockWidth};
 	bevel::KeyGroup _noKeys{"nokeys", {}};
 	bevel::NumberField _gainField{"gain"};
+	bevel::KeyGroup _muteKey{"mute", {{"Mute"}}};
 	bevel::TextField _nameField{"name"};
 	std::string _outputName;
 	bevel::LevelMeter _levelMeter{kMeterHeadroom};
@@ -242,6 +243,7 @@ private:
 	bool _dialLocked = false;
 	bool _running = true;
 	double _gain = 0.0;
+	bool _isMuted = false;
 	bool _isOutputSelected = false;
 	bool _outputOpen = true;
 	bool _isDockFolded = false;
@@ -518,15 +520,18 @@ void Demo::RenderOutput()
 	Form::Row("Name", kDockLabelColumn);
 	if (_nameField.Render(_outputName, "Speakers"))
 		Log("Name: " + _outputName);
-	Form::Row("Gain", kDockLabelColumn);
+	Form::Row("Gain", kDockLabelColumn, _muteKey);
 	{
 		// Together with the dial, see RenderSettings
-		bevel::GreyedOut greyedOut(_dialLocked);
+		bevel::GreyedOut greyedOut(_dialLocked || _isMuted);
 		if (_gainField.Render(_gain, -kMaxGain, kMaxGain))
 			Log(std::format("Gain: {:+g} dB", _gain));
 	}
+	if (Form::KeysAtEnd(_muteKey, _isMuted ? 1u : 0u) == 0)
+		_isMuted = !_isMuted;
 	Form::Row("Level", kDockLabelColumn);
-	float peak = _running ? std::abs(WaveValue(_phase)) * std::pow(10.0f, static_cast<float>(_gain) / 20.0f) : 0.0f;
+	float factor = _running && !_isMuted ? std::pow(10.0f, static_cast<float>(_gain) / 20.0f) : 0.0f;
+	float peak = std::abs(WaveValue(_phase)) * factor;
 	float decibels = 20.0f * std::log10(std::max(peak, 1e-6f));
 	float shown = 1.0f + decibels / kMeterRange;
 	_levelMeter.Render(shown - 3.0f / kMeterRange, shown);

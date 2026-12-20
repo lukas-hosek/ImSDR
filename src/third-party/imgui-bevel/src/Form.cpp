@@ -21,6 +21,10 @@ constexpr ImVec2 kItemSpacing{8.0f, 6.0f};
 constexpr float kInfoDiameter = 16.0f;
 constexpr float kInfoGap = 8.0f;
 constexpr float kUnitGap = 8.0f;
+constexpr float kEndKeysGap = 6.0f;
+// How far keys may reach into the window's padding before they move. Out of line by so little, they would look like a
+// mistake.
+constexpr float kKeysOverhang = 4.0f;
 constexpr float kLockNoteGap = 6.0f;
 constexpr float kCaptionButtonGap = 16.0f;
 constexpr float kInfoTextWidth = 240.0f;
@@ -104,14 +108,48 @@ void Form::Row(const char* label, float controlColumn, float controlHeight)
 	ImGui::SetNextItemWidth(-FLT_MIN);
 }
 
-int Form::KeyRow(const char* label, KeyGroup& keys, uint32_t onMask, float controlColumn, uint32_t disabledMask)
+void Form::Row(const char* label, float controlColumn, const KeyGroup& keysAtEnd)
 {
-	float height = 0.0f;
+	ImVec2 keysSize;
 	{
 		detail::ScopedFont font(detail::TextRole::FieldValue);
-		height = KeyGroup::Height();
+		keysSize = ImVec2(keysAtEnd.Width(), KeyGroup::Height());
 	}
-	Row(label, controlColumn, height / DpiScale());
+	const float top = ImGui::GetCursorPosY();
+	Row(label, controlColumn, keysSize.y / DpiScale());
+	// As tall as the keys, also where the row has none
+	ImGui::Dummy(ImVec2(0.0f, keysSize.y));
+	ImGui::SameLine(0.0f, 0.0f);
+	// The line begins where the label does, which may be a little lower
+	ImGui::SetCursorPosY(top);
+	ImGui::SetNextItemWidth(-(keysSize.x + std::round(kEndKeysGap * DpiScale())));
+}
+
+int Form::KeysAtEnd(KeyGroup& keys, uint32_t onMask, uint32_t disabledMask)
+{
+	const float top = ImGui::GetItemRectMin().y;
+	ImGui::SameLine(0.0f, std::round(kEndKeysGap * DpiScale()));
+	ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, top));
+	detail::ScopedFont font(detail::TextRole::FieldValue);
+	return keys.Render(onMask, disabledMask);
+}
+
+int Form::KeyRow(const char* label, KeyGroup& keys, uint32_t onMask, float controlColumn, uint32_t disabledMask)
+{
+	ImVec2 size;
+	{
+		detail::ScopedFont font(detail::TextRole::FieldValue);
+		size = ImVec2(keys.Width(), KeyGroup::Height());
+	}
+	const float labelLeft = ImGui::GetCursorPosX();
+	Row(label, controlColumn, size.y / DpiScale());
+	const float missing = size.x - ImGui::GetContentRegionAvail().x;
+	if (missing > std::round(kKeysOverhang * DpiScale()))
+	{
+		const float labelEnd = labelLeft + ImGui::CalcTextSize(label).x + ImGui::GetStyle().ItemSpacing.x;
+		const float column = ImGui::GetCursorPosX();
+		ImGui::SetCursorPosX(ImMin(column, ImMax(labelEnd, column - missing)));
+	}
 	detail::ScopedFont font(detail::TextRole::FieldValue);
 	return keys.Render(onMask, disabledMask);
 }

@@ -2,7 +2,7 @@
 
 How ImSDR gets its second SDR, on the branch `airspy`. The design of its window is on the [proposals canvas](https://claude.ai/artifact/6Me72T1nmmD5wjehy396kS). This file has the order of the work, the checks, the progress, and where the work deviated from the plan. It is deleted when everything is done.
 
-**Progress:** 3 of 5 steps done. Next step: 4.
+**Progress:** 4 of 5 steps done. Next step: 5.
 
 ## Decisions
 
@@ -33,8 +33,9 @@ How ImSDR gets its second SDR, on the branch `airspy`. The design of its window 
 - [x] **3. The source, `sources/airspy/`.** Settings, session, source, the calls to libairspy, a fake device for the tests, and `imsdr_airspy_tool`. What it shares with `imsdr_hackrf_tool` moves into one place, and waits until the source is running.
   *Check:* the new tests, both sanitizers, no allocation in the receiving thread, and the real Airspy: both rates, with and without packing, while retuning, with decimation. FM stations appear at their true frequencies, the right way round, with no mirror images.
   *Measured:* 60 s at 10 MS/s and 20 s at 2.5 MS/s, each with and without packing, 20 s with 10 retunes a second at both rates, and decimation by 4 and 16. Nothing lost, the first samples after 137 to 160 ms, stopped within 23 ms. FM stations are at the same, true frequencies with three different centres and at both rates. No image above the noise, which is at about −80 dB, in the inner 95 % of the span. Both sanitizers pass the tests. The tool itself can't run at 10 MS/s with the thread sanitizer, because the conversion is then too slow for a realtime thread and the system kills it.
-- [ ] **4. Two additions to imgui-bevel's `Form`.** Keys at the right end of a row, for Auto, and a key row that moves left when its keys don't fit, for the gain mode in the narrowest sidebar.
+- [x] **4. Two additions to imgui-bevel's `Form`.** Keys at the right end of a row, for Auto, and a key row that moves left when its keys don't fit, for the gain mode in the narrowest sidebar.
   *Check:* tests with `ImGuiTester`, and all existing panel and UI tests.
+  *Measured:* the keys end exactly at the right end of the row, at scales from 1 to 2, and the rows with and without keys are equally tall. The windows of the HackRF, the radio and the recorder look as before, also in the narrowest sidebar.
 - [ ] **5. The window.** `AirspyPanel` as on the canvas, `RegisterAirspy()`, and the Airspy in the source picker between the HackRF and the player.
   *Check:* the new tests, then the app with the real Airspy: FM stations in stereo with RDS, at both rates and in all gain modes, every control except the Bias-T, locking, a full-span recording and its playback. The window compared with the plates.
 
@@ -50,6 +51,7 @@ How ImSDR gets its second SDR, on the branch `airspy`. The design of its window 
 | 3 | Hooks for the session as listed | One more, `OnRunEnded()` | It switches the Bias-T off, however the run ended |
 | 3 | `HackRfSettings` and the player don't change | `LimitDecimation()`, `NearestSampleRate()` and `SdrCalls`, which makes only the calls for what has changed, are now shared | The Airspy needs the same |
 | 3 | `FakeHackRf` stays as it is | It and `FakeAirspy` are built on a common `FakeSdr` | Most of it was the same. It was unchanged during step 1, which it had to check |
+| 4 | A key row moves left when its keys don't fit | Only when they are more than 4 px too wide | The Decimate row is 2 px too wide in the narrowest sidebar. It would be out of line with the rows around it by that much, and nobody sees 2 px in the window's padding |
 
 ## Checks for the user
 
