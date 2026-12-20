@@ -110,6 +110,10 @@ Not started. The tone squelch moves from the popover of the radio's cog into its
 
 The NFM radio's window, and J2 without its row. The plates show the app as it is, so they change together with it.
 
+## Time axis on the waterfall
+
+Not started. The waterfall gets a time axis. Nothing about it is decided yet.
+
 ## Checks by hand
 
 Not started. No automatic test can tell these, or none has:
