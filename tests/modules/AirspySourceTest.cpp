@@ -366,7 +366,10 @@ TEST(AirspyStateSurvivesSaving)
 	CHECK(state.contains("\"Manual\""));
 	AirspySource copy(tester.control, kAirspySerial);
 	CHECK(copy.LoadState(state, modules::StateUse::Session).has_value());
-	CHECK(copy.Settings() == settings);
+	// Except the Bias-T, which is never stored
+	AirspySettings expected = settings;
+	expected.biasTee = false;
+	CHECK(copy.Settings() == expected);
 	CHECK(!copy.LoadState("{\"gainMode\": \"Loud\"}", modules::StateUse::Session).has_value());
 	CloseAndWait(source);
 	CloseAndWait(copy);

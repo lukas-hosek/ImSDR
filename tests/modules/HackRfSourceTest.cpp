@@ -7,6 +7,7 @@
 #include "support/TestContext.hpp"
 #include "support/UpdateUntil.hpp"
 
+#include <algorithm>
 #include <functional>
 #include <random>
 
@@ -556,20 +557,44 @@ TEST(HackRfStateSurvivesSaving)
 {
 	HackRfTester tester;
 	HackRfSource source(tester.control, kSerial);
-	source.SetSettings({.lnaGain = 8, .vgaGain = 2, .preamp = true, .biasTee = true,
-		.corrections = {.iqBalancer = true}, .sampleRate = 2e6, .filterWidth = 5e6, .decimation = 2, .ppm = 1.5});
+	source.SetSettings({.lnaGain = 8, .vgaGain = 2, .preamp = true, .corrections = {.iqBalancer = true},
+		.sampleRate = 2e6, .filterWidth = 5e6, .decimation = 2, .ppm = 1.5});
 	HackRfSource copy(tester.control, kSerial);
 	CHECK(copy.LoadState(source.SaveState(), modules::StateUse::Session).has_value());
 	CHECK(copy.Settings() == source.Settings());
 	CHECK(!copy.LoadState("{", modules::StateUse::Session).has_value());
 	CHECK(copy.Settings() == source.Settings());
-	CHECK_EQUAL(copy.DescribeHardware(IqStreamKind::Record),
-		"HackRF One, LNA 8 dB, VGA 2 dB, Preamp, Bias-T, IQ balancer");
+	CHECK_EQUAL(copy.DescribeHardware(IqStreamKind::Record), "HackRF One, LNA 8 dB, VGA 2 dB, Preamp, IQ balancer");
 	// From before there was a balancer. The DC block had another place then, so it is on again.
 	CHECK(copy.LoadState(R"({"lnaGain": 16, "dcBlock": false})", modules::StateUse::Session).has_value());
 	CHECK((copy.Settings() == HackRfSettings{.lnaGain = 16}));
 	CHECK((copy.Settings().corrections == modules::IqCorrections{.dcBlock = true}));
 	CloseAndWait(source);
+	CloseAndWait(copy);
+}
+
+// It may put its voltage on an antenna that shorts DC
+TEST(HackRfNeverRestoresTheBiasTee)
+{
+	HackRfTester tester;
+	HackRfSource source(tester.control, kSerial);
+	source.SetSettings({.lnaGain = 8, .biasTee = true});
+	const std::string state = source.SaveState();
+	CHECK(!state.contains("\"biasTee\":true"));
+	HackRfSource copy(tester.control, kSerial);
+	CHECK(copy.LoadState(state, modules::StateUse::Session).has_value());
+	CHECK((copy.Settings() == HackRfSettings{.lnaGain = 8}));
+	// Also when the JSON says it is on, as an older version or the user may have written it
+	CHECK(copy.LoadState(R"({"lnaGain": 16, "biasTee": true})", modules::StateUse::Session).has_value());
+	CHECK((copy.Settings() == HackRfSettings{.lnaGain = 16}));
+	CloseAndWait(source);
+	tester.Settle(copy);
+
+	copy.Start();
+	UpdateUntil(copy, SourceState::Running);
+	const std::vector<std::string> calls = tester.desk.TakeCalls();
+	CHECK(std::ranges::contains(calls, "bias-t off"));
+	CHECK(!std::ranges::contains(calls, "bias-t on"));
 	CloseAndWait(copy);
 }
 

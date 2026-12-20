@@ -180,19 +180,24 @@ void SdrSource<Types>::Close()
 		_pipeline.Close();
 }
 
+// The Bias-T is never stored, so a source always begins with it off, also after a restart or when it becomes active
+// again. An antenna that shorts DC must not get the voltage only because the Bias-T was on the last time.
 template <class Types>
 std::string SdrSource<Types>::SaveState() const
 {
-	return SettingsToJson(Settings());
+	typename Types::Settings saved = Settings();
+	saved.biasTee = false;
+	return SettingsToJson(saved);
 }
 
 template <class Types>
 std::expected<void, std::string> SdrSource<Types>::LoadState(std::string_view json, StateUse)
 {
-	const std::expected<typename Types::Settings, std::string> settings =
-		SettingsFromJson<typename Types::Settings>(json);
+	std::expected<typename Types::Settings, std::string> settings = SettingsFromJson<typename Types::Settings>(json);
 	if (!settings)
 		return std::unexpected(settings.error());
+	// Whatever the JSON says: an older version or the user may have written it
+	settings->biasTee = Settings().biasTee;
 	SetSettings(*settings);
 	return {};
 }

@@ -130,8 +130,6 @@ class LongRun:
 			self._user.set_up([1], "hackrf")
 			return
 		receiver = session["receiver"]
-		if any(source["settings"].get("biasTee") for source in receiver["sources"]):
-			raise RuntimeError("the Bias-T is on")
 		self._user.set_up([radio["number"] for radio in receiver["demodulators"]], receiver["activeSource"])
 
 	def stop(self):
