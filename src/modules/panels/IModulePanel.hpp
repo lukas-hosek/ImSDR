@@ -19,8 +19,8 @@ public:
 	virtual std::string Summary() const = 0; // shown while collapsed
 	virtual bevel::IconPainter RailIcon() const = 0; // its key in the folded sidebar
 	virtual void DrawBody() = 0;
-	// Whether the body tells the time, the state and the error of the module's recording. Otherwise the header does.
-	virtual bool ShowsRecording() const { return false; }
+	// Whether the header tells how much the recording has written, after its time
+	virtual bool ShowsRecordedBytes() const { return false; }
 	virtual bool HasSettings() const { return false; } // whether the header has a cog
 	virtual void DrawSettings() {} // the content of the cog's popover
 };

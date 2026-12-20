@@ -82,21 +82,24 @@ uint32_t ModuleWindow::DisabledMask() const
 		recordable != nullptr && !recordable->CanRecord() && !IsRecordKeyOn(_recording->state));
 }
 
-// Folded, the header tells what the panel would show, after the recording. Open, it tells only the recording, unless
-// the panel does: the window shows a muted summary only while it is folded.
+// Folded, the header tells what the panel would show, after the recording. Open, it tells only the recording: the
+// window shows a muted summary only while it is folded.
 std::string ModuleWindow::Summary(bevel::DockWindow::SummaryTone& tone) const
 {
 	using State = modules::RecordingStatus::State;
 	using Tone = bevel::DockWindow::SummaryTone;
 	tone = Tone::Muted;
 	const std::string summary = _panel->Summary();
-	if (!_recording || (_isOpen && _panel->ShowsRecording()))
+	if (!_recording)
 		return summary;
 	const std::string afterRecording = _isOpen ? std::string() : " · " + summary;
+	std::string recorded = modules::RecordingTimeText(_recording->seconds);
+	if (_panel->ShowsRecordedBytes())
+		recorded += " · " + modules::ByteCountText(_recording->bytes);
 	switch (_recording->state)
 	{
 	case State::Armed: tone = Tone::Accent; return "armed" + afterRecording;
-	case State::Recording: tone = Tone::Accent; return modules::RecordingTimeText(_recording->seconds) + afterRecording;
+	case State::Recording: tone = Tone::Accent; return recorded + afterRecording;
 	case State::Failed: tone = Tone::Warning; return std::string(_recording->error.View());
 	default: return summary;
 	}

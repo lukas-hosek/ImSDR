@@ -12,7 +12,7 @@
 namespace ui
 {
 
-// What the modules' panels ask of the app's window: the system's dialogs, how a folder reads, and tuning
+// What the modules' panels ask of the app's window: the system's dialogs, and how a folder reads
 class PanelHost final : public modules::IPanelHost
 {
 public:
@@ -25,7 +25,6 @@ public:
 
 	void AskForFile(const modules::IModule& source) override { _sourcePicker.AskForFile(source); }
 	void AskForRecordingFolder(modules::IModule& module) override;
-	void MoveBand(modules::IModule& module, double centerHz) override;
 	std::string DescribeFolder(const std::filesystem::path& folder) const override;
 
 private:

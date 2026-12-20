@@ -20,9 +20,9 @@ public:
 	void DrawBody() override { ImGui::TextUnformatted("body"); }
 	bool HasSettings() const override { return true; }
 	void DrawSettings() override { ImGui::TextUnformatted("settings"); }
-	bool ShowsRecording() const override { return showsRecording; }
+	bool ShowsRecordedBytes() const override { return showsRecordedBytes; }
 
-	bool showsRecording = false;
+	bool showsRecordedBytes = false;
 };
 
 struct ModuleWindowTester
@@ -171,14 +171,14 @@ TEST(ModuleWindowShowsTheRecordingInItsSummary)
 	CHECK(tester.gui.ReadText().contains("Disk full, stopped"));
 	CHECK(test::ImGuiTester::Extent(colors.warn, header).GetWidth() > 50);
 
-	// Unless the panel does
-	tester.panel.showsRecording = true;
-	tester.gui.Frame();
-	CHECK(!tester.gui.ReadText().contains("Disk full, stopped"));
+	// With how much it has written, if the panel wants it
+	tester.panel.showsRecordedBytes = true;
+	tester.module.recording.bytes = 4'400'000'000;
 	tester.SetState(RecordingState::Recording);
-	CHECK(!tester.gui.ReadText().contains("03:41"));
+	CHECK(tester.gui.ReadText().contains("03:41 · 4.4 GB"));
+	CHECK(!tester.gui.ReadText().contains("its summary"));
 	tester.gui.Click({ModuleWindowTester::kLeft + 15, ModuleWindowTester::kTop + 15});
-	CHECK(tester.gui.ReadText().contains("03:41 · its summary"));
+	CHECK(tester.gui.ReadText().contains("03:41 · 4.4 GB · its summary"));
 }
 
 TEST(ModuleWindowPutsARedDotOnItsRailKeyWhileRecording)

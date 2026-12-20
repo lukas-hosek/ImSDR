@@ -5,21 +5,17 @@
 #include "modules/panels/RecordingText.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <format>
 #include <imgui.h>
 #include <imgui_bevel/Form.hpp>
 #include <imgui_bevel/GreyedOut.hpp>
-#include <imgui_bevel/Style.hpp>
 #include <vector>
 
 namespace modules
 {
 
-constexpr float kRecordedTimeSize = 15; // at 1x scale
 constexpr double kDiskCheckInterval = 2; // seconds
 constexpr double kShortTimeLeft = 5 * 60; // seconds: then the disk is shown in amber
-constexpr double kHighestSliceMegahertz = 100'000; // as many digits as the dials have
 
 // "8 MS/s", "250 kS/s"
 static std::string SampleRateText(double rate)
@@ -38,7 +34,6 @@ static std::vector<bevel::KeySpec> MakeSliceWidthKeys()
 BasebandPanel::BasebandPanel(BasebandRecorder& recorder, IPanelHost& host)
 	: _recorder(recorder), _host(host), _widthKeys("width", MakeSliceWidthKeys())
 {
-	_centerField.SetUnit("MHz");
 }
 
 std::string BasebandPanel::Summary() const
@@ -52,7 +47,6 @@ std::string BasebandPanel::Summary() const
 void BasebandPanel::DrawBody()
 {
 	BasebandSettings settings = _recorder.Settings();
-	DrawRecording();
 	const bool isSlice = settings.capture == BasebandCapture::Slice;
 	const int clicked = bevel::Form::KeyRow(
 		"Capture", _captureKeys, isSlice ? 0b10 : 0b01, kPanelControlColumn, IsLocked() ? ~0u : 0u);
@@ -69,49 +63,8 @@ void BasebandPanel::DrawBody()
 		_recorder.SetSettings(settings);
 }
 
-void BasebandPanel::DrawRecording() const
-{
-	using State = RecordingStatus::State;
-	const RecordingStatus status = _recorder.GetRecordingStatus();
-	const bevel::Palette& colors = bevel::GetStyle().colors;
-	ImU32 color = colors.mutedText;
-	std::string news;
-	switch (status.state)
-	{
-	case State::Armed: news = "armed"; color = colors.accentText; break;
-	case State::Failed: news = status.error.View(); color = colors.warn; break;
-	case State::Recording:
-	case State::Finishing:
-	case State::Off: // of the last one, until the next press
-		if (status.bytes > 0)
-			news = ByteCountText(status.bytes);
-		break;
-	}
-
-	ImGui::PushFont(nullptr, kRecordedTimeSize);
-	ImGui::TextUnformatted(RecordingTimeText(status.seconds).c_str());
-	const float baseline = ImGui::GetItemRectMin().y + ImGui::GetFontBaked()->Ascent;
-	ImGui::PopFont();
-	ImGui::SameLine();
-	ImGui::PushFont(nullptr, bevel::GetStyle().fonts.captionSize);
-	ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, baseline - ImGui::GetFontBaked()->Ascent));
-	ImGui::PushStyleColor(ImGuiCol_Text, color);
-	ImGui::TextUnformatted(news.c_str());
-	ImGui::PopStyleColor();
-	ImGui::PopFont();
-}
-
 void BasebandPanel::DrawSlice(BasebandSettings& settings)
 {
-	bevel::Form::Row("Centre", kPanelControlColumn);
-	// In whole Hz, as any error would show as a long row of digits
-	double megahertz = std::round(_recorder.GetBand().center) / 1e6;
-	{
-		const bevel::GreyedOut greyedOut(IsLocked());
-		if (_centerField.Render(megahertz, 0, kHighestSliceMegahertz))
-			_host.MoveBand(_recorder, std::round(megahertz * 1e6));
-	}
-
 	const auto current = std::ranges::find(kSliceWidths, settings.sliceWidth) - kSliceWidths.begin();
 	const int clicked =
 		bevel::Form::KeyRow("Width", _widthKeys, 1u << current, kPanelControlColumn, IsLocked() ? ~0u : 0u);

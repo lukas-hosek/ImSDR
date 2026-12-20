@@ -454,20 +454,17 @@ class User:
 		if self._is_baseband_recording():
 			return
 		y = self._open_recorder()
-		what = self._random.choice(("full", "slice", "slice", "width", "format", "folder", "centre"))
+		what = self._random.choice(("full", "slice", "slice", "width", "format", "folder"))
 		self._did("change the recorder", what)
 		# The rows below the caption have a fixed place at the bottom
 		if what == "full":
-			self._ui.click(129, y + 50)
-		elif what in ("slice", "width", "centre"):
-			self._ui.click(181, y + 50)
+			self._ui.click(129, y + 30)
+		elif what in ("slice", "width"):
+			self._ui.click(181, y + 30)
 			time.sleep(0.2)
 			y = self._ui.recorder_y()
 			if what == "width":
-				self._ui.click(self._random.choice((128, 177, 220, 255, 290)), y + 108)
-			elif what == "centre":
-				self._ui.click(180, y + 79, count=2)
-				self._ui.type(f"{self._random.uniform(*BROADCAST_BAND):.3f}")
+				self._ui.click(self._random.choice((128, 177, 220, 255, 290)), y + 59)
 		elif what == "format":
 			self._ui.pick_row(208, 787, self._random.randint(0, 2))
 		else:

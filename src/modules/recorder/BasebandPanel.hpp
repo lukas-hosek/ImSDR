@@ -12,7 +12,6 @@
 #include <imgui_bevel/ComboBox.hpp>
 #include <imgui_bevel/KeyGroup.hpp>
 #include <imgui_bevel/LevelMeter.hpp>
-#include <imgui_bevel/NumberField.hpp>
 #include <optional>
 #include <string>
 
@@ -28,12 +27,10 @@ public:
 	std::string Summary() const override;
 	bevel::IconPainter RailIcon() const override { return icons::DrawTape; }
 	void DrawBody() override;
-	bool ShowsRecording() const override { return true; }
+	bool ShowsRecordedBytes() const override { return true; }
 
 private:
 	bool IsLocked() const { return _recorder.NeedsSdrLock(); }
-	// How long it has recorded, and how much, or why not
-	void DrawRecording() const;
 	void DrawSlice(BasebandSettings& settings);
 	void DrawDisk();
 	void DrawFormat(BasebandSettings& settings);
@@ -43,7 +40,6 @@ private:
 	BasebandRecorder& _recorder;
 	IPanelHost& _host;
 	bevel::KeyGroup _captureKeys{"capture", {{"Full"}, {"Slice"}}};
-	bevel::NumberField _centerField{"center"};
 	bevel::KeyGroup _widthKeys; // kSliceWidths
 	bevel::LevelMeter _diskMeter{0};
 	bevel::ComboBox _formatList{"format"};

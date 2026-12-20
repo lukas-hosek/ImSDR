@@ -17,8 +17,6 @@ public:
 	virtual void AskForFile(const IModule& source) = 0;
 	// Lets the user pick the folder for the recordings of this module, which is recordable. Picked, it is set.
 	virtual void AskForRecordingFolder(IModule& module) = 0;
-	// Puts this module, which is tunable, on another frequency. Its band stops at the edge of the span.
-	virtual void MoveBand(IModule& module, double centerHz) = 0;
 	// For the screen, with "~" for the home folder: "~/ImSDR/Recordings"
 	virtual std::string DescribeFolder(const std::filesystem::path& folder) const = 0;
 };
