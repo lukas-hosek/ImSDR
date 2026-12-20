@@ -339,7 +339,7 @@ class User:
 		y = radio_y(index)
 		changes = []
 		for _ in range(self._random.randint(1, 4)):
-			what = self._random.choice(("mode", "mode", "filter", "squelch", "AGC", "volume"))
+			what = self._random.choice(("mode", "mode", "filter", "squelch", "volume"))
 			if what == "mode":
 				what = self._random.choice(list(controls.MODE_X))
 				self._ui.click(controls.MODE_X[what], y + 29)
@@ -349,10 +349,8 @@ class User:
 				# Off most of the time, as nothing is recorded behind a closed one
 				x = controls.SLIDER[0] if self._random.random() < 0.6 else self._random.uniform(*controls.SLIDER)
 				self._ui.click(x, y + 88)
-			elif what == "AGC":
-				self._ui.click(self._random.choice((125, 172, 219)), y + 117)
 			else:
-				self._ui.click(self._random.uniform(*controls.SLIDER), y + 146)
+				self._ui.click(self._random.uniform(*controls.SLIDER), y + 117)
 			changes.append(what)
 			time.sleep(self._random.choice((0, 0.3, 1)))
 		self._did("change a radio", f"number {self.radios[index]}: {', '.join(changes)}")
@@ -363,11 +361,25 @@ class User:
 		if index is None:
 			return
 		y = radio_y(index)
+		what = self._random.choice(("first row", "second row", "third row", "AGC", "folder", "only when open", "label",
+			"snap", "reset"))
+		# The AGC section moves the rows below it, by the mode and whether the AGC is on. Neither can be read from the
+		# app while it runs, and bookmarks change them, so they are set first.
+		mode, speed = None, None
+		if what not in ("first row", "second row", "third row"):
+			if not self._set_open(y, True):
+				return
+			mode = self._random.choice(list(controls.MODE_X))
+			self._ui.click(controls.MODE_X[mode], y + 29)
+			self._set_open(y, False)
 		self._ui.click(controls.SETTINGS_X, y)
 		time.sleep(0.25)
-		what = self._random.choice(("first row", "second row", "third row", "folder", "only when open", "label",
-			"snap", "reset"))
-		self._did("change a radio's settings", f"number {self.radios[index]}: {what}")
+		if mode is not None and controls.agc_sliders(mode, True):
+			speed = self._random.choice(list(controls.AGC_SPEED_X))
+			self._ui.click(controls.AGC_SPEED_X[speed], y + controls.AGC_SPEED)
+		below = controls.agc_height(mode, speed != "Off") if mode is not None else 0
+		self._did("change a radio's settings", f"number {self.radios[index]}: {what}"
+			+ (f", in {mode}" if mode else "") + (f" with the AGC {speed}" if speed else ""))
 		if what == "first row":
 			self._ui.click(self._random.choice((478, 552, 604)), y + 28)
 		elif what == "second row":
@@ -375,17 +387,22 @@ class User:
 			self._ui.pick_row(478, y + 57, self._random.randint(0, 5))
 		elif what == "third row":
 			self._ui.click(self._random.choice((478, 535, 580)), y + 85)
+		elif what == "AGC":
+			sliders = controls.agc_sliders(mode, speed != "Off")
+			if sliders:
+				row = controls.AGC_FIRST_SLIDER + controls.SETTINGS_PITCH * self._random.randrange(sliders)
+				self._ui.click(self._random.uniform(*controls.SETTINGS_SLIDER), y + row)
 		elif what == "folder":
-			self._pick_folder(566, y + 174)
+			self._pick_folder(566, y + below + 174)
 		elif what == "only when open":
-			self._ui.click(478, y + 230)
+			self._ui.click(478, y + below + 230)
 		elif what == "label":
-			self._ui.click(566, y + 291, count=2)
+			self._ui.click(566, y + below + 291, count=2)
 			self._ui.type(self._random.choice(("news", "two words", "x", "a.b-c")))
 		elif what == "snap":
-			self._ui.pick_row(566, y + 319, self._random.randint(0, 6))
+			self._ui.pick_row(566, y + below + 319, self._random.randint(0, 6))
 		else:
-			self._ui.click(633, y + 363)
+			self._ui.click(633, y + below + 363)
 		self._ui.close_popovers()
 		self._ui.close_popovers()
 

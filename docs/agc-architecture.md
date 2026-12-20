@@ -130,4 +130,4 @@ A bookmark stores the radio's whole settings, apart from the label, the volume a
   - Reset brings back the defaults, CW's Fast included.
 
   Then a check with `gui-test` against the plates AGC1 to AGC5, with `design-sync`, at 1x.
-- **Long run:** `change_radio()` loses its AGC action, and the volume moves up a row. `change_radio_settings()` gets an AGC action. Below the mode's section, the popover's rows now move with the AGC section, which depends on the mode and on whether the AGC is off. So `user.py` keeps each radio's mode and AGC state from its own clicks, and computes the rows from them.
+- **Long run:** `change_radio()` loses its AGC action, and the volume moves up a row. `change_radio_settings()` gets an AGC action. Below the mode's section, the popover's rows now move with the AGC section, which depends on the mode and on whether the AGC is off. The app saves its session only when it quits, and bookmarks change the mode, so `user.py` first clicks a mode key in the window and a Speed key in the popover, and computes the rows from those.

@@ -40,14 +40,11 @@ TEST(RadioPanelNamesTheRadio)
 	CHECK_EQUAL(tester.panel.Summary(), "98.700 WFM");
 }
 
-// The rows of the window: mode, filter, squelch, AGC and volume. The meter isn't a control, and neither are keys that
-// are greyed out, as those of the AGC in FM.
+// The rows of the window, the same in every mode: mode, filter, squelch and volume. The meter isn't a control.
 static std::vector<ImVec2> FindRows(RadioPanelTester& tester)
 {
-	const modules::RadioMode mode = tester.radio.Settings().mode;
-	const bool isFm = mode == modules::RadioMode::Wfm || mode == modules::RadioMode::Nfm;
 	const std::vector<ImVec2> rows = tester.gui.FindControls({110, 0}, {110, 300});
-	CHECK_EQUAL(rows.size(), isFm ? 4u : 5u);
+	CHECK_EQUAL(rows.size(), 4u);
 	return rows;
 }
 
@@ -97,21 +94,6 @@ TEST(RadioPanelShowsWhichKeysAreOn)
 	CHECK(!LooksOn(tester, filterKeys, 0));
 	CHECK(LooksOn(tester, filterKeys, 1));
 
-	// An AGC key is lit only while the values are its own, and none in FM, which has no AGC
-	const std::vector<ImVec2> agcKeys = FindKeys(tester, rows[3]);
-	CHECK(LooksOn(tester, agcKeys, 1));
-	modules::RadioSettings settings = tester.radio.Settings();
-	settings.am.agc.decay = 0.3;
-	tester.radio.SetSettings(settings);
-	tester.gui.Frame();
-	for (int key = 0; key < 3; ++key)
-		CHECK(!LooksOn(tester, agcKeys, key));
-	settings.am.agc = {};
-	settings.mode = modules::RadioMode::Nfm;
-	tester.radio.SetSettings(settings);
-	tester.gui.Frame();
-	for (int key = 0; key < 3; ++key)
-		CHECK(!LooksOn(tester, agcKeys, key));
 }
 
 TEST(RadioPanelSetsTheFilterOfEachMode)
@@ -157,33 +139,13 @@ TEST(RadioPanelSetsSquelchAndVolume)
 	tester.gui.Click(squelchOff);
 	CHECK(!modules::CurrentModeSettings(tester.radio.Settings()).squelch.has_value());
 
-	const auto [left, right] = ends(rows[4]);
+	const auto [left, right] = ends(rows[3]);
 	tester.gui.Click(left);
 	CHECK_EQUAL(tester.radio.Settings().volume, 0.0f);
 	tester.gui.Click(right);
 	CHECK_EQUAL(tester.radio.Settings().volume, 1.0f);
 	tester.gui.Click((left + right) * 0.5f);
 	CHECK_NEAR(tester.radio.Settings().volume, 0.5, 0.02);
-}
-
-// FM sounds the same however strong the signal is
-TEST(RadioPanelHasAutomaticGainOnlyForAmplitudeModes)
-{
-	RadioPanelTester tester;
-	for (const modules::RadioMode mode : modules::kRadioModes)
-	{
-		tester.radio.SetSettings({.mode = mode});
-		tester.gui.Frame();
-		const std::vector<ImVec2> rows = FindRows(tester);
-		if (rows.size() < 5)
-			continue;
-		const std::vector<ImVec2> keys = FindKeys(tester, rows[3]);
-		CHECK_EQUAL(keys.size(), 3u);
-		tester.gui.Click(keys[0]);
-		CHECK(!modules::CurrentAgc(tester.radio.Settings())->isOn);
-		tester.gui.Click(keys[2]);
-		CHECK(modules::AgcSpeedOf(mode, *modules::CurrentAgc(tester.radio.Settings())) == modules::AgcSpeed::Fast);
-	}
 }
 
 // The station's name and radio text, under the meter
@@ -258,7 +220,7 @@ TEST(RadioSettingsHaveTheOptionsOfTheMode)
 	const auto rows = [&tester]
 	{
 		tester.gui.Frame();
-		return tester.gui.FindControls({140, 0}, {140, 600});
+		return tester.gui.FindControls({140, 0}, {140, 700});
 	};
 
 	tester.radio.SetSettings({.mode = modules::RadioMode::Nfm});
@@ -283,7 +245,7 @@ TEST(RadioSettingsHaveTheOptionsOfTheMode)
 
 	tester.radio.SetSettings({.mode = modules::RadioMode::Am});
 	found = rows();
-	CHECK_EQUAL(found.size(), 9u);
+	CHECK_EQUAL(found.size(), 12u);
 	tester.gui.Click(FindKeys(tester, found[0]).back());
 	CHECK(tester.radio.Settings().am.detector == modules::AmDetector::Sync);
 	tester.gui.Click(found[1]);
@@ -293,7 +255,7 @@ TEST(RadioSettingsHaveTheOptionsOfTheMode)
 
 	tester.radio.SetSettings({.mode = modules::RadioMode::Cw});
 	found = rows();
-	CHECK_EQUAL(found.size(), 9u);
+	CHECK_EQUAL(found.size(), 13u);
 	const std::vector<ImVec2> pitches = FindKeys(tester, found[0]);
 	CHECK_EQUAL(pitches.size(), modules::kCwPitches.size());
 	tester.gui.Click(pitches[0]);
@@ -305,7 +267,7 @@ TEST(RadioSettingsHaveTheOptionsOfTheMode)
 
 	tester.radio.SetSettings({.mode = modules::RadioMode::Usb, .ssb = {.agc = {.isOn = false}}});
 	found = rows();
-	CHECK_EQUAL(found.size(), 9u);
+	CHECK_EQUAL(found.size(), 11u);
 	CHECK(tester.gui.ReadText().contains("USB / LSB"));
 	tester.gui.Click(found[0]);
 	CHECK(!tester.radio.Settings().ssb.noiseBlanker);
@@ -316,9 +278,95 @@ TEST(RadioSettingsHaveTheOptionsOfTheMode)
 	tester.gui.Click(reductions[2]);
 	CHECK(tester.radio.Settings().ssb.noiseReduction == modules::NoiseReduction::High);
 	const float buttonX = ImGui::GetIO().DisplaySize.x - 20;
-	tester.gui.Click(tester.gui.FindControls({buttonX, 0}, {buttonX, 600}).back());
+	tester.gui.Click(tester.gui.FindControls({buttonX, 0}, {buttonX, 700}).back());
 	CHECK(tester.radio.Settings().ssb == modules::SsbSettings{});
 	CHECK(tester.radio.Settings().mode == modules::RadioMode::Usb);
+}
+
+// FM sounds the same however strong the signal is, so its popover has no AGC. AM's carrier never pauses, so it has
+// no hang.
+TEST(RadioSettingsHaveAnAgcOnlyForAmplitudeModes)
+{
+	RadioPanelTester tester;
+	tester.showsSettings = true;
+	for (const modules::RadioMode mode : modules::kRadioModes)
+	{
+		tester.radio.SetSettings({.mode = mode});
+		tester.gui.Frame();
+		const std::string text = tester.gui.ReadText();
+		const bool hasAgc = mode != modules::RadioMode::Wfm && mode != modules::RadioMode::Nfm;
+		CHECK_EQUAL(text.contains("AGC"), hasAgc);
+		CHECK_EQUAL(text.contains("Decay"), hasAgc);
+		CHECK_EQUAL(text.contains("Hang"), hasAgc && mode != modules::RadioMode::Am);
+	}
+}
+
+TEST(RadioSettingsSetTheAgc)
+{
+	RadioPanelTester tester;
+	tester.showsSettings = true;
+	tester.radio.SetSettings({.mode = modules::RadioMode::Usb});
+	const auto rows = [&tester]
+	{
+		tester.gui.Frame();
+		return tester.gui.FindControls({140, 0}, {140, 700});
+	};
+	const auto agc = [&tester] { return tester.radio.Settings().ssb.agc; };
+	const auto ends = [](ImVec2 row)
+	{
+		return std::pair(
+			ImVec2(modules::kSettingsControlColumn + 6, row.y), ImVec2(ImGui::GetIO().DisplaySize.x - 12, row.y));
+	};
+	// After the three rows of USB: Speed, Hang, Decay and Max gain
+	std::vector<ImVec2> found = rows();
+	CHECK_EQUAL(found.size(), 13u);
+	std::vector<ImVec2> keys = tester.gui.FindControls({modules::kSettingsControlColumn, found[3].y}, {400, found[3].y});
+	keys.resize(3);
+	CHECK(LooksOn(tester, keys, 1));
+	tester.gui.Click(keys[2]);
+	CHECK(agc() == (modules::AgcSettings{.hang = 0.2, .decay = 0.2}));
+	CHECK(LooksOn(tester, keys, 2));
+
+	// A slider moved by hand leaves no key lit, and the keys leave the highest gain alone
+	tester.gui.Click(ends(found[5]).second);
+	CHECK_EQUAL(agc().decay, modules::kAgcDecays.back());
+	for (size_t key = 0; key < 3; ++key)
+		CHECK(!LooksOn(tester, keys, key));
+	tester.gui.Click(ends(found[4]).first);
+	CHECK_EQUAL(agc().hang, 0.0);
+	tester.gui.Click(ends(found[6]).first);
+	CHECK_EQUAL(agc().maxGain, modules::kLowestAgcMaxGain);
+	tester.gui.Click(keys[1]);
+	CHECK(agc() == (modules::AgcSettings{.hang = 0.5, .decay = 1, .maxGain = modules::kLowestAgcMaxGain}));
+
+	// A key's tooltip tells what it sets
+	tester.gui.MoveTo(keys[1]);
+	for (int i = 0; i < 60; ++i)
+		tester.gui.Frame();
+	CHECK(tester.gui.ReadText().contains("Hang 500 ms, decay 1 s"));
+
+	// Off: a fixed gain in place of the other rows
+	tester.gui.Click(keys[0]);
+	CHECK(!agc().isOn);
+	found = rows();
+	CHECK_EQUAL(found.size(), 11u);
+	CHECK(!tester.gui.ReadText().contains("Decay"));
+	tester.gui.Click(ends(found[4]).second);
+	CHECK_EQUAL(agc().fixedGain, modules::kHighestAgcGain);
+	tester.gui.Click(ends(found[4]).first);
+	CHECK_EQUAL(agc().fixedGain, 0.0f);
+
+	// Reset brings back the mode's defaults, which in CW are Fast
+	const float buttonX = ImGui::GetIO().DisplaySize.x - 20;
+	tester.gui.Click(tester.gui.FindControls({buttonX, 0}, {buttonX, 700}).back());
+	CHECK(agc() == modules::SsbSettings{}.agc);
+	tester.radio.SetSettings({.mode = modules::RadioMode::Cw, .cw = {.agc = {.isOn = false}}});
+	tester.gui.Frame();
+	tester.gui.Click(tester.gui.FindControls({buttonX, 0}, {buttonX, 700}).back());
+	found = rows();
+	keys = tester.gui.FindControls({modules::kSettingsControlColumn, found[3].y}, {400, found[3].y});
+	keys.resize(3);
+	CHECK(LooksOn(tester, keys, 2));
 }
 
 TEST(RadioSettingsHaveTheLabelAndTheGridOfTheMode)

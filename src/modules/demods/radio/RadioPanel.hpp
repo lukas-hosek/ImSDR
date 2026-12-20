@@ -37,11 +37,11 @@ public:
 private:
 	void DrawFilter(RadioSettings& settings);
 	void DrawSquelch(RadioSettings& settings);
-	void DrawAutomaticGain(RadioSettings& settings);
 	void DrawVolume(RadioSettings& settings);
 	void DrawAudioLevel();
 	void DrawRds();
 	void DrawModeSettings(RadioSettings& settings);
+	void DrawAutomaticGainSettings(RadioSettings& settings);
 	void DrawToneSquelch(RadioSettings& settings);
 	void DrawNoiseBlanker(bool& isOn);
 	void DrawNotch(bool& isOn);
@@ -53,7 +53,6 @@ private:
 	bevel::KeyGroup _modeKeys;
 	std::array<bevel::KeyGroup, kRadioModes.size()> _filterKeys;
 	bevel::StopSlider _squelchSlider{"squelch"};
-	bevel::KeyGroup _agcKeys;
 	bevel::StopSlider _volumeSlider{"volume"};
 	bevel::LevelMeter _audioMeter;
 
@@ -72,6 +71,11 @@ private:
 	bevel::KeyGroup _noiseReductionKeys;
 	bevel::KeyGroup _cwPitchKeys;
 	bevel::Checkbox _peakFilterBox{"peak filter"};
+	bevel::KeyGroup _agcKeys;
+	bevel::StopSlider _agcHangSlider{"agc hang"};
+	bevel::StopSlider _agcDecaySlider{"agc decay"};
+	bevel::StopSlider _agcMaxGainSlider{"agc max gain"};
+	bevel::StopSlider _agcGainSlider{"agc gain"}; // while it is off
 	bevel::ComboBox _formatList{"format"};
 	RecordingRows _recordingRows;
 	bevel::Checkbox _whenOpenBox{"when open"};

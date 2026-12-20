@@ -50,6 +50,29 @@ RECORDER_Y = 851 # while it is folded
 
 SLIDER = (110, 318)
 MODE_X = {"WFM": 41, "NFM": 83, "AM": 121, "USB": 160, "LSB": 202, "CW": 240}
+# The settings popover of a radio, from its header. In AM, USB, LSB and CW it has an AGC section after the mode's own
+# three rows: Speed, then a slider for each of Hang (not in AM), Decay and Max gain, or only one, Gain, while it is off.
+# It moves the rows below it down.
+SETTINGS_SLIDER = (474, 657)
+AGC_SPEED = 148
+AGC_SPEED_X = {"Off": 493, "Slow": 539, "Fast": 587}
+AGC_FIRST_SLIDER = 177
+SETTINGS_PITCH = 28
+
+
+def agc_sliders(mode, is_on):
+	"""How many sliders the AGC section has"""
+	if mode in ("WFM", "NFM"):
+		return 0
+	if not is_on:
+		return 1
+	return 2 if mode == "AM" else 3
+
+
+def agc_height(mode, is_on):
+	"""How far the AGC section moves the rows below it"""
+	sliders = agc_sliders(mode, is_on)
+	return 64 + SETTINGS_PITCH * sliders if sliders else 0
 DECIMATION_X = (122, 156, 191, 226, 264)
 
 SPECTRUM = (400, 70, 1400, 270)

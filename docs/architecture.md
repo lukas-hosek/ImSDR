@@ -323,7 +323,7 @@ The chain decides things after each piece of 5 ms: whether the squelch opens and
 - The audio is delayed by 2 ms, so the gain has already fallen when a strong signal begins. Between the pieces, the gain changes along a line, so it doesn't click.
 - Off is a fixed gain instead, 0 to 100 dB and 40 dB at first, reached within one piece. The audio is delayed all the same, and turned on again, the automatic gain starts from the fixed gain's level. A new chain starts with a gain of 100, 40 dB, and falls within the first piece if the highest gain is lower.
 - In AM the level is the carrier, so the modulation doesn't pump the gain. Only while the carrier's average catches up with a stronger signal is it half the detected signal. In SSB and CW it is the signal's magnitude.
-- WFM and NFM have none. Their audio is as loud as the deviation, whatever the signal's strength, so the keys are greyed out there.
+- WFM and NFM have none. Their audio is as loud as the deviation, whatever the signal's strength, so their settings popover has no AGC section.
 
 ### Noise and interference
 

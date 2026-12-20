@@ -24,6 +24,13 @@ constexpr const char* kWfmDeEmphasisHelp = "Broadcast FM standard: 50 µs in Eur
 constexpr const char* kNfmDeEmphasisHelp = "Two-way radio (amateur, PMR, marine) pre-emphasises voice at 6 dB per "
 	"octave across 300–3000 Hz: a 750 µs network. Turn it off when feeding a data decoder.";
 
+constexpr const char* kAmAgcHelp = "Follows the carrier, not the audio, so the modulation doesn't pump it. Slow suits "
+	"broadcasting; Fast follows fading.";
+constexpr const char* kSsbAgcHelp = "Falls at once on a strong signal. Hang holds the gain through the pauses in speech, "
+	"so the noise doesn't rise between words; then it recovers with the decay.";
+constexpr const char* kCwAgcHelp = "Hang holds the gain between characters, so the noise doesn't rise in the gaps. Fast "
+	"suits weak signals and changing stations.";
+
 // "12.5k", "250"
 static std::string FormatFilterWidth(double width)
 {
@@ -68,6 +75,48 @@ static std::vector<bevel::KeySpec> MakeNumberKeys(std::span<const double> values
 	return keys;
 }
 
+// "off", "50 ms", "1.5 s"
+static std::string FormatAgcHang(double seconds)
+{
+	if (seconds == 0)
+		return "off";
+	return seconds < 1 ? std::format("{:g} ms", seconds * 1e3) : std::format("{:g} s", seconds);
+}
+
+// "Hang 500 ms, decay 1 s"; AM has no hang
+static std::string DescribeAgcPreset(const AgcPreset& preset)
+{
+	if (preset.hang == 0)
+		return std::format("Decay {:g} s", preset.decay);
+	return std::format("Hang {}, decay {:g} s", FormatAgcHang(preset.hang), preset.decay);
+}
+
+// A row with a slider whose stops are a list of values. The value is one of them, as the settings are limited to them.
+static void AgcStopSliderRow(
+	const char* label, bevel::StopSlider& slider, std::span<const double> stops, double& value, const std::string& text,
+	const char* hint)
+{
+	bevel::Form::Row(label, kSettingsControlColumn);
+	const auto current = std::ranges::find(stops, value);
+	int stop = current == stops.end() ? 0 : static_cast<int>(current - stops.begin());
+	if (slider.Render(stop, static_cast<int>(stops.size()), text))
+		value = stops[static_cast<size_t>(stop)];
+	if (ImGui::IsItemHovered())
+		bevel::Tooltip(hint);
+}
+
+// A row with a slider in whole dB
+static void AgcGainSliderRow(
+	const char* label, bevel::StopSlider& slider, float lowest, float highest, float& gain, const char* hint)
+{
+	bevel::Form::Row(label, kSettingsControlColumn);
+	int stop = static_cast<int>(std::lround(gain - lowest));
+	if (slider.Render(stop, static_cast<int>(highest - lowest) + 1, std::format("{:.0f} dB", gain)))
+		gain = lowest + static_cast<float>(stop);
+	if (ImGui::IsItemHovered())
+		bevel::Tooltip(hint);
+}
+
 // A row with one key for each of the values that a setting can have
 template <class Values, class Value>
 static void ChoiceRow(const char* label, bevel::KeyGroup& keys, const Values& values, Value& value,
@@ -81,12 +130,11 @@ static void ChoiceRow(const char* label, bevel::KeyGroup& keys, const Values& va
 
 RadioPanel::RadioPanel(RadioModule& radio, IPanelHost& host)
 	: _radio(radio), _host(host), _modeKeys("mode", MakeModeKeys()), _filterKeys(MakeFilterKeys()),
-	  _agcKeys("agc", MakeKeys({"Off", "Slow", "Fast"})),
 	  _wfmDeEmphasisKeys("wfm de-emphasis", MakeNumberKeys(kWfmDeEmphases, " µs")),
 	  _nfmDeEmphasisKeys("nfm de-emphasis", MakeKeys({"750 µs", "Off"})),
 	  _amDetectorKeys("am detector", MakeKeys({"Envelope", "Sync"})),
 	  _noiseReductionKeys("noise reduction", MakeKeys({"Off", "Low", "High"})),
-	  _cwPitchKeys("cw pitch", MakeNumberKeys(kCwPitches, ""))
+	  _cwPitchKeys("cw pitch", MakeNumberKeys(kCwPitches, "")), _agcKeys("agc", MakeKeys({"Off", "Slow", "Fast"}))
 {
 	_toneOptions.push_back("Off");
 	for (const double tone : dsp::kCtcssTones)
@@ -110,7 +158,6 @@ void RadioPanel::DrawBody()
 	ChoiceRow("", _modeKeys, kRadioModes, settings.mode, kPanelControlColumn);
 	DrawFilter(settings);
 	DrawSquelch(settings);
-	DrawAutomaticGain(settings);
 	DrawVolume(settings);
 	DrawAudioLevel();
 	DrawRds();
@@ -147,17 +194,6 @@ void RadioPanel::DrawSquelch(RadioSettings& settings)
 		squelch = stop > 0 ? std::optional(kLowestSquelch + static_cast<float>(stop - 1)) : std::nullopt;
 }
 
-void RadioPanel::DrawAutomaticGain(RadioSettings& settings)
-{
-	// The audio of FM doesn't depend on the strength of the signal
-	AgcSettings* agc = CurrentAgc(settings);
-	const std::optional<AgcSpeed> speed = agc ? AgcSpeedOf(settings.mode, *agc) : std::nullopt;
-	const uint32_t onMask = speed ? 1u << static_cast<int>(*speed) : 0;
-	const int picked = bevel::Form::KeyRow("AGC", _agcKeys, onMask, kPanelControlColumn, agc ? 0 : 0b111u);
-	if (picked >= 0 && agc)
-		SetAgcSpeed(settings.mode, *agc, static_cast<AgcSpeed>(picked));
-}
-
 void RadioPanel::DrawVolume(RadioSettings& settings)
 {
 	bevel::Form::Row("Volume", kPanelControlColumn);
@@ -192,6 +228,7 @@ void RadioPanel::DrawSettings()
 {
 	RadioSettings settings = _radio.Settings();
 	DrawModeSettings(settings);
+	DrawAutomaticGainSettings(settings);
 	bevel::Form::Rule(kSettingsRuleMargin);
 	DrawRecordingSettings(settings);
 	bevel::Form::Rule(kSettingsRuleMargin);
@@ -200,7 +237,10 @@ void RadioPanel::DrawSettings()
 	if (bevel::Form::ButtonRow("Kept per mode", _resetButton))
 		ResetCurrentMode(settings);
 	if (ImGui::IsItemHovered())
-		bevel::Tooltip(std::format("All settings of {} back to their defaults", ModeName(settings.mode)).c_str());
+	{
+		const char* agc = CurrentAgc(settings) ? ", its AGC too," : "";
+		bevel::Tooltip(std::format("All settings of {}{} back to their defaults", ModeName(settings.mode), agc).c_str());
+	}
 	if (settings != _radio.Settings())
 		_radio.SetSettings(settings);
 }
@@ -260,6 +300,52 @@ void RadioPanel::DrawModeSettings(RadioSettings& settings)
 		DrawNoiseBlanker(settings.cw.noiseBlanker);
 		break;
 	}
+}
+
+// Only in AM, SSB and CW: the audio of FM doesn't depend on the strength of the signal
+void RadioPanel::DrawAutomaticGainSettings(RadioSettings& settings)
+{
+	AgcSettings* agc = CurrentAgc(settings);
+	if (!agc)
+		return;
+	const RadioMode mode = settings.mode;
+	bevel::Form::Rule(kSettingsRuleMargin);
+	bevel::Form::Section("AGC");
+	const std::optional<AgcSpeed> speed = AgcSpeedOf(mode, *agc);
+	const uint32_t onMask = speed ? 1u << static_cast<int>(*speed) : 0;
+	const int picked = bevel::Form::KeyRow("Speed", _agcKeys, onMask, kSettingsControlColumn);
+	if (picked >= 0)
+		SetAgcSpeed(mode, *agc, static_cast<AgcSpeed>(picked));
+	const AgcPresets& presets = GetAgcPresets(mode);
+	switch (_agcKeys.HoveredKey())
+	{
+	case static_cast<int>(AgcSpeed::Off):
+		bevel::Tooltip("A fixed gain instead");
+		break;
+	case static_cast<int>(AgcSpeed::Slow):
+		bevel::Tooltip(DescribeAgcPreset(presets.slow).c_str());
+		break;
+	case static_cast<int>(AgcSpeed::Fast):
+		bevel::Tooltip(DescribeAgcPreset(presets.fast).c_str());
+		break;
+	default:
+		break;
+	}
+	bevel::Form::Info(mode == RadioMode::Am ? kAmAgcHelp : mode == RadioMode::Cw ? kCwAgcHelp : kSsbAgcHelp);
+
+	if (!agc->isOn)
+	{
+		AgcGainSliderRow("Gain", _agcGainSlider, 0, kHighestAgcGain, agc->fixedGain,
+			"The same for every signal: a strong one can clip");
+		return;
+	}
+	if (HasAgcHang(mode))
+		AgcStopSliderRow("Hang", _agcHangSlider, kAgcHangs, agc->hang, FormatAgcHang(agc->hang),
+			"How long the gain stays down after the signal weakens");
+	AgcStopSliderRow("Decay", _agcDecaySlider, kAgcDecays, agc->decay, std::format("{:g} s", agc->decay),
+		"How fast the gain rises again, as a time constant");
+	AgcGainSliderRow("Max gain", _agcMaxGainSlider, kLowestAgcMaxGain, kHighestAgcGain, agc->maxGain,
+		"Lower: the noise between signals stays quieter");
 }
 
 void RadioPanel::DrawToneSquelch(RadioSettings& settings)
