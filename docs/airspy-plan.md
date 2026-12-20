@@ -1,6 +1,6 @@
 # Airspy R2: implementation plan
 
-How ImSDR gets its second SDR, on the branch `airspy`. The design of its window is on the [proposals canvas](https://claude.ai/artifact/6Me72T1nmmD5wjehy396kS). This file has the order of the work, the checks, the progress, and where the work deviated from the plan. It is deleted when everything is done.
+How ImSDR gets its second SDR, on the branch `airspy`. The design of its window is on the [design canvas](https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG), plates T to V. This file has the order of the work, the checks, the progress, and where the work deviated from the plan. It is deleted when everything is done.
 
 **Progress:** all 5 steps done. What is left are the [checks for the user](#checks-for-the-user).
 
