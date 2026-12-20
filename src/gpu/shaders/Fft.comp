@@ -29,6 +29,8 @@ layout(push_constant) uniform Constants
 	uint firstSample;       // where in the ring the first transform begins
 	uint hop;               // from the beginning of one transform to the next
 	uint ringMask;
+	uint length;      // the samples of one transform. If they are fewer than size, zeros follow.
+	float windowStep; // from one sample to the next, so that the window always ends with the last one
 };
 
 // exp(-2 pi i n / 16)
@@ -48,6 +50,14 @@ vec2 Multiply(vec2 a, vec2 b)
 	return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x);
 }
 
+float WindowAt(uint index)
+{
+	const float position = float(index) * windowStep;
+	const uint before = uint(position);
+	// The window is periodic: the first value also follows the last one
+	return mix(window.values[before], window.values[(before + 1) & (size - 1)], fract(position));
+}
+
 void main()
 {
 	const uint stride = size / kRadix;
@@ -61,8 +71,9 @@ void main()
 		const uint index = position + i * stride;
 		if (kIsFirstPass)
 		{
-			const vec2 value = source.values[(firstSample + transform * hop + index) & ringMask];
-			values[i] = value * window.values[index];
+			values[i] = vec2(0.0);
+			if (index < length)
+				values[i] = source.values[(firstSample + transform * hop + index) & ringMask] * WindowAt(index);
 		}
 		else
 		{

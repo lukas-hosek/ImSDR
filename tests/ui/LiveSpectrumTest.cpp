@@ -161,6 +161,26 @@ TEST(NoTransformReachesOverAnInterruption)
 	tester.Settle();
 }
 
+TEST(FollowsADragWhoseBlocksAreTooShortForATransform)
+{
+	LiveSpectrumTester tester;
+	constexpr int kScale = 8;
+	static_assert(kScale * kSize > kBlockSamples);
+	tester.spectrum.SetSettings({.transform = {.size = kScale * kSize, .lineRate = 100}, .averagedLines = 1});
+	tester.Begin();
+	constexpr int kBlocks = 9;
+	for (int block = 0; block < kBlocks; ++block)
+		tester.Publish(100, 0, {.centerFrequency = 100e6 + 1000 * block, .retuned = block > 0});
+	tester.Settle();
+	// A line has two blocks. The last one isn't over, and the one before ended together with the last line.
+	CHECK_EQUAL(tester.spectrum.Waterfall().Version(), 4u);
+	CHECK_EQUAL(tester.spectrum.Trace().range.centerFrequency, 100e6 + 1000 * (kBlocks - 3));
+	CHECK_NEAR(tester.spectrum.Trace().power[kScale * (kSize / 2 + 100)], 1, 1e-5);
+	tester.End(dsp::RunEnd::Stopped);
+	tester.Settle();
+	CHECK(tester.IsPoolIdle());
+}
+
 TEST(GoesOnWithTheNextRun)
 {
 	LiveSpectrumTester tester;

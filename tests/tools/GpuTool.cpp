@@ -25,7 +25,8 @@ static void PrintName(const Arguments&)
 	WriteBlock<char>(device.Name());
 }
 
-// Writes the power of all lines, one after another. count is the number of lines to expect.
+// Writes the power of all lines, one after another. count is the number of lines to expect. With retune=1, every block
+// has another centre frequency.
 static void Spectrum(const Arguments& arguments)
 {
 	const gpu::Instance instance({}, true);
@@ -35,7 +36,8 @@ static void Spectrum(const Arguments& arguments)
 		.window = static_cast<dsp::WindowFunction>(arguments.Integer("window")),
 		.lineRate = arguments.Integer("line_rate"),
 	});
-	const gpu::SpectrumRange range{.centerFrequency = 100e6, .sampleRate = arguments.Number("rate")};
+	gpu::SpectrumRange range{.centerFrequency = 100e6, .sampleRate = arguments.Number("rate")};
+	const double retuneStep = arguments.Integer("retune") * 1000.0;
 
 	int missing = arguments.Integer("count");
 	gpu::SpectrumLine line;
@@ -54,6 +56,7 @@ static void Spectrum(const Arguments& arguments)
 			samples = samples.subspan(analyzer.Process(samples, range));
 			writeLines();
 		}
+		range.centerFrequency += retuneStep;
 	});
 	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
 	while (missing > 0)

@@ -16,6 +16,20 @@ def window(name, size):
 	return sum((-1) ** term * factor * np.cos(term * angle) for term, factor in enumerate(WINDOWS[name]))
 
 
+def lines_of_short_stretches(samples, stretch, size, window_name, sample_rate, line_rate):
+	"""The same as lines(), but the SDR is retuned after every stretch of samples, which is too short for a transform"""
+	interval = round(sample_rate / line_rate)
+	weights = window(window_name, stretch)
+	newest = {}
+	# The last stretch isn't over yet
+	for start in range(0, len(samples) - stretch, stretch):
+		spectrum = np.fft.fft(samples[start:start + stretch] * weights, size) / weights.sum()
+		# It counts for the line in which the next stretch begins, unless that has a newer one
+		newest[(start + stretch) // interval] = np.fft.fftshift(np.abs(spectrum) ** 2)
+	complete = len(samples) // interval
+	return np.array([power for line, power in sorted(newest.items()) if line < complete])
+
+
 def lines(samples, size, window_name, sample_rate, line_rate):
 	"""One row per line, from the lowest frequency to the highest"""
 	interval = round(sample_rate / line_rate)

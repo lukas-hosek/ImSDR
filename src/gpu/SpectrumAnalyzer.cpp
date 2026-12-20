@@ -34,6 +34,8 @@ struct FftConstants
 	uint32_t firstSample;
 	uint32_t hop;
 	uint32_t ringMask;
+	uint32_t length;
+	float windowStep;
 	uint32_t padding;
 };
 
@@ -120,6 +122,7 @@ void SpectrumAnalyzer::CreateTables()
 
 void SpectrumAnalyzer::SetRange(const SpectrumRange& range)
 {
+	MarkGap();
 	if (range.sampleRate != _range.sampleRate)
 	{
 		const double interval = std::round(range.sampleRate / _settings.lineRate);
@@ -128,12 +131,20 @@ void SpectrumAnalyzer::SetRange(const SpectrumRange& range)
 		_hop = static_cast<uint32_t>(std::min<uint64_t>(_size / kHopsPerTransform, _lineInterval));
 		_lineEnd = _end + _lineInterval;
 		_summedTransforms = 0;
+		_shortStretch.reset();
 	}
 	_range = range;
-	MarkGap();
 }
 
-void SpectrumAnalyzer::MarkGap() { _nextTransform = _end; }
+void SpectrumAnalyzer::MarkGap()
+{
+	const uint64_t length = _end - _stretchBegin;
+	const bool hadTransforms = _nextTransform != _stretchBegin;
+	if (!hadTransforms && length >= kMinSize)
+		_shortStretch = {.firstSample = _stretchBegin, .length = static_cast<uint32_t>(length), .range = _range};
+	_stretchBegin = _end;
+	_nextTransform = _end;
+}
 
 size_t SpectrumAnalyzer::TakeableSamples(size_t offered)
 {
@@ -144,7 +155,7 @@ size_t SpectrumAnalyzer::TakeableSamples(size_t offered)
 		return 0;
 
 	// The GPU may still read what the new samples would overwrite
-	uint64_t oldestNeeded = _nextTransform;
+	uint64_t oldestNeeded = _shortStretch ? _shortStretch->firstSample : _nextTransform;
 	if (finished < _commands.Submitted())
 		oldestNeeded = std::min(oldestNeeded, _submissions[finished % kSubmissions].firstSample);
 	const uint64_t free = oldestNeeded + kRingSamples - _end;
@@ -181,30 +192,33 @@ void SpectrumAnalyzer::Submit()
 	if (isLineEnd)
 		_lineEnd += _lineInterval;
 	const bool hasTransforms = _nextTransform + _size <= _end;
-	// Without any transform since a gap there is no line either
-	const bool hasLine = isLineEnd && (hasTransforms || _summedTransforms > 0);
-	if (!hasTransforms && !hasLine)
+	std::optional<Stretch> shortStretch = std::exchange(_shortStretch, std::nullopt);
+	// Whole transforms are better, unless they are from before a retune
+	if (hasTransforms || (shortStretch && _summedTransforms > 0 && _summedRange == shortStretch->range))
+		shortStretch.reset();
+	const bool hasLine = isLineEnd && (hasTransforms || shortStretch || _summedTransforms > 0);
+	if (!hasTransforms && !shortStretch && !hasLine)
 		return;
 
 	Submission& submission = _submissions[_commands.Submitted() % kSubmissions];
-	submission.firstSample = _nextTransform;
+	submission.firstSample = shortStretch ? shortStretch->firstSample : _nextTransform;
 	const VkCommandBuffer commands = _commands.Begin();
 	// It uses the same buffers as the submission before
 	AddComputeBarrier(commands);
 
-	if (hasTransforms && _summedRange != _range)
+	if (shortStretch)
 	{
-		// The line is for the new range alone, even if it began with the old one
-		_summedTransforms = 0;
-		_summedRange = _range;
+		PrepareSum(shortStretch->range, shortStretch->length);
+		RecordTransforms(commands, shortStretch->firstSample, shortStretch->length, 1);
 	}
+	if (hasTransforms)
+		PrepareSum(_range, _size);
 	while (_nextTransform + _size <= _end)
 	{
 		const uint64_t ready = (_end - _nextTransform - _size) / _hop + 1;
 		const uint32_t count = static_cast<uint32_t>(std::min<uint64_t>(ready, kWorkSamples / _size));
-		RecordTransforms(commands, count);
+		RecordTransforms(commands, _nextTransform, _size, count);
 		_nextTransform += uint64_t{count} * _hop;
-		_summedTransforms += count;
 	}
 	submission.line.reset();
 	if (hasLine)
@@ -216,7 +230,18 @@ void SpectrumAnalyzer::Submit()
 	_commands.Submit();
 }
 
-void SpectrumAnalyzer::RecordTransforms(VkCommandBuffer commands, uint32_t count)
+void SpectrumAnalyzer::PrepareSum(const SpectrumRange& range, uint32_t length)
+{
+	if (range == _summedRange && length == _summedLength)
+		return;
+	// The line is for the new range alone, even if it began with the old one
+	_summedTransforms = 0;
+	_summedRange = range;
+	_summedLength = length;
+}
+
+void SpectrumAnalyzer::RecordTransforms(
+	VkCommandBuffer commands, uint64_t firstSample, uint32_t length, uint32_t count)
 {
 	VkDeviceAddress source = _samples.Address();
 	VkDeviceAddress target = _work[0].Address();
@@ -230,9 +255,11 @@ void SpectrumAnalyzer::RecordTransforms(VkCommandBuffer commands, uint32_t count
 			.window = _window.Address(),
 			.size = _size,
 			.transformedLength = pass.transformedLength,
-			.firstSample = static_cast<uint32_t>(_nextTransform % kRingSamples),
+			.firstSample = static_cast<uint32_t>(firstSample % kRingSamples),
 			.hop = _hop,
 			.ringMask = static_cast<uint32_t>(kRingSamples - 1),
+			.length = length,
+			.windowStep = static_cast<float>(_size) / static_cast<float>(length),
 		};
 		pass.pipeline->Run(commands, constants, count * (_size / pass.radix));
 		AddComputeBarrier(commands);
@@ -248,15 +275,17 @@ void SpectrumAnalyzer::RecordTransforms(VkCommandBuffer commands, uint32_t count
 	};
 	_addPower->Run(commands, constants, _size);
 	AddComputeBarrier(commands);
+	_summedTransforms += count;
 }
 
 void SpectrumAnalyzer::RecordLine(VkCommandBuffer commands)
 {
+	const double windowSum = _windowSum * _summedLength / _size;
 	const FinishLineConstants constants{
 		.powerSum = _powerSum.Address(),
 		.line = _lines.Address() + _commands.Submitted() % kSubmissions * _size * sizeof(float),
 		.size = _size,
-		.scale = static_cast<float>(1 / (static_cast<double>(_summedTransforms) * _windowSum * _windowSum)),
+		.scale = static_cast<float>(1 / (static_cast<double>(_summedTransforms) * windowSum * windowSum)),
 	};
 	_finishLine->Run(commands, constants, _size);
 	AddReadBackBarrier(commands);

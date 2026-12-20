@@ -66,6 +66,7 @@ In the nested display, SDL runs the program `zenity` for a file dialog, so that 
 
 ## Known quirks
 - A `drag` to a place outside the window stops on the way with the button still pressed. `release` it before going on.
+- A `drag` is slower than a real one: it waits 50 ms after each of its 10 movements, so it retunes the SDR only 20 times a second. A mouse does it in every frame. To check that, use `--native` for the display's full refresh rate, and send the movements every few milliseconds with `xtest.fake_input()`.
 - The file dialog isn't part of the app's window. `shot` can't show it, and every command of `gui.py` takes the focus away from it. Open files with the argument instead, or answer the dialog with a script as above.
 - The first click after the pointer enters the window can be lost. Click an empty spot first.
 - While a popover or a list is open, a click outside only closes it. Click again for what is there.

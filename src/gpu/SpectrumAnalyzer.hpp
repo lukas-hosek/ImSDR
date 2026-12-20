@@ -44,7 +44,9 @@ struct SpectrumLine
 };
 
 // Turns a stream of samples into lines of its spectrum, on the GPU. Every line is the average of all the transforms
-// since the line before. Never waits for the GPU, and knows nothing about frames or drawing.
+// since the line before. If a new range or a gap comes before there are enough samples for a single transform, the line
+// is made of those few. It is less sharp then, but the spectrum goes on while the SDR is retuned all the time.
+// Never waits for the GPU, and knows nothing about frames or drawing.
 class SpectrumAnalyzer final
 {
 public:
@@ -61,6 +63,7 @@ public:
 	// False if no line is ready. Lines come in order.
 	[[nodiscard]] bool ReadLine(SpectrumLine& line);
 
+	// Also of samples that still give a line if a new range or a gap follows
 	static constexpr int kMinSize = 1 << 10;
 	static constexpr int kMaxSize = 1 << 18;
 
@@ -79,12 +82,22 @@ private:
 		std::optional<SpectrumRange> line;
 	};
 
+	// Samples that follow on from each other, with one range
+	struct Stretch
+	{
+		uint64_t firstSample = 0;
+		uint32_t length = 0;
+		SpectrumRange range;
+	};
+
 	void CreatePipelines();
 	void CreateTables();
 	void SetRange(const SpectrumRange& range);
 	[[nodiscard]] size_t TakeableSamples(size_t offered);
 	void Submit();
-	void RecordTransforms(VkCommandBuffer commands, uint32_t count);
+	// The sum contains only transforms with the same range and length
+	void PrepareSum(const SpectrumRange& range, uint32_t length);
+	void RecordTransforms(VkCommandBuffer commands, uint64_t firstSample, uint32_t length, uint32_t count);
 	void RecordLine(VkCommandBuffer commands);
 
 	const Device& _device;
@@ -111,11 +124,14 @@ private:
 	// Positions in the stream count all samples since the beginning
 	SpectrumRange _range;
 	uint64_t _end = 0; // of the samples taken so far
+	uint64_t _stretchBegin = 0; // since when there was no gap and no new range
 	uint64_t _nextTransform = 0;
+	std::optional<Stretch> _shortStretch; // ended before its first transform, and waits for the next submission
 	uint64_t _lineEnd = 0;
 	uint64_t _lineInterval = 0;
 	uint32_t _hop = 0;
 	uint64_t _summedTransforms = 0;
+	uint32_t _summedLength = 0;
 	SpectrumRange _summedRange;
 
 	CommandRing _commands; // last, because the GPU has to finish before the buffers go
