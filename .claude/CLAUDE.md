@@ -24,6 +24,7 @@ A large feature, one with new UI or several steps, is built in these stages; in 
 2. **Design:**
    - On the canvas, a page "<Feature> · proposal": plates that mock the UI at the app's sizes, and notes on its behaviour, the decisions and what is still open. A plate that changes existing UI starts as a copy of the one on "Current state"
    - `docs/<feature>-architecture.md`, with the internals: threads and data flow, DSP and its numbers, the classes and interfaces that are added or changed, file formats, how it will be tested, and wherever there is a choice, the options with a recommendation
+   - Build prototypes freely, such as of an algorithm in numpy: to check a design, to compare the options, and to make the data that the C++ code will be checked against. What they show goes into the architecture file, and a prototype that checks the C++ code becomes its reference in `tests/reference/`. Install the Python packages they need, and ask the user to install system packages where that would help
    - Go through the open questions with the user until they are happy with both
 3. **Plan**, once the user is happy with the design: `docs/<feature>-plan.md`, in the form below. Its steps follow the order of the work. Each is one commit, with the automatic tests that show that it works. The plan says when the review comes.
 4. **Implementation**, on the user's go. First commit the architecture file and the plan. Then work through the steps without waiting, unless a decision is the user's. For each step:
