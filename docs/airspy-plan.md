@@ -1,0 +1,52 @@
+# Airspy R2: implementation plan
+
+How ImSDR gets its second SDR, on the branch `airspy`. The design of its window is on the [proposals canvas](https://claude.ai/artifact/6Me72T1nmmD5wjehy396kS). This file has the order of the work, the checks, the progress, and where the work deviated from the plan. It is deleted when everything is done.
+
+**Progress:** 1 of 5 steps done. Next step: 2.
+
+## Decisions
+
+- Full-span recordings contain the IQ from our own conversion, as ci16. libairspy's own has images of up to −28 dB near the edges
+- The conversion runs in the thread in which libairspy hands over its blocks
+- What the HackRF and the Airspy have in common moves into shared classes
+- The gain has three modes: Sensitive (the default), Linear and Manual. USB packing is on by default
+- The Airspy Mini isn't supported
+
+## Rules for the work
+
+1. Take the steps in order. A step is done when it builds without warnings, its own check and all earlier tests pass, and the documents match the code.
+2. Then tick the step here, update **Progress**, and make one local commit on `airspy`: a single line in the past tense, no attribution. Never push.
+3. If the work departs from this plan, add a line to [Deviations from the plan](#deviations-from-the-plan) when the decision is made. Ask first if it changes something the user decided, or that the canvas shows.
+4. A check that can't be run is never ticked. It goes to [Checks for the user](#checks-for-the-user).
+5. The Bias-T stays off with the real device, because it puts voltage on the antenna.
+6. Build in `/dev/shm`, as long as the repository's disk is failing: `cmake -S . -B /dev/shm/imsdr-build`. Sanitizer builds go there too.
+7. The chapter "Time axis on the waterfall" in `continuation-work.md` isn't part of this work, and stays uncommitted.
+
+## Steps
+
+- [x] **1. Shared SDR classes.** What any SDR needs moves from `sources/hackrf/` to `sources/sdr/`: `SdrControl`, `SdrSession`, `SdrRequest`, `SdrReport`, `SdrSource`, `SdrProvider`, `ISdrDevice`, `ISdrLibrary`. The panel gives the ADC meter's scale, the text of the span and the shortened serial number to `modules/panels/`. The HackRF behaves as before.
+  *Check:* `HackRfSourceTest`, `HackRfPanelTest` and `FakeHackRf` pass without a change; the thread sanitizer; `imsdr_hackrf_tool` with the real HackRF gives the same result before and after.
+  *Measured:* 20 s at 20 MS/s, 12 s at 8 MS/s with 5 retunes a second, 8 s at 2 MS/s. Nothing lost, the first samples after 51, 81 and 177 ms, with both versions. At 20 MS/s the tool itself sometimes ends at once, also with the old version: it doesn't wait until the source says that it is running.
+- [ ] **2. Real samples to IQ, in `dsp/`.** `RealToIqConverter`: int16 real in, ci16 IQ out at half the rate. A shift by a quarter of the rate, then a half-band filter that leaves the inner 95 % of the span free of images. `MeasureLevel()` for real samples.
+  *Check:* equal to the Python reference, also with other block lengths; the spectrum the right way round; the images suppressed; the cost in `imsdr_benchmark`.
+- [ ] **3. The source, `sources/airspy/`.** Settings, session, source, the calls to libairspy, a fake device for the tests, and `imsdr_airspy_tool`. What it shares with `imsdr_hackrf_tool` moves into one place, and waits until the source is running.
+  *Check:* the new tests, both sanitizers, no allocation in the receiving thread, and the real Airspy: both rates, with and without packing, while retuning, with decimation. FM stations appear at their true frequencies, the right way round, with no mirror images.
+- [ ] **4. Two additions to imgui-bevel's `Form`.** Keys at the right end of a row, for Auto, and a key row that moves left when its keys don't fit, for the gain mode in the narrowest sidebar.
+  *Check:* tests with `ImGuiTester`, and all existing panel and UI tests.
+- [ ] **5. The window.** `AirspyPanel` as on the canvas, `RegisterAirspy()`, and the Airspy in the source picker between the HackRF and the player.
+  *Check:* the new tests, then the app with the real Airspy: FM stations in stereo with RDS, at both rates and in all gain modes, every control except the Bias-T, locking, a full-span recording and its playback. The window compared with the plates.
+
+## Deviations from the plan
+
+| Step | The plan said | Done instead | Why |
+|---|---|---|---|
+| 1 | `Open()` moves to `ISdrLibrary` | It stays in `IHackRfLibrary`; each kind of device adds its own | It returns the device's own interface, and `FakeHackRf` wasn't to change |
+| 1 | Hooks `TunerRange` and `AddLosses` in `SdrSource` | The range is a constant in the types, and the HackRF adds its losses in `GetStatus()` | Simpler, and the status is already needed in the base class's constructor, which can't call a hook |
+| 1 | `KeepLocked` and `NeedsNewRun` decide everything | The shared class handles the rate, the decimation and the PPM, the hooks only what else the device has | Every SDR has these three |
+| 1 | Hooks for the session as listed | One more, `MarkBlock()` | Only the HackRF marks blocks with its losses and with a new gain |
+
+## Checks for the user
+
+- [ ] Run the app at random for at least half an hour (`.venv/bin/python -m tests.long_run`), once the disk is replaced. It needs 50 GB of free space, so it can't run in `/dev/shm`.
+- [ ] Unplug the Airspy and plug it in again while it receives, and while it records.
+- [ ] Switch on the Bias-T with something on the antenna port that needs it.

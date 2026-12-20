@@ -82,7 +82,7 @@ src/
   io/           SigMF reading and writing, WAV (later FLAC)
   modules/      interfaces and shared classes: IModule, IIqSource, IDemodulator, ITunable, IRecordable, module registry, processing thread
     panels/     IModulePanel, the panel registry, and rows and texts that several panels have
-    sources/    hackrf/, player/ (the player is a source but not an SDR)
+    sources/    sdr/ (what every SDR needs), hackrf/, player/ (the player is a source but not an SDR)
     demods/     radio/ (later lrpt/, hrpt/, lrit/)
     recorder/
   engine/       Receiver: active source, demodulators, converter, span rules, bookmarks

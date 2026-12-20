@@ -2,28 +2,18 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #pragma once
 
+#include "modules/sources/sdr/ISdrLibrary.hpp"
+
 #include <cstddef>
 #include <cstdint>
-#include <expected>
 #include <memory>
 #include <span>
-#include <string>
-#include <vector>
 
 namespace modules
 {
 
-// Nothing, or why it failed
-using HackRfResult = std::expected<void, std::string>;
-
-// A HackRF that is plugged in
-struct HackRfListing
-{
-	std::string serialNumber;
-	std::string name; // "HackRF One"
-
-	bool operator==(const HackRfListing&) const = default;
-};
+using HackRfResult = SdrResult;
+using HackRfListing = SdrListing;
 
 // Since the device began to receive, including its unavoidable gap at the beginning. The device reports only how many
 // gaps there were, not how long all of them were together.
@@ -42,14 +32,10 @@ public:
 	virtual void Receive(std::span<const std::byte> samples) = 0; // ci8
 };
 
-// An open HackRF, until it is destroyed. The calls block until the device has answered, so they are only for the
-// control thread. There is nothing here that transmits.
-class IHackRfDevice
+// An open HackRF, until it is destroyed. There is nothing here that transmits.
+class IHackRfDevice : public ISdrDevice
 {
 public:
-	virtual ~IHackRfDevice() = default;
-
-	virtual std::expected<std::string, std::string> ReadFirmwareVersion() = 0;
 	virtual std::expected<bool, std::string> HasExternalClock() = 0; // then the device uses it by itself
 	virtual std::expected<HackRfLosses, std::string> ReadLosses() = 0;
 
@@ -62,17 +48,12 @@ public:
 	virtual HackRfResult SetBiasTee(bool isOn) = 0; // always off again after Stop()
 
 	virtual HackRfResult Start(IHackRfReceiver& receiver) = 0;
-	virtual void Stop() = 0; // the receiver isn't called any more once it returns
-	virtual bool IsStreaming() = 0; // false if it has failed or was unplugged
 };
 
-// What ImSDR needs of libhackrf, so that tests can put a fake device in its place. Used by one thread at a time.
-class IHackRfLibrary
+// What ImSDR needs of libhackrf
+class IHackRfLibrary : public ISdrLibrary
 {
 public:
-	virtual ~IHackRfLibrary() = default;
-
-	virtual std::vector<HackRfListing> ListDevices() = 0;
 	virtual std::expected<std::unique_ptr<IHackRfDevice>, std::string> Open(const std::string& serialNumber) = 0;
 };
 

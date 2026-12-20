@@ -3,12 +3,11 @@
 #include "modules/sources/hackrf/HackRfPanel.hpp"
 
 #include "base/FrequencyText.hpp"
-#include "modules/panels/LevelScale.hpp"
 #include "modules/panels/RecordingText.hpp"
+#include "modules/panels/SdrText.hpp"
 #include "modules/sources/hackrf/HackRfLibrary.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <format>
 #include <imgui.h>
 #include <imgui_bevel/Form.hpp>
@@ -17,15 +16,6 @@
 
 namespace modules
 {
-
-constexpr size_t kShownSerialLength = 12;
-
-// The meter of the analog-to-digital converter shows this many dB below its full scale. The last ones are too much
-// for a signal that may still get stronger.
-constexpr float kAdcMeterRange = 50.0f;
-constexpr float kAdcHeadroom = 6.0f;
-// The converter has no value for the full scale itself
-constexpr float kHighestAdcValue = 127.0f / 128.0f;
 
 // At 1x scale, above and below the rule in the window, on top of the form's spacing
 constexpr float kBodyRuleMargin = 3.0f;
@@ -39,21 +29,8 @@ enum HackRfSwitch
 	kBiasTeeSwitch
 };
 
-// "Span 500 kHz · 500 kS/s to the DSP"
-static std::string DescribeSpan(const HackRfSettings& settings)
-{
-	const double span = settings.sampleRate / settings.decimation;
-	const std::string width = span < 1e6 ? std::format("{:g} kHz", span / 1e3) : base::MegahertzText(span);
-	if (settings.decimation == 1)
-		return std::format("Span {}, no decimation", width);
-	return std::format("Span {} · {:g} kS/s to the DSP", width, span / 1e3);
-}
-
-static float ToAdcMeter(float amplitude) { return ToMeter(amplitude / kHighestAdcValue, kAdcMeterRange); }
-
 HackRfPanel::HackRfPanel(HackRfSource& source)
-	: _source(source), _switches("switches", {{"Preamp"}, {"Bias-T"}}),
-	  _adcMeter(kAdcHeadroom / kAdcMeterRange)
+	: _source(source), _switches("switches", {{"Preamp"}, {"Bias-T"}})
 {
 	_filterOptions.push_back({.label = kAutomaticFilter});
 	for (const double width : kHackRfFilterWidths)
@@ -72,12 +49,12 @@ void HackRfPanel::DrawBody()
 	DrawGains(settings);
 	DrawSwitches(settings);
 	_correctionKeys.Render(settings.corrections);
-	DrawAdcLevel();
+	_adcMeter.Render(_source.AdcLevel());
 	bevel::Form::Rule(kBodyRuleMargin);
 	DrawSampleRate(settings);
 	DrawFilter(settings);
 	_decimationKeys.Render(settings.decimation, IsLocked());
-	bevel::Form::Caption(DescribeSpan(settings).c_str());
+	bevel::Form::Caption(SpanText(settings.sampleRate, settings.decimation).c_str());
 	if (IsLocked())
 		bevel::Form::LockNote(LockText(_source.LockHolder()).c_str());
 	if (settings != _source.Settings())
@@ -109,13 +86,6 @@ void HackRfPanel::DrawSwitches(HackRfSettings& settings)
 	}
 	if (_switches.HoveredKey() == kBiasTeeSwitch)
 		bevel::Tooltip("Puts 3.3 V on the antenna port");
-}
-
-void HackRfPanel::DrawAdcLevel()
-{
-	const dsp::SignalLevel& level = _source.AdcLevel();
-	bevel::Form::Row("ADC", kPanelControlColumn);
-	_adcMeter.Render(ToAdcMeter(std::sqrt(level.power)), ToAdcMeter(level.peak));
 }
 
 void HackRfPanel::DrawSampleRate(HackRfSettings& settings)
@@ -150,10 +120,7 @@ void HackRfPanel::DrawSettings()
 {
 	HackRfSettings settings = _source.Settings();
 	bevel::Form::Section("DEVICE");
-	const std::string& serial = _source.SerialNumber();
-	const std::string shownSerial =
-		serial.size() > kShownSerialLength ? "…" + serial.substr(serial.size() - kShownSerialLength) : serial;
-	bevel::Form::TextRow("Serial", shownSerial.c_str(), kSettingsControlColumn);
+	bevel::Form::TextRow("Serial", ShortSerialText(_source.SerialNumber()).c_str(), kSettingsControlColumn);
 	// The HackRF changes to an external clock by itself
 	bevel::Form::TextRow("Clock", _source.Report().hasExternalClock ? "CLKIN" : "Internal", kSettingsControlColumn);
 	bevel::Form::Row("PPM", kSettingsControlColumn);

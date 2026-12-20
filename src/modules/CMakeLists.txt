@@ -8,5 +8,6 @@ imsdr_add_library(modules
 add_subdirectory(panels)
 add_subdirectory(demods/radio)
 add_subdirectory(recorder)
+add_subdirectory(sources/sdr)
 add_subdirectory(sources/hackrf)
 add_subdirectory(sources/player)

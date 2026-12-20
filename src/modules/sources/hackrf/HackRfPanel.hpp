@@ -3,6 +3,7 @@
 #pragma once
 
 #include "modules/ModuleRegistry.hpp"
+#include "modules/panels/AdcMeter.hpp"
 #include "modules/panels/CorrectionKeys.hpp"
 #include "modules/panels/DecimationKeys.hpp"
 #include "modules/panels/PanelRegistry.hpp"
@@ -11,7 +12,6 @@
 
 #include <imgui_bevel/ComboBox.hpp>
 #include <imgui_bevel/KeyGroup.hpp>
-#include <imgui_bevel/LevelMeter.hpp>
 #include <imgui_bevel/NumberField.hpp>
 #include <imgui_bevel/PushButton.hpp>
 #include <imgui_bevel/StopSlider.hpp>
@@ -36,7 +36,6 @@ private:
 	bool IsLocked() const { return !_source.LockHolder().empty(); }
 	void DrawGains(HackRfSettings& settings);
 	void DrawSwitches(HackRfSettings& settings);
-	void DrawAdcLevel();
 	void DrawSampleRate(HackRfSettings& settings);
 	void DrawFilter(HackRfSettings& settings);
 
@@ -45,7 +44,7 @@ private:
 	bevel::StopSlider _vgaSlider{"vga"};
 	bevel::KeyGroup _switches;
 	CorrectionKeys _correctionKeys;
-	bevel::LevelMeter _adcMeter;
+	AdcMeter _adcMeter{127.0f / 128.0f}; // of ci8
 	bevel::StopSlider _rateSlider{"rate", true};
 	bevel::ComboBox _filterList{"filter"};
 	std::vector<bevel::ComboOption> _filterOptions; // the automatic one first
