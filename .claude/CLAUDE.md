@@ -67,6 +67,11 @@ Design: the canvas page "<Feature> · proposal" and [<feature>-architecture.md](
 - [ ] <What no automatic test can tell>
 ```
 
+## Small features
+Everything that isn't a large feature: fixes and small changes, without a branch, a plan or a review.
+- Don't run every test: run only those of the code that changed, and of what depends on it
+- If the UI changed, suggest bringing the design canvas up to date once the work is finished
+
 ## Git
 - A commit message is one line in the past tense, such as "Added PulseAudio support". No body, and no co-author or other attribution lines
 - Apart from the stages of a large feature, the user makes the commits: leave finished work uncommitted and say what changed. Commit only when asked
