@@ -196,7 +196,7 @@ std::expected<void, std::string> SdrSource<Types>::LoadState(std::string_view js
 	std::expected<typename Types::Settings, std::string> settings = SettingsFromJson<typename Types::Settings>(json);
 	if (!settings)
 		return std::unexpected(settings.error());
-	// Whatever the JSON says: an older version or the user may have written it
+	// Whatever the JSON says, which the user may have edited
 	settings->biasTee = Settings().biasTee;
 	SetSettings(*settings);
 	return {};

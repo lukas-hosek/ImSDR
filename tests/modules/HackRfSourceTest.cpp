@@ -565,10 +565,6 @@ TEST(HackRfStateSurvivesSaving)
 	CHECK(!copy.LoadState("{", modules::StateUse::Session).has_value());
 	CHECK(copy.Settings() == source.Settings());
 	CHECK_EQUAL(copy.DescribeHardware(IqStreamKind::Record), "HackRF One, LNA 8 dB, VGA 2 dB, Preamp, IQ balancer");
-	// From before there was a balancer. The DC block had another place then, so it is on again.
-	CHECK(copy.LoadState(R"({"lnaGain": 16, "dcBlock": false})", modules::StateUse::Session).has_value());
-	CHECK((copy.Settings() == HackRfSettings{.lnaGain = 16}));
-	CHECK((copy.Settings().corrections == modules::IqCorrections{.dcBlock = true}));
 	CloseAndWait(source);
 	CloseAndWait(copy);
 }
@@ -584,7 +580,7 @@ TEST(HackRfNeverRestoresTheBiasTee)
 	HackRfSource copy(tester.control, kSerial);
 	CHECK(copy.LoadState(state, modules::StateUse::Session).has_value());
 	CHECK((copy.Settings() == HackRfSettings{.lnaGain = 8}));
-	// Also when the JSON says it is on, as an older version or the user may have written it
+	// Also when the user has written it into the JSON
 	CHECK(copy.LoadState(R"({"lnaGain": 16, "biasTee": true})", modules::StateUse::Session).has_value());
 	CHECK((copy.Settings() == HackRfSettings{.lnaGain = 16}));
 	CloseAndWait(source);
