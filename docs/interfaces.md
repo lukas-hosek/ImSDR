@@ -970,7 +970,6 @@ namespace modules
 {
 
 enum class RadioMode { Wfm, Nfm, Am, Usb, Lsb, Cw };
-enum class AgcSpeed { Off, Slow, Fast };
 
 // What every mode has
 struct ModeSettings
@@ -978,8 +977,18 @@ struct ModeSettings
 	double lowEdge = 0; // Hz, from the radio's frequency. In LSB those of USB, mirrored.
 	double highEdge = 0;
 	std::optional<float> squelch; // dB of the full scale, empty = off
-	AgcSpeed agc = AgcSpeed::Slow; // not in WFM and NFM
 };
+
+// The automatic gain of AM, SSB and CW. Slow and Fast are presets of its hang and decay, which differ by mode.
+struct AgcSettings
+{
+	bool isOn = true; // or a fixed gain
+	double hang = 0; // s, one of kAgcHangs; always 0 in AM
+	double decay = 1; // s, a time constant, one of kAgcDecays
+	float maxGain = 100; // dB, 20 to 100
+	float fixedGain = 40; // dB, 0 to 100, while it is off
+};
+enum class AgcSpeed { Off, Slow, Fast }; // the keys
 
 enum class AmDetector { Envelope, Sync };
 enum class NoiseReduction { Off, Low, High };
@@ -1005,6 +1014,7 @@ struct AmSettings
 	AmDetector detector = AmDetector::Envelope;
 	bool noiseBlanker = false;
 	bool autoNotch = false; // it would also take away long notes of music
+	AgcSettings agc; // slow
 };
 struct SsbSettings
 {
@@ -1012,6 +1022,7 @@ struct SsbSettings
 	bool noiseBlanker = true;
 	bool autoNotch = true;
 	NoiseReduction noiseReduction = NoiseReduction::Low;
+	AgcSettings agc{.hang = 0.5}; // slow
 };
 struct CwSettings
 {
@@ -1019,7 +1030,13 @@ struct CwSettings
 	double pitch = 700; // Hz: the tone that a signal at the radio's frequency gives
 	bool peakFilter = true;
 	bool noiseBlanker = true;
+	AgcSettings agc{.hang = 0.1, .decay = 0.1}; // fast
 };
+
+// The current mode's AGC, or null in WFM and NFM. The key that is lit, if any, and what a key sets.
+AgcSettings* CurrentAgc(RadioSettings& settings);
+std::optional<AgcSpeed> AgcSpeedOf(RadioMode mode, const AgcSettings& agc);
+void SetAgcSpeed(RadioMode mode, AgcSettings& agc, AgcSpeed speed);
 
 struct RadioSettings
 {

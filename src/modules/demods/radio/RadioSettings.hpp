@@ -14,7 +14,7 @@ namespace modules
 {
 
 enum class RadioMode { Wfm, Nfm, Am, Usb, Lsb, Cw };
-// How fast the automatic gain recovers after a strong signal
+// The keys of the automatic gain. Slow and Fast are presets of its hang and decay, which differ between the modes.
 enum class AgcSpeed { Off, Slow, Fast };
 enum class AmDetector { Envelope, Sync };
 enum class NoiseReduction { Off, Low, High };
@@ -26,12 +26,39 @@ struct ModeSettings
 	double lowEdge = 0;
 	double highEdge = 0;
 	std::optional<float> squelch; // dB of the full scale, empty = off
-	// Not in WFM and NFM: the audio of FM doesn't depend on the strength of the signal
-	AgcSpeed agc = AgcSpeed::Slow;
 	double snapHz = 10; // the grid that dragging the radio in the spectrum snaps to, one of kSnapSteps
 
 	bool operator==(const ModeSettings&) const = default;
 };
+
+// The automatic gain of AM, SSB and CW. FM has none: its audio doesn't depend on the strength of the signal.
+struct AgcSettings
+{
+	bool isOn = true; // or a fixed gain
+	double hang = 0; // seconds, one of kAgcHangs. Always 0 in AM, whose carrier never pauses.
+	double decay = 1; // seconds, a time constant, one of kAgcDecays
+	float maxGain = 100; // dB
+	float fixedGain = 40; // dB, while it is off
+
+	bool operator==(const AgcSettings&) const = default;
+};
+
+// What the Slow and Fast keys set
+struct AgcPreset
+{
+	double hang = 0;
+	double decay = 1;
+};
+
+struct AgcPresets
+{
+	AgcPreset slow;
+	AgcPreset fast;
+};
+
+constexpr AgcPresets kAmAgcPresets = {.slow = {.decay = 1}, .fast = {.decay = 0.2}};
+constexpr AgcPresets kSsbAgcPresets = {.slow = {.hang = 0.5, .decay = 1}, .fast = {.hang = 0.2, .decay = 0.2}};
+constexpr AgcPresets kCwAgcPresets = {.slow = {.hang = 0.3, .decay = 0.5}, .fast = {.hang = 0.1, .decay = 0.1}};
 
 // Each mode keeps its own, so that switching modes brings back what was used there last
 struct WfmSettings
@@ -60,6 +87,7 @@ struct AmSettings
 	AmDetector detector = AmDetector::Envelope;
 	bool noiseBlanker = false;
 	bool autoNotch = false; // it would also take away long notes of music
+	AgcSettings agc{.hang = kAmAgcPresets.slow.hang, .decay = kAmAgcPresets.slow.decay};
 
 	bool operator==(const AmSettings&) const = default;
 };
@@ -71,6 +99,7 @@ struct SsbSettings
 	bool noiseBlanker = true;
 	bool autoNotch = true;
 	NoiseReduction noiseReduction = NoiseReduction::Low;
+	AgcSettings agc{.hang = kSsbAgcPresets.slow.hang, .decay = kSsbAgcPresets.slow.decay};
 
 	bool operator==(const SsbSettings&) const = default;
 };
@@ -81,6 +110,8 @@ struct CwSettings
 	double pitch = 700; // Hz: the tone that a signal at the radio's frequency gives
 	bool peakFilter = true;
 	bool noiseBlanker = true;
+	// Fast, for the short gaps between characters and for weak signals
+	AgcSettings agc{.hang = kCwAgcPresets.fast.hang, .decay = kCwAgcPresets.fast.decay};
 
 	bool operator==(const CwSettings&) const = default;
 };
@@ -118,6 +149,10 @@ constexpr std::array<double, 12> kSnapSteps = {
 	10, 100, 1'000, 5'000, 6'250, 9'000, 10'000, 12'500, 25'000, 50'000, 100'000, 200'000};
 constexpr float kLowestSquelch = -130; // dB
 constexpr float kHighestSquelch = 0;
+constexpr std::array<double, 13> kAgcHangs = {0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.75, 1, 1.5, 2};
+constexpr std::array<double, 11> kAgcDecays = {0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1, 1.5, 2, 3, 5};
+constexpr float kLowestAgcMaxGain = 20; // dB; the fixed gain goes down to 0 dB
+constexpr float kHighestAgcGain = 100; // dB, of both
 
 const char* ModeName(RadioMode mode); // "WFM"
 // Those of the current mode
@@ -125,6 +160,17 @@ const ModeSettings& CurrentModeSettings(const RadioSettings& settings);
 ModeSettings& CurrentModeSettings(RadioSettings& settings);
 // Back to their defaults; USB and LSB share theirs
 void ResetCurrentMode(RadioSettings& settings);
+
+// Those of the current mode, or null in WFM and NFM
+const AgcSettings* CurrentAgc(const RadioSettings& settings);
+AgcSettings* CurrentAgc(RadioSettings& settings);
+bool HasAgcHang(RadioMode mode);
+// For AM, USB, LSB and CW
+const AgcPresets& GetAgcPresets(RadioMode mode);
+// The key that is lit, if any: Off while the AGC is off, Slow or Fast while its hang and decay are theirs
+std::optional<AgcSpeed> AgcSpeedOf(RadioMode mode, const AgcSettings& agc);
+// Off keeps the other values. Slow and Fast set their hang and decay, and leave the gains.
+void SetAgcSpeed(RadioMode mode, AgcSettings& agc, AgcSpeed speed);
 
 // From the radio's frequency, as the filter has them: in LSB they are negative
 struct FilterEdges

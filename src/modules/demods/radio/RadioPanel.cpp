@@ -150,10 +150,12 @@ void RadioPanel::DrawSquelch(RadioSettings& settings)
 void RadioPanel::DrawAutomaticGain(RadioSettings& settings)
 {
 	// The audio of FM doesn't depend on the strength of the signal
-	const bool isFm = settings.mode == RadioMode::Wfm || settings.mode == RadioMode::Nfm;
-	constexpr std::array<AgcSpeed, 3> kSpeeds = {AgcSpeed::Off, AgcSpeed::Slow, AgcSpeed::Fast};
-	ChoiceRow("AGC", _agcKeys, kSpeeds, CurrentModeSettings(settings).agc, kPanelControlColumn,
-		isFm ? 0b111u : 0);
+	AgcSettings* agc = CurrentAgc(settings);
+	const std::optional<AgcSpeed> speed = agc ? AgcSpeedOf(settings.mode, *agc) : std::nullopt;
+	const uint32_t onMask = speed ? 1u << static_cast<int>(*speed) : 0;
+	const int picked = bevel::Form::KeyRow("AGC", _agcKeys, onMask, kPanelControlColumn, agc ? 0 : 0b111u);
+	if (picked >= 0 && agc)
+		SetAgcSpeed(settings.mode, *agc, static_cast<AgcSpeed>(picked));
 }
 
 void RadioPanel::DrawVolume(RadioSettings& settings)

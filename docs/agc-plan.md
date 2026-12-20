@@ -2,7 +2,7 @@
 
 Design: the canvas page "AGC in the radio's settings · proposal" and [agc-architecture.md](agc-architecture.md).
 
-**Progress:** 1 of 5 steps done, working on step 2.
+**Progress:** 2 of 5 steps done, working on step 3.
 
 ## Steps
 - [x] **1. Hang, decay, highest gain and fixed gain in `dsp::AutomaticGain`.**
@@ -21,7 +21,7 @@ Design: the canvas page "AGC in the radio's settings · proposal" and [agc-archi
 
   *Done:* the C++ is equal to the reference within 1e-4 of the largest sample in 22 cases: the presets of all three modes, a highest gain of 20 dB, a fixed gain, a switch from automatic to fixed and back, and a highest gain lowered while it runs, each with and without a reset. After a step down by 40 dB, the gain stays for the hang and is e times higher one time constant later, within 5 %. Noise rises exactly to a highest gain of 20 or 100 dB. A fixed gain multiplies within 1e-4. All 156 tests of `test_radio.py`, `test_dsp` and the radio's tests in `test_modules` pass, and the build has no warnings.
   *Found:* the rule decided for the hang, B, kept a steady signal up to 6 dB below its gain after a stronger one, until a pause. The user chose the classic rule A instead.
-- [ ] **2. Each mode's AGC settings, in the chain and in files.**
+- [x] **2. Each mode's AGC settings, in the chain and in files.**
   - `AgcSettings` in `AmSettings`, `SsbSettings` and `CwSettings`, with the defaults from the table of presets, and `agc` gone from `ModeSettings`.
   - `kAgcHangs`, `kAgcDecays`, `CurrentAgc`, `AgcSpeedOf` and `SetAgcSpeed`, and the limits in `LimitRadioSettings`.
   - JSON in `RadioSettingsJson.hpp`.
@@ -40,6 +40,8 @@ Design: the canvas page "AGC in the radio's settings · proposal" and [agc-archi
   - the allocation test also changes the new settings while it receives.
 
   The chain tests in `test_radio.py` use the new JSON.
+
+  *Done:* all of the above pass. The chain is equal to the reference with the AGC off at 35 dB, with CW slow, and with AM's highest gain at 30 dB and a decay of 0.05 s, besides every mode's defaults. A fixed gain of 20 dB is 20.00 dB louder than one of 0 dB. The whole suite passes with the new defaults, SSB's hang and CW's Fast included, and the build has no warnings.
 - [ ] **3. The AGC section in the popover.**
   - `DrawAutomaticGain()` leaves the window. `DrawAutomaticGainSettings()` comes after the mode's section, in AM, USB, LSB and CW, with the texts and tooltips of the plates.
   - The long run's harness is kept up to date with the layout: an AGC action in the popover, and the popover's lower rows computed from each radio's mode and AGC. It isn't run.

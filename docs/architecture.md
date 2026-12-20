@@ -283,13 +283,14 @@ One chain for each radio, on its own thread. All rates are exact, whatever the s
 | Demodulator | The phase from one sample to the next. 75 kHz of deviation is the full scale | The same, with 5 kHz | The envelope, or the part in phase with the carrier (sync) | The real part | The real part, after moving the carrier up by the pitch |
 | Audio | Stereo while the station sends a pilot tone. Up to 15 kHz; the pilot tone at 19 kHz is gone | 300 Hz to 3 kHz. Without de-emphasis up to the filter's edge, and without the sub-audio cut from 0 Hz | The carrier's average is taken away | What the filter keeps | A tone at the pitch, 500 to 800 Hz |
 | De-emphasis | 50 µs, 75 µs or off, within 0.1 dB of the analog network | 750 µs or off, the same at 1 kHz | | | |
-| Automatic gain | | | Off, slow or fast | Off, slow or fast | Off, slow or fast |
+| Automatic gain, slow | | | Decay 1 s | Hang 500 ms, decay 1 s | Hang 300 ms, decay 0.5 s |
+| Automatic gain, fast | | | Decay 0.2 s | Hang 200 ms, decay 0.2 s | Hang 100 ms, decay 0.1 s |
 | Against noise | | Tone squelch | Noise blanker, automatic notch | Noise blanker, automatic notch, noise reduction | Noise blanker, peak filter |
 | Delay of those, also when off | | | 4 + 1024 samples | 4 + 1024 samples | 4 samples |
 
 - The filter's width is measured where it halves the signal. NFM, AM and CW are symmetric around the carrier: NFM is 3 to 30 kHz wide, AM 2 to 30 kHz, CW 50 Hz to 3 kHz. The edges of SSB lie between 0 and 6 kHz, at least 200 Hz apart, the lower one below 1 kHz. WFM takes the nearest key. The keys of SSB put the lower edge at 300 Hz and the upper one at 300 Hz plus the width.
 - LSB is USB mirrored: its edges are below the carrier.
-- Each mode keeps its own filter, squelch, automatic gain and options, so a switch back to a mode brings them back. The popover's Reset sets those of the current mode to their defaults.
+- Each mode keeps its own filter, squelch, automatic gain and options, so a switch back to a mode brings them back. The popover's Reset sets those of the current mode to their defaults. A bookmark stores them too.
 - The offset of the oscillator is calculated for each block, from the block's frequency and the radio's. The phase is a 64-bit integer, so it never jumps and never loses precision.
 - Without noise, everything that the receiver adds to a tone is at least 85 dB below it. With noise it is as good as the reference in numpy. The other sideband is at least 60 dB down.
 - While a band isn't entirely inside the span of a block, the radio gives silence of the same length.
@@ -316,10 +317,11 @@ The chain decides things after each piece of 5 ms: whether the squelch opens and
 
 `dsp::AutomaticGain` brings every signal to half the full scale. It works on pieces of 1 ms:
 
-- The level is the highest peak of the piece. The gain falls at once to the level of a stronger piece. It stays there for the hang, counted from the last piece that was at least as strong as the level, and then rises again with a time constant, the decay. Slow has a decay of 1 s, fast 0.2 s, and neither has a hang yet.
-- The gain never rises above the highest gain, 100 dB, so that noise alone isn't brought up without end.
+- The level is the highest peak of the piece. The gain falls at once to the level of a stronger piece. It stays there for the hang, counted from the last piece that was at least as strong as the level, and then rises again with a time constant, the decay. AM has no hang: its level is the carrier, which never pauses.
+- Each of AM, SSB and CW keeps its own hang, decay, highest gain and fixed gain. The keys Slow and Fast are presets of the hang and the decay, which differ by mode (see the table above); a key is lit only while both are its own. AM and SSB start slow, CW fast, for the short gaps between characters.
+- The gain never rises above the highest gain, 20 to 100 dB and 100 dB at first, so that noise alone isn't brought up without end.
 - The audio is delayed by 2 ms, so the gain has already fallen when a strong signal begins. Between the pieces, the gain changes along a line, so it doesn't click.
-- Off is a fixed gain of 40 dB instead, reached within one piece. The audio is delayed all the same, and turned on again, the automatic gain starts from the fixed gain's level. A new chain starts with a gain of 100, 40 dB, and falls within the first piece if the highest gain is lower.
+- Off is a fixed gain instead, 0 to 100 dB and 40 dB at first, reached within one piece. The audio is delayed all the same, and turned on again, the automatic gain starts from the fixed gain's level. A new chain starts with a gain of 100, 40 dB, and falls within the first piece if the highest gain is lower.
 - In AM the level is the carrier, so the modulation doesn't pump the gain. Only while the carrier's average catches up with a stronger signal is it half the detected signal. In SSB and CW it is the signal's magnitude.
 - WFM and NFM have none. Their audio is as loud as the deviation, whatever the signal's strength, so the keys are greyed out there.
 

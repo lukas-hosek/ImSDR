@@ -474,13 +474,27 @@ NARROW = {
 	"Lsb": (band.LSB, {}),
 	"Cw": (band.CW, {}),
 	"Am, sync": (band.AM, {"am": {"detector": "Sync"}}),
-	"Usb, AGC off": (band.USB, {"ssb": {"common": {"lowEdge": 300, "highEdge": 2700, "agc": "Off"}}}),
-	"Cw, fast": (band.CW, {"cw": {"common": {"lowEdge": -250, "highEdge": 250, "agc": "Fast"}, "pitch": 500}}),
+	"Usb, AGC off": (band.USB, {"ssb": {"agc": {"isOn": False, "fixedGain": 35}}}),
+	"Cw, slow": (band.CW, {"cw": {"common": {"lowEdge": -250, "highEdge": 250}, "agc": {"hang": 0.3, "decay": 0.5},
+		"pitch": 500}}),
+	"Am, low highest gain": (band.AM, {"am": {"agc": {"decay": 0.05, "maxGain": 30}}}),
 	"Nfm, flat": (band.NFM, {"nfm": {"deEmphasis": False, "cutSubAudio": False}}),
 	"Am, blanker and notch": (band.AM, {"am": {"noiseBlanker": True, "autoNotch": True}}),
 	"Lsb, high reduction": (band.LSB, {"ssb": {"noiseBlanker": False, "autoNotch": False, "noiseReduction": "High"}}),
 	"Cw, no filter": (band.CW, {"cw": {"peakFilter": False, "noiseBlanker": False}}),
 }
+
+
+# The defaults of the AGC in each mode: AM and SSB slow, CW fast
+AGC_DEFAULTS = {"Am": {"hang": 0, "decay": 1}, "Usb": {"hang": 0.5, "decay": 1}, "Lsb": {"hang": 0.5, "decay": 1},
+	"Cw": {"hang": 0.1, "decay": 0.1}}
+
+
+def reference_agc(mode, settings):
+	"""The arguments of radio.automatic_gain() for a mode's AGC settings, as in the radio's JSON"""
+	agc = {**AGC_DEFAULTS[mode], "maxGain": 100, "fixedGain": 40, "isOn": True, **settings}
+	return {"hang": agc["hang"], "decay": agc["decay"], "max_gain": 10 ** (agc["maxGain"] / 20),
+		"fixed_gain": None if agc["isOn"] else 10 ** (agc["fixedGain"] / 20)}
 
 
 @pytest.mark.parametrize("case", NARROW.keys())
@@ -490,12 +504,10 @@ def test_narrow_modes_are_like_the_reference(run_dsp, case):
 	samples = band_samples()
 	audio = receive_with(run_dsp, samples, band.SAMPLE_RATE, signal.offset, {"mode": mode, **settings})[:, 0]
 
-	common = next(iter(settings.values()), {}).get("common", {})
 	defaults = {"Nfm": (-6250, 6250), "Am": (-4500, 4500), "Usb": (300, 2700), "Lsb": (-2700, -300), "Cw": (-250, 250)}
 	low, high = defaults[mode]
-	agc = {"Off": {"fixed_gain": radio.AGC_START_GAIN}, "Slow": {"decay": 1}, "Fast": {"decay": 0.2}}[
-		common.get("agc", "Slow")]
 	options = next(iter(settings.values()), {})
+	agc = reference_agc(mode, options.get("agc", {})) if mode != "Nfm" else None
 	expected = radio.receive_narrow(samples, band.SAMPLE_RATE, signal.offset, mode.lower(), low, high,
 		agc=agc, de_emphasis_on=options.get("deEmphasis", True),
 		cut_sub_audio=options.get("cutSubAudio", True), synchronous=options.get("detector") == "Sync",
@@ -610,7 +622,7 @@ def test_the_other_sideband_is_suppressed(run_dsp, mode):
 	"""A tone in the wrong sideband, compared with one in the right one, with the same gain"""
 	rate, offset = 2_000_000, 300_000
 	sign = 1 if mode == "Usb" else -1
-	settings = {"mode": mode, "ssb": {"common": {"lowEdge": 300, "highEdge": 2700, "agc": "Off"}}}
+	settings = {"mode": mode, "ssb": {"common": {"lowEdge": 300, "highEdge": 2700}, "agc": {"isOn": False}}}
 	levels = []
 	for side in (sign, -sign):
 		for frequency in (400, 1000, 2600):
@@ -620,6 +632,19 @@ def test_the_other_sideband_is_suppressed(run_dsp, mode):
 	right, wrong = np.array(levels[:3]), np.array(levels[3:])
 	assert np.all(right > 0.1)
 	assert db(wrong.max() / right.min()) < -60
+
+
+def test_a_fixed_gain_sets_the_loudness(run_dsp):
+	"""The same tone with a fixed gain of 0 and of 20 dB: 20 dB louder, whatever its strength"""
+	rate, offset = 2_000_000, 300_000
+	levels = []
+	for gain in (0, 20):
+		settings = {"mode": "Usb", "ssb": {"noiseBlanker": False, "autoNotch": False, "noiseReduction": "Off",
+			"agc": {"isOn": False, "fixedGain": gain}}}
+		signal = 0.001 * tone(offset + 1000, rate, rate)
+		audio = receive_with(run_dsp, signal, rate, offset, settings)[AUDIO_RATE // 5:, 0]
+		levels.append(np.sqrt(np.mean(audio ** 2)))
+	assert db(levels[1] / levels[0]) == pytest.approx(20, abs=0.01)
 
 
 def test_switching_modes_does_not_click(run_dsp):

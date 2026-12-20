@@ -5,6 +5,7 @@
 #include "dsp/ToneSquelch.hpp"
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 
 namespace modules
@@ -114,6 +115,63 @@ void ResetCurrentMode(RadioSettings& settings)
 		settings.cw = defaults.cw;
 		break;
 	}
+}
+
+AgcSettings* CurrentAgc(RadioSettings& settings)
+{
+	switch (settings.mode)
+	{
+	case RadioMode::Wfm:
+	case RadioMode::Nfm:
+		break;
+	case RadioMode::Am:
+		return &settings.am.agc;
+	case RadioMode::Usb:
+	case RadioMode::Lsb:
+		return &settings.ssb.agc;
+	case RadioMode::Cw:
+		return &settings.cw.agc;
+	}
+	return nullptr;
+}
+
+const AgcSettings* CurrentAgc(const RadioSettings& settings)
+{
+	return CurrentAgc(const_cast<RadioSettings&>(settings));
+}
+
+bool HasAgcHang(RadioMode mode) { return mode != RadioMode::Am; }
+
+const AgcPresets& GetAgcPresets(RadioMode mode)
+{
+	assert(mode != RadioMode::Wfm && mode != RadioMode::Nfm);
+	if (mode == RadioMode::Am)
+		return kAmAgcPresets;
+	return mode == RadioMode::Cw ? kCwAgcPresets : kSsbAgcPresets;
+}
+
+std::optional<AgcSpeed> AgcSpeedOf(RadioMode mode, const AgcSettings& agc)
+{
+	if (!agc.isOn)
+		return AgcSpeed::Off;
+	const AgcPresets& presets = GetAgcPresets(mode);
+	const auto isPreset = [&](const AgcPreset& preset) { return agc.hang == preset.hang && agc.decay == preset.decay; };
+	if (isPreset(presets.slow))
+		return AgcSpeed::Slow;
+	if (isPreset(presets.fast))
+		return AgcSpeed::Fast;
+	return std::nullopt;
+}
+
+void SetAgcSpeed(RadioMode mode, AgcSettings& agc, AgcSpeed speed)
+{
+	agc.isOn = speed != AgcSpeed::Off;
+	if (!agc.isOn)
+		return;
+	const AgcPresets& presets = GetAgcPresets(mode);
+	const AgcPreset& preset = speed == AgcSpeed::Slow ? presets.slow : presets.fast;
+	agc.hang = preset.hang;
+	agc.decay = preset.decay;
 }
 
 FilterEdges GetFilterEdges(const RadioSettings& settings)
@@ -226,6 +284,20 @@ static void LimitModeSettings(RadioMode mode, ModeSettings& settings, const Mode
 		settings.squelch = std::round(std::clamp(*settings.squelch, kLowestSquelch, kHighestSquelch));
 }
 
+// In AM the hang is always 0
+static void LimitAgc(AgcSettings& agc, const AgcSettings& defaults, bool hasHang)
+{
+	if (!hasHang)
+		agc.hang = 0;
+	else
+		agc.hang = std::isfinite(agc.hang) ? FindNearest(kAgcHangs, agc.hang) : defaults.hang;
+	agc.decay = std::isfinite(agc.decay) ? FindNearest(kAgcDecays, agc.decay) : defaults.decay;
+	// In whole dB, as the sliders set them
+	agc.maxGain = static_cast<float>(
+		std::round(LimitNumber(agc.maxGain, kLowestAgcMaxGain, kHighestAgcGain, defaults.maxGain)));
+	agc.fixedGain = static_cast<float>(std::round(LimitNumber(agc.fixedGain, 0, kHighestAgcGain, defaults.fixedGain)));
+}
+
 RadioSettings LimitRadioSettings(RadioSettings settings)
 {
 	const RadioSettings defaults;
@@ -236,6 +308,9 @@ RadioSettings LimitRadioSettings(RadioSettings settings)
 	LimitModeSettings(RadioMode::Cw, settings.cw.common, defaults.cw.common);
 	settings.wfm.deEmphasis = FindNearest(kWfmDeEmphases, settings.wfm.deEmphasis);
 	settings.cw.pitch = FindNearest(kCwPitches, settings.cw.pitch);
+	LimitAgc(settings.am.agc, defaults.am.agc, HasAgcHang(RadioMode::Am));
+	LimitAgc(settings.ssb.agc, defaults.ssb.agc, HasAgcHang(RadioMode::Usb));
+	LimitAgc(settings.cw.agc, defaults.cw.agc, HasAgcHang(RadioMode::Cw));
 	std::optional<double>& tone = settings.nfm.toneSquelch;
 	tone = tone && std::isfinite(*tone) ? std::optional(FindNearest(dsp::kCtcssTones, *tone)) : std::nullopt;
 	settings.volume = static_cast<float>(LimitNumber(settings.volume, 0, 1, defaults.volume));

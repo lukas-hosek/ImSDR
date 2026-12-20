@@ -2,6 +2,8 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "modules/demods/radio/RadioChain.hpp"
 
+#include "base/Decibels.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <optional>
@@ -26,10 +28,6 @@ constexpr double kSidebandSquelchHold = 0.5;
 // Of the noise reduction
 constexpr dsp::NoiseReductionStrength kLowNoiseReduction = {.overSubtraction = 1, .floorDb = -12};
 constexpr dsp::NoiseReductionStrength kHighNoiseReduction = {.overSubtraction = 2, .floorDb = -20};
-
-// Seconds: how fast the automatic gain rises. Off is a fixed gain of 40 dB.
-static double GetDecay(AgcSpeed speed) { return speed == AgcSpeed::Fast ? 0.2 : 1; }
-constexpr float kFixedGain = 100;
 
 static bool UsesAutomaticGain(RadioMode mode) { return mode != RadioMode::Wfm && mode != RadioMode::Nfm; }
 
@@ -131,8 +129,13 @@ void RadioChain::Apply(const RadioSettings& settings)
 	_squelch.SetThreshold(modeSettings.squelch);
 	const bool isSideband = _mode == RadioMode::Usb || _mode == RadioMode::Lsb || _mode == RadioMode::Cw;
 	_squelch.SetHold(isSideband ? kSidebandSquelchHold : kCarrierSquelchHold);
-	_gain.SetDecay(GetDecay(modeSettings.agc));
-	_gain.SetFixedGain(modeSettings.agc == AgcSpeed::Off ? std::optional(kFixedGain) : std::nullopt);
+	if (const AgcSettings* agc = CurrentAgc(settings))
+	{
+		_gain.SetHang(agc->hang);
+		_gain.SetDecay(agc->decay);
+		_gain.SetMaxGain(base::DbToAmplitude(agc->maxGain));
+		_gain.SetFixedGain(agc->isOn ? std::nullopt : std::optional(base::DbToAmplitude(agc->fixedGain)));
+	}
 	std::optional<size_t> tone;
 	bool isBlankerOn = false;
 	bool isNotchOn = false;

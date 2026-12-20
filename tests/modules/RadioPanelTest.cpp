@@ -97,15 +97,21 @@ TEST(RadioPanelShowsWhichKeysAreOn)
 	CHECK(!LooksOn(tester, filterKeys, 0));
 	CHECK(LooksOn(tester, filterKeys, 1));
 
-	// The AGC keys of FM are greyed out, but still show the setting kept for the mode
+	// An AGC key is lit only while the values are its own, and none in FM, which has no AGC
 	const std::vector<ImVec2> agcKeys = FindKeys(tester, rows[3]);
+	CHECK(LooksOn(tester, agcKeys, 1));
 	modules::RadioSettings settings = tester.radio.Settings();
-	settings.mode = modules::RadioMode::Nfm;
-	settings.nfm.common.agc = modules::AgcSpeed::Fast;
+	settings.am.agc.decay = 0.3;
 	tester.radio.SetSettings(settings);
 	tester.gui.Frame();
-	CHECK(!LooksOn(tester, agcKeys, 1));
-	CHECK(LooksOn(tester, agcKeys, 2));
+	for (int key = 0; key < 3; ++key)
+		CHECK(!LooksOn(tester, agcKeys, key));
+	settings.am.agc = {};
+	settings.mode = modules::RadioMode::Nfm;
+	tester.radio.SetSettings(settings);
+	tester.gui.Frame();
+	for (int key = 0; key < 3; ++key)
+		CHECK(!LooksOn(tester, agcKeys, key));
 }
 
 TEST(RadioPanelSetsTheFilterOfEachMode)
@@ -174,9 +180,9 @@ TEST(RadioPanelHasAutomaticGainOnlyForAmplitudeModes)
 		const std::vector<ImVec2> keys = FindKeys(tester, rows[3]);
 		CHECK_EQUAL(keys.size(), 3u);
 		tester.gui.Click(keys[0]);
-		CHECK(modules::CurrentModeSettings(tester.radio.Settings()).agc == modules::AgcSpeed::Off);
+		CHECK(!modules::CurrentAgc(tester.radio.Settings())->isOn);
 		tester.gui.Click(keys[2]);
-		CHECK(modules::CurrentModeSettings(tester.radio.Settings()).agc == modules::AgcSpeed::Fast);
+		CHECK(modules::AgcSpeedOf(mode, *modules::CurrentAgc(tester.radio.Settings())) == modules::AgcSpeed::Fast);
 	}
 }
 
@@ -297,7 +303,7 @@ TEST(RadioSettingsHaveTheOptionsOfTheMode)
 	tester.gui.Click(found[2]);
 	CHECK(!tester.radio.Settings().cw.noiseBlanker);
 
-	tester.radio.SetSettings({.mode = modules::RadioMode::Usb, .ssb = {.common = {.agc = modules::AgcSpeed::Fast}}});
+	tester.radio.SetSettings({.mode = modules::RadioMode::Usb, .ssb = {.agc = {.isOn = false}}});
 	found = rows();
 	CHECK_EQUAL(found.size(), 9u);
 	CHECK(tester.gui.ReadText().contains("USB / LSB"));

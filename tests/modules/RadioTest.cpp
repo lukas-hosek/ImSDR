@@ -248,7 +248,11 @@ TEST(RadioAllocatesNothingWhileItReceives)
 		const std::span<const double> widths = modules::FilterWidths(settings.mode);
 		modules::SetFilterWidth(settings, widths[static_cast<size_t>(i) % widths.size()]);
 		modules::CurrentModeSettings(settings).squelch = i % 2 == 0 ? std::optional(-60.0f) : std::nullopt;
-		modules::CurrentModeSettings(settings).agc = static_cast<modules::AgcSpeed>(i % 3);
+		if (modules::AgcSettings* agc = modules::CurrentAgc(settings))
+		{
+			modules::SetAgcSpeed(settings.mode, *agc, static_cast<modules::AgcSpeed>(i % 3));
+			agc->maxGain = i / 3 % 2 == 0 ? 100.0f : 30.0f;
+		}
 		settings.wfm.deEmphasis = modules::kWfmDeEmphases[static_cast<size_t>(i / 3 % 3)];
 		settings.wfm.stereo = i / 7 % 2 == 0;
 		settings.wfm.rds = i / 11 % 2 == 0;
@@ -525,10 +529,11 @@ TEST(RadioStateIsSavedAndLoaded)
 		.mode = modules::RadioMode::Cw,
 		.wfm = {.common = {.lowEdge = -75'000, .highEdge = 75'000}, .deEmphasis = 75},
 		.nfm = {.common = {.lowEdge = -4'000, .highEdge = 4'000, .squelch = -80}, .cutSubAudio = false},
-		.am = {.common = {.lowEdge = -3'000, .highEdge = 3'000, .agc = modules::AgcSpeed::Fast},
-			.detector = modules::AmDetector::Sync},
-		.ssb = {.common = {.lowEdge = 100, .highEdge = 2'900, .agc = modules::AgcSpeed::Off}},
-		.cw = {.pitch = 500},
+		.am = {.common = {.lowEdge = -3'000, .highEdge = 3'000},
+			.detector = modules::AmDetector::Sync,
+			.agc = {.decay = 0.2, .maxGain = 60}},
+		.ssb = {.common = {.lowEdge = 100, .highEdge = 2'900}, .agc = {.isOn = false, .hang = 0.75, .fixedGain = 55}},
+		.cw = {.pitch = 500, .agc = {.hang = 0.4, .decay = 3}},
 		.label = "Kitchen \"1\"",
 		.volume = 0.25f,
 	};
@@ -550,12 +555,58 @@ TEST(RadioStateIsSavedAndLoaded)
 	CHECK_EQUAL(third.Settings().volume, 0.5f);
 	CHECK(third.Settings().wfm == settings.wfm);
 	CHECK(third.Settings().mode == settings.mode);
+	// The AGC belongs to the signal
+	CHECK(third.Settings().am.agc == settings.am.agc);
+	CHECK(third.Settings().ssb.agc == settings.ssb.agc);
+	CHECK(third.Settings().cw.agc == settings.cw.agc);
 
 	// What is missing gets its default, and what is broken changes nothing
 	CHECK(!other.LoadState(R"({"volume":)", StateUse::Session).has_value());
 	CHECK(other.Settings() == settings);
 	CHECK(other.LoadState(R"({"volume":0.5})", StateUse::Session).has_value());
 	CHECK(other.Settings() == RadioSettings{.volume = 0.5f});
+	// The AGC that all modes once had is ignored
+	CHECK(other.LoadState(R"({"ssb":{"common":{"lowEdge":100,"agc":"Off"}}})", StateUse::Session).has_value());
+	CHECK_EQUAL(other.Settings().ssb.common.lowEdge, 100.0);
+	CHECK(other.Settings().ssb.agc == modules::SsbSettings{}.agc);
+}
+
+TEST(RadioAgcKeysSetThePresetsOfTheMode)
+{
+	const auto check = [](RadioMode mode, const modules::AgcPresets& presets)
+	{
+		modules::AgcSettings agc{.maxGain = 50, .fixedGain = 30};
+		modules::SetAgcSpeed(mode, agc, modules::AgcSpeed::Fast);
+		CHECK(agc == (modules::AgcSettings{.hang = presets.fast.hang, .decay = presets.fast.decay, .maxGain = 50,
+			.fixedGain = 30}));
+		CHECK(modules::AgcSpeedOf(mode, agc) == modules::AgcSpeed::Fast);
+		modules::SetAgcSpeed(mode, agc, modules::AgcSpeed::Slow);
+		CHECK_EQUAL(agc.hang, presets.slow.hang);
+		CHECK_EQUAL(agc.decay, presets.slow.decay);
+		CHECK(modules::AgcSpeedOf(mode, agc) == modules::AgcSpeed::Slow);
+		// Off keeps the rest, for when it is turned on again
+		modules::SetAgcSpeed(mode, agc, modules::AgcSpeed::Off);
+		CHECK(!agc.isOn);
+		CHECK_EQUAL(agc.decay, presets.slow.decay);
+		CHECK(modules::AgcSpeedOf(mode, agc) == modules::AgcSpeed::Off);
+		// A value changed by hand lights no key
+		agc = {.hang = presets.slow.hang, .decay = 0.3};
+		CHECK(!modules::AgcSpeedOf(mode, agc).has_value());
+	};
+	check(RadioMode::Am, modules::kAmAgcPresets);
+	check(RadioMode::Usb, modules::kSsbAgcPresets);
+	check(RadioMode::Lsb, modules::kSsbAgcPresets);
+	check(RadioMode::Cw, modules::kCwAgcPresets);
+
+	// The defaults: AM and SSB slow, CW fast
+	const RadioSettings defaults;
+	CHECK(modules::AgcSpeedOf(RadioMode::Am, defaults.am.agc) == modules::AgcSpeed::Slow);
+	CHECK(modules::AgcSpeedOf(RadioMode::Usb, defaults.ssb.agc) == modules::AgcSpeed::Slow);
+	CHECK(modules::AgcSpeedOf(RadioMode::Cw, defaults.cw.agc) == modules::AgcSpeed::Fast);
+	CHECK(modules::CurrentAgc(RadioSettings{.mode = RadioMode::Wfm}) == nullptr);
+	CHECK(modules::CurrentAgc(RadioSettings{.mode = RadioMode::Nfm}) == nullptr);
+	RadioSettings settings{.mode = RadioMode::Lsb};
+	CHECK(modules::CurrentAgc(settings) == &settings.ssb.agc);
 }
 
 // USB and LSB share theirs
@@ -569,6 +620,8 @@ TEST(RadioResetsOnlyTheCurrentMode)
 		{
 			settings.mode = other;
 			modules::CurrentModeSettings(settings).squelch = -50.0f;
+			if (modules::AgcSettings* agc = modules::CurrentAgc(settings))
+				agc->isOn = false;
 		}
 		settings.mode = mode;
 		modules::ResetCurrentMode(settings);
@@ -578,6 +631,8 @@ TEST(RadioResetsOnlyTheCurrentMode)
 			settings.mode = other;
 			const bool isReset = other == mode || (isSideband(other) && isSideband(mode));
 			CHECK_EQUAL(modules::CurrentModeSettings(settings).squelch.has_value(), !isReset);
+			if (const modules::AgcSettings* agc = modules::CurrentAgc(settings))
+				CHECK_EQUAL(agc->isOn, isReset);
 		}
 	}
 }
@@ -637,6 +692,23 @@ TEST(RadioTakesOnlyPossibleSettings)
 	CHECK_EQUAL(settings.wfm.common.snapHz, 100'000.0);
 	CHECK_EQUAL(settings.nfm.common.snapHz, 10.0);
 	CHECK_EQUAL(settings.am.common.snapHz, 200'000.0);
+
+	// The AGC: stops from the lists, gains in whole dB within their ranges, and no hang in AM
+	settings = load(R"({"am":{"agc":{"hang":0.5,"decay":0.17,"maxGain":5}},)"
+		R"("ssb":{"agc":{"hang":0.33,"decay":7,"maxGain":64.6,"fixedGain":-3}},"cw":{"agc":{"fixedGain":100.4}}})");
+	CHECK_EQUAL(settings.am.agc.hang, 0.0);
+	CHECK_EQUAL(settings.am.agc.decay, 0.2);
+	CHECK_EQUAL(settings.am.agc.maxGain, 20.0f);
+	CHECK_EQUAL(settings.ssb.agc.hang, 0.3);
+	CHECK_EQUAL(settings.ssb.agc.decay, 5.0);
+	CHECK_EQUAL(settings.ssb.agc.maxGain, 65.0f);
+	CHECK_EQUAL(settings.ssb.agc.fixedGain, 0.0f);
+	CHECK_EQUAL(settings.cw.agc.fixedGain, 100.0f);
+	settings.ssb.agc.decay = std::numeric_limits<double>::quiet_NaN();
+	settings.ssb.agc.maxGain = std::numeric_limits<float>::infinity();
+	radio.SetSettings(settings);
+	CHECK_EQUAL(radio.Settings().ssb.agc.decay, 1.0);
+	CHECK_EQUAL(radio.Settings().ssb.agc.maxGain, 100.0f);
 }
 
 TEST(RadioEdgesAreDraggedWithinTheirLimits)
