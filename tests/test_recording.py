@@ -231,11 +231,11 @@ def spectrum_around(meta_path, center, width):
 	return 10 * np.log10(power[order][is_inside])
 
 
-# The fifth touches the end of the span. The last ones have the strong station in their middle and at their edge, and
+# The fourth touches the end of the span. The last ones have the strong station in their middle and at their edge, and
 # their rate isn't that of the span halved a few times.
-@pytest.mark.parametrize("rate, width, center", [(2_000_000, 250_000, 100_250_000), (2_000_000, 500_000, 100_250_000),
-	(2_000_000, 1_000_000, 99_900_000), (2_000_000, 2_000_000, 100_000_000), (2_000_000, 250_000, 99_125_000),
-	(2_000_000, 500_000, 99_400_000), (2_400_000, 1_000_000, 99_300_000), (3_000_000, 2_000_000, 100_000_000)])
+@pytest.mark.parametrize("rate, width, center", [(2_000_000, 500_000, 100_250_000), (2_000_000, 1_000_000, 99_900_000),
+	(2_000_000, 2_000_000, 100_000_000), (2_000_000, 500_000, 99_250_000), (2_000_000, 500_000, 99_400_000),
+	(2_400_000, 1_000_000, 99_300_000), (3_000_000, 2_000_000, 100_000_000), (10_000_000, 8_000_000, 100_000_000)])
 def test_slice_holds_the_same_signals(tmp_path, band_samples, rate, width, center):
 	# At another rate it is another band, with the signals elsewhere
 	original_path = recording.write(tmp_path / "band", band_samples, "ci8", rate, band.CENTER_FREQUENCY)

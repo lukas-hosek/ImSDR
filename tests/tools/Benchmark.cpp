@@ -127,7 +127,7 @@ static void MeasureRadio()
 	Measure("radio: cutting out its channel", kSampleRate, kBlockSamples,
 		[&] { downConverter.Process(samples.Span(), channel.Data()); });
 
-	for (const int width : {250'000, 4'000'000})
+	for (const int width : {500'000, 8'000'000})
 	{
 		dsp::DownConverter slicer(kSampleRate, width, 0.45 * width, kBlockSamples);
 		slicer.SetCenter(1e6);

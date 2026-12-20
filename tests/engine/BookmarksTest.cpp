@@ -83,14 +83,14 @@ TEST(BookmarkOfTheRecorderIsItsSliceOrBaseband)
 	CHECK_EQUAL(bookmark.description, "Baseband");
 	CHECK_EQUAL(bookmark.band.center, 100e6);
 
-	recorder.SetSettings({.capture = BasebandCapture::Slice, .sliceWidth = 250'000});
+	recorder.SetSettings({.capture = BasebandCapture::Slice, .sliceWidth = 500'000});
 	recorder.SetCenter(101.5e6, tester.receiver.Converter());
 	bookmark = tester.receiver.ProposeBookmark().value();
 	CHECK(bookmark.kind == Bookmark::Kind::Slice);
 	CHECK_EQUAL(bookmark.name, "101.5 MHz IQ");
-	CHECK_EQUAL(bookmark.description, "IQ slice · 250k");
+	CHECK_EQUAL(bookmark.description, "IQ slice · 500k");
 	CHECK_EQUAL(bookmark.band.center, 101.5e6);
-	CHECK_EQUAL(bookmark.band.Width(), 250e3);
+	CHECK_EQUAL(bookmark.band.Width(), 500e3);
 	CHECK(!bookmark.state.empty());
 }
 
@@ -194,7 +194,7 @@ TEST(BookmarkSwitchesTheRecorderToItsSlice)
 	tester.receiver.Select(recorder);
 	const Bookmark bookmark = tester.BookmarkAt(101e6);
 
-	recorder.SetSettings({.capture = BasebandCapture::Full, .sliceWidth = 250'000, .recordingName = "new"});
+	recorder.SetSettings({.capture = BasebandCapture::Full, .sliceWidth = 500'000, .recordingName = "new"});
 	tester.Add();
 	tester.receiver.Apply(bookmark);
 	CHECK(recorder.Settings().capture == BasebandCapture::Slice);

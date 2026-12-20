@@ -464,7 +464,7 @@ class User:
 			time.sleep(0.2)
 			y = self._ui.recorder_y()
 			if what == "width":
-				self._ui.click(self._random.choice((128, 177, 220, 255, 290)), y + 59)
+				self._ui.click(self._random.choice((128, 171, 205, 239, 273)), y + 59)
 		elif what == "format":
 			self._ui.pick_row(208, 787, self._random.randint(0, 2))
 		else:

@@ -111,12 +111,9 @@ void BasebandPanel::DrawDisk()
 	_diskMeter.RenderWithoutPeak(used, disk && byteRate > 0 && secondsLeft < kShortTimeLeft);
 
 	if (stream.sampleRate <= 0)
-	{
-		bevel::Form::Caption("Full span");
 		return;
-	}
 	const bool isAsReceived = _recorder.IsAsReceived() && format == stream.format;
-	std::string caption = std::format("Full span · {}{} · {}", dsp::NameOf(format), isAsReceived ? " as received" : "",
+	std::string caption = std::format("{}{} · {}", dsp::NameOf(format), isAsReceived ? " as received" : "",
 		SampleRateText(stream.sampleRate));
 	if (disk)
 		caption += " · " + TimeLeftText(secondsLeft);

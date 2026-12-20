@@ -134,7 +134,7 @@ Measured on the development PC (Ryzen 9 9950X3D), with a timer in place of a rea
 | DSP thread wake-up, same load | Up to 37 ms; 3 ms with raised priority |
 | One `write()` during a large file copy | Up to 166 ms |
 | One WFM radio at 20 MS/s, from the DSP stream to the audio | 4.2% of a core, of which 3.5% cut out its channel |
-| Cutting a slice of 250 kHz or 4 MHz out of 20 MS/s | 3.4% or 8.6% of a core |
+| Cutting a slice of 500 kHz or 8 MHz out of 20 MS/s | 3.1% or 15% of a core |
 | Front-end at 20 MS/s: conversion, level, DC block, decimation | 0.1%, 0.4%, 0.5% and up to 3.7% of a core |
 | Real samples to IQ, and their level, for a span of 10 MHz | 3.2% and 0.2% of a core |
 | IQ balancer at 20 MS/s without decimation | 3.3% of a core, of which 1.9% for the estimate |
@@ -221,7 +221,7 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 
 - **Native tag**: bytes are written verbatim, except with a mirroring converter (see below). ci16 and cf32 are optional, for programs that can't read the native type.
 - **cf32 tag** (decimated or slice): ci16 by default, with ±1.0 at ±16384. cf32 when the effective bits exceed about 14, or when the user picks it.
-- **A slice** has the sample rate of its width: 250 kHz, 500 kHz, 1, 2 or 4 MHz. `dsp::DownConverter` cuts it out, as it does with a radio's channel, and keeps its inner 90% free of folded signals.
+- **A slice** has the sample rate of its width: 500 kHz, 1, 2, 4 or 8 MHz. `dsp::DownConverter` cuts it out, as it does with a radio's channel, and keeps its inner 90% free of folded signals.
 - No dither and no noise shaping: the signal's own noise is well above one ci16 step.
 - **SDR lock:** a module can ask for it while it records, because an interruption would ruin data such as HRPT. The SDR's tuning, sample rate, decimation, baseband filter and PPM correction are then locked, and so are all converter settings. The baseband recorder uses it in Full and Slice mode, and later decoders will. Radio doesn't: a short pop in the audio does no harm.
 - So a baseband recording is one file with one sample rate and one centre frequency. Lost samples, and a jump in a file being played, begin a new capture segment. A looping file is one continuous signal: going back to the start is not a jump.

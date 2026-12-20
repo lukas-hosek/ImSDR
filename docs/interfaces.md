@@ -832,7 +832,7 @@ namespace modules
 enum class BasebandCapture { Full, Slice };
 enum class BasebandFormat { Native, Ci16, Cf32 };
 
-inline constexpr std::array kSliceWidths = {250'000, 500'000, 1'000'000, 2'000'000, 4'000'000}; // Hz
+inline constexpr std::array kSliceWidths = {500'000, 1'000'000, 2'000'000, 4'000'000, 8'000'000}; // Hz
 
 struct BasebandSettings
 {

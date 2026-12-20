@@ -82,7 +82,7 @@ TEST(ReceiverStateHoldsTheTuningAndTheConverter)
 	before.receiver.TuneSdr(739.55e6);
 	before.receiver.SetConverter({Mixing::SdrPlusLo, 9750e6});
 	before.Add();
-	const modules::BasebandSettings slice{.capture = modules::BasebandCapture::Slice, .sliceWidth = 250'000};
+	const modules::BasebandSettings slice{.capture = modules::BasebandCapture::Slice, .sliceWidth = 500'000};
 	before.receiver.Recorder().SetSettings(slice);
 	before.receiver.Recorder().SetCenter(10489.6e6, before.receiver.Converter());
 	before.receiver.Select(before.receiver.Recorder());

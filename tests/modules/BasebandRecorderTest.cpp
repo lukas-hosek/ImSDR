@@ -716,7 +716,7 @@ static void CheckRecordedSlice(bool isChosenWhileArmed)
 	CHECK(recorder.AsTunable() == nullptr);
 	if (isChosenWhileArmed)
 		recorder.SetRecording(true);
-	recorder.SetSettings({.capture = modules::BasebandCapture::Slice, .sliceWidth = 250'000});
+	recorder.SetSettings({.capture = modules::BasebandCapture::Slice, .sliceWidth = 500'000});
 	CHECK(recorder.AsTunable() == &recorder);
 	if (!isChosenWhileArmed)
 		recorder.SetRecording(true);
@@ -724,10 +724,10 @@ static void CheckRecordedSlice(bool isChosenWhileArmed)
 	recorder.SetCenter(100.2e6, {});
 	const modules::Band band = recorder.GetBand();
 	CHECK_EQUAL(band.center, 100.2e6);
-	CHECK_EQUAL(band.lowEdge, -125e3);
-	CHECK_EQUAL(band.highEdge, 125e3);
+	CHECK_EQUAL(band.lowEdge, -250e3);
+	CHECK_EQUAL(band.highEdge, 250e3);
 	CHECK(!recorder.CanSetEdges());
-	CHECK_EQUAL(recorder.Stream().sampleRate, 250e3);
+	CHECK_EQUAL(recorder.Stream().sampleRate, 500e3);
 	CHECK(recorder.FileFormat() == dsp::SampleFormat::Ci16);
 	CHECK_EQUAL(recorder.ProposeBookmarkName(), "100.2 MHz IQ");
 
@@ -748,7 +748,7 @@ static void CheckRecordedSlice(bool isChosenWhileArmed)
 	tester.source.dspProducer.EndRun();
 	CHECK(UpdateRecorderUntilState(recorder, RecordingState::Off));
 	const auto reader = io::SigMfReader::Open(tester.Files().at(0));
-	CHECK_EQUAL(reader->Metadata().sampleRate, 250e3);
+	CHECK_EQUAL(reader->Metadata().sampleRate, 500e3);
 	CHECK_EQUAL(reader->Metadata().captures.at(0).frequency, 100.2e6);
 	CHECK_EQUAL(reader->Metadata().description, "Fake radio, DSP stream; cut out of a span of 1 MHz");
 }
@@ -788,7 +788,9 @@ TEST(BasebandRecorderNeedsRoomForTheSlice)
 	recorder.SetSettings({.capture = modules::BasebandCapture::Slice, .sliceWidth = 1'400'000});
 	CHECK_EQUAL(recorder.Settings().sliceWidth, 1'000'000);
 	recorder.SetSettings({.sliceWidth = std::numeric_limits<int>::min()});
-	CHECK_EQUAL(recorder.Settings().sliceWidth, 250'000);
+	CHECK_EQUAL(recorder.Settings().sliceWidth, 500'000);
+	recorder.SetSettings({.sliceWidth = std::numeric_limits<int>::max()});
+	CHECK_EQUAL(recorder.Settings().sliceWidth, 8'000'000);
 }
 
 TEST(BasebandRecorderSavesItsSettings)
@@ -834,7 +836,7 @@ TEST(BasebandRecorderLocksItsSettingsWhileItRecords)
 	BasebandRecorder& recorder = tester.recorder;
 	const modules::BasebandSettings slice = {.capture = modules::BasebandCapture::Slice, .sliceWidth = 500'000,
 		.format = modules::BasebandFormat::Ci16};
-	const modules::BasebandSettings other = {.sliceWidth = 250'000, .format = modules::BasebandFormat::Cf32,
+	const modules::BasebandSettings other = {.sliceWidth = 1'000'000, .format = modules::BasebandFormat::Cf32,
 		.recordingFolder = tester.folder.Path() / "other", .recordingName = "{label}"};
 	const std::string otherJson = [&]
 	{

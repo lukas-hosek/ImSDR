@@ -73,25 +73,26 @@ TEST(BasebandPanelTellsWhatWouldBeRecorded)
 	CHECK(tester.panel.ShowsRecordedBytes());
 	std::string text = tester.gui.ReadText();
 	CHECK(!text.contains("00:00"));
-	CHECK(text.contains("Full span · ci8 as received · 8 MS/s · "));
+	CHECK(text.contains("ci8 as received · 8 MS/s · "));
+	CHECK(!text.contains("Full span"));
 	CHECK(text.contains(" left"));
 	CHECK(text.contains("{time}_{freq}_{rate}"));
 
 	modules::BasebandSettings settings = tester.recorder.Settings();
 	settings.format = BasebandFormat::Cf32;
 	tester.recorder.SetSettings(settings);
-	CHECK(tester.gui.ReadText().contains("Full span · cf32 · 8 MS/s · "));
+	CHECK(tester.gui.ReadText().contains("cf32 · 8 MS/s · "));
 	settings.format = BasebandFormat::Native;
 	tester.recorder.SetSettings(settings);
 	tester.source.recordStreamInfo = {.format = dsp::SampleFormat::Cf32, .sampleRate = 250e3, .decimation = 32,
 		.effectiveBits = 10.5f};
-	CHECK(tester.gui.ReadText().contains("Full span · ci16 · 250 kS/s · "));
+	CHECK(tester.gui.ReadText().contains("ci16 · 250 kS/s · "));
 
 	// The player without a file
 	tester.source.recordStreamInfo.sampleRate = 0;
 	tester.source.sampleRate = 0;
 	text = tester.gui.ReadText();
-	CHECK(text.contains("Full span"));
+	CHECK(!text.contains("ci8"));
 	CHECK(!text.contains("S/s"));
 	CHECK(!text.contains(" left"));
 	settings.capture = modules::BasebandCapture::Slice;
@@ -129,7 +130,7 @@ TEST(BasebandPanelSetsTheSlice)
 		CHECK_EQUAL(recorder.Settings().sliceWidth, modules::kSliceWidths[i]);
 	}
 	CHECK((tester.PickEveryFormat(2) == std::vector{dsp::SampleFormat::Ci16, dsp::SampleFormat::Cf32}));
-	CHECK(tester.gui.ReadText().contains("4 MS/s · cf32 · 32 MB/s"));
+	CHECK(tester.gui.ReadText().contains("8 MS/s · cf32 · 64 MB/s"));
 
 	tester.source.sampleRate = 2e6;
 	tester.gui.Frame();
