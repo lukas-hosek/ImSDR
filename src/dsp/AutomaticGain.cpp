@@ -9,16 +9,35 @@
 namespace dsp
 {
 
-// Noise without any signal shouldn't be amplified without end
-constexpr float kMaxAutomaticGain = 1e5f;
-
-void AutomaticGain::SetRecovery(double seconds)
+AutomaticGain::AutomaticGain(double sampleRate) : _sampleRate(sampleRate)
 {
-	if (seconds == _recovery)
-		return;
-	_recovery = seconds;
-	_decay = seconds > 0 ? static_cast<float>(std::exp(-static_cast<double>(kPieceSamples) / (seconds * _sampleRate)))
-						 : 1;
+	SetDecay(1);
+	SetMaxGain(1e5f);
+}
+
+void AutomaticGain::SetHang(double seconds)
+{
+	assert(seconds >= 0);
+	_hangPieces = static_cast<int>(std::lround(seconds * _sampleRate / static_cast<double>(kPieceSamples)));
+	_holdingPieces = std::min(_holdingPieces, _hangPieces);
+}
+
+void AutomaticGain::SetDecay(double seconds)
+{
+	assert(seconds > 0);
+	_decay = static_cast<float>(std::exp(-static_cast<double>(kPieceSamples) / (seconds * _sampleRate)));
+}
+
+void AutomaticGain::SetMaxGain(float gain)
+{
+	assert(gain > 0);
+	_lowestLevel = kTarget / gain;
+}
+
+void AutomaticGain::SetFixedGain(std::optional<float> gain)
+{
+	assert(!gain || *gain > 0);
+	_fixedGain = gain;
 }
 
 void AutomaticGain::Process(std::span<float> audio, std::span<const float> levels)
@@ -39,13 +58,37 @@ void AutomaticGain::Process(std::span<float> audio, std::span<const float> level
 void AutomaticGain::FinishPiece()
 {
 	const float lastLevel = _level;
-	if (_recovery > 0)
-		_level = std::max({_loudest, _level * _decay, kTarget / kMaxAutomaticGain});
+	float wantedGain = 0;
+	if (_fixedGain)
+	{
+		// So that the automatic gain begins where the fixed one is
+		_level = kTarget / *_fixedGain;
+		_holdingPieces = 0;
+		wantedGain = *_fixedGain;
+	}
+	else
+	{
+		FollowLevel();
+		// The piece before this one comes out next. Where the two meet, the gain has to be low enough for both.
+		wantedGain = kTarget / std::max(lastLevel, _level);
+	}
 	_loudest = 0;
 	_position %= _delayed.size();
-	// The piece before this one comes out next. Where the two meet, the gain has to be low enough for both.
-	const float wantedGain = kTarget / std::max(lastLevel, _level);
 	_gainStep = (wantedGain - _gain) / static_cast<float>(kPieceSamples);
+}
+
+void AutomaticGain::FollowLevel()
+{
+	if (_loudest >= _level)
+	{
+		_level = _loudest;
+		_holdingPieces = _hangPieces;
+	}
+	else if (_holdingPieces > 0)
+		--_holdingPieces;
+	else
+		_level = std::max(_level * _decay, _loudest);
+	_level = std::max(_level, _lowestLevel);
 }
 
 void AutomaticGain::Reset()
@@ -53,8 +96,8 @@ void AutomaticGain::Reset()
 	_delayed = {};
 	_position = 0;
 	_loudest = 0;
-	if (_recovery > 0)
-		_level = 0;
+	_level = 0;
+	_holdingPieces = 0;
 }
 
 } // namespace dsp

@@ -151,6 +151,7 @@ NFM_DE_EMPHASIS = 750e-6
 AGC_TARGET = 0.5
 AGC_PIECE = 48
 AGC_MAX_GAIN = 1e5
+AGC_START_GAIN = 100
 AM_AVERAGE_CUTOFF = 5
 AM_WINDOW = 960
 # The carrier slides to a new level over 5 ms
@@ -160,20 +161,36 @@ AM_LOOP_BANDWIDTH = 30
 AM_SEARCH_BANDWIDTH = 500
 
 
-def automatic_gain(audio, levels, recovery, level=AGC_TARGET / 100):
-	"""recovery: a time constant in seconds, 0 keeps the gain. level: that of the signal before, 0 after a reset"""
-	decay = np.exp(-AGC_PIECE / (recovery * AUDIO_RATE)) if recovery else 1
+def automatic_gain(audio, levels, hang=0.0, decay=1.0, max_gain=AGC_MAX_GAIN, fixed_gain=None, level=AGC_TARGET / 100,
+	change=None):
+	"""hang and decay in seconds, decay as a time constant. max_gain and fixed_gain linear; fixed_gain None for the
+	automatic gain. level: that of the signal before, 0 after a reset. change: (sample, {name: value}), new settings
+	for the pieces that end after that sample"""
+	settings = {"hang": hang, "decay": decay, "max_gain": max_gain, "fixed_gain": fixed_gain}
 	peaks = levels[:len(levels) // AGC_PIECE * AGC_PIECE].reshape(-1, AGC_PIECE).max(axis=1)
 	# 2 ms later
 	delayed = np.concatenate([np.zeros(2 * AGC_PIECE), audio])[:len(audio)]
-	gains = np.full(len(audio), AGC_TARGET / (AGC_TARGET / 100))
+	gains = np.full(len(audio), float(AGC_START_GAIN))
 	gain = gains[0]
+	holding = 0
 	for k, peak in enumerate(peaks):
-		last = level
-		if recovery:
-			level = max(peak, level * decay, AGC_TARGET / AGC_MAX_GAIN)
-		wanted = AGC_TARGET / max(last, level)
 		start = (k + 1) * AGC_PIECE
+		if change is not None and start > change[0]:
+			settings.update(change[1])
+		hang_pieces = round(settings["hang"] * AUDIO_RATE / AGC_PIECE)
+		last = level
+		if settings["fixed_gain"] is not None:
+			level, holding = AGC_TARGET / settings["fixed_gain"], 0
+			wanted = settings["fixed_gain"]
+		else:
+			if peak >= level:
+				level, holding = peak, hang_pieces
+			elif holding:
+				holding -= 1
+			else:
+				level = max(level * np.exp(-AGC_PIECE / (settings["decay"] * AUDIO_RATE)), peak)
+			level = max(level, AGC_TARGET / settings["max_gain"])
+			wanted = AGC_TARGET / max(last, level)
 		ramp = gain + (wanted - gain) / AGC_PIECE * np.arange(AGC_PIECE)
 		gains[start:start + AGC_PIECE] = ramp[:len(gains[start:start + AGC_PIECE])]
 		gain = wanted
@@ -244,15 +261,16 @@ def demodulate_nfm(channel, edge, de_emphasis_on, cut_sub_audio):
 	return (2 * gain if cut_sub_audio else gain) * audio.real
 
 
-def receive_narrow(samples, rate, offset, mode, low, high, recovery=1.0, de_emphasis_on=True, cut_sub_audio=True,
+def receive_narrow(samples, rate, offset, mode, low, high, agc=None, de_emphasis_on=True, cut_sub_audio=True,
 	synchronous=False, pitch=700, blanker=None, notch=None, reduction=None, peak_filter=True):
-	"""A whole radio in one of the modes besides WFM, without its squelch. blanker, notch and reduction are those of
-	the mode's defaults when None."""
+	"""A whole radio in one of the modes besides WFM, without its squelch. agc: the arguments of automatic_gain().
+	blanker, notch and reduction are those of the mode's defaults when None."""
 	ssb = mode in ("usb", "lsb")
 	blanker = mode != "am" if blanker is None else blanker
 	notch = ssb if notch is None else notch
 	reduction = ("Low" if ssb else "Off") if reduction is None else reduction
-	level = 0 if recovery else AGC_TARGET / 100
+	# The radio resets its gain when it starts
+	agc = {**(agc or {}), "level": 0}
 	channel = down_convert(samples, rate, AUDIO_RATE, NARROW_PASSBAND, offset)
 	if mode != "nfm":
 		channel = noise.blank_noise(channel, AUDIO_RATE, blanker)
@@ -261,7 +279,7 @@ def receive_narrow(samples, rate, offset, mode, low, high, recovery=1.0, de_emph
 		return demodulate_nfm(channel, high, de_emphasis_on, cut_sub_audio)
 	if mode == "am":
 		audio, levels = demodulate_am(channel, synchronous)
-		audio = automatic_gain(audio, levels, recovery, level)
+		audio = automatic_gain(audio, levels, **agc)
 		return noise.spectral_filter(audio.astype(complex), AUDIO_RATE, notch).real
 	if mode == "cw":
 		if peak_filter:
@@ -269,4 +287,4 @@ def receive_narrow(samples, rate, offset, mode, low, high, recovery=1.0, de_emph
 		channel = shift(channel, AUDIO_RATE, pitch)
 	else:
 		channel = noise.spectral_filter(channel, AUDIO_RATE, notch, reduction)
-	return automatic_gain(channel.real, np.abs(channel), recovery, level)
+	return automatic_gain(channel.real, np.abs(channel), **agc)

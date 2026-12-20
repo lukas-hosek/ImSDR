@@ -339,13 +339,23 @@ static void DecodeStereo(const Arguments& arguments)
 	});
 }
 
-// The audio in the real part and the level of the signal in the imaginary part
+// The audio in the real part and the level of the signal in the imaginary part. Gains are linear, and a fixed gain of
+// 0 is the automatic one. second_fixed_gain and second_max_gain, if given, take over after the first block.
 static void ControlGain(const Arguments& arguments)
 {
 	dsp::AutomaticGain gain(arguments.Number("rate"));
-	gain.SetRecovery(arguments.Number("recovery"));
+	const auto setFixedGain = [&](const std::string& name)
+	{
+		const float fixedGain = static_cast<float>(arguments.Number(name));
+		gain.SetFixedGain(fixedGain > 0 ? std::optional(fixedGain) : std::nullopt);
+	};
+	gain.SetHang(arguments.Number("hang"));
+	gain.SetDecay(arguments.Number("decay"));
+	gain.SetMaxGain(static_cast<float>(arguments.Number("max_gain")));
+	setFixedGain("fixed_gain");
 	if (arguments.Integer("reset") != 0)
 		gain.Reset();
+	bool isFirst = true;
 	ForEachBlock<Complex>(arguments, [&](std::span<const Complex> samples)
 	{
 		std::vector<float> audio(samples.size());
@@ -354,6 +364,11 @@ static void ControlGain(const Arguments& arguments)
 		std::ranges::transform(samples, levels.begin(), [](Complex sample) { return sample.imag(); });
 		gain.Process(audio, levels);
 		WriteBlock<float>(audio);
+		if (isFirst && arguments.Has("second_fixed_gain"))
+			setFixedGain("second_fixed_gain");
+		if (isFirst && arguments.Has("second_max_gain"))
+			gain.SetMaxGain(static_cast<float>(arguments.Number("second_max_gain")));
+		isFirst = false;
 	});
 }
 

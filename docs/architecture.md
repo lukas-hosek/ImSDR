@@ -316,9 +316,10 @@ The chain decides things after each piece of 5 ms: whether the squelch opens and
 
 `dsp::AutomaticGain` brings every signal to half the full scale. It works on pieces of 1 ms:
 
-- The level is the highest peak of the piece. The gain falls at once to the level of a stronger piece and rises again with a time constant: 1 s when slow, 0.2 s when fast.
+- The level is the highest peak of the piece. The gain falls at once to the level of a stronger piece. It stays there for the hang, counted from the last piece that was at least as strong as the level, and then rises again with a time constant, the decay. Slow has a decay of 1 s, fast 0.2 s, and neither has a hang yet.
+- The gain never rises above the highest gain, 100 dB, so that noise alone isn't brought up without end.
 - The audio is delayed by 2 ms, so the gain has already fallen when a strong signal begins. Between the pieces, the gain changes along a line, so it doesn't click.
-- Off holds the gain that it has. A new chain starts with a gain of 100, 40 dB.
+- Off is a fixed gain of 40 dB instead, reached within one piece. The audio is delayed all the same, and turned on again, the automatic gain starts from the fixed gain's level. A new chain starts with a gain of 100, 40 dB, and falls within the first piece if the highest gain is lower.
 - In AM the level is the carrier, so the modulation doesn't pump the gain. Only while the carrier's average catches up with a stronger signal is it half the detected signal. In SSB and CW it is the signal's magnitude.
 - WFM and NFM have none. Their audio is as loud as the deviation, whatever the signal's strength, so the keys are greyed out there.
 

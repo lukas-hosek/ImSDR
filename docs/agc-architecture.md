@@ -20,13 +20,12 @@ What changes:
 
 ### What happens in each piece, while the AGC is on
 - The piece's peak is at least the held level: the level becomes the peak, so the gain falls at once, and the hang starts again.
-- Otherwise, the peak is at least half the held level (−6 dB): the hang starts again, and the level stays.
 - Otherwise, while the hang lasts, the level stays.
-- After the hang, the level decays with the time constant, `level · exp(−48 / (decay · 48000))` per piece.
+- After the hang, the level decays with the time constant, `level · exp(−48 / (decay · 48000))` per piece, down to the peak of the piece at the lowest.
 - The level never falls below `target / maxGain`, so the gain never rises above the highest gain.
 - `wantedGain = target / max(last level, level)`, as now. The piece before comes out next, and the gain has to suit both.
 
-While the AGC is off, the gain moves to the fixed gain within one piece and stays there. A strong signal can then clip, as the tooltip says. The level and the hang are kept, so a switch back on starts at the fixed gain's level, `target / fixedGain`, and finds the signal's level from there within one piece. Lowering the highest gain below the current gain takes effect in the next piece.
+While the AGC is off, the gain moves to the fixed gain within one piece and stays there. A strong signal can then clip, as the tooltip says. The level becomes the fixed gain's, `target / fixedGain`, so turned on again, the AGC falls at once to a stronger signal and rises with the decay to a weaker one's. Lowering the highest gain below the current gain takes effect in the next piece.
 
 ### What restarts the hang
 The hang should hold the gain through the gaps between words and characters, and not through a real pause. Rule A is the classic one: only a piece at least as strong as the held level restarts the hang. Rule B also counts a piece within 6 dB of the held level.
@@ -40,7 +39,7 @@ A numpy prototype tried both on synthetic SSB speech. Each word had 2 to 4 sylla
 | SSB Slow: hang 500 ms, decay 1 s | 3.8 dB rise, 2.5 dB varies | 1.5 dB, 2.3 dB | 0.6 dB, 1.7 dB |
 | SSB Fast: hang 200 ms, decay 0.2 s | | 19.0 dB, 3.0 dB | 14.8 dB, 2.9 dB |
 
-**Decided: B.** Under rule A the hang runs out within a word whenever a quieter syllable follows the loudest one. A real pause is far weaker than −6 dB, so under B it still ends the hang. The rule goes into the reference and into `architecture.md`.
+**Decided: A.** B was chosen first, but the tests showed that a steady signal after a stronger one keeps restarting its hang, so its gain stays up to 6 dB too low until a pause. A variant of B that fixes this was offered too; the classic rule is simpler, and its pauses are only about 1 dB louder.
 
 ## Settings
 
@@ -112,7 +111,7 @@ A bookmark stores the radio's whole settings, apart from the label, the volume a
 
   It also checks the behaviour directly:
   - the gain holds for the hang after a step down, then rises with the time constant;
-  - a piece within 6 dB restarts the hang;
+  - a slightly weaker signal gets its own gain after the hang;
   - noise alone rises to the highest gain, and no further;
   - a fixed gain multiplies exactly.
 - **Settings:** in `RadioTest`:

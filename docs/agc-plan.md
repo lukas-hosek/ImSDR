@@ -2,10 +2,10 @@
 
 Design: the canvas page "AGC in the radio's settings · proposal" and [agc-architecture.md](agc-architecture.md).
 
-**Progress:** 0 of 5 steps done, working on step 1.
+**Progress:** 1 of 5 steps done, working on step 2.
 
 ## Steps
-- [ ] **1. Hang, decay, highest gain and fixed gain in `dsp::AutomaticGain`.**
+- [x] **1. Hang, decay, highest gain and fixed gain in `dsp::AutomaticGain`.**
   - The reference in `tests/reference/radio.py` comes first, with the hang rule of the architecture file. Then the C++ and `imsdr_dsp_tool automatic_gain`, with the new arguments and a switch of the settings in the middle of the signal.
   - `SetRecovery` becomes `SetDecay`, and `kMaxAutomaticGain` goes away.
   - Until step 2, `RadioChain` maps the speed keys to the new calls: Slow and Fast as before with no hang, and Off as a fixed gain of 40 dB.
@@ -13,11 +13,14 @@ Design: the canvas page "AGC in the radio's settings · proposal" and [agc-archi
 
   *Tests:* `test_radio.py` compares the C++ with the reference: the presets of all modes, a low highest gain, the fixed gain, automatic to fixed and back, and a reset. It also checks:
   - the hang and then the decay after a step down;
-  - that a piece within 6 dB restarts the hang;
+  - that a slightly weaker signal gets its own gain after the hang;
   - that noise rises to the highest gain and no further;
   - that a fixed gain multiplies exactly.
 
   The radio's earlier tests pass, its allocation test included.
+
+  *Done:* the C++ is equal to the reference within 1e-4 of the largest sample in 22 cases: the presets of all three modes, a highest gain of 20 dB, a fixed gain, a switch from automatic to fixed and back, and a highest gain lowered while it runs, each with and without a reset. After a step down by 40 dB, the gain stays for the hang and is e times higher one time constant later, within 5 %. Noise rises exactly to a highest gain of 20 or 100 dB. A fixed gain multiplies within 1e-4. All 156 tests of `test_radio.py`, `test_dsp` and the radio's tests in `test_modules` pass, and the build has no warnings.
+  *Found:* the rule decided for the hang, B, kept a steady signal up to 6 dB below its gain after a stronger one, until a pause. The user chose the classic rule A instead.
 - [ ] **2. Each mode's AGC settings, in the chain and in files.**
   - `AgcSettings` in `AmSettings`, `SsbSettings` and `CwSettings`, with the defaults from the table of presets, and `agc` gone from `ModeSettings`.
   - `kAgcHangs`, `kAgcDecays`, `CurrentAgc`, `AgcSpeedOf` and `SetAgcSpeed`, and the limits in `LimitRadioSettings`.
@@ -62,6 +65,7 @@ Design: the canvas page "AGC in the radio's settings · proposal" and [agc-archi
 ## Deviations from the plan
 | Step | The plan said | Done instead | Why |
 |---|---|---|---|
+| 1 | A piece within 6 dB of the held level restarts the hang (rule B) | Only a piece at least as strong as the level does (rule A) | With B, a steady signal after a stronger one stayed up to 6 dB too low. The user chose A |
 
 ## Checks for the user
 - [ ] SSB on a real signal, Slow and Fast: the noise stays down between words, and nothing pumps

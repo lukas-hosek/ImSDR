@@ -27,20 +27,9 @@ constexpr double kSidebandSquelchHold = 0.5;
 constexpr dsp::NoiseReductionStrength kLowNoiseReduction = {.overSubtraction = 1, .floorDb = -12};
 constexpr dsp::NoiseReductionStrength kHighNoiseReduction = {.overSubtraction = 2, .floorDb = -20};
 
-// Seconds: how fast the automatic gain recovers
-static double GetRecovery(AgcSpeed speed)
-{
-	switch (speed)
-	{
-	case AgcSpeed::Off:
-		break;
-	case AgcSpeed::Slow:
-		return 1;
-	case AgcSpeed::Fast:
-		return 0.2;
-	}
-	return 0;
-}
+// Seconds: how fast the automatic gain rises. Off is a fixed gain of 40 dB.
+static double GetDecay(AgcSpeed speed) { return speed == AgcSpeed::Fast ? 0.2 : 1; }
+constexpr float kFixedGain = 100;
 
 static bool UsesAutomaticGain(RadioMode mode) { return mode != RadioMode::Wfm && mode != RadioMode::Nfm; }
 
@@ -142,7 +131,8 @@ void RadioChain::Apply(const RadioSettings& settings)
 	_squelch.SetThreshold(modeSettings.squelch);
 	const bool isSideband = _mode == RadioMode::Usb || _mode == RadioMode::Lsb || _mode == RadioMode::Cw;
 	_squelch.SetHold(isSideband ? kSidebandSquelchHold : kCarrierSquelchHold);
-	_gain.SetRecovery(GetRecovery(modeSettings.agc));
+	_gain.SetDecay(GetDecay(modeSettings.agc));
+	_gain.SetFixedGain(modeSettings.agc == AgcSpeed::Off ? std::optional(kFixedGain) : std::nullopt);
 	std::optional<size_t> tone;
 	bool isBlankerOn = false;
 	bool isNotchOn = false;

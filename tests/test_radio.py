@@ -293,27 +293,98 @@ def test_radio_receives_the_generated_station(run_dsp, band_file):
 
 # NFM, AM, SSB and CW
 
-@pytest.mark.parametrize("recovery", [0, 0.2, 1])
+def run_automatic_gain(run_dsp, audio, levels, hang=0.0, decay=1.0, max_gain=radio.AGC_MAX_GAIN, fixed_gain=None,
+	reset=0, second=None):
+	"""The C++ automatic gain. second: settings that take over after the first block, of 777 samples"""
+	samples = (audio + 1j * levels).astype(np.complex64)
+	arguments = {f"second_{name}": value or 0 for name, value in (second or {}).items()}
+	return run_dsp("automatic_gain", samples, np.float32, rate=AUDIO_RATE, hang=hang, decay=decay, max_gain=max_gain,
+		fixed_gain=fixed_gain or 0, reset=reset, block=777, **arguments)
+
+
+AGC_CASES = {
+	"am slow": {"decay": 1},
+	"am fast": {"decay": 0.2},
+	"ssb slow": {"hang": 0.5, "decay": 1},
+	"ssb fast": {"hang": 0.2, "decay": 0.2},
+	"cw slow": {"hang": 0.3, "decay": 0.5},
+	"cw fast": {"hang": 0.1, "decay": 0.1},
+	"low highest gain": {"hang": 0.05, "decay": 0.05, "max_gain": 10},
+	"fixed": {"fixed_gain": 1000},
+	"to fixed": {"hang": 0.2, "decay": 0.2, "second": {"fixed_gain": 3}},
+	"from fixed": {"hang": 0.2, "decay": 0.2, "fixed_gain": 3, "second": {"fixed_gain": None}},
+	"highest gain lowered": {"decay": 0.05, "second": {"max_gain": 20}},
+}
+
+
+@pytest.mark.parametrize("case", AGC_CASES.keys())
 @pytest.mark.parametrize("reset", [0, 1])
-def test_automatic_gain_is_like_the_reference(run_dsp, recovery, reset):
+def test_automatic_gain_is_like_the_reference(run_dsp, case, reset):
 	random = np.random.default_rng(2)
 	count = AUDIO_RATE
-	# Weak, then a strong burst, then weak again
-	strength = np.where((np.arange(count) > 10_000) & (np.arange(count) < 12_000), 0.5, 0.002)
-	levels = strength * (1 + 0.5 * random.random(count))
-	audio = levels * random.uniform(-1, 1, count)
-	samples = (audio + 1j * levels).astype(np.complex64)
-	result = run_dsp("automatic_gain", samples, np.float32, rate=AUDIO_RATE, recovery=recovery, reset=reset, block=777)
-	start = 0 if reset and recovery else radio.AGC_TARGET / 100
-	expected = radio.automatic_gain(audio.astype(np.float32), levels.astype(np.float32), recovery, start)
+	# Weak, then a strong burst, then weak again, with a gap in the burst that is shorter than the hang
+	time = np.arange(count)
+	burst = (time > 10_000) & (time < 18_000) & ~((time > 12_000) & (time < 13_000))
+	strength = np.where(burst, 0.5, 0.002)
+	levels = (strength * (1 + 0.5 * random.random(count))).astype(np.float32)
+	audio = (levels * random.uniform(-1, 1, count)).astype(np.float32)
+	settings = dict(AGC_CASES[case])
+	second = settings.pop("second", None)
+	result = run_automatic_gain(run_dsp, audio, levels, reset=reset, second=second, **settings)
+	expected = radio.automatic_gain(audio, levels, **settings, level=0 if reset else radio.AGC_TARGET / 100,
+		change=(777, second) if second else None)
 	assert np.abs(result - expected).max() < 1e-4 * np.abs(expected).max()
-	if recovery:
+	if "fixed_gain" not in settings and not second:
 		# Audio that isn't higher than its level never exceeds the target, not even when the burst begins
 		assert np.abs(result).max() <= radio.AGC_TARGET * 1.0001
-	if recovery and reset:
-		# The weak part before the burst is as loud as the burst
-		before, burst = np.abs(result[5000:10_000]).max(), np.abs(result[10_500:11_500]).max()
-		assert db(before / burst) == pytest.approx(0, abs=1)
+
+
+def constant_gain(run_dsp, strength, **settings):
+	"""The C++ automatic gain on a signal whose audio is its level, so the output is the gain times the level"""
+	levels = np.asarray(strength, np.float32)
+	result = run_automatic_gain(run_dsp, levels, levels, **settings)
+	delayed = np.concatenate([np.zeros(2 * radio.AGC_PIECE, np.float32), levels])[:len(levels)]
+	return result[2 * radio.AGC_PIECE:] / delayed[2 * radio.AGC_PIECE:]
+
+
+def test_automatic_gain_holds_for_the_hang_then_decays(run_dsp):
+	"""After a step down by 40 dB the gain stays for the hang, and then rises with the time constant"""
+	hang, decay = 0.3, 0.5
+	strength = np.where(np.arange(4 * AUDIO_RATE) < AUDIO_RATE, 0.25, 0.0025)
+	gain = constant_gain(run_dsp, strength, hang=hang, decay=decay)
+	step = AUDIO_RATE - 2 * radio.AGC_PIECE
+	loud = radio.AGC_TARGET / 0.25
+	assert gain[step + round((hang - 0.01) * AUDIO_RATE)] == pytest.approx(loud, rel=1e-4)
+	assert gain[step + round((hang + decay + 0.01) * AUDIO_RATE)] == pytest.approx(loud * np.e, rel=0.05)
+	# Then it reaches the gain of the weak signal, and stays there
+	assert gain[-1] == pytest.approx(radio.AGC_TARGET / 0.0025, rel=1e-4)
+
+
+@pytest.mark.parametrize("hang", [0, 0.2])
+def test_a_slightly_weaker_signal_gets_its_gain_after_the_hang(run_dsp, hang):
+	"""4 dB weaker for 1.5 s: the gain stays for the hang, and then rises to that of the weaker signal"""
+	strength = np.where(np.arange(2 * AUDIO_RATE) < AUDIO_RATE // 2, 0.25, 0.25 * 10 ** (-4 / 20))
+	gain = constant_gain(run_dsp, strength, hang=hang, decay=0.1)
+	loud, quiet = radio.AGC_TARGET / 0.25, radio.AGC_TARGET / strength[-1]
+	step = AUDIO_RATE // 2 - 2 * radio.AGC_PIECE
+	assert gain[step + round((hang - 0.01) * AUDIO_RATE)] == pytest.approx(loud, rel=1e-4 if hang else 0.2)
+	assert gain[-1] == pytest.approx(quiet, rel=1e-4)
+
+
+def test_noise_rises_only_to_the_highest_gain(run_dsp):
+	strength = np.full(AUDIO_RATE, 1e-6)
+	for max_gain in (10, 1e5):
+		gain = constant_gain(run_dsp, strength, decay=0.05, max_gain=max_gain)
+		assert gain.max() <= max_gain * 1.0001
+		assert gain[-1] == pytest.approx(max_gain, rel=1e-4)
+
+
+def test_a_fixed_gain_multiplies_exactly(run_dsp):
+	random = np.random.default_rng(3)
+	strength = random.uniform(1e-4, 0.5, AUDIO_RATE)
+	gain = constant_gain(run_dsp, strength, fixed_gain=31.6)
+	# After the first piece, in which it moves from the gain at the start
+	assert np.abs(gain[radio.AGC_PIECE:] / 31.6 - 1).max() < 1e-4
 
 
 def am_signal(rate, seconds, offset=0, modulation=0.5, tone_frequency=1000, carrier_to_noise=None, phase=1.0):
@@ -422,10 +493,11 @@ def test_narrow_modes_are_like_the_reference(run_dsp, case):
 	common = next(iter(settings.values()), {}).get("common", {})
 	defaults = {"Nfm": (-6250, 6250), "Am": (-4500, 4500), "Usb": (300, 2700), "Lsb": (-2700, -300), "Cw": (-250, 250)}
 	low, high = defaults[mode]
-	agc = common.get("agc", "Slow")
+	agc = {"Off": {"fixed_gain": radio.AGC_START_GAIN}, "Slow": {"decay": 1}, "Fast": {"decay": 0.2}}[
+		common.get("agc", "Slow")]
 	options = next(iter(settings.values()), {})
 	expected = radio.receive_narrow(samples, band.SAMPLE_RATE, signal.offset, mode.lower(), low, high,
-		recovery={"Off": 0, "Slow": 1, "Fast": 0.2}[agc], de_emphasis_on=options.get("deEmphasis", True),
+		agc=agc, de_emphasis_on=options.get("deEmphasis", True),
 		cut_sub_audio=options.get("cutSubAudio", True), synchronous=options.get("detector") == "Sync",
 		pitch=options.get("pitch", 700), blanker=options.get("noiseBlanker"), notch=options.get("autoNotch"),
 		reduction=options.get("noiseReduction"), peak_filter=options.get("peakFilter", True))
