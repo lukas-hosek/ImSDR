@@ -34,7 +34,7 @@ struct FftConstants
 	uint32_t firstSample;
 	uint32_t hop;
 	uint32_t ringMask;
-	uint32_t length;
+	uint32_t sampleCount;
 	float windowStep;
 	uint32_t padding;
 };
@@ -122,17 +122,18 @@ void SpectrumAnalyzer::CreateTables()
 
 void SpectrumAnalyzer::SetRange(const SpectrumRange& range)
 {
-	MarkGap();
 	if (range.sampleRate != _range.sampleRate)
 	{
+		// Bins of another width can't be added up
+		MarkNewRun();
 		const double interval = std::round(range.sampleRate / _settings.lineRate);
 		_lineInterval = static_cast<uint64_t>(std::max(interval, 1.0));
 		// At a low sample rate, lines can be closer than a quarter of a transform. Each needs a transform of its own.
 		_hop = static_cast<uint32_t>(std::min<uint64_t>(_size / kHopsPerTransform, _lineInterval));
 		_lineEnd = _end + _lineInterval;
-		_summedTransforms = 0;
-		_shortStretch.reset();
 	}
+	else
+		MarkGap();
 	_range = range;
 }
 
@@ -144,6 +145,14 @@ void SpectrumAnalyzer::MarkGap()
 		_shortStretch = {.firstSample = _stretchBegin, .length = static_cast<uint32_t>(length), .range = _range};
 	_stretchBegin = _end;
 	_nextTransform = _end;
+}
+
+void SpectrumAnalyzer::MarkNewRun()
+{
+	MarkGap();
+	// What is left of the last run would be the first line of this one, though the source may have stopped long ago
+	_shortStretch.reset();
+	_summedTransforms = 0;
 }
 
 size_t SpectrumAnalyzer::TakeableSamples(size_t offered)
@@ -193,7 +202,8 @@ void SpectrumAnalyzer::Submit()
 		_lineEnd += _lineInterval;
 	const bool hasTransforms = _nextTransform + _size <= _end;
 	std::optional<Stretch> shortStretch = std::exchange(_shortStretch, std::nullopt);
-	// Whole transforms are better, unless they are from before a retune
+	// A line has transforms of one range and one length. Whole ones replace a short one, and those of a new range
+	// replace all from before. A short one after a gap without a retune adds nothing, as the sum has its range already.
 	if (hasTransforms || (shortStretch && _summedTransforms > 0 && _summedRange == shortStretch->range))
 		shortStretch.reset();
 	const bool hasLine = isLineEnd && (hasTransforms || shortStretch || _summedTransforms > 0);
@@ -258,7 +268,7 @@ void SpectrumAnalyzer::RecordTransforms(
 			.firstSample = static_cast<uint32_t>(firstSample % kRingSamples),
 			.hop = _hop,
 			.ringMask = static_cast<uint32_t>(kRingSamples - 1),
-			.length = length,
+			.sampleCount = length,
 			.windowStep = static_cast<float>(_size) / static_cast<float>(length),
 		};
 		pass.pipeline->Run(commands, constants, count * (_size / pass.radix));

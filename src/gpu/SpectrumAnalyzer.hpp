@@ -60,6 +60,8 @@ public:
 	[[nodiscard]] size_t Process(std::span<const std::complex<float>> samples, const SpectrumRange& range);
 	// The next samples don't follow on from the last ones. No transform will contain both.
 	void MarkGap();
+	// The next samples are of a new run, which may begin long after the last one. No line will contain any from before.
+	void MarkNewRun();
 	// False if no line is ready. Lines come in order.
 	[[nodiscard]] bool ReadLine(SpectrumLine& line);
 

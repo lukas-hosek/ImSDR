@@ -26,10 +26,10 @@ layout(push_constant) uniform Constants
 	Window window;
 	uint size;
 	uint transformedLength; // the product of the radices of all passes before this one
-	uint firstSample;       // where in the ring the first transform begins
-	uint hop;               // from the beginning of one transform to the next
+	uint firstSample; // where in the ring the first transform begins
+	uint hop; // from the beginning of one transform to the next
 	uint ringMask;
-	uint length;      // the samples of one transform. If they are fewer than size, zeros follow.
+	uint sampleCount; // of one transform. If they are fewer than size, zeros follow.
 	float windowStep; // from one sample to the next, so that the window always ends with the last one
 };
 
@@ -72,7 +72,7 @@ void main()
 		if (kIsFirstPass)
 		{
 			values[i] = vec2(0.0);
-			if (index < length)
+			if (index < sampleCount)
 				values[i] = source.values[(firstSample + transform * hop + index) & ringMask] * WindowAt(index);
 		}
 		else

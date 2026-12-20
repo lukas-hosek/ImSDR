@@ -161,12 +161,14 @@ TEST(NoTransformReachesOverAnInterruption)
 	tester.Settle();
 }
 
+// For transforms longer than a block
+constexpr int kLongScale = 8;
+static_assert(kLongScale * kSize > kBlockSamples);
+
 TEST(FollowsADragWhoseBlocksAreTooShortForATransform)
 {
 	LiveSpectrumTester tester;
-	constexpr int kScale = 8;
-	static_assert(kScale * kSize > kBlockSamples);
-	tester.spectrum.SetSettings({.transform = {.size = kScale * kSize, .lineRate = 100}, .averagedLines = 1});
+	tester.spectrum.SetSettings({.transform = {.size = kLongScale * kSize, .lineRate = 100}, .averagedLines = 1});
 	tester.Begin();
 	constexpr int kBlocks = 9;
 	for (int block = 0; block < kBlocks; ++block)
@@ -175,7 +177,7 @@ TEST(FollowsADragWhoseBlocksAreTooShortForATransform)
 	// A line has two blocks. The last one isn't over, and the one before ended together with the last line.
 	CHECK_EQUAL(tester.spectrum.Waterfall().Version(), 4u);
 	CHECK_EQUAL(tester.spectrum.Trace().range.centerFrequency, 100e6 + 1000 * (kBlocks - 3));
-	CHECK_NEAR(tester.spectrum.Trace().power[kScale * (kSize / 2 + 100)], 1, 1e-5);
+	CHECK_NEAR(tester.spectrum.Trace().power[kLongScale * (kSize / 2 + 100)], 1, 1e-5);
 	tester.End(dsp::RunEnd::Stopped);
 	tester.Settle();
 	CHECK(tester.IsPoolIdle());
@@ -186,7 +188,7 @@ TEST(GoesOnWithTheNextRun)
 	LiveSpectrumTester tester;
 	for (int run = 0; run < 3; ++run)
 	{
-		// In the second run, this ends a line that began in the first one
+		// In the second run, this ends a line that began in the first one, but has only the samples of this one
 		tester.Begin();
 		tester.Publish(100);
 		tester.Settle();
@@ -199,6 +201,28 @@ TEST(GoesOnWithTheNextRun)
 		CHECK(tester.IsPoolIdle());
 	}
 	CHECK_EQUAL(tester.spectrum.Waterfall().Version(), 4u);
+}
+
+TEST(TheTailOfARunIsNotTheFirstLineOfTheNext)
+{
+	LiveSpectrumTester tester;
+	tester.spectrum.SetSettings({.transform = {.size = kLongScale * kSize, .lineRate = 100}, .averagedLines = 1});
+	// Too short for a transform, and stopped in the middle of a line
+	tester.Begin();
+	tester.Publish(100);
+	tester.End(dsp::RunEnd::Stopped);
+	tester.Settle();
+	// The first line ends with its first block, before there is a transform
+	tester.Begin();
+	for (int block = 0; block < 3; ++block)
+		tester.Publish(-50, 0, {.centerFrequency = 200e6});
+	tester.Settle();
+	CHECK_EQUAL(tester.spectrum.Waterfall().Version(), 1u);
+	CHECK_EQUAL(tester.spectrum.Trace().range.centerFrequency, 200e6);
+	CHECK_NEAR(tester.spectrum.Trace().power[kLongScale * (kSize / 2 - 50)], 1, 1e-5);
+	tester.End(dsp::RunEnd::Stopped);
+	tester.Settle();
+	CHECK(tester.IsPoolIdle());
 }
 
 TEST(NewSettingsInTheMiddleOfARun)

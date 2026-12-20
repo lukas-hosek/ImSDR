@@ -15,19 +15,14 @@ def noise(count, seed=1):
 	return (random.normal(size=count) + 1j * random.normal(size=count)).astype(np.complex64) / 4
 
 
-def run(run_gpu, samples, size, window="blackman_harris", rate=RATE, line_rate=25, block=40_000):
-	"""The lines of the GPU and those of numpy"""
-	expected = spectrum.lines(samples.astype(complex), size, window, rate, line_rate)
+def run(run_gpu, samples, size, window="blackman_harris", rate=RATE, line_rate=25, block=40_000, retune=False):
+	"""The lines of the GPU and those of numpy. With retune, every block is a stretch with a frequency of its own."""
+	if retune:
+		expected = spectrum.lines_of_short_stretches(samples.astype(complex), block, size, window, rate, line_rate)
+	else:
+		expected = spectrum.lines(samples.astype(complex), size, window, rate, line_rate)
 	result = run_gpu("spectrum", samples, np.float32, size=size, window=list(spectrum.WINDOWS).index(window),
-		rate=rate, line_rate=line_rate, block=block, retune=0, count=len(expected))
-	return result.reshape(-1, size), expected
-
-
-def run_short_stretches(run_gpu, samples, stretch, size, window="blackman_harris", rate=RATE, line_rate=25):
-	"""The same, with a retune after every stretch"""
-	expected = spectrum.lines_of_short_stretches(samples.astype(complex), stretch, size, window, rate, line_rate)
-	result = run_gpu("spectrum", samples, np.float32, size=size, window=list(spectrum.WINDOWS).index(window),
-		rate=rate, line_rate=line_rate, block=stretch, retune=1, count=len(expected))
+		rate=rate, line_rate=line_rate, block=block, retune=int(retune), count=len(expected))
 	return result.reshape(-1, size), expected
 
 
@@ -74,14 +69,14 @@ def test_longer_than_the_ring(run_gpu):
 	(49_152, 65_536), (1025, 262_144), (200_001, 262_144)])
 def test_short_stretches(run_gpu, stretch, size):
 	"""While the SDR is retuned all the time, there are never enough samples for a whole transform"""
-	result, expected = run_short_stretches(run_gpu, noise(1_000_000), stretch, size)
+	result, expected = run(run_gpu, noise(1_000_000), size, block=stretch, retune=True)
 	assert len(expected) >= 4
 	assert_equal(result, expected, SHORT_STRETCH_TOLERANCE)
 
 
 @pytest.mark.parametrize("window", spectrum.WINDOWS)
 def test_window_of_a_short_stretch(run_gpu, window):
-	assert_equal(*run_short_stretches(run_gpu, noise(200_000), 2000, 2048, window), SHORT_STRETCH_TOLERANCE)
+	assert_equal(*run(run_gpu, noise(200_000), 2048, window, block=2000, retune=True), SHORT_STRETCH_TOLERANCE)
 
 
 def test_level_and_dynamic_range_of_a_short_stretch(run_gpu):
@@ -89,7 +84,7 @@ def test_level_and_dynamic_range_of_a_short_stretch(run_gpu):
 	size = 16_384
 	stretch = 12_288
 	tone = np.exp(2j * np.pi * 1234 / size * np.arange(160_000)).astype(np.complex64)
-	result, _ = run_short_stretches(run_gpu, tone, stretch, size)
+	result, _ = run(run_gpu, tone, size, block=stretch, retune=True)
 	level = 10 * np.log10(result[-1] + 1e-30)
 	peak = size // 2 + 1234
 	assert level.argmax() == peak

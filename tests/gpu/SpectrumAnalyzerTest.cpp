@@ -187,6 +187,20 @@ TEST(AShortStretchAddsNothingToWholeTransforms)
 	CHECK_NEAR(SpectrumTester::PowerAt(tester.lines[0], -300), 1, 1e-5);
 }
 
+TEST(AShortStretchAfterARetuneReplacesWholeTransforms)
+{
+	SpectrumTester tester(kLongSize);
+	tester.Feed(6000, -300, kLow);
+	tester.Feed(kShortStretch, 500, kHigh);
+	constexpr SpectrumRange kThird{.centerFrequency = 300e6, .sampleRate = kRate};
+	tester.Feed(kLineSamples - 6000 - kShortStretch, 0, kThird);
+	tester.WaitForLines(1);
+	CHECK_EQUAL(tester.lines.size(), 1u);
+	CHECK(tester.lines[0].range == kHigh);
+	CHECK_NEAR(SpectrumTester::PowerAt(tester.lines[0], 500), 1, 1e-5);
+	CHECK(SpectrumTester::PowerBeside(tester.lines[0], 500, 6) < 1e-7);
+}
+
 TEST(AStretchOfAFewSamplesGivesNoLine)
 {
 	SpectrumTester tester(kLongSize);
@@ -201,13 +215,32 @@ TEST(AShortStretchIsForgottenAtANewSampleRate)
 {
 	SpectrumTester tester(kLongSize);
 	tester.Feed(kShortStretch, 100, kLow);
+	// Until the first line's end at the new rate, too few for anything that could replace the old stretch
 	constexpr SpectrumRange kFast{.centerFrequency = 100e6, .sampleRate = 2 * kRate};
-	tester.Feed(1, 100, kFast);
-	tester.analyzer.MarkGap();
-	tester.Feed(2 * kLineSamples - 1, -300, kFast);
+	for (size_t fed = 0; fed <= 2 * kLineSamples; fed += SpectrumAnalyzer::kMinSize - 1)
+	{
+		tester.Feed(SpectrumAnalyzer::kMinSize - 1, 100, kFast);
+		tester.analyzer.MarkGap();
+	}
+	tester.Feed(4 * kLineSamples, -300, kFast);
+	tester.WaitForLines(2);
+	CHECK_EQUAL(tester.lines.size(), 2u);
+	CHECK(tester.lines[0].range == kFast);
+	CHECK(SpectrumTester::PowerBeside(tester.lines[0], -300) < kNothing);
+}
+
+TEST(NothingFromBeforeANewRunGoesIntoALine)
+{
+	SpectrumTester tester(kLongSize);
+	// Whole transforms of one range and a short stretch of another, in a line that isn't over yet
+	tester.Feed(6000, 100, kLow);
+	tester.Feed(kShortStretch, 500, kHigh);
+	tester.analyzer.MarkNewRun();
+	// Its first line ends before there is a transform
+	tester.Feed(2 * kLineSamples, -300, kLow);
 	tester.WaitForLines(1);
 	CHECK_EQUAL(tester.lines.size(), 1u);
-	CHECK(tester.lines[0].range == kFast);
+	CHECK(tester.lines[0].range == kLow);
 	CHECK(SpectrumTester::PowerBeside(tester.lines[0], -300) < kNothing);
 }
 

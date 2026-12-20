@@ -135,7 +135,7 @@ bool LiveSpectrum::ReadStream()
 		return false;
 	case dsp::StreamItem::Kind::Started:
 		_sampleRate = item.stream.sampleRate;
-		_analyzer->MarkGap();
+		_analyzer->MarkNewRun();
 		_nextSample = 0;
 		_isWaitingForRun = false;
 		break;
