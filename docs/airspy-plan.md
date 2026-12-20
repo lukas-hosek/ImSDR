@@ -2,7 +2,7 @@
 
 How ImSDR gets its second SDR, on the branch `airspy`. The design of its window is on the [proposals canvas](https://claude.ai/artifact/6Me72T1nmmD5wjehy396kS). This file has the order of the work, the checks, the progress, and where the work deviated from the plan. It is deleted when everything is done.
 
-**Progress:** 4 of 5 steps done. Next step: 5.
+**Progress:** all 5 steps done. What is left are the [checks for the user](#checks-for-the-user).
 
 ## Decisions
 
@@ -32,12 +32,15 @@ How ImSDR gets its second SDR, on the branch `airspy`. The design of its window 
   *Measured:* images below −78 dB up to 0.475 of the rate on both sides. For a span of 10 MHz, the conversion takes 3.2 % of a core and the level 0.2 %.
 - [x] **3. The source, `sources/airspy/`.** Settings, session, source, the calls to libairspy, a fake device for the tests, and `imsdr_airspy_tool`. What it shares with `imsdr_hackrf_tool` moves into one place, and waits until the source is running.
   *Check:* the new tests, both sanitizers, no allocation in the receiving thread, and the real Airspy: both rates, with and without packing, while retuning, with decimation. FM stations appear at their true frequencies, the right way round, with no mirror images.
-  *Measured:* 60 s at 10 MS/s and 20 s at 2.5 MS/s, each with and without packing, 20 s with 10 retunes a second at both rates, and decimation by 4 and 16. Nothing lost, the first samples after 137 to 160 ms, stopped within 23 ms. FM stations are at the same, true frequencies with three different centres and at both rates. No image above the noise, which is at about −80 dB, in the inner 95 % of the span. Both sanitizers pass the tests. The tool itself can't run at 10 MS/s with the thread sanitizer, because the conversion is then too slow for a realtime thread and the system kills it.
+  *Measured:* 60 s at 10 MS/s and 20 s at 2.5 MS/s, each with and without packing, 20 s with 10 retunes a second at both rates, and decimation by 4 and 16. Nothing lost, the first samples after 137 to 160 ms, stopped within 23 ms. FM stations are at the same, true frequencies with three different centres and at both rates. No signal has an image on the other side of the centre above the noise, which is at about −80 dB. Both sanitizers pass the tests. The tool itself can't run at 10 MS/s with the thread sanitizer, because the conversion is then too slow for a realtime thread and the system kills it.
+  *Found in step 5:* at 10 MS/s, stations up to 1 MHz below the span appear folded into its lowest 1 MHz, 7 to 44 dB weaker. The device does that before its samples reach the PC, so no software can remove it. The upper edge and the span at 2.5 MS/s are clean.
 - [x] **4. Two additions to imgui-bevel's `Form`.** Keys at the right end of a row, for Auto, and a key row that moves left when its keys don't fit, for the gain mode in the narrowest sidebar.
   *Check:* tests with `ImGuiTester`, and all existing panel and UI tests.
   *Measured:* the keys end exactly at the right end of the row, at scales from 1 to 2, and the rows with and without keys are equally tall. The windows of the HackRF, the radio and the recorder look as before, also in the narrowest sidebar.
-- [ ] **5. The window.** `AirspyPanel` as on the canvas, `RegisterAirspy()`, and the Airspy in the source picker between the HackRF and the player.
+- [x] **5. The window.** `AirspyPanel` as on the canvas, `RegisterAirspy()`, and the Airspy in the source picker between the HackRF and the player.
   *Check:* the new tests, then the app with the real Airspy: FM stations in stereo with RDS, at both rates and in all gain modes, every control except the Bias-T, locking, a full-span recording and its playback. The window compared with the plates.
+  *Measured:* RDS with the station's name at both rates and in all three gain modes, and stereo at both rates, on 95.7 MHz. Stereo with RDS also on 93.7, 94.6, 98.7 and 99.7 MHz; 92.6 and 96.6 MHz broadcast in mono. Every control but the Bias-T does what it says, also while it receives. During a recording, Rate, Decimate, USB packing, PPM and Reset are greyed out. 11 s of the full span at 10 MS/s are valid SigMF and play back with RDS. Nothing was lost, also while the HackRF was looked for at the same time, and Vulkan's validation had nothing to say. The rows are where the plates have them, also in the narrowest sidebar.
+  *Found:* at the default level of 14, the strong stations here overload the receiver. The noise floor is then 20 to 25 dB higher, with a ripple every 100 kHz, and the ADC meter reaches its last part. At level 11 that is gone.
 
 ## Deviations from the plan
 
@@ -52,6 +55,9 @@ How ImSDR gets its second SDR, on the branch `airspy`. The design of its window 
 | 3 | `HackRfSettings` and the player don't change | `LimitDecimation()`, `NearestSampleRate()` and `SdrCalls`, which makes only the calls for what has changed, are now shared | The Airspy needs the same |
 | 3 | `FakeHackRf` stays as it is | It and `FakeAirspy` are built on a common `FakeSdr` | Most of it was the same. It was unchanged during step 1, which it had to check |
 | 4 | A key row moves left when its keys don't fit | Only when they are more than 4 px too wide | The Decimate row is 2 px too wide in the narrowest sidebar. It would be out of line with the rows around it by that much, and nobody sees 2 px in the window's padding |
+| 5 | The gain mode is a `SegmentedControl` | A `KeyGroup` in a `Form::KeyRow`, which looks the same | It tells which key is under the mouse, for the tooltips, and every other choice in the panels is made like that |
+| 5 | The Airspy's popover on its own | The rows Serial, PPM and Reset are now `SdrDeviceRows` in `modules/panels/`, and the HackRF uses them too | They are the same for both. `HackRfPanelTest` passes without a change |
+| 5 | The box of USB packing always says "on" | It says "on" or "off" | As all other boxes in the app do |
 
 ## Checks for the user
 

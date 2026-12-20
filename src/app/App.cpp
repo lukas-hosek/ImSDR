@@ -6,6 +6,7 @@
 #include "io/TextFile.hpp"
 #include "modules/demods/radio/RadioPanel.hpp"
 #include "modules/recorder/BasebandPanel.hpp"
+#include "modules/sources/airspy/AirspyPanel.hpp"
 #include "modules/sources/hackrf/HackRfPanel.hpp"
 #include "modules/sources/player/PlayerPanel.hpp"
 #include "platform/Folders.hpp"
@@ -34,6 +35,7 @@ static ModuleKinds RegisterModules()
 {
 	ModuleKinds modules;
 	RegisterHackRf(modules.registry, modules.panels);
+	RegisterAirspy(modules.registry, modules.panels);
 	RegisterPlayer(modules.registry, modules.panels);
 	RegisterRadio(modules.registry, modules.panels);
 	RegisterBasebandRecorder(modules.panels);

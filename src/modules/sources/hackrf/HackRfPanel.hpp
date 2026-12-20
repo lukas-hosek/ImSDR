@@ -8,12 +8,11 @@
 #include "modules/panels/DecimationKeys.hpp"
 #include "modules/panels/PanelRegistry.hpp"
 #include "modules/panels/RailIcons.hpp"
+#include "modules/panels/SdrDeviceRows.hpp"
 #include "modules/sources/hackrf/HackRfSource.hpp"
 
 #include <imgui_bevel/ComboBox.hpp>
 #include <imgui_bevel/KeyGroup.hpp>
-#include <imgui_bevel/NumberField.hpp>
-#include <imgui_bevel/PushButton.hpp>
 #include <imgui_bevel/StopSlider.hpp>
 #include <vector>
 
@@ -49,8 +48,7 @@ private:
 	bevel::ComboBox _filterList{"filter"};
 	std::vector<bevel::ComboOption> _filterOptions; // the automatic one first
 	DecimationKeys _decimationKeys{kHackRfMaxDecimation};
-	bevel::NumberField _ppmField{"ppm"};
-	bevel::PushButton _resetButton{"Reset"};
+	SdrDeviceRows _deviceRows{"HackRF"};
 };
 
 void RegisterHackRf(ModuleRegistry& modules, PanelRegistry& panels);

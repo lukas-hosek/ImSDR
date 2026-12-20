@@ -6,7 +6,7 @@ A software-defined radio receiver for Linux, written in C++23 with [Dear ImGui](
 
 ## Features
 
-- **Sources:** the HackRF with all its settings, also through an up- or down-converter. Or baseband recordings in the [SigMF](https://sigmf.org) format, with a bar to scrub through them
+- **Sources:** the HackRF and the Airspy R2 with all their settings, also through an up- or down-converter. Or baseband recordings in the [SigMF](https://sigmf.org) format, with a bar to scrub through them
 - **Spectrum and waterfall**, calculated and drawn by the GPU
 - **Radios:** WFM in stereo with the station name and radio text from RDS, NFM, AM, USB, LSB and CW. They have a squelch, tone squelch (CTCSS), automatic gain, a noise blanker, an automatic notch, noise reduction and a peak filter for CW. Several can receive at once, anywhere in the span
 - **Recording:** the audio of each radio as WAV, if you like only while its squelch is open. And the baseband as SigMF: the whole span, or a slice cut out of it
@@ -70,7 +70,7 @@ If you cloned without the submodules, fetch them with `git submodule update --in
 ./build/imsdr
 ```
 
-1. Pick a source in the list in the top bar: the HackRF, or "Baseband player…" to open a recording. The path of a recording as an argument works too: `./build/imsdr recording.sigmf-meta`
+1. Pick a source in the list in the top bar: the HackRF, the Airspy R2, or "Baseband player…" to open a recording. The path of a recording as an argument works too: `./build/imsdr recording.sigmf-meta`
 2. Press the Play key on the left of it
 3. Tune with the two dials in the top bar. The left one is the centre of what the SDR receives, the right one is the radio's frequency. Turn the mouse wheel over a digit, or click to type a frequency
 4. Choose the radio's mode, such as WFM or USB, in its window on the left. The cog beside its name has more settings
@@ -85,7 +85,7 @@ In the spectrum and the waterfall:
 
 Recordings go to `~/ImSDR/Recordings`, unless you pick another folder. While the baseband is recorded, the tuning and the sample rate of the SDR are locked.
 
-If the HackRF isn't found although it is plugged in, your user may not be allowed to use it: `sudo usermod -aG plugdev $USER`, then log in again.
+If the HackRF or the Airspy isn't found although it is plugged in, your user may not be allowed to use it: `sudo usermod -aG plugdev $USER`, then log in again.
 
 `--vulkan-validation` checks every Vulkan call and reports mistakes in the terminal. It needs `vulkan-validationlayers`.
 

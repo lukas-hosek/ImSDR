@@ -16,7 +16,7 @@ WINDOW_SIZE = (1440, 900)
 
 PLAY = (22, 21)
 SOURCE_LIST = (158, 21)
-SOURCE_ROWS = {"hackrf": 46, "player": 62}
+SOURCE_ROWS = {"hackrf": 46, "player": 78} # the Airspy between them isn't used
 CONVERTER = (535, 21)
 BOOKMARK_ADD = (1358, 21)
 BOOKMARK_LIST = (1383, 21)

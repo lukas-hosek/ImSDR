@@ -9,16 +9,12 @@
 
 #include <algorithm>
 #include <format>
-#include <imgui.h>
 #include <imgui_bevel/Form.hpp>
 #include <imgui_bevel/GreyedOut.hpp>
 #include <imgui_bevel/Paragraph.hpp>
 
 namespace modules
 {
-
-// At 1x scale, above and below the rule in the window, on top of the form's spacing
-constexpr float kBodyRuleMargin = 3.0f;
 
 constexpr const char* kAutomaticFilter = "Auto · ¾ of rate";
 
@@ -50,7 +46,7 @@ void HackRfPanel::DrawBody()
 	DrawSwitches(settings);
 	_correctionKeys.Render(settings.corrections);
 	_adcMeter.Render(_source.AdcLevel());
-	bevel::Form::Rule(kBodyRuleMargin);
+	bevel::Form::Rule(kPanelRuleMargin);
 	DrawSampleRate(settings);
 	DrawFilter(settings);
 	_decimationKeys.Render(settings.decimation, IsLocked());
@@ -120,21 +116,12 @@ void HackRfPanel::DrawSettings()
 {
 	HackRfSettings settings = _source.Settings();
 	bevel::Form::Section("DEVICE");
-	bevel::Form::TextRow("Serial", ShortSerialText(_source.SerialNumber()).c_str(), kSettingsControlColumn);
+	SdrDeviceRows::RenderSerial(_source.SerialNumber());
 	// The HackRF changes to an external clock by itself
 	bevel::Form::TextRow("Clock", _source.Report().hasExternalClock ? "CLKIN" : "Internal", kSettingsControlColumn);
-	bevel::Form::Row("PPM", kSettingsControlColumn);
-	{
-		const bevel::GreyedOut greyedOut(IsLocked());
-		_ppmField.Render(settings.ppm, -kHackRfMaxPpm, kHackRfMaxPpm);
-	}
-	bevel::Form::Rule(kSettingsRuleMargin);
-
-	const std::string firmware(_source.Report().firmware.View());
-	if (bevel::Form::ButtonRow(firmware.empty() ? "" : ("fw " + firmware).c_str(), _resetButton, IsLocked()))
+	_deviceRows.RenderPpm(settings.ppm, kHackRfMaxPpm, IsLocked());
+	if (_deviceRows.RenderFooter(_source.Report().firmware.View(), IsLocked()))
 		settings = {};
-	if (ImGui::IsItemHovered())
-		bevel::Tooltip("All settings of this HackRF back to their defaults");
 	if (settings != _source.Settings())
 		_source.SetSettings(settings);
 }

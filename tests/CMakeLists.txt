@@ -40,9 +40,9 @@ imsdr_add_test(modules
 		support/AllocationCounter.cpp
 	LIBRARIES imsdr_modules imsdr_airspy imsdr_hackrf imsdr_player imsdr_radio imsdr_recorder)
 imsdr_add_test(panels
-	SOURCES modules/BasebandPanelTest.cpp modules/HackRfPanelTest.cpp modules/PlayerPanelTest.cpp
-		modules/RadioPanelTest.cpp modules/RecordingTextTest.cpp
-	LIBRARIES imsdr_hackrf_panel imsdr_player_panel imsdr_radio_panel imsdr_recorder_panel)
+	SOURCES modules/AirspyPanelTest.cpp modules/BasebandPanelTest.cpp modules/HackRfPanelTest.cpp
+		modules/PlayerPanelTest.cpp modules/RadioPanelTest.cpp modules/RecordingTextTest.cpp
+	LIBRARIES imsdr_airspy_panel imsdr_hackrf_panel imsdr_player_panel imsdr_radio_panel imsdr_recorder_panel)
 imsdr_add_test(engine
 	SOURCES engine/BookmarkStoreTest.cpp engine/BookmarksTest.cpp engine/DemodulatorsTest.cpp
 		engine/ReceiverStateTest.cpp engine/ReceiverTest.cpp

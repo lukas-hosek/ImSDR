@@ -29,7 +29,8 @@ public:
 // from the window's edge: its border and padding, and then the width of the labels on the plates.
 constexpr float kPanelControlColumn = 11.0f + 84.0f;
 constexpr float kSettingsControlColumn = 14.0f + 110.0f;
-// Above and below a rule in the settings popover, on top of the form's spacing
+// Above and below a rule, on top of the form's spacing
+constexpr float kPanelRuleMargin = 3.0f;
 constexpr float kSettingsRuleMargin = 4.0f;
 
 } // namespace modules

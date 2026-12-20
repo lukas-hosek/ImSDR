@@ -47,7 +47,7 @@ Some receivers have only one analog-to-digital converter. It samples the tuner's
 
 - Multiplying by 1, i, −1, −i, ... shifts the spectrum by a quarter of the rate. This puts the centre at 0 Hz, and the signal comes out upright.
 - A half-band filter then removes the other half of the spectrum, which is the mirror image, and every second sample is left out. After the shift every sample is either real or imaginary. So Q is only delayed, and I needs all of the filter's arithmetic.
-- The inner 95% of the span is free of images, by 78 dB or more. Towards the edges the filter ends, and there they appear.
+- The conversion leaves no images in the inner 95% of the span: they are 78 dB down or more. Towards the edges the filter ends, and there they appear. What the converter itself has folded into the span before, no filter can remove.
 - A carrier at the full scale of the converter has the amplitude 1.0. I and Q of other signals can go beyond the range, where they are limited.
 
 I and Q come from the same converter, so there is no imbalance between them, and no DC spike at the centre.
@@ -111,6 +111,7 @@ Main thread: UI, spectrum FFT, drawing
 - PPM says how much too fast the HackRF's clock runs. Both the frequency and the sample rate are corrected for it.
 - The control calls of libhackrf and libairspy block, and are forbidden inside their callbacks. That is why they have a thread of their own.
 - **The Airspy R2** has a 12-bit converter for real samples, which libairspy delivers as int16. Its own conversion to IQ leaves images of up to −28 dB near the edges of the span, so ImSDR does that itself, see [Real samples](#real-samples).
+  - At 10 MS/s the lowest 1 MHz of the span isn't reliable. The tuner's filter lets signals through that lie just below the span, and the converter folds them in at its edge: one that is 0.1 MHz outside appears 0.1 MHz inside, only 7 dB weaker. At 0.5 MHz it is 19 dB, and at 1 MHz nothing is left. The upper edge is clean, and so is the whole span at 2.5 MS/s.
   - The first transfer of each run is thrown away. The tuner needs up to 5 ms before there is a signal, and with USB packing, half a millisecond of garbage may come before that.
   - libairspy hands over its transfers through a queue of 8, which are 39 ms at 10 MS/s with USB packing. If that is ever full, it says how many samples were lost. The sample count goes on by as many, so everyone sees a gap of the true length. What gets lost before, in the device or on USB, it can't tell.
   - USB packing sends 12 bits per sample instead of 16: 30 MB/s instead of 40 at 10 MS/s. The samples are the same. A device that refuses it is used without it.
