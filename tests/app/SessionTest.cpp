@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "app/Session.hpp"
 #include "engine/Receiver.hpp"
+#include "io/TextFile.hpp"
 #include "modules/demods/radio/RadioModule.hpp"
 #include "modules/sources/hackrf/HackRfSource.hpp"
 #include "modules/sources/player/PlayerSource.hpp"
@@ -39,6 +40,11 @@ TEST(SessionComesBackFromItsFile)
 	CHECK(file.Save(saved).has_value());
 	// Over the last one
 	CHECK(file.Save(saved).has_value());
+	// Indented for people, also the parts that are kept as text
+	const std::expected<std::string, std::string> text = io::ReadTextFile(file.Path(), "It");
+	CHECK(text.has_value());
+	CHECK(text->starts_with("{\n    \"version\": 1,\n    \"window\": {\n        \"width\""));
+	CHECK(text->contains("\"view\": {\n        \"theme\": \"Bone\"\n    },"));
 	const std::expected<Session, std::string> loaded = file.Load();
 	CHECK(loaded.has_value());
 	CHECK_EQUAL(loaded->window.width, 1246.7533f);

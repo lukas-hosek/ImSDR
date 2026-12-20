@@ -129,7 +129,7 @@ TEST(DamagedBookmarksDoNotTakeTheOthersWithThem)
 	CHECK_EQUAL(Names(store.Signals()), "a c");
 	CHECK_EQUAL(store.Signals()[0].band.center, 99'999'999'999);
 	CHECK_EQUAL(store.Signals()[0].band.lowEdge, -99'999'999'999);
-	CHECK_EQUAL(store.Signals()[1].state, R"({"width": [1, 2]})");
+	CHECK_EQUAL(store.Signals()[1].state, R"({"width":[1,2]})");
 	CHECK_EQUAL(Names(store.Places("x")), "d e");
 	CHECK_EQUAL(store.Places("x")[0].position, 0);
 	CHECK_EQUAL(store.Places("x")[1].position, 1);

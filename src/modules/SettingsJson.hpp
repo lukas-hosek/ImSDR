@@ -4,6 +4,7 @@
 
 #include "base/Paths.hpp"
 
+#include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <string>
@@ -48,6 +49,7 @@ namespace modules
 struct SettingsJsonOptions : glz::opts
 {
 	bool escape_control_characters = true;
+	uint8_t indentation_width = 4;
 };
 
 template <class Settings>
@@ -59,6 +61,13 @@ std::string SettingsToJson(const Settings& settings)
 	return json;
 }
 
+// For a file that people read and edit. Settings that hold the JSON of others as text are indented only as a whole.
+template <class Settings>
+std::string SettingsToFileJson(const Settings& settings)
+{
+	return glz::prettify_json<SettingsJsonOptions{}>(SettingsToJson(settings)) + '\n';
+}
+
 // What is missing in the JSON gets its default value, and what is unknown is ignored
 template <class Settings>
 std::expected<Settings, std::string> SettingsFromJson(std::string_view json)
@@ -68,6 +77,16 @@ std::expected<Settings, std::string> SettingsFromJson(std::string_view json)
 	if (const glz::error_ctx error = glz::read<kOptions>(settings, json))
 		return std::unexpected(glz::format_error(error, json));
 	return settings;
+}
+
+// The JSON of others that settings hold as text comes back without the file's indentation
+template <class Settings>
+std::expected<Settings, std::string> SettingsFromFileJson(std::string json)
+{
+	// Minifying doesn't check the structure: it would make one number of [1 2]
+	if (!glz::validate_json(json))
+		json = glz::minify_json(json);
+	return SettingsFromJson<Settings>(json);
 }
 
 } // namespace modules

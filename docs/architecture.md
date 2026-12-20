@@ -420,7 +420,7 @@ Each bookmark is parsed on its own, as in the session. One that can't be read is
 
 ## Files on disk
 
-- App state: `$XDG_CONFIG_HOME/imsdr/`, by default `~/.config/imsdr/`, which `platform::ConfigFolder()` knows. `session.json` and `bookmarks.json` are replaced through a second file (`io::ReplaceOwnFile()`), so they are never half written
+- App state: `$XDG_CONFIG_HOME/imsdr/`, by default `~/.config/imsdr/`, which `platform::ConfigFolder()` knows. `session.json` and `bookmarks.json` are replaced through a second file (`io::ReplaceOwnFile()`), so they are never half written. They are indented by 4 spaces, for people to read and edit with ImSDR closed: `modules::SettingsToFileJson()` indents the whole document, also the embedded states, and `SettingsFromFileJson()` minifies them again when reading
 - Default recording folder: `~/ImSDR/Recordings`, made when the first recording begins. `platform::DefaultRecordingFolder()` has it, with the home folder that SDL gives
 - `cmake --install` puts the binary in `bin/`, the launcher's entry `data/imsdr.desktop` in `share/applications/` and the icon `data/imsdr.svg` in `share/icons/hicolor/scalable/apps/`. The entry finds the window by its class, `imsdr`, the app id that `platform::Window` gives SDL.
 - The window's own icon is drawn by `platform::RenderAppIcon` from the same strokes as the SVG, so no image library is needed; a test keeps the two the same. X11 gets it at 64 px, which the window manager scales, Wayland at 16 to 128 px to choose from.

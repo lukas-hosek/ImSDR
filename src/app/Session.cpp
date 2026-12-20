@@ -26,7 +26,7 @@ std::expected<Session, std::string> SessionFile::Load() const
 		return Session();
 	const auto parse = [](const std::string& json)
 	{
-		return modules::SettingsFromJson<SavedSession>(json).transform_error([](const std::string& reason)
+		return modules::SettingsFromFileJson<SavedSession>(json).transform_error([](const std::string& reason)
 		{
 			return "The session file is damaged: " + reason;
 		});
@@ -40,7 +40,7 @@ std::expected<Session, std::string> SessionFile::Load() const
 std::expected<void, std::string> SessionFile::Save(const Session& session) const
 {
 	const SavedSession saved = {.window = session.window, .view = {session.view}, .receiver = {session.receiver}};
-	return io::ReplaceOwnFile(_path, modules::SettingsToJson(saved));
+	return io::ReplaceOwnFile(_path, modules::SettingsToFileJson(saved));
 }
 
 } // namespace app

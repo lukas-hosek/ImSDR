@@ -64,7 +64,7 @@ std::vector<std::string> BookmarkStore::Load()
 	if (!std::filesystem::exists(_path, error) && !error)
 		return {};
 	const std::expected<SavedBookmarks, std::string> saved =
-		io::ReadTextFile(_path, "The file with the bookmarks").and_then(modules::SettingsFromJson<SavedBookmarks>);
+		io::ReadTextFile(_path, "The file with the bookmarks").and_then(modules::SettingsFromFileJson<SavedBookmarks>);
 	if (!saved)
 		return {std::format("The bookmarks can't be read: {}", saved.error())};
 
@@ -131,7 +131,7 @@ void BookmarkStore::Save()
 			savedPlaces.bookmarks.push_back({modules::SettingsToJson(place)});
 		saved.places.push_back({modules::SettingsToJson(savedPlaces)});
 	}
-	const std::expected<void, std::string> result = io::ReplaceOwnFile(_path, modules::SettingsToJson(saved));
+	const std::expected<void, std::string> result = io::ReplaceOwnFile(_path, modules::SettingsToFileJson(saved));
 	_saveError = result ? std::string() : result.error();
 }
 
