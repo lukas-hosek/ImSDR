@@ -27,7 +27,7 @@ On Ubuntu 24.04 or Linux Mint 22, this installs everything needed to build:
 sudo apt install \
     build-essential cmake git pkg-config \
     libvulkan-dev glslc \
-    libdbus-1-dev libhackrf-dev \
+    libdbus-1-dev libhackrf-dev libairspy-dev \
     libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libxtst-dev \
     libwayland-dev libxkbcommon-dev libegl-dev libdecor-0-dev \
     libpipewire-0.3-dev libpulse-dev libasound2-dev
@@ -39,6 +39,7 @@ sudo apt install \
 | `libvulkan-dev`, `glslc` | Drawing and signal processing on the GPU |
 | `libdbus-1-dev` | File dialogs, and raised priorities for the threads that process samples |
 | `libhackrf-dev` | Receiving with the HackRF |
+| `libairspy-dev` | Receiving with the Airspy R2 |
 | `libx11-dev` to `libxtst-dev` | SDL3 on X11 |
 | `libwayland-dev`, `libxkbcommon-dev`, `libegl-dev`, `libdecor-0-dev` | SDL3 on Wayland |
 | `libpipewire-0.3-dev`, `libpulse-dev`, `libasound2-dev` | SDL3 audio output |

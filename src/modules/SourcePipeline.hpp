@@ -82,5 +82,7 @@ private:
 
 // How precise the samples of a format are before any decimation, in bits
 float EffectiveBits(dsp::SampleFormat format);
+// The front-end can only divide the rate by powers of two
+int LimitDecimation(int wanted, int highest);
 
 } // namespace modules

@@ -25,7 +25,7 @@ Status: the app plays SigMF recordings, with a transport bar to scrub through th
 - SDL3 is built from the submodule, but takes the X11, Wayland and audio headers from the system. Without any audio `-dev` package it still builds, with no usable audio device
 - Glaze for JSON. Its version is pinned, because new major versions may drop GCC 13. Include it only in .cpp files, as it compiles slowly. Read with `error_on_unknown_keys = false`
 - Our own SIMD code and our own compute shader FFT, not a library. Minimum CPU: AVX2 + FMA
-- libhackrf (system package, which uses the system's libusb) for the HackRF
+- libhackrf and libairspy (system packages, which use the system's libusb) for the HackRF and the Airspy R2
 - imgui-bevel for every UI control (see below)
 
 ## Build and run
@@ -43,7 +43,7 @@ Status: the app plays SigMF recordings, with a transport bar to scrub through th
 - `src/third-party/`: dependencies. Prefer a git submodule, pinned to a release tag, over a system package
   - Submodules: `imgui` (v1.93.1), `SDL` (release-3.4.22), `glaze` (v9.1.0). After a clone: `git submodule update --init`
   - imgui-bevel is the exception, a git subtree (see below)
-  - libhackrf and libusb come from the system. Don't vendor them
+  - libhackrf, libairspy and libusb come from the system. Don't vendor them
 - `docs/`: design documents
 - `data/`: what is installed beside the binary: the launcher's `.desktop` entry and the app icon as SVG
 
@@ -59,7 +59,7 @@ Status: the app plays SigMF recordings, with a transport bar to scrub through th
 - `tests/CMakeLists.txt` has one C++ test program per library in `src/`, and `panels` for all modules' panels, written with `TEST` and `CHECK` from `tests/support/Test.hpp`. `test_<library> <text>` runs only the tests whose names contain the text
 - DSP routines have no scalar C++ version. Their reference is a Python/numpy implementation in `tests/`, which the tests compare with the C++ output. `imsdr_dsp_tool` runs one routine over a file for them (`tests/tools/DspTool.cpp`, fixture `run_dsp`). The references are in `tests/reference/`
 - `imsdr_gpu_tool` and `run_gpu` do the same for the GPU's compute shaders. Every such test runs on the real GPU and on `llvmpipe`, with Vulkan's validation on. The preset `thread` leaves them out
-- `build/tests/imsdr_hackrf_tool <seconds>` receives with the real HackRF and reports every lost sample. `tests/support/FakeHackRf.hpp` stands in for it in the tests
+- `build/tests/imsdr_hackrf_tool <seconds>` and `imsdr_airspy_tool <seconds>` receive with the real device and report every lost sample. `tests/support/FakeHackRf.hpp` and `FakeAirspy.hpp` stand in for them in the tests
 - `imsdr_record_tool` records a known signal through a `RecordingWriter`, or what the player plays with the baseband recorder. `tests/test_recording.py` kills it in the middle and fills its disk, a tmpfs of 1 MB in a user namespace that needs no root, and checks that the files can still be read. It also checks the recorder's copies byte by byte, its slices against the spectrum of the original, and their metadata against the SigMF schema with the `sigmf` package. With `IMSDR_LARGE_TESTS=1` it also writes an RF64 file of 4.4 GB
 - `tests/support/AllocationCounter.hpp` counts the allocations of a thread. Use it to check that a processing thread doesn't allocate while it works
 - `tests/support/ImGuiTester.hpp` runs ImGui without a window, for tests that click, drag and type. It finds the controls along a line, reads the text and tells the colour at a point. imgui-bevel has no tests of its own, so its controls are tested here too
@@ -82,7 +82,7 @@ src/
   io/           SigMF reading and writing, WAV (later FLAC)
   modules/      interfaces and shared classes: IModule, IIqSource, IDemodulator, ITunable, IRecordable, module registry, processing thread
     panels/     IModulePanel, the panel registry, and rows and texts that several panels have
-    sources/    sdr/ (what every SDR needs), hackrf/, player/ (the player is a source but not an SDR)
+    sources/    sdr/ (what every SDR needs), hackrf/, airspy/, player/ (the player is a source but not an SDR)
     demods/     radio/ (later lrpt/, hrpt/, lrit/)
     recorder/
   engine/       Receiver: active source, demodulators, converter, span rules, bookmarks

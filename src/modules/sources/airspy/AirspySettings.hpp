@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+#pragma once
+
+#include <array>
+#include <string_view>
+
+namespace modules
+{
+
+// Who divides the gain between the tuner's three stages
+enum class AirspyGainMode
+{
+	Sensitive, // a preset for weak signals: as much as possible in front
+	Linear, // a preset for strong signals nearby: as much as possible behind the filters
+	Manual
+};
+
+// Of the tuner's stages, in its own steps, which aren't dB
+struct AirspyGains
+{
+	int lna = 0;
+	int mixer = 0;
+	int vga = 0;
+
+	bool operator==(const AirspyGains&) const = default;
+};
+
+struct AirspySettings
+{
+	int version = 1;
+	AirspyGainMode gainMode = AirspyGainMode::Sensitive;
+	int gainLevel = 14; // of both presets
+	AirspyGains manualGains = {.lna = 14, .mixer = 9, .vga = 6};
+	// Only in the manual mode: the tuner sets this stage by itself
+	bool isLnaAutomatic = false;
+	bool isMixerAutomatic = false;
+	bool biasTee = false; // puts 4.5 V on the antenna port
+
+	// These interrupt the samples or change what they mean, so they can't change while the source is locked
+	double sampleRate = 10'000'000; // of the span, before the decimation
+	int decimation = 1;
+	bool usbPacking = true; // the same samples with a quarter less traffic
+	double ppm = 0; // how much too fast the device's clock runs
+
+	bool operator==(const AirspySettings&) const = default;
+};
+
+constexpr int kAirspyMaxGainLevel = 21;
+constexpr AirspyGains kAirspyMaxGains = {.lna = 14, .mixer = 15, .vga = 15};
+constexpr int kAirspyMaxDecimation = 16;
+constexpr double kAirspyMaxPpm = 100;
+
+constexpr std::array<double, 2> kAirspySampleRates = {10e6, 2.5e6};
+
+std::string_view NameOf(AirspyGainMode mode); // "Sensitive"
+// Those that the stages get, also in a preset
+AirspyGains AirspyGainsOf(const AirspySettings& settings);
+// The manual mode begins with the gains that the preset had
+void SetAirspyGainMode(AirspySettings& settings, AirspyGainMode mode);
+// With every value at one of those that the hardware has
+AirspySettings LimitAirspySettings(AirspySettings settings);
+
+} // namespace modules

@@ -4,7 +4,7 @@ The engineering side of the ImSDR design. It began with the notes on the [design
 
 ## Modules
 
-- **IQ sources**: HackRF and the baseband player first; RTL-SDR and Airspy later. Exactly one is active, and its settings fill the SDR window.
+- **IQ sources**: HackRF, Airspy R2 and the baseband player; RTL-SDR and other Airspys later. Exactly one is active, and its settings fill the SDR window.
 - **Demodulators**: zero or more instances, added and removed at runtime. Radio first (WFM, NFM, AM, USB, LSB, CW); LRPT, HRPT and LRIT/HRIT later. Each provides a window body, a settings popover, its band for the spectrum, a summary line and its row in the status bar's tooltip.
 - **Baseband recorder**: records the full span, or a slice that is tuned like a demodulator.
 
@@ -19,7 +19,7 @@ Nothing outside a source sees anything but these two streams.
 | | DSP stream | Record stream |
 |---|---|---|
 | Format | Always cf32, ±1.0 = ADC full scale | Native type, or cf32 |
-| Content | Converted, decimated, and corrected as the user chose | Decimation off: the hardware bytes as received. Decimation on: the same buffer as the DSP stream |
+| Content | Converted, decimated, and corrected as the user chose | Decimation off: the hardware bytes as received, or the IQ that was made of [real samples](#real-samples). Decimation on: the same buffer as the DSP stream |
 | Used by | FFT and waterfall, demodulators, slice recording | Full-span recording |
 
 A **run** lasts from one start of the source to its end. Sample rate, decimation and format are fixed within a run; changing one ends the run and begins another.
@@ -78,17 +78,18 @@ Every independent consumer of samples has its own thread and its own queue. A sl
 
 ```
 USB thread --+-- raw --------------> recorder -> disk buffer -> disk thread
-(copy only)  +-> front-end --+-----> recorder (slice or decimated)
+             +-> front-end --+-----> recorder (slice or decimated)
                              +-----> radio 1 -> audio queue -> SDL audio
                              +-----> AHRPT (later) -> own decode/write threads
                              +-----> spectrum (skips if late)
-HackRF control thread: tuning, gain, loss counter
+Device control thread, one per kind of SDR: tuning, gain, loss counter
 Main thread: UI, spectrum FFT, drawing
 ```
 
 | Thread | Work | Priority |
 |---|---|---|
 | USB (libhackrf's own) | Copies the transfer into a block and queues it, nothing else | Realtime |
+| USB (libairspy's own) | The same, but makes IQ of the real samples on the way. libairspy takes them from USB in another thread, which has normal priority and more buffers of its own | Realtime |
 | Player, instead of the USB thread | Reads the file, and delivers the blocks at the rate at which they were received | Raised |
 | Envelope, for a file being played | Reads short pieces spread over the whole file once, for the level along it in the transport bar | Normal |
 | Front-end | Conversion, level, DC block, decimation, IQ balancer; publishes the DSP stream | Raised |
@@ -102,13 +103,20 @@ Main thread: UI, spectrum FFT, drawing
 1. **Never wait for a consumer.** A push to a full queue fails at once and only that consumer misses the block.
 2. **Each consumer brings its own memory.** Adding one adds its blocks to the pool, so a stuck one can't use up the blocks the others need.
 3. **No locks, allocation or file access** in the USB, front-end and demodulator threads.
-4. **Priorities are a bonus.** If the system refuses them, everything still runs with less margin. Only the USB thread is realtime, because the system kills a realtime thread that runs too long without sleeping. On Linux the `rtkit` service grants them, so `platform/` asks it over D-Bus, on a thread that nobody waits for when quitting.
+4. **Priorities are a bonus.** If the system refuses them, everything still runs with less margin. Only the USB thread is realtime, because the system kills the whole program if a realtime thread runs for 200 ms without sleeping. The conversion for the Airspy R2 takes 5 % of a core at 10 MS/s, but with the thread sanitizer it is too slow for that rate: such a build gets killed at once, so use it at 2.5 MS/s. On Linux the `rtkit` service grants them, so `platform/` asks it over D-Bus, on a thread that nobody waits for when quitting.
 
-- A full-span recording without decimation takes its blocks straight from the USB thread, so it doesn't depend on any DSP. Slice and decimated recordings need the front-end, because its output is what they record.
+- A full-span recording without decimation takes its blocks straight from the USB thread, so it doesn't depend on any DSP but the Airspy's conversion to IQ. Slice and decimated recordings need the front-end, because its output is what they record.
 - The HackRF begins to sample before the first USB transfer is ready, so at high rates there is always a gap in that transfer. It is thrown away and its gaps aren't counted.
 - The HackRF switches to an external clock by itself when there is one. This can be shown, but not chosen.
 - PPM says how much too fast the HackRF's clock runs. Both the frequency and the sample rate are corrected for it.
-- libhackrf's control calls block, and are forbidden inside its callback. That is why they have a thread of their own.
+- The control calls of libhackrf and libairspy block, and are forbidden inside their callbacks. That is why they have a thread of their own.
+- **The Airspy R2** has a 12-bit converter for real samples, which libairspy delivers as int16. Its own conversion to IQ leaves images of up to −28 dB near the edges of the span, so ImSDR does that itself, see [Real samples](#real-samples).
+  - The first transfer of each run is thrown away. The tuner needs up to 5 ms before there is a signal, and with USB packing, half a millisecond of garbage may come before that.
+  - libairspy hands over its transfers through a queue of 8, which are 39 ms at 10 MS/s with USB packing. If that is ever full, it says how many samples were lost. The sample count goes on by as many, so everyone sees a gap of the true length. What gets lost before, in the device or on USB, it can't tell.
+  - USB packing sends 12 bits per sample instead of 16: 30 MB/s instead of 40 at 10 MS/s. The samples are the same. A device that refuses it is used without it.
+  - The two gain presets are tables of libairspy, which ImSDR has copied, so that the manual mode can begin with the values of a preset.
+  - The Bias-T would stay on, so it is switched off whenever receiving ends.
+  - PPM corrects only its frequency, because it has no sample rates in between.
 - A heavy decoder may use more threads internally. Demodulated symbols are small, so it can buffer many seconds of them.
 - The spectrum FFT runs on the main thread for now. Its code knows nothing about frames, so that it can move to its own thread later.
 
@@ -233,7 +241,7 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 
 | Event | Behaviour |
 |---|---|
-| HackRF unplugged | Receiving stops and Play greys out. After replugging, Play works again but receiving doesn't restart by itself |
+| SDR unplugged | Receiving stops and Play greys out. After replugging, Play works again but receiving doesn't restart by itself |
 | No device at startup | The source picker starts on the baseband player |
 | Dropped samples | Status bar readouts turn amber, see "Status bar" |
 | Disk full | Recording stops and REC is released. The key stays amber until it is pressed again, and the summary says so |
@@ -243,10 +251,10 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 ## Status bar
 
 - **Buffer**: the fullest queue or disk buffer, not counting the spectrum.
-- **Dropped**: how many times the HackRF, a demodulator or the recorder lost samples. It counts gaps, not samples, because the HackRF's firmware reports only how many gaps there were and the longest one. This needs USB API 1.06 or newer. Blocks skipped by the spectrum don't count.
-- A gap counts only where it happened. Samples lost in the raw queue in front of the front-end are missing for every radio, but count once, for the HackRF.
+- **Dropped**: how many times the HackRF, a demodulator or the recorder lost samples. It counts gaps, not samples, because the HackRF's firmware reports only how many gaps there were and the longest one. This needs USB API 1.06 or newer. Of the Airspy only those are known that libairspy's queue had no room for. Blocks skipped by the spectrum don't count.
+- A gap counts only where it happened. Samples lost in the raw queue in front of the front-end are missing for every radio, but count once, for the SDR.
 - Once a gap was counted, both readouts are amber until the source starts again.
-- While either is hovered, a tooltip breaks both down per module (plate P on the canvas): how full its queue is, and its gaps as "1 gap, 210 ms" or "2 gaps, longest 1.6 ms", the only length that the HackRF tells. A row's percentage and meter are amber while its queue is full, its gaps once it has any. The HackRF's row shows the raw queue in front of the front-end, with the gaps of the hardware counted in. Below a rule, in muted text, the spectrum's queue and how many blocks it skipped.
+- While either is hovered, a tooltip breaks both down per module (plate P on the canvas): how full its queue is, and its gaps as "1 gap, 210 ms" or "2 gaps, longest 1.6 ms", the only length that the HackRF tells. A row's percentage and meter are amber while its queue is full, its gaps once it has any. The SDR's row shows the raw queue in front of the front-end, with the gaps of the hardware counted in. Below a rule, in muted text, the spectrum's queue and how many blocks it skipped.
 - Each thread keeps its own atomic counters and the UI only reads them.
 - **CPU**: what all threads of ImSDR together need, in percent of one core, as in `top`. So it can be over 100 %.
 - The text at the left end describes the source's hardware or file. If the source can't start or has stopped by itself, the reason takes its place.

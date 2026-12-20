@@ -33,12 +33,12 @@ imsdr_add_test(io
 	SOURCES io/DiskSpaceTest.cpp io/RecordingFileTest.cpp io/SigMfReaderTest.cpp io/TextFileTest.cpp
 	LIBRARIES imsdr_io)
 imsdr_add_test(modules
-	SOURCES modules/BasebandRecorderTest.cpp modules/FileEnvelopeTest.cpp modules/FrontEndProcessorTest.cpp
-		modules/HackRfSourceTest.cpp modules/PlayerSourceTest.cpp modules/ProcessingThreadStressTest.cpp
+	SOURCES modules/AirspySourceTest.cpp modules/BasebandRecorderTest.cpp modules/FileEnvelopeTest.cpp
+		modules/FrontEndProcessorTest.cpp modules/HackRfSourceTest.cpp modules/PlayerSourceTest.cpp modules/ProcessingThreadStressTest.cpp
 		modules/ProcessingThreadTest.cpp modules/RadioTest.cpp modules/RecordingSwitchTest.cpp
 		modules/RecordingWriterTest.cpp modules/SourcePipelineTest.cpp
 		support/AllocationCounter.cpp
-	LIBRARIES imsdr_modules imsdr_hackrf imsdr_player imsdr_radio imsdr_recorder)
+	LIBRARIES imsdr_modules imsdr_airspy imsdr_hackrf imsdr_player imsdr_radio imsdr_recorder)
 imsdr_add_test(panels
 	SOURCES modules/BasebandPanelTest.cpp modules/HackRfPanelTest.cpp modules/PlayerPanelTest.cpp
 		modules/RadioPanelTest.cpp modules/RecordingTextTest.cpp
@@ -107,7 +107,10 @@ add_executable(imsdr_benchmark tools/Benchmark.cpp)
 target_link_libraries(imsdr_benchmark PRIVATE imsdr_dsp imsdr_radio)
 imsdr_set_compile_options(imsdr_benchmark)
 
-# Receives with the HackRF that is plugged in. Not a test: it needs the hardware
+# Receive with the SDR that is plugged in. They aren't tests, as they need the hardware
 add_executable(imsdr_hackrf_tool tools/HackRfTool.cpp)
-target_link_libraries(imsdr_hackrf_tool PRIVATE imsdr_hackrf imsdr_platform)
+target_link_libraries(imsdr_hackrf_tool PRIVATE imsdr_test_support imsdr_hackrf imsdr_platform)
 imsdr_set_compile_options(imsdr_hackrf_tool)
+add_executable(imsdr_airspy_tool tools/AirspyTool.cpp)
+target_link_libraries(imsdr_airspy_tool PRIVATE imsdr_test_support imsdr_airspy imsdr_platform)
+imsdr_set_compile_options(imsdr_airspy_tool)

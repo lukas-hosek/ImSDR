@@ -64,8 +64,8 @@ void RealToIqConverter::Process(std::span<const int16_t> input, int16_t* output)
 	const size_t outputCount = input.size() / 2;
 	for (size_t i = 0; i < outputCount; i += base::Float8::kSize)
 	{
-		// Every result is at the place of an odd sample. The filter's middle coefficient takes that as it is, and all others
-		// that aren't zero are at the places of even ones.
+		// Every result is at the place of an odd sample. The filter's middle coefficient takes that as it is, and all
+		// others that aren't zero are at the places of even ones.
 		const float* const middle = &_even[i + coefficientCount];
 		base::Float8 real;
 		for (size_t k = 0; k < coefficientCount; ++k)

@@ -16,7 +16,7 @@ The built-in correction has no switch of its own (`libairspyhf` 1.8.1):
 - `airspyhf_set_lib_dsp(device, 0)` turns off the IQ correction, the IF shift and the fine tuning together. The hardware tunes only in steps of 1 kHz, so with our algorithm, or with none, the source has to do the rest of the tuning itself.
 - The IF shift moves the LO 5 kHz away from the wanted frequency, so that the DC spike isn't on it. It is worked out when a frequency is set, so the source has to tune again after switching.
 
-The Airspy R2 and Mini, and the RTL-SDR with the R820T tuner, should need no balancer: one ADC samples a real IF, and I and Q are made digitally. To be confirmed when they are added. `CorrectionKeys` then needs a way to leave out that key.
+The Airspy R2 needs no balancer: one ADC samples a real IF, and I and Q are made digitally. Measured, no image rises above the noise in the inner 95% of its span. The Airspy Mini and the RTL-SDR with the R820T tuner should need none either, to be confirmed when they are added.
 
 ## Start and end of a transmission
 

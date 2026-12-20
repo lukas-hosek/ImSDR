@@ -1,0 +1,403 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+#include "dsp/RealToIqConverter.hpp"
+#include "modules/sources/airspy/AirspyLibrary.hpp"
+#include "modules/sources/airspy/AirspySource.hpp"
+#include "support/AllocationCounter.hpp"
+#include "support/FakeAirspy.hpp"
+#include "support/StreamCollector.hpp"
+#include "support/Test.hpp"
+#include "support/TestContext.hpp"
+#include "support/UpdateUntil.hpp"
+
+#include <cmath>
+#include <functional>
+#include <iterator>
+
+// Only what differs from the HackRF: HackRfSourceTest covers what all SDRs share
+
+using namespace std::chrono_literals;
+using dsp::RunEnd;
+using modules::AirspyGainMode;
+using modules::AirspySettings;
+using modules::AirspySource;
+using modules::IqStreamKind;
+using modules::SourceState;
+using test::AirspyDesk;
+using test::StreamCollector;
+
+static const std::string kAirspySerial = "744c60c821534d4f";
+constexpr int kAirspyBlockSamples = test::FakeAirspyDevice::kTransferSamples / 2;
+
+static void UpdateUntil(AirspySource& source, const std::function<bool()>& isDone)
+{
+	CHECK(test::UpdateUntil(source, isDone));
+}
+
+static void UpdateUntil(AirspySource& source, SourceState state)
+{
+	UpdateUntil(source, [&source, state] { return source.GetStatus().state == state; });
+}
+
+static void CloseAndWait(AirspySource& source)
+{
+	source.Close();
+	UpdateUntil(source, [&source] { return source.IsClosed(); });
+}
+
+// An Airspy that is plugged in, and the thread that works with it
+struct AirspyTester
+{
+	// Until the source has looked at its device, so that this doesn't get into the calls of a test
+	void Settle(AirspySource& source)
+	{
+		UpdateUntil(source, [&source] { return !source.Report().firmware.IsEmpty(); });
+		desk.TakeCalls();
+	}
+
+	void Change(AirspySource& source, const std::function<void(AirspySettings&)>& edit,
+		const std::vector<std::string>& calls)
+	{
+		AirspySettings settings = source.Settings();
+		edit(settings);
+		source.SetSettings(settings);
+		std::vector<std::string> made;
+		UpdateUntil(source, [&]
+		{
+			std::ranges::copy(desk.TakeCalls(), std::back_inserter(made));
+			return made.size() >= calls.size();
+		});
+		CHECK(made == calls);
+	}
+
+	AirspyDesk desk{{kAirspySerial}};
+	modules::AirspyControl control{std::make_unique<test::FakeAirspyLibrary>(desk), 20ms};
+};
+
+// The device has no signal yet in its first transfer, so that is thrown away
+constexpr int kFirstTransfer = 1;
+
+// The IQ samples that have to come out, if these transfers arrive one after the other
+static std::vector<std::byte> ConvertTransfers(int first, int count)
+{
+	dsp::RealToIqConverter converter(test::FakeAirspyDevice::kTransferSamples);
+	std::vector<int16_t> components(static_cast<size_t>(count) * test::FakeAirspyDevice::kTransferSamples);
+	for (int i = 0; i < count; ++i)
+	{
+		const std::vector<int16_t> samples = test::FakeAirspyDevice::Transfer(first + i);
+		converter.Process(samples, &components[static_cast<size_t>(i) * samples.size()]);
+	}
+	const std::span<const std::byte> bytes = std::as_bytes(std::span(components));
+	return {bytes.begin(), bytes.end()};
+}
+
+TEST(AirspyProviderListsItsDevices)
+{
+	AirspyDesk desk({kAirspySerial});
+	modules::AirspyProvider provider(std::make_unique<test::FakeAirspyLibrary>(desk));
+	const std::vector<modules::SourceDevice> devices = provider.Devices();
+	CHECK_EQUAL(devices.size(), 1u);
+	CHECK_EQUAL(devices[0].id, kAirspySerial);
+	CHECK_EQUAL(devices[0].label, "Airspy R2 · 4d4f");
+	CHECK_EQUAL(provider.Name(), "Airspy R2");
+	test::TestContext app;
+	CHECK_EQUAL(provider.Create(app.context, kAirspySerial)->TypeId(), "airspy");
+}
+
+TEST(AirspyDeliversIq)
+{
+	AirspyTester tester;
+	tester.desk.countAllocations = test::AllocationCount;
+	AirspySource source(tester.control, kAirspySerial);
+	tester.Settle(source);
+	CHECK_EQUAL(source.GetStatus().device.View(), "Airspy R2 · fw 1.0.0-rc10-6");
+
+	StreamCollector record(source.RecordStream());
+	source.Start();
+	UpdateUntil(source, SourceState::Running);
+	CHECK(tester.desk.TakeCalls() == std::vector<std::string>({"open " + kAirspySerial, "rate 10000000", "packing on",
+		"frequency 100000000", "auto-lna off", "auto-mixer off", "lna 14", "mixer 9", "vga 6", "bias-t off", "start"}));
+	UpdateUntil(source, [&record] { return record.TotalSamples() >= 20 * kAirspyBlockSamples; });
+	source.Stop();
+	UpdateUntil(source, SourceState::Stopped);
+	CHECK(tester.desk.TakeCalls() == std::vector<std::string>({"stop", "bias-t off"}));
+	CHECK_EQUAL(tester.desk.openCount, 0);
+	CloseAndWait(source);
+	record.Close();
+
+	const StreamCollector::Run run = record.Runs()[0];
+	CHECK(run.stream.format == dsp::SampleFormat::Ci16);
+	CHECK_EQUAL(run.stream.sampleRate, 10e6);
+	CHECK_EQUAL(run.stream.effectiveBits, 12.0f);
+	CHECK_EQUAL(run.lostSamples, 0u);
+	CHECK(run.bytes == ConvertTransfers(kFirstTransfer, static_cast<int>(run.blocks.size())));
+	for (size_t i = 0; i < run.blocks.size(); ++i)
+	{
+		CHECK_EQUAL(run.blocks[i].firstSample, i * kAirspyBlockSamples);
+		CHECK_EQUAL(run.blocks[i].centerFrequency, 100e6);
+		CHECK(!run.blocks[i].samplesLost && !run.blocks[i].mirrored && !run.blocks[i].retuned);
+	}
+	// Nothing may hold up the thread that brings the samples
+	CHECK_EQUAL(tester.desk.allocationCount, 0u);
+}
+
+TEST(AirspyLeavesAGapForWhatLibairspyLost)
+{
+	AirspyTester tester;
+	AirspySource source(tester.control, kAirspySerial);
+	StreamCollector record(source.RecordStream());
+	source.Start();
+	UpdateUntil(source, [&record] { return record.TotalSamples() >= 5 * kAirspyBlockSamples; });
+	tester.desk.transfersToLose = 3;
+	UpdateUntil(source, [&record] { return record.Runs()[0].lostSamples > 0; });
+	const uint64_t enough = record.TotalSamples() + 5 * kAirspyBlockSamples;
+	UpdateUntil(source, [&record, enough] { return record.TotalSamples() >= enough; });
+	CHECK_EQUAL(source.GetStatus().hardwareGaps, 0u);
+	CloseAndWait(source);
+	record.Close();
+
+	const StreamCollector::Run run = record.Runs()[0];
+	CHECK_EQUAL(run.lostSamples, 3u * kAirspyBlockSamples);
+	const auto gap = std::ranges::adjacent_find(run.blocks, [](const dsp::BlockInfo& a, const dsp::BlockInfo& b)
+	{
+		return b.firstSample != a.firstSample + kAirspyBlockSamples;
+	});
+	const int beforeGap = static_cast<int>(gap - run.blocks.begin()) + 1;
+	const int afterGap = static_cast<int>(run.blocks.size()) - beforeGap;
+	CHECK_EQUAL(run.blocks[static_cast<size_t>(beforeGap)].firstSample,
+		static_cast<uint64_t>(beforeGap + 3) * kAirspyBlockSamples);
+	// Behind it, the filter begins afresh, so nothing from before the gap gets into the samples
+	std::vector<std::byte> expected = ConvertTransfers(kFirstTransfer, beforeGap);
+	std::ranges::copy(ConvertTransfers(kFirstTransfer + beforeGap + 3, afterGap), std::back_inserter(expected));
+	CHECK(run.bytes == expected);
+}
+
+TEST(AirspySetsItsGains)
+{
+	AirspyTester tester;
+	AirspySource source(tester.control, kAirspySerial);
+	tester.Settle(source);
+	source.Start();
+	UpdateUntil(source, SourceState::Running);
+	tester.desk.TakeCalls();
+
+	const auto setMode = [](AirspyGainMode mode)
+	{
+		return [mode](AirspySettings& settings) { modules::SetAirspyGainMode(settings, mode); };
+	};
+	tester.Change(source, [](AirspySettings& settings) { settings.gainLevel = 15; }, {"mixer 10", "vga 7"});
+	tester.Change(source, setMode(AirspyGainMode::Linear), {"lna 9", "mixer 6", "vga 11"});
+	// Nothing changes until the user moves a slider
+	tester.Change(source, setMode(AirspyGainMode::Manual), {});
+	CHECK((source.Settings().manualGains == modules::AirspyGains{.lna = 9, .mixer = 6, .vga = 11}));
+	tester.Change(source, [](AirspySettings& settings) { settings.manualGains.vga = 3; }, {"vga 3"});
+	tester.Change(source, [](AirspySettings& settings) { settings.isLnaAutomatic = true; }, {"auto-lna on"});
+	// The tuner would ignore it
+	tester.Change(source, [](AirspySettings& settings) { settings.manualGains.lna = 2; }, {});
+	tester.Change(source, [](AirspySettings& settings) { settings.isMixerAutomatic = true; }, {"auto-mixer on"});
+	tester.Change(source, [](AirspySettings& settings) { settings.isLnaAutomatic = false; }, {"auto-lna off", "lna 2"});
+	// The presets set every stage, and the level is the one from before
+	tester.Change(source, setMode(AirspyGainMode::Sensitive), {"auto-mixer off", "lna 14", "mixer 10", "vga 7"});
+	tester.Change(source, [](AirspySettings& settings) { settings.biasTee = true; }, {"bias-t on"});
+	CloseAndWait(source);
+	CHECK(tester.desk.TakeCalls() == std::vector<std::string>({"stop", "bias-t off"}));
+}
+
+TEST(AirspySwitchesItsBiasTeeOffAfterAFailure)
+{
+	AirspyTester tester;
+	AirspySource source(tester.control, kAirspySerial);
+	tester.Settle(source);
+	source.SetSettings({.biasTee = true});
+	tester.desk.FailAt("start");
+	source.Start();
+	UpdateUntil(source, SourceState::Stopped);
+	CHECK_EQUAL(source.GetStatus().error.View(), "start failed");
+	const std::vector<std::string> calls = tester.desk.TakeCalls();
+	CHECK_EQUAL(calls[calls.size() - 3], "bias-t on");
+	CHECK_EQUAL(calls.back(), "bias-t off");
+
+	tester.desk.FailAt("");
+	source.Start();
+	UpdateUntil(source, SourceState::Running);
+	tester.desk.FailAt("frequency");
+	source.Tune(200e6, {});
+	UpdateUntil(source, SourceState::Stopped);
+	CHECK_EQUAL(tester.desk.TakeCalls().back(), "bias-t off");
+	CloseAndWait(source);
+}
+
+TEST(AirspyThatRefusesPackingReceivesWithoutIt)
+{
+	AirspyTester tester;
+	tester.desk.FailAt("packing");
+	AirspySource source(tester.control, kAirspySerial);
+	StreamCollector record(source.RecordStream());
+	source.Start();
+	UpdateUntil(source, [&record] { return record.TotalSamples() > 0; });
+	CHECK(source.GetStatus().error.IsEmpty());
+	CloseAndWait(source);
+	record.Close();
+}
+
+TEST(AirspyBeginsAnotherRunForWhatItCannotChange)
+{
+	AirspyTester tester;
+	AirspySource source(tester.control, kAirspySerial);
+	tester.Settle(source);
+	StreamCollector record(source.RecordStream());
+	source.Start();
+	const std::vector<std::function<void(AirspySettings&)>> changes = {
+		[](AirspySettings& settings) { settings.usbPacking = false; },
+		[](AirspySettings& settings) { settings.sampleRate = 2.5e6; },
+		[](AirspySettings& settings) { settings.decimation = 4; },
+	};
+	size_t runCount = 1;
+	for (const std::function<void(AirspySettings&)>& change : changes)
+	{
+		UpdateUntil(source, [&] { return record.Runs().size() == runCount && !record.Runs().back().blocks.empty(); });
+		AirspySettings settings = source.Settings();
+		change(settings);
+		source.SetSettings(settings);
+		++runCount;
+	}
+	UpdateUntil(source, [&] { return record.Runs().size() == runCount && !record.Runs().back().blocks.empty(); });
+	CHECK_EQUAL(source.SampleRate(), 625e3);
+	CloseAndWait(source);
+	record.Close();
+
+	const std::vector<std::string> calls = tester.desk.TakeCalls();
+	CHECK_EQUAL(std::ranges::count(calls, "packing on"), 1);
+	CHECK_EQUAL(std::ranges::count(calls, "packing off"), 3);
+	CHECK_EQUAL(std::ranges::count(calls, "rate 2500000"), 2);
+	CHECK_EQUAL(std::ranges::count(calls, "open " + kAirspySerial), 1);
+	const std::vector<StreamCollector::Run> runs = record.Runs();
+	CHECK_EQUAL(runs[1].stream.sampleRate, 10e6);
+	CHECK_EQUAL(runs[2].stream.sampleRate, 2.5e6);
+	CHECK(runs[3].stream.format == dsp::SampleFormat::Cf32);
+	CHECK_EQUAL(runs[3].stream.effectiveBits, 13.0f);
+	for (size_t i = 0; i < runs.size(); ++i)
+		CHECK(runs[i].ends == std::vector<RunEnd>({i < 3 ? RunEnd::Restarting : RunEnd::Stopped}));
+}
+
+TEST(AirspyCorrectsOnlyItsFrequency)
+{
+	AirspyTester tester;
+	AirspySource source(tester.control, kAirspySerial);
+	tester.Settle(source);
+	source.Start();
+	UpdateUntil(source, SourceState::Running);
+	tester.desk.TakeCalls();
+	tester.Change(source, [](AirspySettings& settings) { settings.ppm = 10; }, {"frequency 99999000"});
+	CHECK_EQUAL(source.CenterFrequency(), 100e6);
+	CloseAndWait(source);
+}
+
+TEST(AirspyStaysWithinItsTuner)
+{
+	AirspyTester tester;
+	AirspySource source(tester.control, kAirspySerial);
+	CHECK_EQUAL(source.GetTunableRange().lowest, 19e6);
+	CHECK_EQUAL(source.GetTunableRange().highest, 1705e6);
+	source.Tune(1e6, {});
+	CHECK_EQUAL(source.CenterFrequency(), 24e6);
+	source.Tune(5e9, {});
+	CHECK_EQUAL(source.CenterFrequency(), 1700e6);
+	CloseAndWait(source);
+}
+
+TEST(LockedAirspyKeepsItsStream)
+{
+	AirspyTester tester;
+	AirspySource source(tester.control, kAirspySerial);
+	source.SetLock("Baseband");
+	source.SetSettings({.gainMode = AirspyGainMode::Linear, .gainLevel = 3, .biasTee = true, .sampleRate = 2.5e6,
+		.decimation = 8, .usbPacking = false, .ppm = 5});
+	source.Tune(200e6, {});
+	CHECK((source.Settings() ==
+		AirspySettings{.gainMode = AirspyGainMode::Linear, .gainLevel = 3, .biasTee = true}));
+	CHECK_EQUAL(source.CenterFrequency(), 100e6);
+	source.SetLock("");
+	source.SetSettings({.sampleRate = 2.5e6, .usbPacking = false});
+	CHECK((source.Settings() == AirspySettings{.sampleRate = 2.5e6, .usbPacking = false}));
+	CloseAndWait(source);
+}
+
+TEST(AirspyShowsWhatItsConverterGets)
+{
+	AirspyTester tester;
+	AirspySource source(tester.control, kAirspySerial);
+	CHECK_EQUAL(source.AdcLevel().peak, 0.0f);
+	source.Start();
+	UpdateUntil(source, [&source] { return source.AdcLevel().peak > 0; });
+	CHECK_EQUAL(source.AdcLevel().peak, 0.5f);
+	// Evenly spread noise has a third of the power that it would have if all samples were at the peak. A carrier has
+	// half of it, and is 1 at full scale.
+	CHECK(std::abs(source.AdcLevel().power - 2 * 0.25f / 3) < 0.02f);
+	source.Stop();
+	UpdateUntil(source, SourceState::Stopped);
+	source.Update();
+	CHECK_EQUAL(source.AdcLevel().peak, 0.0f);
+	CHECK_EQUAL(source.AdcLevel().power, 0.0f);
+	CloseAndWait(source);
+}
+
+TEST(AirspySettingsStayWithinTheHardware)
+{
+	const AirspySettings settings = modules::LimitAirspySettings({.gainLevel = 30,
+		.manualGains = {.lna = 15, .mixer = -1, .vga = 99}, .sampleRate = 6e6, .decimation = 100, .ppm = -1000});
+	CHECK((settings == AirspySettings{.gainLevel = 21, .manualGains = {.lna = 14, .mixer = 0, .vga = 15},
+		.sampleRate = 2.5e6, .decimation = 16, .ppm = -100}));
+	CHECK(modules::LimitAirspySettings({}) == AirspySettings());
+	// The manual mode begins where the preset is, also before the user has ever touched it
+	CHECK(modules::AirspyGainsOf({}) == AirspySettings().manualGains);
+}
+
+TEST(AirspyStateSurvivesSaving)
+{
+	AirspyTester tester;
+	AirspySource source(tester.control, kAirspySerial);
+	const AirspySettings settings = {.gainMode = AirspyGainMode::Manual, .gainLevel = 5,
+		.manualGains = {.lna = 1, .mixer = 2, .vga = 3}, .isLnaAutomatic = true, .biasTee = true,
+		.sampleRate = 2.5e6, .decimation = 2, .usbPacking = false, .ppm = 1.5};
+	source.SetSettings(settings);
+	const std::string state = source.SaveState();
+	// By name, so that the order of the modes may change
+	CHECK(state.contains("\"Manual\""));
+	AirspySource copy(tester.control, kAirspySerial);
+	CHECK(copy.LoadState(state, modules::StateUse::Session).has_value());
+	CHECK(copy.Settings() == settings);
+	CHECK(!copy.LoadState("{\"gainMode\": \"Loud\"}", modules::StateUse::Session).has_value());
+	CloseAndWait(source);
+	CloseAndWait(copy);
+}
+
+TEST(AirspyDescribesItsGain)
+{
+	AirspyTester tester;
+	AirspySource source(tester.control, kAirspySerial);
+	CHECK_EQUAL(source.DescribeHardware(IqStreamKind::Record), "Airspy R2, Sensitive gain 14");
+	source.SetSettings({.gainMode = AirspyGainMode::Manual, .isMixerAutomatic = true, .biasTee = true});
+	CHECK_EQUAL(source.DescribeHardware(IqStreamKind::Dsp), "Airspy R2, LNA 14, mixer auto, VGA 6, Bias-T");
+	CloseAndWait(source);
+}
+
+TEST(AirspyThatIsUnpluggedSaysSo)
+{
+	AirspyTester tester;
+	AirspySource source(tester.control, kAirspySerial);
+	source.Start();
+	UpdateUntil(source, SourceState::Running);
+	tester.desk.Unplug(kAirspySerial);
+	UpdateUntil(source, SourceState::Unavailable);
+	CHECK_EQUAL(source.Report().error.View(), "The Airspy was unplugged");
+	CHECK_EQUAL(source.GetStatus().error.View(), "The Airspy isn't connected");
+	CloseAndWait(source);
+}
+
+TEST(AirspyFirmwareHasAShortVersion)
+{
+	CHECK_EQUAL(modules::AirspyFirmwareVersion("AirSpy NOS v1.0.0-rc10-6-g4008185 2020-05-08"), "1.0.0-rc10-6");
+	CHECK_EQUAL(modules::AirspyFirmwareVersion("AirSpy NOS v1.0.0"), "1.0.0");
+	CHECK_EQUAL(modules::AirspyFirmwareVersion("something else"), "something else");
+}

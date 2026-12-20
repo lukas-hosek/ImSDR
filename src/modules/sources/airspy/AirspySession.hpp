@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+#pragma once
+
+#include "dsp/RealToIqConverter.hpp"
+#include "modules/IIqSource.hpp"
+#include "modules/LevelRelay.hpp"
+#include "modules/sources/airspy/AirspyControl.hpp"
+#include "modules/sources/airspy/AirspySettings.hpp"
+#include "modules/sources/sdr/SdrSession.hpp"
+
+#include <cstdint>
+#include <optional>
+#include <string>
+
+namespace modules
+{
+
+class AirspySession;
+
+// What the shared classes have to know about the Airspy R2
+struct AirspyTypes
+{
+	using Settings = AirspySettings;
+	using Report = SdrReport;
+	using Library = IAirspyLibrary;
+	using Device = IAirspyDevice;
+	using Control = AirspyControl;
+	using Session = AirspySession;
+
+	static constexpr std::string_view kTypeId = "airspy";
+	static constexpr std::string_view kName = "Airspy R2";
+	static constexpr std::string_view kShortName = "Airspy"; // in messages
+	static constexpr FrequencyRange kTunerRange = {24e6, 1700e6}; // Hz
+};
+
+// No transfer of libairspy has more IQ samples. With USB packing they are a quarter shorter.
+constexpr int kAirspyTransferSamples = 65'536;
+
+// The half of a source that works with the device. It turns the device's real samples into IQ, which go straight into
+// the source's pipeline.
+class AirspySession final : public SdrSession<AirspyTypes>, public IAirspyReceiver
+{
+public:
+	AirspySession(AirspyControl& control, SourcePipeline& pipeline, std::string serialNumber)
+		: SdrSession(control, pipeline, std::move(serialNumber))
+	{
+	}
+
+	// Main thread: what arrives at the device's converter. The peak is that since the last call.
+	dsp::SignalLevel TakeAdcLevel() { return _adcLevel.Take(); }
+
+	// libairspy's thread. It isn't the one that takes the data from USB: that has a few buffers of its own.
+	void Receive(std::span<const int16_t> samples, uint64_t lostSamples) override;
+
+protected:
+	void OnRunStarting() override;
+	SdrResult ApplySettings(const Request& request) override;
+	SdrResult StartDevice() override { return Device().Start(*this); }
+	void OnRunEnded() override;
+
+private:
+	// The settings as the device knows them
+	struct DeviceState
+	{
+		uint32_t sampleRate = 0;
+		bool usbPacking = false;
+		uint32_t frequency = 0;
+		AirspyGains gains;
+		bool isLnaAutomatic = false;
+		bool isMixerAutomatic = false;
+		bool biasTee = false;
+	};
+
+	static DeviceState DescribeDevice(const Request& request);
+
+	// Control thread only
+	std::optional<DeviceState> _deviceState; // none: everything has to be set
+
+	LevelRelay _adcLevel; // from libairspy's thread to the main thread
+
+	// libairspy's thread only, or the control thread while nothing is received
+	dsp::RealToIqConverter _converter{2 * kAirspyTransferSamples};
+	bool _isFirstTransfer = false;
+};
+
+extern template class SdrSession<AirspyTypes>; // in AirspySession.cpp
+
+} // namespace modules

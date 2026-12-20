@@ -8,7 +8,6 @@
 #include "modules/SettingsJson.hpp"
 
 #include <algorithm>
-#include <bit>
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
@@ -56,8 +55,7 @@ PlayerSource::PlayerSource() : _pipeline("player front-end")
 void PlayerSource::SetSettings(const PlayerSettings& settings)
 {
 	PlayerSettings next = settings;
-	const int decimation = std::clamp(next.decimation, 1, kMaxDecimation);
-	next.decimation = static_cast<int>(std::bit_floor(static_cast<unsigned>(decimation)));
+	next.decimation = LimitDecimation(next.decimation, kMaxDecimation);
 	if (next.overrides.sampleRate)
 		next.overrides.sampleRate = std::clamp(*next.overrides.sampleRate, kMinSampleRate, kMaxSampleRate);
 	if (!_lockHolder.empty())

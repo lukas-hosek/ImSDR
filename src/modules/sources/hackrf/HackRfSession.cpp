@@ -3,6 +3,7 @@
 #include "modules/sources/hackrf/HackRfSession.hpp"
 
 #include "base/Thread.hpp"
+#include "modules/sources/sdr/SdrCalls.hpp"
 #include "modules/sources/sdr/SdrSession.inl"
 
 #include <algorithm>
@@ -55,23 +56,19 @@ SdrResult HackRfSession::ApplySettings(const Request& request)
 	const DeviceState last = _deviceState.value_or(DeviceState());
 	const bool isFirst = !_deviceState;
 
-	SdrResult result;
-	const auto set = [&result, isFirst](bool hasChanged, const auto& call)
-	{
-		if (result && (isFirst || hasChanged))
-			result = call();
-	};
+	SdrCalls calls(isFirst);
 	IHackRfDevice& device = Device();
 	const bool hasNewRate = next.sampleRate != last.sampleRate;
-	set(hasNewRate, [&] { return device.SetSampleRate(next.sampleRate); });
-	set(hasNewRate || next.filterWidth != last.filterWidth, [&] { return device.SetFilterWidth(next.filterWidth); });
-	set(next.frequency != last.frequency, [&] { return device.SetFrequency(next.frequency); });
-	set(next.lnaGain != last.lnaGain, [&] { return device.SetLnaGain(next.lnaGain); });
-	set(next.vgaGain != last.vgaGain, [&] { return device.SetVgaGain(next.vgaGain); });
-	set(next.preamp != last.preamp, [&] { return device.SetPreamp(next.preamp); });
-	set(next.biasTee != last.biasTee, [&] { return device.SetBiasTee(next.biasTee); });
-	if (!result)
-		return result;
+	calls.MakeIf(hasNewRate, [&] { return device.SetSampleRate(next.sampleRate); });
+	calls.MakeIf(hasNewRate || next.filterWidth != last.filterWidth,
+		[&] { return device.SetFilterWidth(next.filterWidth); });
+	calls.MakeIf(next.frequency != last.frequency, [&] { return device.SetFrequency(next.frequency); });
+	calls.MakeIf(next.lnaGain != last.lnaGain, [&] { return device.SetLnaGain(next.lnaGain); });
+	calls.MakeIf(next.vgaGain != last.vgaGain, [&] { return device.SetVgaGain(next.vgaGain); });
+	calls.MakeIf(next.preamp != last.preamp, [&] { return device.SetPreamp(next.preamp); });
+	calls.MakeIf(next.biasTee != last.biasTee, [&] { return device.SetBiasTee(next.biasTee); });
+	if (!calls.Result())
+		return calls.Result();
 	if (!isFirst && !next.HasSameAdjustment(last))
 		_isReadjusted = true;
 	_deviceState = next;

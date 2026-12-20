@@ -2,9 +2,10 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "modules/sources/hackrf/HackRfSettings.hpp"
 
+#include "modules/SourcePipeline.hpp"
+#include "modules/sources/sdr/NearestSampleRate.hpp"
+
 #include <algorithm>
-#include <bit>
-#include <cmath>
 
 namespace modules
 {
@@ -27,13 +28,9 @@ HackRfSettings LimitHackRfSettings(HackRfSettings settings)
 {
 	settings.lnaGain = LimitGain(settings.lnaGain, kHackRfMaxLnaGain, kHackRfLnaGainStep);
 	settings.vgaGain = LimitGain(settings.vgaGain, kHackRfMaxVgaGain, kHackRfVgaGainStep);
-	settings.sampleRate = *std::ranges::min_element(kHackRfSampleRates, {}, [&settings](double rate)
-	{
-		return std::abs(rate - settings.sampleRate);
-	});
+	settings.sampleRate = NearestSampleRate(kHackRfSampleRates, settings.sampleRate);
 	settings.filterWidth = settings.filterWidth > 0 ? HackRfFilterWidth(settings) : 0;
-	const int decimation = std::clamp(settings.decimation, 1, kHackRfMaxDecimation);
-	settings.decimation = static_cast<int>(std::bit_floor(static_cast<unsigned>(decimation)));
+	settings.decimation = LimitDecimation(settings.decimation, kHackRfMaxDecimation);
 	settings.ppm = std::clamp(settings.ppm, -kHackRfMaxPpm, kHackRfMaxPpm);
 	return settings;
 }

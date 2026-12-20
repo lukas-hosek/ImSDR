@@ -134,6 +134,8 @@ void SdrSession<Types>::EndRun(dsp::RunEnd end, const std::string& error)
 	if (_isStreaming)
 		_device->Stop();
 	_isStreaming = false;
+	if (_device)
+		OnRunEnded();
 	if (!error.empty())
 		_device = nullptr;
 	_report.endedRunId = _runId;

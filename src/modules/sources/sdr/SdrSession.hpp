@@ -84,6 +84,7 @@ protected:
 	virtual SdrResult StartDevice() = 0;
 	virtual void OnRunStarted() {}
 	virtual void Poll() {} // once a second while it receives
+	virtual void OnRunEnded() {} // also after one that couldn't start. Only if the device is still open.
 
 	// The device's thread, which brings the samples
 	virtual void MarkBlock(dsp::BlockInfo&) {} // with what only this kind of device knows

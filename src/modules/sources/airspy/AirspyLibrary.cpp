@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+#include "modules/sources/airspy/AirspyLibrary.hpp"
+
+#include "modules/sources/airspy/AirspySession.hpp"
+
+#include <airspy.h>
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <format>
+
+namespace modules
+{
+
+constexpr size_t kMostAirspyDevices = 16;
+
+static SdrResult CheckAirspy(int result, const char* action)
+{
+	if (result == AIRSPY_SUCCESS)
+		return {};
+	return std::unexpected(std::format("{}: {}", action, airspy_error_name(static_cast<airspy_error>(result))));
+}
+
+class AirspyDevice final : public IAirspyDevice
+{
+public:
+	explicit AirspyDevice(airspy_device* device) : _device(device) {}
+	~AirspyDevice() override { airspy_close(_device); }
+	AirspyDevice(const AirspyDevice&) = delete;
+	AirspyDevice& operator=(const AirspyDevice&) = delete;
+
+	std::expected<std::string, std::string> ReadFirmwareVersion() override
+	{
+		std::array<char, 256> description = {};
+		const int result =
+			airspy_version_string_read(_device, description.data(), static_cast<uint8_t>(description.size() - 1));
+		return CheckAirspy(result, "Could not read the firmware version").transform([&description]
+		{
+			return std::string(AirspyFirmwareVersion(description.data()));
+		});
+	}
+
+	SdrResult SetSampleRate(uint32_t hz) override
+	{
+		return CheckAirspy(airspy_set_samplerate(_device, hz), "Could not set the sample rate");
+	}
+
+	SdrResult SetPacking(bool isOn) override
+	{
+		return CheckAirspy(airspy_set_packing(_device, isOn ? 1 : 0), "Could not switch the USB packing");
+	}
+
+	SdrResult SetFrequency(uint32_t hz) override
+	{
+		return CheckAirspy(airspy_set_freq(_device, hz), "Could not tune");
+	}
+
+	SdrResult SetLnaGain(int step) override
+	{
+		return CheckAirspy(airspy_set_lna_gain(_device, static_cast<uint8_t>(step)), "Could not set the LNA gain");
+	}
+
+	SdrResult SetMixerGain(int step) override
+	{
+		return CheckAirspy(airspy_set_mixer_gain(_device, static_cast<uint8_t>(step)), "Could not set the mixer gain");
+	}
+
+	SdrResult SetVgaGain(int step) override
+	{
+		return CheckAirspy(airspy_set_vga_gain(_device, static_cast<uint8_t>(step)), "Could not set the VGA gain");
+	}
+
+	SdrResult SetLnaAutomatic(bool isOn) override
+	{
+		return CheckAirspy(airspy_set_lna_agc(_device, isOn ? 1 : 0), "Could not switch the automatic LNA gain");
+	}
+
+	SdrResult SetMixerAutomatic(bool isOn) override
+	{
+		return CheckAirspy(airspy_set_mixer_agc(_device, isOn ? 1 : 0), "Could not switch the automatic mixer gain");
+	}
+
+	SdrResult SetBiasTee(bool isOn) override
+	{
+		return CheckAirspy(airspy_set_rf_bias(_device, isOn ? 1 : 0), "Could not switch the Bias-T");
+	}
+
+	SdrResult Start(IAirspyReceiver& receiver) override
+	{
+		// libairspy's own conversion to IQ leaves mirror images near the edges of the span
+		return CheckAirspy(airspy_set_sample_type(_device, AIRSPY_SAMPLE_INT16_REAL), "Could not set the sample type")
+			.and_then([this, &receiver]
+			{
+				return CheckAirspy(airspy_start_rx(_device, OnTransfer, &receiver), "Could not start receiving");
+			});
+	}
+
+	void Stop() override { airspy_stop_rx(_device); }
+	bool IsStreaming() override { return airspy_is_streaming(_device) == AIRSPY_TRUE; }
+
+private:
+	static int OnTransfer(airspy_transfer* transfer)
+	{
+		IAirspyReceiver& receiver = *static_cast<IAirspyReceiver*>(transfer->ctx);
+		receiver.Receive({static_cast<const int16_t*>(transfer->samples), static_cast<size_t>(transfer->sample_count)},
+			transfer->dropped_samples);
+		return 0;
+	}
+
+	airspy_device* _device;
+};
+
+std::string_view AirspyFirmwareVersion(std::string_view description)
+{
+	const size_t mark = description.find(" v");
+	if (mark == std::string_view::npos)
+		return description;
+	const std::string_view version = description.substr(mark + 2, description.find(' ', mark + 2) - mark - 2);
+	// Between releases, the number of changes and the latest one's hash follow. The hash says nothing to the user.
+	return version.substr(0, version.find("-g"));
+}
+
+std::vector<SdrListing> AirspyLibrary::ListDevices()
+{
+	std::array<uint64_t, kMostAirspyDevices> serialNumbers = {};
+	const int count = airspy_list_devices(serialNumbers.data(), static_cast<int>(serialNumbers.size()));
+	std::vector<SdrListing> devices;
+	for (int index = 0; index < count; ++index)
+	{
+		// Without the rights to open a device, its serial number is missing
+		if (const uint64_t serialNumber = serialNumbers[static_cast<size_t>(index)]; serialNumber != 0)
+			devices.push_back({std::format("{:016x}", serialNumber), std::string(AirspyTypes::kName)});
+	}
+	return devices;
+}
+
+std::expected<std::unique_ptr<IAirspyDevice>, std::string> AirspyLibrary::Open(const std::string& serialNumber)
+{
+	uint64_t number = 0;
+	std::from_chars(serialNumber.data(), serialNumber.data() + serialNumber.size(), number, 16);
+	airspy_device* device = nullptr;
+	return CheckAirspy(airspy_open_sn(&device, number), "Could not open the Airspy")
+		.transform([&device]() -> std::unique_ptr<IAirspyDevice> { return std::make_unique<AirspyDevice>(device); });
+}
+
+} // namespace modules

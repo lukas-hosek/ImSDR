@@ -2,6 +2,8 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "modules/SourcePipeline.hpp"
 
+#include <algorithm>
+#include <bit>
 #include <cassert>
 #include <cmath>
 #include <utility>
@@ -24,6 +26,11 @@ float EffectiveBits(dsp::SampleFormat format)
 	case dsp::SampleFormat::Cf32: break;
 	}
 	return 12;
+}
+
+int LimitDecimation(int wanted, int highest)
+{
+	return static_cast<int>(std::bit_floor(static_cast<unsigned>(std::clamp(wanted, 1, highest))));
 }
 
 SourcePipeline::SourcePipeline(std::string name)

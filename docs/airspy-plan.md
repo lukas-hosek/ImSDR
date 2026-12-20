@@ -2,7 +2,7 @@
 
 How ImSDR gets its second SDR, on the branch `airspy`. The design of its window is on the [proposals canvas](https://claude.ai/artifact/6Me72T1nmmD5wjehy396kS). This file has the order of the work, the checks, the progress, and where the work deviated from the plan. It is deleted when everything is done.
 
-**Progress:** 2 of 5 steps done. Next step: 3.
+**Progress:** 3 of 5 steps done. Next step: 4.
 
 ## Decisions
 
@@ -30,8 +30,9 @@ How ImSDR gets its second SDR, on the branch `airspy`. The design of its window 
 - [x] **2. Real samples to IQ, in `dsp/`.** `RealToIqConverter`: int16 real in, ci16 IQ out at half the rate. A shift by a quarter of the rate, then a half-band filter that leaves the inner 95 % of the span free of images. `MeasureLevel()` for real samples.
   *Check:* equal to the Python reference, also with other block lengths; the spectrum the right way round; the images suppressed; the cost in `imsdr_benchmark`.
   *Measured:* images below −78 dB up to 0.475 of the rate on both sides. For a span of 10 MHz, the conversion takes 3.2 % of a core and the level 0.2 %.
-- [ ] **3. The source, `sources/airspy/`.** Settings, session, source, the calls to libairspy, a fake device for the tests, and `imsdr_airspy_tool`. What it shares with `imsdr_hackrf_tool` moves into one place, and waits until the source is running.
+- [x] **3. The source, `sources/airspy/`.** Settings, session, source, the calls to libairspy, a fake device for the tests, and `imsdr_airspy_tool`. What it shares with `imsdr_hackrf_tool` moves into one place, and waits until the source is running.
   *Check:* the new tests, both sanitizers, no allocation in the receiving thread, and the real Airspy: both rates, with and without packing, while retuning, with decimation. FM stations appear at their true frequencies, the right way round, with no mirror images.
+  *Measured:* 60 s at 10 MS/s and 20 s at 2.5 MS/s, each with and without packing, 20 s with 10 retunes a second at both rates, and decimation by 4 and 16. Nothing lost, the first samples after 137 to 160 ms, stopped within 23 ms. FM stations are at the same, true frequencies with three different centres and at both rates. No image above the noise, which is at about −80 dB, in the inner 95 % of the span. Both sanitizers pass the tests. The tool itself can't run at 10 MS/s with the thread sanitizer, because the conversion is then too slow for a realtime thread and the system kills it.
 - [ ] **4. Two additions to imgui-bevel's `Form`.** Keys at the right end of a row, for Auto, and a key row that moves left when its keys don't fit, for the gain mode in the narrowest sidebar.
   *Check:* tests with `ImGuiTester`, and all existing panel and UI tests.
 - [ ] **5. The window.** `AirspyPanel` as on the canvas, `RegisterAirspy()`, and the Airspy in the source picker between the HackRF and the player.
@@ -45,6 +46,10 @@ How ImSDR gets its second SDR, on the branch `airspy`. The design of its window 
 | 1 | Hooks `TunerRange` and `AddLosses` in `SdrSource` | The range is a constant in the types, and the HackRF adds its losses in `GetStatus()` | Simpler, and the status is already needed in the base class's constructor, which can't call a hook |
 | 1 | `KeepLocked` and `NeedsNewRun` decide everything | The shared class handles the rate, the decimation and the PPM, the hooks only what else the device has | Every SDR has these three |
 | 1 | Hooks for the session as listed | One more, `MarkBlock()` | Only the HackRF marks blocks with its losses and with a new gain |
+| 3 | Nothing about the start of a run | The first transfer of each run is thrown away | It holds up to 5 ms of silence until the tuner is ready, and with USB packing sometimes garbage near full scale. That left a line at the centre of the spectrum |
+| 3 | Hooks for the session as listed | One more, `OnRunEnded()` | It switches the Bias-T off, however the run ended |
+| 3 | `HackRfSettings` and the player don't change | `LimitDecimation()`, `NearestSampleRate()` and `SdrCalls`, which makes only the calls for what has changed, are now shared | The Airspy needs the same |
+| 3 | `FakeHackRf` stays as it is | It and `FakeAirspy` are built on a common `FakeSdr` | Most of it was the same. It was unchanged during step 1, which it had to check |
 
 ## Checks for the user
 
