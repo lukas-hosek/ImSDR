@@ -29,6 +29,7 @@ PID_FILE = WORK_DIR / "app.pid"
 LOG_FILE = WORK_DIR / "app.log"
 # Where `start` launched the app, for the commands that follow
 DISPLAY_FILE = WORK_DIR / "display.json"
+NESTED_DISPLAY_SCRIPT = Path(__file__).resolve().with_name("nested_display.py")
 NESTED_SCREEN_SIZE = (1600, 1000)
 # What Xephyr passes on from the user's pointer and keys. It would get in the way of a click when they cross its window.
 NESTED_HOST_DEVICES = ("Xephyr virtual mouse", "Xephyr virtual keyboard")
@@ -62,24 +63,24 @@ def is_screen_locked():
 
 
 def start_nested_display(log_path, title):
-	"""Runs Xephyr, an X server that shows its screen in a window, so that the app needs neither the user's pointer nor
-	their screen. Vulkan works in it on the real GPU. Returns the display's name and the PID."""
+	"""Runs Xephyr, an X server that shows its screen in a minimized window, so that the app needs neither the user's
+	pointer nor their screen. Vulkan works in it on the real GPU. Returns the display's name and the PID."""
 	width, height = NESTED_SCREEN_SIZE
 	with open(log_path, "w") as log:
-		server = subprocess.Popen(["Xephyr", "-displayfd", "1", "-screen", f"{width}x{height}", "-title", title,
-			"-no-host-grab"], stdout=subprocess.PIPE, stderr=log, text=True, start_new_session=True)
-	number = server.stdout.readline().strip()
+		holder = subprocess.Popen([sys.executable, NESTED_DISPLAY_SCRIPT, title, str(width), str(height)],
+			stdout=subprocess.PIPE, stderr=log, text=True, start_new_session=True)
+	server, number = (holder.stdout.readline().strip() for _ in range(2))
 	if not number:
 		raise RuntimeError(f"Xephyr doesn't start; see {log_path}")
-	name = f":{number}"
+	name, server = f":{number}", int(server)
 	time.sleep(1)
 	try:
 		for device in NESTED_HOST_DEVICES:
 			subprocess.run(["xinput", "disable", device], check=True, env={**os.environ, "DISPLAY": name})
 	except (OSError, subprocess.CalledProcessError):
-		stop_nested_display(server.pid)
+		stop_nested_display(server)
 		raise
-	return name, server.pid
+	return name, server
 
 
 def stop_nested_display(pid):
