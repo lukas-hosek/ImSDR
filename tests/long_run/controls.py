@@ -53,7 +53,7 @@ MODE_X = {"WFM": 41, "NFM": 83, "AM": 121, "USB": 160, "LSB": 202, "CW": 240}
 # The settings popover of a radio, from its header. In AM, USB, LSB and CW it has an AGC section after the mode's own
 # three rows: Speed, then a slider for each of Hang (not in AM), Decay and Max gain, or only one, Gain, while it is off.
 # It moves the rows below it down.
-SETTINGS_SLIDER = (474, 657)
+SETTINGS_SLIDER = (474, 677)
 AGC_SPEED = 148
 AGC_SPEED_X = {"Off": 493, "Slow": 539, "Fast": 587}
 AGC_FIRST_SLIDER = 177

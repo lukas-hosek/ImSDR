@@ -9,7 +9,7 @@ Read `src/third-party/imgui-bevel/.claude/skills/design-sync/SKILL.md` first. It
 
 - **The canvas** and how to read it: see "Design" in `.claude/CLAUDE.md`. Most Hybrid* plates need `Hybrid`, `Spectrum`, `AirspyWindow`, `PopSdr`, `PopAirspy`, `PopRadio` and `PopDisplay` beside them
 - **The plates of the main window** are 1440 × 900. Run the app with the `gui-test` skill: `SDL_VIDEO_X11_SCALING_FACTOR=1 $G start`, then `$G resize 1440 900`
-- **Popover plates** are 340 wide, which `--size 340,420` renders
+- **Popover plates** are as wide as the popover in the app: 350 for the settings of a module, which `--size 350,420` renders, and 340 for Display
 - `plate.py` runs in the project venv: `.venv/bin/python src/third-party/imgui-bevel/.claude/skills/design-sync/plate.py`
 - `tests/ui/TextSizeTest.cpp` checks that text has the size that it has in CSS
 - Control columns and the margins of rules that the panels share are in `src/modules/panels/IModulePanel.hpp`

@@ -14,7 +14,7 @@ namespace ui
 {
 
 // At 1x scale
-constexpr float kSettingsWidth = 330.0f;
+constexpr float kSettingsWidth = 350.0f;
 constexpr float kFlyoutWidth = 310.0f;
 
 ModuleWindow::ModuleWindow(modules::IModule& module, std::unique_ptr<modules::IModulePanel> panel, int number)

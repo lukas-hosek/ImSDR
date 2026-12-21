@@ -402,7 +402,7 @@ class User:
 		elif what == "snap":
 			self._ui.pick_row(566, y + below + 319, self._random.randint(0, 6))
 		else:
-			self._ui.click(633, y + below + 363)
+			self._ui.click(653, y + below + 363)
 		self._ui.close_popovers()
 		self._ui.close_popovers()
 
