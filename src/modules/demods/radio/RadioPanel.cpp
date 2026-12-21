@@ -147,12 +147,7 @@ RadioPanel::RadioPanel(RadioModule& radio, IPanelHost& host)
 
 std::string RadioPanel::Title() const { return std::format("RADIO {}", _radio.Number()); }
 
-std::string RadioPanel::Summary() const
-{
-	const std::string summary =
-		std::format("{:.3f} {}", _radio.GetBand().center / 1e6, ModeName(_radio.Settings().mode));
-	return _radio.IsSpanTooNarrow() ? summary + " · span too narrow" : summary;
-}
+std::string RadioPanel::Warning() const { return _radio.IsSpanTooNarrow() ? "span too narrow" : ""; }
 
 void RadioPanel::DrawBody()
 {
@@ -163,8 +158,6 @@ void RadioPanel::DrawBody()
 	DrawVolume(settings);
 	DrawAudioLevel();
 	DrawRds();
-	if (_radio.IsSpanTooNarrow())
-		bevel::Form::Caption("Silent: the filter is wider than the span");
 	if (settings != _radio.Settings())
 		_radio.SetSettings(settings);
 }

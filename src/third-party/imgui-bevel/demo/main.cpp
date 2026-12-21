@@ -214,8 +214,7 @@ private:
 	bevel::DockWindow _output{"output"};
 	bevel::Rail _rail{"rail"};
 	bevel::KeyGroup _railKeys{"windows", {{.label = {}, .icon = bevel::icons::DrawCog}}};
-	bevel::Popover _flyout{"flyout", kDockWidth};
-	bevel::KeyGroup _noKeys{"nokeys", {}};
+	bevel::Popover _flyout{"flyout", kDockWidth, bevel::PopoverMargins::DockWindow};
 	bevel::NumberField _gainField{"gain"};
 	bevel::KeyGroup _muteKey{"mute", {{"Mute"}}};
 	bevel::TextField _nameField{"name"};
@@ -493,8 +492,9 @@ void Demo::RenderDock()
 			ImGui::GetMainViewport()->WorkPos + ImGui::GetMainViewport()->WorkSize);
 		if (_flyout.Begin(area, bevel::PopoverEdge::Left, anchor, bevel::PopoverHint::Bottom))
 		{
-			bevel::Form::Section("OUTPUT", _noKeys);
+			_output.BeginFlownOut("OUTPUT", "", 0, _isOutputSelected);
 			RenderOutput();
+			_output.EndFlownOut();
 			_flyout.End();
 		}
 		_rail.End();

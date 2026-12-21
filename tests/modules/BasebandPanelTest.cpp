@@ -69,8 +69,6 @@ TEST(BasebandPanelTellsWhatWouldBeRecorded)
 {
 	BasebandPanelTester tester;
 	CHECK_EQUAL(tester.panel.Title(), "BASEBAND");
-	// The header of its window tells the recording
-	CHECK(tester.panel.ShowsRecordedBytes());
 	std::string text = tester.gui.ReadText();
 	CHECK(!text.contains("00:00"));
 	CHECK(text.contains("ci8 as received · 8 MS/s · "));
@@ -97,7 +95,7 @@ TEST(BasebandPanelTellsWhatWouldBeRecorded)
 	CHECK(!text.contains(" left"));
 	settings.capture = modules::BasebandCapture::Slice;
 	tester.recorder.SetSettings(settings);
-	CHECK(!tester.panel.Summary().contains("too narrow"));
+	CHECK(tester.panel.Warning().empty());
 }
 
 TEST(BasebandPanelSetsTheSlice)
@@ -105,7 +103,6 @@ TEST(BasebandPanelSetsTheSlice)
 	BasebandPanelTester tester;
 	modules::BasebandRecorder& recorder = tester.recorder;
 	recorder.SetCenter(100.725e6, {});
-	CHECK_EQUAL(tester.panel.Summary(), "full span");
 	CHECK_EQUAL(tester.Rows().size(), 4u);
 	const float captureRow = tester.Rows().at(0).y;
 	const std::vector<ImVec2> captureKeys = tester.gui.FindControls({90, captureRow}, {240, captureRow});
@@ -113,7 +110,6 @@ TEST(BasebandPanelSetsTheSlice)
 	tester.gui.Click(captureKeys.at(1));
 	CHECK(recorder.Settings().capture == modules::BasebandCapture::Slice);
 	tester.gui.Frame();
-	CHECK_EQUAL(tester.panel.Summary(), "slice 100.725");
 	std::string text = tester.gui.ReadText();
 	CHECK(text.contains("1 MS/s · ci16 · 4 MB/s"));
 	CHECK(!text.contains("Disk"));
@@ -132,10 +128,16 @@ TEST(BasebandPanelSetsTheSlice)
 	CHECK((tester.PickEveryFormat(2) == std::vector{dsp::SampleFormat::Ci16, dsp::SampleFormat::Cf32}));
 	CHECK(tester.gui.ReadText().contains("8 MS/s · cf32 · 64 MB/s"));
 
+	// Wider than the span, it has no rate, but the rows stay where they are
+	CHECK(tester.panel.Warning().empty());
+	const std::vector<ImVec2> rowsWithRate = tester.Rows();
 	tester.source.sampleRate = 2e6;
 	tester.gui.Frame();
-	CHECK(tester.gui.ReadText().contains("Wider than the span, so it can't be recorded"));
-	CHECK_EQUAL(tester.panel.Summary(), "slice 100.725 · span too narrow");
+	CHECK_EQUAL(tester.panel.Warning(), "span too narrow");
+	text = tester.gui.ReadText();
+	CHECK(text.contains("Slice of the span"));
+	CHECK(!text.contains("MB/s"));
+	CHECK_EQUAL(tester.Rows().back().y, rowsWithRate.back().y);
 	tester.source.recordStreamInfo.sampleRate = 0;
 	tester.gui.Frame();
 	text = tester.gui.ReadText();
@@ -143,6 +145,7 @@ TEST(BasebandPanelSetsTheSlice)
 	CHECK(!text.contains("MB/s"));
 	tester.gui.Click(captureKeys.at(0));
 	CHECK(recorder.Settings().capture == modules::BasebandCapture::Full);
+	CHECK(tester.panel.Warning().empty());
 }
 
 TEST(BasebandPanelOffersTheFormatsOfTheStream)

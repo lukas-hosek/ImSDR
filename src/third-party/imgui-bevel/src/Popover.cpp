@@ -2,6 +2,7 @@
 // imgui-bevel - copyright (c) 2026 Lukas Hosek
 #include "imgui_bevel/Popover.hpp"
 #include "imgui_bevel/Bevel.hpp"
+#include "imgui_bevel/DockWindow.hpp"
 #include "imgui_bevel/Style.hpp"
 #include <cmath>
 #include <cstdio>
@@ -94,7 +95,6 @@ bool Popover::BeginOnEdge(const ImRect& area, PopoverEdge edge, ImVec2 anchor, P
 
 bool Popover::BeginWindow(ImVec2 position, ImVec2 pivot, ImVec2 size, ImGuiWindowFlags flags)
 {
-	float scale = DpiScale();
 	ImGui::SetNextWindowPos(position, ImGuiCond_Always, pivot);
 	ImGui::SetNextWindowSize(size);
 
@@ -104,9 +104,7 @@ bool Popover::BeginWindow(ImVec2 position, ImVec2 pivot, ImVec2 size, ImGuiWindo
 	ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 0.0f);
 	// A dialog has the border of a window
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-	// Whole pixels, as ImGui sizes windows in them: otherwise an auto-fitted one may show a scrollbar
-	ImGui::PushStyleVar(
-		ImGuiStyleVar_WindowPadding, ImVec2(std::round(kPadding.x * scale), std::round(kPadding.y * scale)));
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Padding());
 	_open = BeginImGuiWindow(flags);
 	ImGui::PopStyleVar(kWindowStyleVarCount);
 	ImGui::PopStyleColor(kWindowStyleColorCount);
@@ -121,6 +119,15 @@ bool Popover::BeginWindow(ImVec2 position, ImVec2 pivot, ImVec2 size, ImGuiWindo
 	// Inside the popup: ImGui checks that a window pops the fonts and styles it pushed
 	Form::PushStyle();
 	return true;
+}
+
+ImVec2 Popover::Padding() const
+{
+	if (_margins == PopoverMargins::DockWindow)
+		return DockWindow::Padding();
+	// Whole pixels, as ImGui sizes windows in them: otherwise an auto-fitted one may show a scrollbar
+	float scale = DpiScale();
+	return ImVec2(std::round(kPadding.x * scale), std::round(kPadding.y * scale));
 }
 
 bool Popover::BeginImGuiWindow(ImGuiWindowFlags flags) const

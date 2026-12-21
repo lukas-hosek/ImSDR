@@ -51,25 +51,65 @@ void DockWindow::SetHeaderKeys(std::vector<KeySpec> headerKeys)
 	_headerKeys.SetKeys(std::move(headerKeys));
 }
 
+ImVec2 DockWindow::Padding() { return ImVec2(Bevel::EdgeWidth() + Scaled(kContentPaddingX), 0.0f); }
+
 bool DockWindow::Begin(const char* title, const char* summary, bool& isOpen, uint32_t onMask, bool isSelected,
 	SummaryTone summaryTone, uint32_t warningMask, uint32_t disabledMask)
 {
-	// It draws its own frame. There is no padding above and below, so that a window without content ends with its
-	// header.
-	float edge = Bevel::EdgeWidth();
-	float paddingX = edge + Scaled(kContentPaddingX);
+	// It draws its own frame
 	ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32_BLACK_TRANS);
-	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(paddingX, 0.0f));
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Padding());
 	bool isVisible = ImGui::BeginChild(_id.c_str(), ImVec2(0.0f, 0.0f),
 		ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding,
 		ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 	ImGui::PopStyleVar();
 	ImGui::PopStyleColor();
 
-	ImGuiWindow* window = ImGui::GetCurrentWindow();
-	ImRect header(
-		window->Pos + ImVec2(edge, edge), window->Pos + ImVec2(window->Size.x - edge, edge + Scaled(kHeaderHeight)));
+	const ImGuiWindow* window = ImGui::GetCurrentWindow();
 	Bevel::DrawPanel(window->DrawList, window->Rect());
+	RenderHeader(title, summary, &isOpen, onMask, isSelected, summaryTone, warningMask, disabledMask);
+	_isContentShown = isOpen && isVisible;
+	if (_isContentShown)
+		Form::PushStyle();
+	return _isContentShown;
+}
+
+void DockWindow::End()
+{
+	if (_isContentShown)
+	{
+		EndContent();
+		Form::PopStyle();
+	}
+	ImGui::EndChild();
+}
+
+void DockWindow::BeginFlownOut(const char* title, const char* summary, uint32_t onMask, bool isSelected,
+	SummaryTone summaryTone, uint32_t warningMask, uint32_t disabledMask)
+{
+	RenderHeader(title, summary, nullptr, onMask, isSelected, summaryTone, warningMask, disabledMask);
+}
+
+void DockWindow::EndFlownOut() { EndContent(); }
+
+void DockWindow::EndContent()
+{
+	// The last item has already left some space below it
+	ImGui::Dummy(ImVec2(0.0f, Scaled(kContentPaddingBottom) + Bevel::EdgeWidth() - ImGui::GetStyle().ItemSpacing.y));
+}
+
+void DockWindow::RenderHeader(const char* title, const char* summary, bool* isOpen, uint32_t onMask, bool isSelected,
+	SummaryTone summaryTone, uint32_t warningMask, uint32_t disabledMask)
+{
+	const ImGuiWindow* window = ImGui::GetCurrentWindow();
+	float edge = Bevel::EdgeWidth();
+	// A popover that is too tall for its area scrolls
+	ImVec2 origin(window->Pos.x, window->Pos.y - window->Scroll.y);
+	ImRect header(origin + ImVec2(edge, edge),
+		origin + ImVec2(window->Size.x - window->ScrollbarSizes.x - edge, edge + Scaled(kHeaderHeight)));
+	// The header counts as an item, so that the window is as tall as it even without any content
+	ImVec2 contentStart(origin.x + Padding().x, header.Max.y);
+
 	_clickedKey = -1;
 	if (_hasKeys)
 	{
@@ -80,49 +120,53 @@ bool DockWindow::Begin(const char* title, const char* summary, bool& isOpen, uin
 		_clickedKey = _headerKeys.Render(onMask, disabledMask, warningMask);
 		header.Max.x = left;
 	}
-	RenderHeader(header, title, summary, isOpen, isSelected, summaryTone);
+	if (isOpen != nullptr)
+	{
+		ImRect chevron(header.Min, ImVec2(header.Min.x + Scaled(kChevronWidth), header.Max.y));
+		RenderChevron(chevron, *isOpen);
+		header.Min.x = chevron.Max.x;
+	}
+	else
+		header.Min.x = contentStart.x;
+	RenderTitle(header, title, summary, isOpen == nullptr || *isOpen, isSelected, summaryTone);
 
-	// The header counts as an item, so that the window is as tall as it even without any content
-	ImVec2 contentStart(window->Pos.x + paddingX, header.Max.y);
 	ImGui::SetCursorScreenPos(contentStart);
 	ImGui::Dummy(ImVec2(0.0f, edge));
-	_isContentShown = isOpen && isVisible;
-	if (!_isContentShown)
-		return false;
-	ImGui::SetCursorScreenPos(contentStart + ImVec2(0.0f, Scaled(kContentPaddingTop)));
-	Form::PushStyle();
-	return true;
+	if (isOpen == nullptr || *isOpen)
+		ImGui::SetCursorScreenPos(contentStart + ImVec2(0.0f, Scaled(kContentPaddingTop)));
 }
 
-void DockWindow::RenderHeader(const ImRect& header, const char* title, const char* summary, bool& isOpen,
-	bool isSelected, SummaryTone summaryTone)
+void DockWindow::RenderChevron(const ImRect& rect, bool& isOpen)
+{
+	const Palette& colors = GetStyle().colors;
+	ImGuiID id = ImGui::GetID("chevron");
+	bool hovered = false;
+	if (ImGui::ItemAdd(rect, id))
+	{
+		bool held = false;
+		if (ImGui::ButtonBehavior(rect, id, &hovered, &held))
+			isOpen = !isOpen;
+	}
+	DrawChevron(ImGui::GetWindowDrawList(), ImVec2(rect.Min.x + Scaled(kChevronCentre), rect.GetCenter().y), isOpen,
+		hovered ? colors.text : colors.mutedText);
+}
+
+void DockWindow::RenderTitle(
+	const ImRect& rect, const char* title, const char* summary, bool isOpen, bool isSelected, SummaryTone summaryTone)
 {
 	const Palette& colors = GetStyle().colors;
 	ImDrawList* draw = ImGui::GetWindowDrawList();
-	ImRect chevron(header.Min, ImVec2(header.Min.x + Scaled(kChevronWidth), header.Max.y));
-	ImGuiID id = ImGui::GetID("chevron");
-	bool hovered = false;
-	if (ImGui::ItemAdd(chevron, id))
-	{
-		bool held = false;
-		if (ImGui::ButtonBehavior(chevron, id, &hovered, &held))
-			isOpen = !isOpen;
-	}
-	// The rest of the header, for selecting the window
-	ImRect rest(ImVec2(chevron.Max.x, header.Min.y), header.Max);
-	ImGuiID restId = ImGui::GetID("header");
+	// For selecting the window
+	ImGuiID id = ImGui::GetID("header");
 	_isHeaderClicked = false;
-	if (rest.GetWidth() > 0.0f && ImGui::ItemAdd(rest, restId))
+	if (rect.GetWidth() > 0.0f && ImGui::ItemAdd(rect, id))
 	{
-		bool restHovered = false;
+		bool hovered = false;
 		bool held = false;
-		_isHeaderClicked = ImGui::ButtonBehavior(rest, restId, &restHovered, &held);
+		_isHeaderClicked = ImGui::ButtonBehavior(rect, id, &hovered, &held);
 	}
-	float middle = header.GetCenter().y;
-	DrawChevron(
-		draw, ImVec2(header.Min.x + Scaled(kChevronCentre), middle), isOpen, hovered ? colors.text : colors.mutedText);
-
-	float left = chevron.Max.x;
+	float middle = rect.GetCenter().y;
+	float left = rect.Min.x;
 	{
 		detail::ScopedFont font(detail::TextRole::SectionHeading);
 		draw->AddText(ImVec2(left, std::floor(middle - ImGui::GetFontSize() * 0.5f)),
@@ -136,23 +180,11 @@ void DockWindow::RenderHeader(const ImRect& header, const char* title, const cha
 		return;
 	detail::ScopedFont font(isMuted ? detail::TextRole::Note : detail::TextRole::Caption);
 	ImVec2 min(left, std::floor(middle - ImGui::GetFontSize() * 0.5f));
-	ImVec2 max(header.Max.x - Scaled(kTitleGap), header.Max.y);
+	ImVec2 max(rect.Max.x - Scaled(kTitleGap), rect.Max.y);
 	ImU32 color = isMuted ? colors.mutedText : summaryTone == SummaryTone::Accent ? colors.accentText : colors.warn;
 	ImGui::PushStyleColor(ImGuiCol_Text, color);
 	ImGui::RenderTextEllipsis(draw, min, max, max.x, summary, nullptr, nullptr);
 	ImGui::PopStyleColor();
-}
-
-void DockWindow::End()
-{
-	if (_isContentShown)
-	{
-		// The last item has already left some space below it
-		ImGui::Dummy(
-			ImVec2(0.0f, Scaled(kContentPaddingBottom) + Bevel::EdgeWidth() - ImGui::GetStyle().ItemSpacing.y));
-		Form::PopStyle();
-	}
-	ImGui::EndChild();
 }
 
 } // namespace bevel

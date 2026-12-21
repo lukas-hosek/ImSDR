@@ -23,7 +23,7 @@ So never make up for a difference with another font size or a factor: find the s
 | `line-height: 1.4`, text of several lines | `bevel::Paragraph`, or what uses it, such as `Form::Caption`. `fonts.lineHeight` sets another one |
 | any other `line-height` of one line | add `(line-height − 1) × font size / 2` to the padding above and below |
 | `border: 1px` around a padding | add 1 to the padding, where the code counts it from the outer edge, as it does for anything drawn with `Bevel` |
-| `--labelW` of a form | `controlColumn` of `Form::Row`, which counts from the window's edge: add the window's border and padding, 11 in a `DockWindow` and 14 in a `Popover` |
+| `--labelW` of a form | `controlColumn` of `Form::Row`, which counts from the window's edge: add the window's border and padding, 11 in a `DockWindow`, docked or flown out, and 14 in any other `Popover` |
 | `margin: 4px 0` of a rule | `Form::Rule(4)`, as the form's spacing comes on top of it in both |
 | `gap` between flex items | belongs to neither of the two, so it needs a constant of its own |
 | `title="…"` | `bevel::Tooltip`, never `ImGui::SetTooltip`, which takes over the font of the control |

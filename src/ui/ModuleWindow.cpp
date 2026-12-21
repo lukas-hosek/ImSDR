@@ -6,7 +6,6 @@
 #include "ui/RecordingLook.hpp"
 
 #include <imgui_bevel/Bevel.hpp>
-#include <imgui_bevel/Form.hpp>
 #include <imgui_bevel/Icons.hpp>
 #include <string>
 
@@ -15,11 +14,11 @@ namespace ui
 
 // At 1x scale
 constexpr float kSettingsWidth = 350.0f;
-constexpr float kFlyoutWidth = 310.0f;
 
 ModuleWindow::ModuleWindow(modules::IModule& module, std::unique_ptr<modules::IModulePanel> panel, int number)
 	: _module(module), _panel(std::move(panel)), _number(number), _isRemovable(number > 0), _window("window"),
-	  _flyoutKeys("keys", {}), _flyout("flyout", kFlyoutWidth), _settings("settings", kSettingsWidth)
+	  _flownOutWindow("flown out window"), _flyout("flyout", 0, bevel::PopoverMargins::DockWindow),
+	  _settings("settings", kSettingsWidth)
 {
 	FollowRecording();
 }
@@ -54,7 +53,7 @@ void ModuleWindow::FollowRecording()
 		.remove = _isRemovable ? next : -1,
 	};
 	_window.SetHeaderKeys(MakeKeys(_isRemovable));
-	_flyoutKeys.SetKeys(MakeKeys(false));
+	_flownOutWindow.SetHeaderKeys(MakeKeys(false));
 }
 
 static uint32_t KeyBit(int index, bool isSet)
@@ -82,26 +81,25 @@ uint32_t ModuleWindow::DisabledMask() const
 		recordable != nullptr && !recordable->CanRecord() && !IsRecordKeyOn(_recording->state));
 }
 
-// Folded, the header tells what the panel would show, after the recording. Open, it tells only the recording: the
-// window shows a muted summary only while it is folded.
+// Only the most important text, as the header has room for one
 std::string ModuleWindow::Summary(bevel::DockWindow::SummaryTone& tone) const
 {
 	using State = modules::RecordingStatus::State;
 	using Tone = bevel::DockWindow::SummaryTone;
-	tone = Tone::Muted;
-	const std::string summary = _panel->Summary();
-	if (!_recording)
-		return summary;
-	const std::string afterRecording = _isOpen ? std::string() : " · " + summary;
-	std::string recorded = modules::RecordingTimeText(_recording->seconds);
-	if (_panel->ShowsRecordedBytes())
-		recorded += " · " + modules::ByteCountText(_recording->bytes);
-	switch (_recording->state)
+	const State state = _recording ? _recording->state : State::Off;
+	tone = Tone::Warning;
+	if (state == State::Failed)
+		return std::string(_recording->error.View());
+	if (const std::string warning = _panel->Warning(); !warning.empty())
+		return warning;
+	tone = Tone::Accent;
+	switch (state)
 	{
-	case State::Armed: tone = Tone::Accent; return "armed" + afterRecording;
-	case State::Recording: tone = Tone::Accent; return recorded + afterRecording;
-	case State::Failed: tone = Tone::Warning; return std::string(_recording->error.View());
-	default: return summary;
+	case State::Armed: return "armed";
+	case State::Recording:
+	case State::Finishing:
+		return modules::RecordingTimeText(_recording->seconds) + " · " + modules::ByteCountText(_recording->bytes);
+	default: tone = Tone::Muted; return _panel->Summary();
 	}
 }
 
@@ -162,22 +160,26 @@ void ModuleWindow::OpenFlyout()
 	ImGui::PopID();
 }
 
-bool ModuleWindow::RenderFlyout(const ImRect& area, ImVec2 anchor)
+bool ModuleWindow::RenderFlyout(const ImRect& area, ImVec2 anchor, float width, bool isSelected)
 {
 	ImGui::PushID(&_module);
 	FollowRecording();
+	_flyout.SetWidth(width);
 	const bool isOpen = _flyout.Begin(area, bevel::PopoverEdge::Left, anchor, bevel::PopoverHint::Bottom);
 	if (isOpen)
 	{
-		const int clicked = bevel::Form::Section(
-			_panel->Title().c_str(), _flyoutKeys, OnMask(), WarningMask(), DisabledMask());
+		bevel::DockWindow::SummaryTone tone;
+		const std::string summary = Summary(tone);
+		_flownOutWindow.BeginFlownOut(
+			_panel->Title().c_str(), summary.c_str(), OnMask(), isSelected, tone, WarningMask(), DisabledMask());
 		_panel->DrawBody();
-		HandleClick(clicked);
+		_flownOutWindow.EndFlownOut();
+		HandleClick(_flownOutWindow.ClickedKey());
 		if (_keys.settings >= 0)
 		{
 			// Beside the flyout, which stays open
 			const float right = ImGui::GetCurrentWindow()->Rect().Max.x + bevel::Bevel::PopoverAnchorGap();
-			const ImVec2 anchor = _flyoutKeys.KeyRect(static_cast<size_t>(_keys.settings)).GetCenter();
+			const ImVec2 anchor = _flownOutWindow.KeyRect(static_cast<size_t>(_keys.settings)).GetCenter();
 			RenderSettings(ImRect(right, area.Min.y, area.Max.x, area.Max.y), anchor);
 		}
 		_flyout.End();

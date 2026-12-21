@@ -37,13 +37,7 @@ BasebandPanel::BasebandPanel(BasebandRecorder& recorder, IPanelHost& host)
 {
 }
 
-std::string BasebandPanel::Summary() const
-{
-	if (_recorder.Settings().capture == BasebandCapture::Full)
-		return "full span";
-	const std::string summary = std::format("slice {:.3f}", _recorder.GetBand().center / 1e6);
-	return _recorder.IsSliceTooWide() ? summary + " · span too narrow" : summary;
-}
+std::string BasebandPanel::Warning() const { return _recorder.IsSliceTooWide() ? "span too narrow" : ""; }
 
 void BasebandPanel::DrawBody()
 {
@@ -74,10 +68,9 @@ void BasebandPanel::DrawSlice(BasebandSettings& settings)
 		settings.sliceWidth = kSliceWidths.at(static_cast<size_t>(clicked));
 
 	const dsp::StreamInfo stream = _recorder.Stream();
-	if (stream.sampleRate <= 0)
+	// Without a rate to tell, the line stays, so that the rows below it don't move
+	if (stream.sampleRate <= 0 || _recorder.IsSliceTooWide())
 		bevel::Form::Caption("Slice of the span");
-	else if (_recorder.IsSliceTooWide())
-		bevel::Form::Caption("Wider than the span, so it can't be recorded");
 	else
 	{
 		const dsp::SampleFormat format = _recorder.FileFormat();

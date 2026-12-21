@@ -44,13 +44,14 @@ public:
 	// Docked, at the cursor, across the width that is left there. The settings open at the left edge of popoverArea.
 	[[nodiscard]] ModuleWindowClicks Render(const ImRect& popoverArea, bool isSelected);
 
-	// As a popover at the left edge of area, with its notch at anchor. Call both in the same window.
+	// The same as a popover at the left edge of area, with its notch at anchor. It can be neither folded nor removed.
+	// Call both in the same window.
 	void OpenFlyout();
-	// Returns whether it is open
-	bool RenderFlyout(const ImRect& area, ImVec2 anchor);
+	// width at 1x scale. Returns whether it is open.
+	bool RenderFlyout(const ImRect& area, ImVec2 anchor, float width, bool isSelected);
 
 private:
-	// The keys of the header and the title row, from the left. Those that the module doesn't have are -1.
+	// The keys of the header, from the left. Those that the module doesn't have are -1.
 	struct KeyIndexes
 	{
 		int record = -1;
@@ -64,9 +65,9 @@ private:
 	[[nodiscard]] uint32_t OnMask() const;
 	[[nodiscard]] uint32_t WarningMask() const;
 	[[nodiscard]] uint32_t DisabledMask() const;
-	// What the header says while the window is folded, and how it reads
+	// What the header says beside the title, and how it reads
 	[[nodiscard]] std::string Summary(bevel::DockWindow::SummaryTone& tone) const;
-	// What the click on one of the keys does that both rows have
+	// What the click on a key does, but for the one that removes the window
 	void HandleClick(int key);
 	void RenderSettings(const ImRect& area, ImVec2 anchor);
 
@@ -79,7 +80,8 @@ private:
 	std::optional<modules::RecordingStatus::State> _recordKeyState; // that the keys were made for
 	KeyIndexes _keys;
 	bevel::DockWindow _window;
-	bevel::KeyGroup _flyoutKeys; // in its title row: those of the window's header, but not the one that removes it
+	// Its × would look like the one that closes a popover, so it has none
+	bevel::DockWindow _flownOutWindow;
 	bevel::Popover _flyout;
 	bevel::Popover _settings;
 	bool _isOpen = true;

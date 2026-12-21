@@ -267,7 +267,7 @@ TEST(SidebarFoldsToARailThatFliesWindowsOut)
 	CHECK(text.contains("body 1"));
 	CHECK(receiver.IsSelected(receiver.Source()));
 	// Its cog opens the settings beside it, and it stays
-	const std::vector<ImVec2> cogs = tester.gui.FindControls({690, keys[1].y - 40}, {690, keys[1].y + 40});
+	const std::vector<ImVec2> cogs = tester.gui.FindControls({713, keys[1].y - 40}, {713, keys[1].y + 40});
 	CHECK(!cogs.empty());
 	if (!cogs.empty())
 		tester.gui.Click(cogs.front());

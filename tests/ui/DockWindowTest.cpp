@@ -3,9 +3,11 @@
 #include "support/ImGuiTester.hpp"
 #include "support/Test.hpp"
 
+#include <cmath>
 #include <imgui_bevel/DockWindow.hpp>
 #include <imgui_bevel/Form.hpp>
 #include <imgui_bevel/Icons.hpp>
+#include <imgui_bevel/Popover.hpp>
 #include <imgui_bevel/Style.hpp>
 
 struct DockWindowTester
@@ -104,6 +106,121 @@ TEST(DockWindowKeysComeAndGo)
 	tester.gui.Click(tester.origin + ImVec2(290, 15));
 	CHECK_EQUAL(tester.window.ClickedKey(), -1);
 	CHECK(tester.isOpen);
+}
+
+// The same window docked and in a popover, which have the same size, text and keys
+struct FlownOutWindowTester
+{
+	explicit FlownOutWindowTester(bool isFlownOut) : isFlownOut(isFlownOut) {}
+
+	void DrawContent()
+	{
+		for (int row = 0; row < rowCount; ++row)
+			bevel::Form::TextRow("Label", "Content", 84);
+		labelEnd = ImGui::GetItemRectMax();
+		contentWidth = ImGui::GetContentRegionAvail().x;
+	}
+
+	const bool isFlownOut;
+	bevel::DockWindow window{"window", {{"A"}, {"B"}}};
+	bevel::Popover popover{"popover", 300, bevel::PopoverMargins::DockWindow};
+	bool isOpen = true;
+	bool wasOpened = false;
+	int rowCount = 5;
+	float areaHeight = 400;
+	ImVec2 labelEnd;
+	float contentWidth = 0;
+	ImRect frame;
+	test::ImGuiTester gui{[this]
+	{
+		using Tone = bevel::DockWindow::SummaryTone;
+		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+		ImGui::SetCursorScreenPos({20, 10});
+		ImGui::BeginChild("column", ImVec2(300, 400));
+		if (!isFlownOut)
+		{
+			if (window.Begin("TITLE", "news", isOpen, 0b10, true, Tone::Accent))
+				DrawContent();
+			frame = ImGui::GetCurrentWindow()->Rect();
+			window.End();
+		}
+		else
+		{
+			if (!wasOpened)
+				popover.Open();
+			wasOpened = true;
+			if (popover.Begin(ImRect(20, 10, 900, 10 + areaHeight), bevel::PopoverEdge::Left, {10, 20},
+					bevel::PopoverHint::Bottom))
+			{
+				window.BeginFlownOut("TITLE", "news", 0b10, true, Tone::Accent);
+				DrawContent();
+				window.EndFlownOut();
+				frame = ImGui::GetCurrentWindow()->Rect();
+				popover.End();
+			}
+		}
+		ImGui::EndChild();
+		ImGui::PopStyleVar();
+	}};
+};
+
+TEST(DockWindowLooksTheSameFlownOut)
+{
+	struct Look
+	{
+		ImRect frame;
+		ImRect firstKey;
+		ImRect secondKey;
+		ImVec2 labelEnd;
+		float contentWidth;
+		float headerTextWidth; // of the title and the summary
+	};
+	const auto measure = [](bool isFlownOut) -> Look
+	{
+		FlownOutWindowTester tester(isFlownOut);
+		CHECK(tester.gui.ReadText().contains("news"));
+		return {
+			.frame = tester.frame,
+			.firstKey = tester.window.KeyRect(0),
+			.secondKey = tester.window.KeyRect(1),
+			.labelEnd = tester.labelEnd,
+			.contentWidth = tester.contentWidth,
+			.headerTextWidth =
+				test::ImGuiTester::Extent(bevel::GetStyle().colors.accentText, ImRect(20, 10, 200, 40)).GetWidth(),
+		};
+	};
+	const Look docked = measure(false);
+	const Look flownOut = measure(true);
+	const auto isSame = [](const ImRect& a, const ImRect& b)
+	{
+		return a.Min.x == b.Min.x && a.Min.y == b.Min.y && a.Max.x == b.Max.x && a.Max.y == b.Max.y;
+	};
+	CHECK(docked.frame.GetHeight() > 130);
+	CHECK(isSame(flownOut.frame, docked.frame));
+	CHECK(isSame(flownOut.firstKey, docked.firstKey));
+	CHECK(isSame(flownOut.secondKey, docked.secondKey));
+	CHECK_EQUAL(flownOut.labelEnd.x, docked.labelEnd.x);
+	CHECK_EQUAL(flownOut.labelEnd.y, docked.labelEnd.y);
+	CHECK_EQUAL(flownOut.contentWidth, docked.contentWidth);
+	CHECK(docked.headerTextWidth > 50);
+	CHECK(std::abs(flownOut.headerTextWidth - docked.headerTextWidth) < 1);
+}
+
+TEST(DockWindowScrollsWithItsHeaderFlownOut)
+{
+	FlownOutWindowTester tester(true);
+	tester.rowCount = 20;
+	tester.areaHeight = 200;
+	tester.gui.Frame();
+	tester.gui.Frame();
+	CHECK_EQUAL(tester.frame.GetHeight(), 200);
+	const ImRect key = tester.window.KeyRect(1);
+	// The scrollbar takes room beside the keys
+	CHECK(key.Max.x < tester.frame.Max.x - 15);
+	tester.gui.MoveTo({100, 100});
+	tester.gui.Wheel(-1);
+	tester.gui.Frame();
+	CHECK(tester.window.KeyRect(1).Min.y < key.Min.y);
 }
 
 TEST(DockWindowSummaryCanTellNews)

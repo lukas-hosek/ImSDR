@@ -24,10 +24,9 @@ public:
 	BasebandPanel(BasebandRecorder& recorder, IPanelHost& host);
 
 	std::string Title() const override { return "BASEBAND"; }
-	std::string Summary() const override;
+	std::string Warning() const override;
 	bevel::IconPainter RailIcon() const override { return icons::DrawTape; }
 	void DrawBody() override;
-	bool ShowsRecordedBytes() const override { return true; }
 
 private:
 	bool IsLocked() const { return _recorder.NeedsSdrLock(); }

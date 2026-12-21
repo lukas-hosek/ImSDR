@@ -5,7 +5,7 @@ The engineering side of the ImSDR design. It began with the notes on the [design
 ## Modules
 
 - **IQ sources**: HackRF, Airspy R2 and the baseband player; RTL-SDR and other Airspys later. Exactly one is active, and its settings fill the SDR window.
-- **Demodulators**: zero or more instances, added and removed at runtime. Radio first (WFM, NFM, AM, USB, LSB, CW); LRPT, HRPT and LRIT/HRIT later. Each provides a window body, a settings popover, its band for the spectrum, a summary line and its row in the status bar's tooltip.
+- **Demodulators**: zero or more instances, added and removed at runtime. Radio first (WFM, NFM, AM, USB, LSB, CW); LRPT, HRPT and LRIT/HRIT later. Each provides a window body, a settings popover, its band for the spectrum, a warning for its header and its row in the status bar's tooltip.
 - **Baseband recorder**: records the full span, or a slice that is tuned like a demodulator.
 
 Demodulators, the recorder and the source share one API: serialize and deserialize to JSON everything their UI can set, and propose a bookmark name. The same JSON stores bookmarks and restores the session. Frequencies are stored next to it, by the engine.
@@ -212,7 +212,7 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 - A dashed line marks the centre of the span, where reception is poor: in the spectrum behind everything but the grid, and fainter in the waterfall. It can't be clicked. `ui::SpectrumView` draws it.
 - One module is selected at a time, by a click on its window's header or on its band. The second dial follows it; while the source is selected, it says DEMOD and shows dashes.
 - The source reports its tunable range: normally everything the hardware can receive through the current converter, but only the current span while the SDR is locked or a file is played. Dials stop at its ends, and bookmarks that don't fit into it are greyed out. While the SDR is locked, bookmarks of slices and Baseband bookmarks are always greyed out. With a file, Baseband bookmarks are too.
-- A band can be wider than the whole span: 2 MS/s decimated by 16 leaves 125 kHz, less than any WFM filter. The radio is then silent and its summary says why. A slice that doesn't fit can't be recorded.
+- A band can be wider than the whole span: 2 MS/s decimated by 16 leaves 125 kHz, less than any WFM filter. The radio is then silent, and a slice can't be recorded. The header of the window says why.
 - Neither the HackRF nor the Airspy says which sample is the first on a new frequency. Around a retune, up to one USB transfer of samples may be marked with the wrong one. With the HackRF, that is 6.5 ms at 20 MS/s and 65 ms at 2 MS/s; with the Airspy and USB packing, 4.9 ms at 10 MS/s and 20 ms at 2.5 MS/s. If the SDR is retuned several times during one transfer, as in a fast drag at a low rate, the spectrum can show a signal at more than one place.
 - Bookmarks store the band in absolute RF and the module's state, and nothing about the converter. Applying one to a radio changes only what belongs to the signal; label, volume and recording settings stay.
 - The spectrum shows a bookmark as a tag at the bottom, with its name, which applies it with a click. Where it lies on a band, it gets the mouse first. Tags in the outer 2 % of the view aren't drawn, as they would reach too far beyond its edge.
@@ -249,7 +249,7 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 | SDR unplugged | Receiving stops and Play greys out. After replugging, Play works again but receiving doesn't restart by itself |
 | No device at startup | The source picker starts on the baseband player |
 | Dropped samples | Status bar readouts turn amber, see "Status bar" |
-| Disk full | Recording stops and REC is released. The key stays amber until it is pressed again, and the summary says so |
+| Disk full | Recording stops and REC is released. The key stays amber until it is pressed again, and the header says so |
 | File fails to open | The player shows the reason in place of the file name |
 | SigMF file with more than one centre frequency | The player uses the first one for the whole file. Our own recordings have one, unless the SDR was retuned right before REC |
 

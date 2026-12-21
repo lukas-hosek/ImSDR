@@ -210,7 +210,9 @@ void Sidebar::RenderRailKeys(bevel::KeyGroup& keys, std::span<ModuleWindow* cons
 	if (flownOut == windows.end())
 		return;
 	const size_t index = static_cast<size_t>(flownOut - windows.begin());
-	if (!_flownOutWindow->RenderFlyout(popoverArea, keys.KeyRect(index).GetCenter()))
+	// As wide as in the column
+	if (!_flownOutWindow->RenderFlyout(popoverArea, keys.KeyRect(index).GetCenter(), _width,
+			_receiver.IsSelected(_flownOutWindow->Module())))
 		_flownOutWindow = nullptr;
 }
 

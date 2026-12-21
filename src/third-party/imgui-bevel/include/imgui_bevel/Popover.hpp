@@ -29,6 +29,14 @@ enum class PopoverHint
 	Centre,
 };
 
+// The margins around a popover's content: those of a form and of lists, or those of a DockWindow, which draws its
+// header up to the frame
+enum class PopoverMargins
+{
+	Form,
+	DockWindow,
+};
+
 // A row of a list in a popover. Draw its content into rect, which is as wide as the rest of the popover's content.
 struct PopoverRow
 {
@@ -44,7 +52,13 @@ class Popover
 {
 public:
 	// id must be unique within the window; width in px at 1x scale
-	Popover(std::string id, float width) : _id(std::move(id)), _width(width) {}
+	Popover(std::string id, float width, PopoverMargins margins = PopoverMargins::Form)
+		: _id(std::move(id)), _width(width), _margins(margins)
+	{
+	}
+
+	// From the next Begin on
+	void SetWidth(float width) { _width = width; }
 
 	// Call in the window that calls Begin
 	void Open();
@@ -90,9 +104,11 @@ private:
 	bool BeginWindow(ImVec2 position, ImVec2 pivot, ImVec2 size, ImGuiWindowFlags flags);
 	[[nodiscard]] bool BeginImGuiWindow(ImGuiWindowFlags flags) const;
 	[[nodiscard]] bool BeginTooltipWindow(ImGuiWindowFlags flags) const;
+	[[nodiscard]] ImVec2 Padding() const;
 
 	std::string _id;
 	float _width;
+	PopoverMargins _margins;
 	// What the content needs, in screen px. Unknown until it is drawn, which ImGui does once before it shows a popup.
 	float _height{0.0f};
 	bool _open{false};

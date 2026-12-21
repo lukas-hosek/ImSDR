@@ -16,11 +16,12 @@ public:
 	virtual ~IModulePanel() = default;
 
 	virtual std::string Title() const = 0; // "RADIO 1"
-	virtual std::string Summary() const = 0; // shown while collapsed
+	// Both stand in the header, unless they are empty. The warning is amber, "span too narrow". The summary is in
+	// italics, only while the window is folded and has neither a warning nor a recording to show.
+	virtual std::string Warning() const { return {}; }
+	virtual std::string Summary() const { return {}; }
 	virtual bevel::IconPainter RailIcon() const = 0; // its key in the folded sidebar
 	virtual void DrawBody() = 0;
-	// Whether the header tells how much the recording has written, after its time
-	virtual bool ShowsRecordedBytes() const { return false; }
 	virtual bool HasSettings() const { return false; } // whether the header has a cog
 	virtual void DrawSettings() {} // the content of the cog's popover
 };

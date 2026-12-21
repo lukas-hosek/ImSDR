@@ -900,11 +900,11 @@ class IModulePanel
 public:
 	virtual ~IModulePanel() = default;
 
-	virtual std::string Title() const = 0;   // "RADIO 1"
-	virtual std::string Summary() const = 0; // shown while collapsed
+	virtual std::string Title() const = 0; // "RADIO 1"
+	virtual std::string Warning() const { return {}; } // in the header, in amber: "span too narrow"
+	virtual std::string Summary() const { return {}; } // in the header while folded, if it has nothing else to show
 	virtual bevel::IconPainter RailIcon() const = 0; // its key in the folded sidebar: an antenna, a wave
 	virtual void DrawBody() = 0;
-	virtual bool ShowsRecordedBytes() const { return false; } // the header adds the size to the time
 	virtual bool HasSettings() const { return false; } // whether the header has a cog
 	virtual void DrawSettings() {}                     // the content of the cog's popover
 };
@@ -935,7 +935,14 @@ public:
 }
 ```
 
-The sidebar draws what all modules share: header, REC key, cog, close key, popover frame and the key in the folded sidebar, with a demodulator's number on it. This is in `ui::ModuleWindow`, around a `bevel::DockWindow`; folded, it flies the same body out as a popover, under a title row with the header's keys but not the close key. A module whose `AsRecordable()` isn't null gets REC, left of the cog, and the window shows its recording as plate R does: the icon tells the state, the folded header puts "armed · " or the time before the panel's summary in the accent colour, or shows the error alone in amber, and the key in the folded sidebar gets a red dot while it records. An open window's header shows "armed", the time or the error alone, in the same colours. A panel whose recordings grow large, as the recorder's, adds their size to the time with `ShowsRecordedBytes()`: "03:41 · 4.4 GB". `ui/RecordingLook.hpp` has the red and the key, and `modules/panels/RecordingText.hpp` writes times as "03:41", sizes and the time left, for whatever else shows a recording. `ui::PanelHost` implements `IPanelHost`: the source picker opens files, and it shows the system's folder dialog and gives the folder to the module, if that still exists when the dialog closes. A panel only draws its own controls, laid out with `bevel::Form`. Rows that several panels have are classes in `modules/panels/`, such as `DecimationKeys`, `CorrectionKeys` and `AdcMeter`, `SdrDeviceRows` with the serial number, the PPM and Reset in the popover of an SDR, and `RecordingRows` with the folder and the name of the recordings. `ToMeter()` in `LevelScale.hpp` gives all meters the same scale. A short explanation goes behind a row's control with `Form::Info()`. The spectrum draws the bands from `ITunable`, so no module draws on it.
+The sidebar draws what all modules share: header, REC key, cog, close key, popover frame and the key in the folded sidebar, with a demodulator's number on it. This is in `ui::ModuleWindow`, around a `bevel::DockWindow`; with the sidebar folded, the same window flies out as a popover, as wide as in the sidebar and with the same header, but without the chevron and the close key, which would look like one that closes the popover. A module whose `AsRecordable()` isn't null gets REC, left of the cog, and the window shows its recording as plate R does: the icon tells the state, and the key in the folded sidebar gets a red dot while it records. The header shows one text beside the title, the first of these that there is:
+
+1. the error of a failed recording, in amber, until the next press of REC
+2. the panel's `Warning()`, in amber
+3. "armed", or the time and the size, "03:41 · 4.4 GB", in the accent colour, also while the end of the file is being written
+4. the panel's `Summary()`, in muted italics, only while the window is folded. The HackRF and the player have one. A module that records needs none, as its header is for the recording
+
+`ui/RecordingLook.hpp` has the red and the key, and `modules/panels/RecordingText.hpp` writes times as "03:41", sizes and the time left, for whatever else shows a recording. `ui::PanelHost` implements `IPanelHost`: the source picker opens files, and it shows the system's folder dialog and gives the folder to the module, if that still exists when the dialog closes. A panel only draws its own controls, laid out with `bevel::Form`. Rows that several panels have are classes in `modules/panels/`, such as `DecimationKeys`, `CorrectionKeys` and `AdcMeter`, `SdrDeviceRows` with the serial number, the PPM and Reset in the popover of an SDR, and `RecordingRows` with the folder and the name of the recordings. `ToMeter()` in `LevelScale.hpp` gives all meters the same scale. A short explanation goes behind a row's control with `Form::Info()`. The spectrum draws the bands from `ITunable`, so no module draws on it.
 
 ## Registration
 
@@ -1192,7 +1199,7 @@ Once per frame, before the UI is drawn, the engine
 A band can leave the span in many ways: the SDR is retuned, a panel switches to a wider mode or filter, or the sample rate drops. Panels talk only to their own module, so the engine doesn't react to each of these. It checks all bands once per frame:
 
 - **A band that sticks out** is moved inwards until it touches the edge. The SDR stays where it is.
-- **A band wider than the span** can't fit. Only its centre is kept inside the span. A radio is silent and says why in its summary; the slice can't be recorded.
+- **A band wider than the span** can't fit. Only its centre is kept inside the span. A radio is silent, and its header says why; the slice can't be recorded.
 
 Only tuning a demodulator past the edge with its dial, or clicking a bookmark outside the span, retunes the SDR, just enough. The engine tunes both in the same call, so the check finds nothing to correct.
 

@@ -50,7 +50,7 @@ Any number of radios, added with + and removed with ×, receive anywhere in the 
 
 ### Recording a radio
 
-REC in a radio's header records its audio as WAV, 16-bit stereo at 48 kHz, and as RF64 beyond 4 GB. With "record when open", it leaves out what the squelch keeps closed. The folder and the name, a pattern such as `{date} {time} {mode} {freq}`, are set in the radio's popover. REC pressed while the source is stopped arms the recording for the next Play. An existing file is never overwritten, and stopping, closing the radio or quitting always finishes the file.
+REC in a radio's header records its audio as WAV, 16-bit stereo at 48 kHz, and as RF64 beyond 4 GB. The header shows the time and the size. With "record when open", it leaves out what the squelch keeps closed. The folder and the name, a pattern such as `{date} {time} {mode} {freq}`, are set in the radio's popover. REC pressed while the source is stopped arms the recording for the next Play. An existing file is never overwritten, and stopping, closing the radio or quitting always finishes the file.
 
 ![A radio's header while it records](features/radio-rec.png)
 
@@ -68,7 +68,7 @@ The first bookmark key in the top bar adds one of the selected module, named aft
 
 ### Sidebar
 
-The window of the source comes first, then the radios, and the baseband recorder at the bottom. Each window folds to its header with a summary. The whole sidebar folds to a rail of keys, which fly the windows out beside it, and a red dot on a key says that its module records. The splitter sets the sidebar's width, and windows that don't fit scroll together.
+The window of the source comes first, then the radios, and the baseband recorder at the bottom. Each window folds to its header, which shows a recording's time and size, and warnings, whether the window is folded or open. The whole sidebar folds to a rail of keys, which fly the same windows out beside it, and a red dot on a key says that its module records. The splitter sets the sidebar's width, and windows that don't fit scroll together.
 
 ![The sidebar folded to the rail, with a radio's window flown out](features/rail.png)
 

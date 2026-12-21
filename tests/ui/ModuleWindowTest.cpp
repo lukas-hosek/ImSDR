@@ -6,8 +6,13 @@
 #include "ui/ModuleWindow.hpp"
 #include "ui/RecordingLook.hpp"
 
+#include <algorithm>
 #include <imgui_bevel/Icons.hpp>
 #include <imgui_bevel/Style.hpp>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 using RecordingState = modules::RecordingStatus::State;
 
@@ -15,14 +20,14 @@ class RecordingTestPanel final : public modules::IModulePanel
 {
 public:
 	std::string Title() const override { return "FAKE"; }
+	std::string Warning() const override { return warning; }
 	std::string Summary() const override { return "its summary"; }
 	bevel::IconPainter RailIcon() const override { return bevel::icons::DrawCog; }
 	void DrawBody() override { ImGui::TextUnformatted("body"); }
 	bool HasSettings() const override { return true; }
 	void DrawSettings() override { ImGui::TextUnformatted("settings"); }
-	bool ShowsRecordedBytes() const override { return showsRecordedBytes; }
 
-	bool showsRecordedBytes = false;
+	std::string warning;
 };
 
 struct ModuleWindowTester
@@ -57,13 +62,22 @@ struct ModuleWindowTester
 	std::unique_ptr<RecordingTestPanel> ownedPanel = std::make_unique<RecordingTestPanel>();
 	RecordingTestPanel& panel = *ownedPanel;
 	ui::ModuleWindow window{module, std::move(ownedPanel), 2};
-	bool showsRail = false;
+	bool isSelected = false;
+	bool isFlownOut = false; // instead of docked, at the same place
+	bool wasFlownOut = false;
 	bevel::KeySpec railKey;
 	test::ImGuiTester gui{[this]
 	{
 		ImGui::SetCursorPos({kLeft, kTop});
 		ImGui::BeginChild("column", ImVec2(kWidth, 400));
-		(void)window.Render(ImRect(400, 0, 990, 690), false);
+		if (isFlownOut)
+		{
+			if (!std::exchange(wasFlownOut, true))
+				window.OpenFlyout();
+			window.RenderFlyout(ImRect(kLeft, kTop, 990, 690), {0, kTop + 15}, kWidth, isSelected);
+		}
+		else
+			(void)window.Render(ImRect(400, 0, 990, 690), isSelected);
 		ImGui::EndChild();
 		railKey = window.RailKey();
 	}};
@@ -123,62 +137,120 @@ TEST(ModuleWindowHasRecBeforeItsOtherKeys)
 	CHECK(tester.module.recordingPresses.empty());
 }
 
-TEST(ModuleWindowShowsTheRecordingInItsSummary)
+TEST(ModuleWindowShowsOneTextInItsHeader)
 {
 	ModuleWindowTester tester;
-	// Folded
-	tester.gui.Click({ModuleWindowTester::kLeft + 15, ModuleWindowTester::kTop + 15});
-	CHECK(tester.gui.ReadText().contains("its summary"));
-	const bevel::Palette& colors = bevel::GetStyle().colors;
-	const ImRect header(ModuleWindowTester::kLeft + 50, ModuleWindowTester::kTop, ModuleWindowTester::kLeft + 200,
+	const ImVec2 chevron(ModuleWindowTester::kLeft + 15, ModuleWindowTester::kTop + 15);
+	const ImRect header(ModuleWindowTester::kLeft + 55, ModuleWindowTester::kTop, ModuleWindowTester::kLeft + 200,
 		ModuleWindowTester::kTop + 30);
-	CHECK(test::ImGuiTester::Extent(colors.mutedText, header).GetWidth() > 50);
-
-	tester.SetState(RecordingState::Armed);
-	CHECK(tester.gui.ReadText().contains("armed · its summary"));
-	CHECK(test::ImGuiTester::Extent(colors.accentText, header).GetWidth() > 50);
-
+	const bevel::Palette& colors = bevel::GetStyle().colors;
+	const std::vector<std::string> texts = {
+		"its summary", "its warning", "armed", "03:41 · 4.4 GB", "Disk full, stopped"};
+	// Whether the header has this text in this colour, and none of the others
+	const auto showsOnly = [&](std::string_view expected, ImU32 color)
+	{
+		const std::string shown = tester.gui.ReadText();
+		return std::ranges::all_of(texts, [&](const std::string& text)
+			{ return shown.contains(text) == (text == expected); }) &&
+			test::ImGuiTester::Extent(color, header).GetWidth() > 20;
+	};
+	const auto showsNothing = [&]
+	{
+		const std::string shown = tester.gui.ReadText();
+		return std::ranges::none_of(texts, [&](const std::string& text) { return shown.contains(text); });
+	};
 	tester.module.recording.seconds = 221.7;
-	tester.SetState(RecordingState::Recording);
-	CHECK(tester.gui.ReadText().contains("03:41 · its summary"));
-	CHECK(test::ImGuiTester::Extent(colors.accentText, header).GetWidth() > 50);
-
-	// Failed, REC and the summary are amber until the next press
-	tester.module.recording.error = "Disk full, stopped";
-	tester.SetState(RecordingState::Failed);
-	CHECK(tester.gui.ReadText().contains("Disk full, stopped"));
-	CHECK(!tester.gui.ReadText().contains("its summary"));
-	CHECK(test::ImGuiTester::Extent(colors.warn, header).GetWidth() > 50);
-	const ImVec2 rec = tester.HeaderKeys().at(0);
-	const ImRect recKey(rec.x - 30, rec.y - 10, rec.x + 30, rec.y + 10);
-	CHECK(test::ImGuiTester::Extent(colors.warn, recKey).GetWidth() > 20);
-
-	tester.SetState(RecordingState::Off);
-	CHECK(tester.gui.ReadText().contains("its summary"));
-	CHECK(test::ImGuiTester::Extent(colors.warn).GetWidth() < 0);
-
-	// Open, the header tells only the recording
-	tester.gui.Click({ModuleWindowTester::kLeft + 15, ModuleWindowTester::kTop + 15});
-	CHECK(!tester.gui.ReadText().contains("its summary"));
-	tester.SetState(RecordingState::Armed);
-	CHECK(tester.gui.ReadText().contains("armed"));
-	CHECK(!tester.gui.ReadText().contains("its summary"));
-	tester.SetState(RecordingState::Recording);
-	CHECK(tester.gui.ReadText().contains("03:41"));
-	CHECK(!tester.gui.ReadText().contains("its summary"));
-	CHECK(test::ImGuiTester::Extent(colors.accentText, header).GetWidth() > 20);
-	tester.SetState(RecordingState::Failed);
-	CHECK(tester.gui.ReadText().contains("Disk full, stopped"));
-	CHECK(test::ImGuiTester::Extent(colors.warn, header).GetWidth() > 50);
-
-	// With how much it has written, if the panel wants it
-	tester.panel.showsRecordedBytes = true;
 	tester.module.recording.bytes = 4'400'000'000;
-	tester.SetState(RecordingState::Recording);
-	CHECK(tester.gui.ReadText().contains("03:41 · 4.4 GB"));
-	CHECK(!tester.gui.ReadText().contains("its summary"));
-	tester.gui.Click({ModuleWindowTester::kLeft + 15, ModuleWindowTester::kTop + 15});
-	CHECK(tester.gui.ReadText().contains("03:41 · 4.4 GB · its summary"));
+	tester.module.recording.error = "Disk full, stopped";
+
+	for (const bool isOpen : {true, false})
+	{
+		CHECK_EQUAL(tester.window.IsOpen(), isOpen);
+		tester.panel.warning.clear();
+		tester.SetState(RecordingState::Off);
+		// The summary stands in for the content
+		CHECK(isOpen ? showsNothing() : showsOnly("its summary", colors.mutedText));
+		tester.SetState(RecordingState::Armed);
+		CHECK(showsOnly("armed", colors.accentText));
+		tester.SetState(RecordingState::Recording);
+		CHECK(showsOnly("03:41 · 4.4 GB", colors.accentText));
+		tester.SetState(RecordingState::Finishing);
+		CHECK(showsOnly("03:41 · 4.4 GB", colors.accentText));
+
+		tester.SetState(RecordingState::Failed);
+		CHECK(showsOnly("Disk full, stopped", colors.warn));
+		const ImVec2 rec = tester.HeaderKeys().at(0);
+		const ImRect recKey(rec.x - 30, rec.y - 10, rec.x + 30, rec.y + 10);
+		CHECK(test::ImGuiTester::Extent(colors.warn, recKey).GetWidth() > 20);
+
+		// Only a failed recording matters more than the warning
+		tester.panel.warning = "its warning";
+		tester.gui.Frame();
+		CHECK(showsOnly("Disk full, stopped", colors.warn));
+		for (const RecordingState state : {RecordingState::Off, RecordingState::Armed, RecordingState::Recording,
+				RecordingState::Finishing})
+		{
+			tester.SetState(state);
+			CHECK(showsOnly("its warning", colors.warn));
+		}
+		tester.gui.Click(chevron);
+	}
+
+	// Also without REC
+	tester.module.isRecordable = false;
+	tester.gui.Frame();
+	CHECK(showsOnly("its warning", colors.warn));
+	tester.panel.warning.clear();
+	tester.gui.Frame();
+	CHECK(showsNothing());
+}
+
+// Flown out of the rail, it looks like the docked window, but for the chevron and the key that removes it
+TEST(ModuleWindowFliesOutWithTheSameHeader)
+{
+	const bevel::Palette& colors = bevel::GetStyle().colors;
+	const ImRect header(ModuleWindowTester::kLeft, ModuleWindowTester::kTop,
+		ModuleWindowTester::kLeft + ModuleWindowTester::kWidth, ModuleWindowTester::kTop + 30);
+	const std::vector<ImVec2> dockedKeys = ModuleWindowTester().HeaderKeys();
+	ModuleWindowTester flownOut;
+	flownOut.isFlownOut = true;
+	flownOut.gui.Frame();
+	CHECK(flownOut.gui.ReadText().contains("body"));
+	CHECK(!flownOut.gui.ReadText().contains("its summary"));
+
+	flownOut.module.recording.seconds = 221.7;
+	flownOut.module.recording.bytes = 4'400'000'000;
+	flownOut.module.recording.error = "Disk full, stopped";
+	flownOut.SetState(RecordingState::Armed);
+	CHECK(flownOut.gui.ReadText().contains("armed"));
+	flownOut.SetState(RecordingState::Recording);
+	CHECK(flownOut.gui.ReadText().contains("03:41 · 4.4 GB"));
+	CHECK(test::ImGuiTester::Extent(colors.accentText, header).GetWidth() > 50);
+	flownOut.SetState(RecordingState::Failed);
+	CHECK(flownOut.gui.ReadText().contains("Disk full, stopped"));
+	CHECK(test::ImGuiTester::Extent(colors.warn, header).GetWidth() > 50);
+	flownOut.SetState(RecordingState::Off);
+	flownOut.panel.warning = "its warning";
+	flownOut.gui.Frame();
+	CHECK(flownOut.gui.ReadText().contains("its warning"));
+	flownOut.panel.warning.clear();
+
+	// The title of the selected module, which nothing else has this colour
+	CHECK(test::ImGuiTester::Extent(colors.accentText, header).GetWidth() < 0);
+	flownOut.isSelected = true;
+	flownOut.gui.Frame();
+	CHECK(test::ImGuiTester::Extent(colors.accentText, header).GetWidth() > 15);
+
+	const std::vector<ImVec2> keys = flownOut.HeaderKeys();
+	CHECK_EQUAL(dockedKeys.size(), 3u);
+	CHECK_EQUAL(keys.size(), 2u);
+	CHECK_EQUAL(keys.at(0).y, dockedKeys.at(0).y);
+	CHECK_EQUAL(keys.at(1).x, dockedKeys.at(2).x);
+	flownOut.gui.Click(keys.at(0));
+	CHECK(flownOut.module.recordingPresses == std::vector<bool>{true});
+	flownOut.gui.Click(keys.at(1));
+	CHECK(flownOut.gui.ReadText().contains("settings"));
+	CHECK(flownOut.gui.ReadText().contains("body"));
 }
 
 TEST(ModuleWindowPutsARedDotOnItsRailKeyWhileRecording)

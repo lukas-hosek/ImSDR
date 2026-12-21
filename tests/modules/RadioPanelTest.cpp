@@ -10,7 +10,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <format>
 #include <thread>
 #include <imgui.h>
 #include <imgui_bevel/Style.hpp>
@@ -35,9 +34,25 @@ struct RadioPanelTester
 TEST(RadioPanelNamesTheRadio)
 {
 	RadioPanelTester tester;
-	tester.radio.SetCenter(98.7e6, {});
 	CHECK_EQUAL(tester.panel.Title(), "RADIO 3");
-	CHECK_EQUAL(tester.panel.Summary(), "98.700 WFM");
+}
+
+TEST(RadioPanelWarnsOfASpanThatIsTooNarrow)
+{
+	dsp::BlockPool pool(100 * sizeof(std::complex<float>));
+	dsp::BlockStream stream;
+	RadioPanelTester tester;
+	tester.radio.SetInput(&stream);
+	CHECK(tester.panel.Warning().empty());
+	stream.BeginRun({.sampleRate = 125'000, .maxBlockSamples = 100}, pool);
+	for (int i = 0; i < 2000 && !tester.radio.IsSpanTooNarrow(); ++i)
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	CHECK_EQUAL(tester.panel.Warning(), "span too narrow");
+	// A narrower mode fits
+	tester.radio.SetSettings({.mode = modules::RadioMode::Nfm});
+	CHECK(tester.panel.Warning().empty());
+	stream.EndRun(dsp::RunEnd::Stopped);
+	stream.ReleaseRun();
 }
 
 // The rows of the window, the same in every mode: mode, filter, squelch and volume. The meter isn't a control.
@@ -56,14 +71,12 @@ static std::vector<ImVec2> FindKeys(RadioPanelTester& tester, ImVec2 row)
 TEST(RadioPanelSwitchesModes)
 {
 	RadioPanelTester tester;
-	tester.radio.SetCenter(145.5e6, {});
 	const std::vector<ImVec2> keys = FindKeys(tester, FindRows(tester)[0]);
 	CHECK_EQUAL(keys.size(), modules::kRadioModes.size());
 	for (size_t i = 0; i < keys.size(); ++i)
 	{
 		tester.gui.Click(keys[i]);
 		CHECK(tester.radio.Settings().mode == modules::kRadioModes[i]);
-		CHECK_EQUAL(tester.panel.Summary(), std::format("145.500 {}", modules::ModeName(modules::kRadioModes[i])));
 	}
 }
 

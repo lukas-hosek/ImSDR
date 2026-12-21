@@ -28,7 +28,7 @@ public:
 	RadioPanel(RadioModule& radio, IPanelHost& host);
 
 	std::string Title() const override;
-	std::string Summary() const override;
+	std::string Warning() const override;
 	bevel::IconPainter RailIcon() const override { return icons::DrawWave; }
 	void DrawBody() override;
 	bool HasSettings() const override { return true; }
