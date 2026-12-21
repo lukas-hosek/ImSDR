@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // imgui-bevel - copyright (c) 2026 Lukas Hosek
 #pragma once
+#include "Bevel.hpp"
+#include <cstddef>
 #include <cstdint>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -22,8 +24,8 @@ struct KeySpec
 	IconPainter icon{nullptr};
 	// Small text in the bottom right corner of an icon key, such as a number that tells keys with the same icon apart
 	std::string badge{};
-	// A dot in the top right corner of an icon key, in this colour, such as one that says that something records.
-	// 0: none.
+	// A dot in the top right corner of an icon key, in this colour, such as one that says that something records or is
+	// in use. 0: none.
 	ImU32 dot{0};
 	// A small icon before the label of a key without icon, such as a record dot before "REC"
 	IconPainter leadingIcon{nullptr};
@@ -46,6 +48,8 @@ public:
 
 	// Replaces the keys, such as when what they stand for comes and goes
 	void SetKeys(std::vector<KeySpec> keys);
+	// Changes the dot of the icon key index, such as when what it stands for becomes active; 0 takes it away
+	void SetDot(size_t index, ImU32 color);
 	// Stands the keys one above the other, such as in a Rail
 	void SetVertical(bool isVertical) noexcept { _isVertical = isVertical; }
 
@@ -67,9 +71,9 @@ private:
 	// Across the trough, which is its height in a row
 	[[nodiscard]] float TroughHeight() const;
 	[[nodiscard]] float KeyWidth(const KeySpec& key) const;
-	void DrawKeyContent(ImDrawList* draw, const KeySpec& key, const ImRect& rect, ImVec2 offset, ImU32 color) const;
+	void DrawKeyContent(ImDrawList* draw, const KeySpec& key, const ImRect& rect, KeyLook look, ImU32 color) const;
 	static void DrawBadge(ImDrawList* draw, const std::string& badge, const ImRect& rect, ImU32 color);
-	static void DrawDot(ImDrawList* draw, const ImRect& rect, ImU32 color);
+	static void DrawDot(ImDrawList* draw, const ImRect& rect, ImU32 color, ImU32 keyFace);
 	// Of an icon before a label: the icon's room, and the gap to the label
 	[[nodiscard]] static float LeadingIconWidth();
 	[[nodiscard]] static float LeadingIconGap();

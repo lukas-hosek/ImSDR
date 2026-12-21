@@ -200,6 +200,35 @@ TEST(ConverterListMarksTheOneInUse)
 	}
 }
 
+TEST(ConverterKeyHasADotWhileOneIsInUse)
+{
+	ConverterPickerTester tester;
+	const bevel::Palette& colors = bevel::GetStyle().colors;
+	// While the key is raised, only the dot has the accent colour
+	const auto accentInKey = [&tester, &colors]
+	{
+		tester.gui.Frame();
+		return test::ImGuiTester::Extent(colors.accentText, ImRect(8, 8, 40, 40));
+	};
+	CHECK(accentInKey().GetWidth() < 0);
+	tester.receiver.SetConverter({Mixing::SdrPlusLo, 9750e6});
+	CHECK(accentInKey().GetWidth() > 2);
+	// A file doesn't use it
+	tester.receiver.SelectSource(kPlayer);
+	CHECK(accentInKey().GetWidth() < 0);
+	tester.receiver.SelectSource(kSdr);
+	CHECK(accentInKey().GetWidth() > 2);
+
+	// Only the open popover makes the key look pressed, and colours its icon, above which the dot lies
+	const ImVec2 face(14, 25);
+	CHECK_EQUAL(test::ImGuiTester::ColorAt(face), colors.keyFace);
+	tester.ClickKey();
+	CHECK_EQUAL(test::ImGuiTester::ColorAt(face), colors.keyFaceOn);
+	const float dotTop = accentInKey().Min.y;
+	tester.receiver.SetConverter({});
+	CHECK(dotTop < accentInKey().Min.y - 1);
+}
+
 TEST(ConverterKeyIsOffWithAFile)
 {
 	ConverterPickerTester tester;

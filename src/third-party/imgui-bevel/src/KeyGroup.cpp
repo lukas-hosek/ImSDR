@@ -42,6 +42,12 @@ void KeyGroup::SetKeys(std::vector<KeySpec> keys)
 	_keyRects.assign(_keys.size(), ImRect());
 }
 
+void KeyGroup::SetDot(size_t index, ImU32 color)
+{
+	if (index < _keys.size())
+		_keys[index].dot = color;
+}
+
 float KeyGroup::KeyWidth(const KeySpec& key) const
 {
 	// Icon keys are square
@@ -118,15 +124,16 @@ int KeyGroup::Render(uint32_t onMask, uint32_t disabledMask, uint32_t warningMas
 		KeyLook look = Bevel::LookOf(IsBitSet(onMask, index), hovered, held && hovered, disabled);
 		Bevel::DrawKey(draw, rect, look, false);
 		ImU32 color = IsBitSet(warningMask, index) ? GetStyle().colors.warn : Bevel::KeyTextColor(look);
-		DrawKeyContent(draw, key, rect, Bevel::ContentOffset(look), color);
+		DrawKeyContent(draw, key, rect, look, color);
 	}
 	ImGui::PopID();
 	return clicked;
 }
 
 void KeyGroup::DrawKeyContent(
-	ImDrawList* draw, const KeySpec& key, const ImRect& rect, ImVec2 offset, ImU32 color) const
+	ImDrawList* draw, const KeySpec& key, const ImRect& rect, KeyLook look, ImU32 color) const
 {
+	ImVec2 offset = Bevel::ContentOffset(look);
 	ImRect content(rect.Min + offset, rect.Max + offset);
 	if (key.icon != nullptr)
 	{
@@ -134,7 +141,7 @@ void KeyGroup::DrawKeyContent(
 		if (!key.badge.empty())
 			DrawBadge(draw, key.badge, content, color);
 		if (key.dot != 0)
-			DrawDot(draw, content, key.dot);
+			DrawDot(draw, content, key.dot, Bevel::KeyFaceColor(look));
 		return;
 	}
 	ImVec2 textSize = ImGui::CalcTextSize(key.label.c_str());
@@ -150,7 +157,7 @@ void KeyGroup::DrawKeyContent(
 	draw->AddText(textPos, color, key.label.c_str());
 }
 
-void KeyGroup::DrawDot(ImDrawList* draw, const ImRect& rect, ImU32 color)
+void KeyGroup::DrawDot(ImDrawList* draw, const ImRect& rect, ImU32 color, ImU32 keyFace)
 {
 	// In the units of an icon, in the corner that its painter leaves free. A ring of the key's face sets it apart from
 	// the icon.
@@ -158,7 +165,7 @@ void KeyGroup::DrawDot(ImDrawList* draw, const ImRect& rect, ImU32 color)
 	constexpr float kDotInset = 4.0f;
 	float scale = icons::IconScale(rect);
 	ImVec2 centre(rect.Max.x - kDotInset * scale, rect.Min.y + kDotInset * scale);
-	draw->AddCircleFilled(centre, kDotRadius * scale + DpiScale(), GetStyle().colors.keyFace);
+	draw->AddCircleFilled(centre, kDotRadius * scale + DpiScale(), keyFace);
 	draw->AddCircleFilled(centre, kDotRadius * scale, color);
 }
 

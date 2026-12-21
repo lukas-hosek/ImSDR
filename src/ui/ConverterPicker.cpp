@@ -139,7 +139,8 @@ void ConverterPicker::RenderKey()
 {
 	const bool isFile = _receiver.Source().AsFileSource() != nullptr;
 	const bool isOn = _receiver.Converter().mixing != Mixing::None;
-	if (_key.Render(isOn ? 1u : 0u, isFile ? 1u : 0u) == 0)
+	_key.SetDot(0, isOn ? bevel::GetStyle().colors.accentText : 0);
+	if (_key.Render(_popover.IsOpen() ? 1u : 0u, isFile ? 1u : 0u) == 0)
 		_popover.Open();
 	// The key is the last item, and greyed out it can still explain itself
 	if (ImGui::IsItemHovered())

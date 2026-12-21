@@ -58,6 +58,7 @@ public:
 
 	// A standalone key (not in a trough) also gets a dark ring around it
 	static void DrawKey(ImDrawList* draw, const ImRect& rect, KeyLook look, bool standalone);
+	[[nodiscard]] static ImU32 KeyFaceColor(KeyLook look);
 	[[nodiscard]] static ImU32 KeyTextColor(KeyLook look);
 	// A sunk key's label moves down and right by one edge
 	[[nodiscard]] static ImVec2 ContentOffset(KeyLook look);

@@ -56,6 +56,27 @@ KeyLook Bevel::LookOf(bool on, bool hovered, bool held, bool disabled)
 	return hovered ? KeyLook::Hovered : KeyLook::Idle;
 }
 
+ImU32 Bevel::KeyFaceColor(KeyLook look)
+{
+	const Palette& colors = GetStyle().colors;
+	switch (look)
+	{
+	case KeyLook::Hovered:
+		return colors.keyFaceHover;
+	case KeyLook::Held:
+		return colors.keyFaceHeld;
+	case KeyLook::On:
+	case KeyLook::DisabledOn:
+		return colors.keyFaceOn;
+	case KeyLook::OnHovered:
+		return colors.keyFaceOnHover;
+	case KeyLook::Idle:
+	case KeyLook::Disabled:
+		break;
+	}
+	return colors.keyFace;
+}
+
 ImU32 Bevel::KeyTextColor(KeyLook look)
 {
 	const Palette& colors = GetStyle().colors;
@@ -92,29 +113,27 @@ void Bevel::DrawKey(ImDrawList* draw, const ImRect& rect, KeyLook look, bool sta
 	ImRect key = Snapped(rect);
 	float rounding = KeyRadius();
 	float edge = EdgeWidth();
+	ImU32 face = KeyFaceColor(look);
 
 	switch (look)
 	{
 	case KeyLook::Idle:
 	case KeyLook::Disabled:
-		DrawBevelRect(draw, key, colors.keyFace, colors.keyHighlight, colors.keyShadow, rounding);
+		DrawBevelRect(draw, key, face, colors.keyHighlight, colors.keyShadow, rounding);
 		break;
 	case KeyLook::Hovered:
-		DrawBevelRect(draw, key, colors.keyFaceHover, colors.keyHighlightHover, colors.keyShadow, rounding);
+		DrawBevelRect(draw, key, face, colors.keyHighlightHover, colors.keyShadow, rounding);
 		break;
 	case KeyLook::Held:
-		DrawBevelRect(draw, key, colors.keyFaceHeld, colors.outline, colors.wellHighlight, rounding);
+		DrawBevelRect(draw, key, face, colors.outline, colors.wellHighlight, rounding);
 		break;
 	case KeyLook::On:
 	case KeyLook::OnHovered:
 	case KeyLook::DisabledOn:
-	{
-		ImU32 face = look == KeyLook::OnHovered ? colors.keyFaceOnHover : colors.keyFaceOn;
 		DrawBevelRect(draw, key, face, colors.wellShadow, colors.keyOnHighlight, rounding);
 		// A second, softer line inside the dark edge, so a key latched on reads deeper than one held
 		StrokeHalf(draw, Expanded(key, -edge), Half::TopLeft, colors.onInnerShadow, std::max(0.0f, rounding - edge));
 		break;
-	}
 	}
 
 	if (standalone)
