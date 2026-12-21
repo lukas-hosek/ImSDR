@@ -14,7 +14,8 @@ A software-defined radio receiver for Linux, in C++23 with Dear ImGui, Vulkan an
 "ImSDR — GUI design", https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG (slug `0d7914b1-a60d-4f31-b5f0-388f19991ea9`), is the source of truth for the UI and its behaviour. Read the plate and its notes before implementing a piece of UI, and say so when the code has to depart from it.
 - Read it with `list_files` and `read_file`: `read_artifact` doesn't show its content. `project/canvas.json` has the pages, the titles of the plates and all notes. Each plate is `project/<Name>.dc.html`
 - The pages "Current state" (`hybrid`), "Popover behaviour" (`popovers`) and "imgui-bevel controls" (`controls`) show what is implemented, with a ✓ in front of each title. "Not implemented yet" (`window`) has designs for later. A feature that is being designed has a page of its own, "<Feature> · proposal"
-- Change it only when the user asks, or where the stages of a large feature say so
+- Change it only when the user asks, or where the stages of a large feature say so.
+- The canvas is `locked` only to keep the user from accidentally editing the canvas while viewing. You can edit it freely.
 - The app has the sizes of the plates, also of the text: a font size means the same in both. The `design-sync` skill implements a plate, compares it with the app, and brings the canvas up to date
 
 ## Large features
