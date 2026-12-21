@@ -298,11 +298,11 @@ TEST(AirspyStaysWithinItsTuner)
 	AirspyTester tester;
 	AirspySource source(tester.control, kAirspySerial);
 	CHECK_EQUAL(source.GetTunableRange().lowest, 19e6);
-	CHECK_EQUAL(source.GetTunableRange().highest, 1705e6);
+	CHECK_EQUAL(source.GetTunableRange().highest, 1805e6);
 	source.Tune(1e6, {});
 	CHECK_EQUAL(source.CenterFrequency(), 24e6);
 	source.Tune(5e9, {});
-	CHECK_EQUAL(source.CenterFrequency(), 1700e6);
+	CHECK_EQUAL(source.CenterFrequency(), 1800e6);
 	CloseAndWait(source);
 }
 
