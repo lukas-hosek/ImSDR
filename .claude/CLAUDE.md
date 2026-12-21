@@ -29,7 +29,7 @@ A large feature, one with new UI or several steps, is built in these stages; in 
 3. **Plan**, once the user is happy with the design: `docs/<feature>-plan.md`, in the form below. Its steps follow the order of the work. Each is one commit, with the automatic tests that show that it works. The plan says when the review comes.
 4. **Implementation**, on the user's go. First commit the architecture file and the plan. Then work through the steps without waiting, unless a decision is the user's. For each step:
    - Write the code and its tests. Run them and all earlier tests: they pass, and the build has no warnings. Check UI with the `gui-test` skill and against the plates
-   - Bring architecture.md, interfaces.md, the `gui-test` skill and `tests/long_run` up to date with the code
+   - Bring architecture.md, interfaces.md, the `gui-test` skill and the code of `tests/long_run` up to date with the change
    - Tick the step, with what was checked and measured, and update **Progress**
    - Commit, on the branch. Never push
    - A departure from the plan goes into its table of deviations when it is decided. Ask first if it changes what the user decided or what the canvas shows
@@ -82,7 +82,7 @@ Everything that isn't a large feature: fixes and small changes, without a branch
 - ThreadSanitizer crashes at startup on this kernel unless address randomisation is off. CTest sees to it; by hand, use `setarch -R`
 - `./build/imsdr --vulkan-validation` reports Vulkan mistakes on stderr. Run it after every change to Vulkan code: it must stay silent. It doesn't see missing barriers for buffers, which shaders reach by address
 - Use Python freely, in `.venv/bin/python`. Install packages without asking, and pin them in `requirements.txt`
-- **While the system disk is failing**, since 2026-12-19 and until the user says that it was replaced: build in `/dev/shm` (`cmake -S . -B /dev/shm/imsdr-build`), sanitizer builds too, and put test data there. No long runs or other large writes without asking. If a recording loses samples, look for "hard resetting link" in `dmesg -T` first. Push finished work soon, once the user agrees
+- **While the system disk is failing**, since 2026-12-19 and until the user says that it was replaced: build in `/dev/shm` (`cmake -S . -B /dev/shm/imsdr-build`), sanitizer builds too, and put test data there. No large writes without asking. If a recording loses samples, look for "hard resetting link" in `dmesg -T` first. Push finished work soon, once the user agrees
 
 ### Tests
 - One C++ test program per library in `src/`, and `panels` for the panels of all modules, with `TEST` and `CHECK` from `tests/support/Test.hpp`. `test_<library> <text>` runs only the tests whose names contain the text
@@ -92,7 +92,12 @@ Everything that isn't a large feature: fixes and small changes, without a branch
 - With the real devices, `imsdr_hackrf_tool <seconds>` and `imsdr_airspy_tool <seconds>` report every lost sample. Never switch on a Bias-T unless the user says so: it puts voltage on the antenna port. Real signals here: FM stations in stereo with RDS on 94.6 and 95.7 MHz, in mono on 92.6 and 96.6 MHz. They overload the Airspy R2 at its default level of 14: use 11
 - `tests/signals/` writes SigMF files with known signals, `band.py` one of every kind. `test_recording.py` kills recordings and fills their disk, and checks the files; `IMSDR_LARGE_TESTS=1` adds one of 4.4 GB
 - Check every UI change with the `gui-test` skill, and keep its SKILL.md up to date with the app. It needs the window's title to be exactly `ImSDR`, and the app to honour `XDG_CONFIG_HOME`
-- `tests.long_run` uses the app at random for hours, with the real HackRF: run it for at least half an hour after changes to threads, sources, recordings or the session. Keep `tests/long_run/controls.py` up to date with the layout, and add an action to `user.py` for every new feature
+
+### Long run
+`tests.long_run` uses the app at random for hours, with the real HackRF. It is a task of its own, which the user starts, and not part of testing a change.
+- By default, don't run it, offer it, put it in a plan or its checks for the user, or report that it wasn't run
+- Offer it, once, when the work is finished, only if the change has a real risk of a problem that shows only after a long time, such as memory that grows, or samples lost because of expensive DSP. Name that risk. Touching threads, sources, recordings or the session isn't a reason by itself
+- Do keep its code up to date: `tests/long_run/controls.py` with the layout, and an action in `user.py` for every new feature. That doesn't call for a run
 
 ## Stack
 - C++23 as GCC 13.3 has it: no `<print>` (use `std::format`), `<generator>`, `ranges::to` or deducing `this`. CMake 3.28

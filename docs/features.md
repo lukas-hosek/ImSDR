@@ -151,7 +151,6 @@ What no automatic test can tell, and is still to be checked:
 - RDS of real stations: the name and text come, also those with accents, and a station that changes its name every few seconds looks right
 - Unplug the HackRF and the Airspy R2 and plug them in again, each while it receives and while it records
 - Switch on the Bias-T of the Airspy R2, with something on the antenna port that needs it
-- Run `.venv/bin/python -m tests.long_run` for at least half an hour, once the disk is replaced: it needs 50 GB of free space, so it can't run in `/dev/shm`. It uses only the HackRF, not the Airspy R2
 - The feel of tuning, dragging, zooming, panning and the wheel over the digits
 - A real converter
 - After `sudo cmake --install build`, ImSDR is in the application menu with its icon, and its window's button in the panel has the same one
