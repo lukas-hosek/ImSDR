@@ -24,7 +24,8 @@ enum class DialState
 };
 
 // A frequency in Hz as eleven digits in a well, up to 99.999 GHz. The mouse wheel over a digit steps it, with a carry
-// into the next ones. A click lets the user type a number instead: Enter takes it, Esc or a click elsewhere doesn't.
+// into the next ones. A right click sets it and all digits after it to zero, unless nothing but zeros would be left.
+// A click lets the user type a number instead: Enter takes it, Esc or a click elsewhere doesn't.
 class FrequencyDial
 {
 public:
@@ -73,6 +74,7 @@ private:
 	static void DrawUnit(ImDrawList* draw, const Layout& layout, const char* unit, DialState state);
 
 	void RenderWheel(int64_t& hz, int64_t minHz, int64_t maxHz);
+	void ZeroFromHoveredDigit(int64_t& hz, int64_t minHz, int64_t maxHz) const;
 	void RenderEditor(const Layout& layout, int64_t& hz, int64_t minHz, int64_t maxHz);
 	void StartEditing(int64_t hz);
 

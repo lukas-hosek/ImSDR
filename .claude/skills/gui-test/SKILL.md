@@ -62,7 +62,7 @@ In the nested display, SDL runs the program `zenity` for a file dialog, so that 
 - Quit cleanly when the window is closed
 
 ## A signal to look at
-`.venv/bin/python -m tests.signals.band <scratchpad>/band` writes a recording with one signal of every kind at 100 MHz. Pass its `.sigmf-meta` file to `start`, then click the Play key in the top left corner. The radio begins at 100 MHz. The player's span can't be moved, so tune the radio with the wheel over its dial's digits: the WFM station is at 99.4 MHz, six notches down on the 100 kHz digit. A click on the dial opens a field to type the frequency into (`key 9 9 period 4 Return`). Or drag the radio's tag at the top of the spectrum: it moves on the mode's grid, 100 kHz in WFM. A few seconds later its window shows the RDS caption under the meter.
+`.venv/bin/python -m tests.signals.band <scratchpad>/band` writes a recording with one signal of every kind at 100 MHz. Pass its `.sigmf-meta` file to `start`, then click the Play key in the top left corner. The radio begins at 100 MHz. The player's span can't be moved, so tune the radio with the wheel over its dial's digits: the WFM station is at 99.4 MHz, six notches down on the 100 kHz digit. A right click on a digit sets it and those after it to zero, except on the first digit that isn't zero. A click on the dial opens a field to type the frequency into (`key 9 9 period 4 Return`). Or drag the radio's tag at the top of the spectrum: it moves on the mode's grid, 100 kHz in WFM. A few seconds later its window shows the RDS caption under the meter.
 
 ## Known quirks
 - A `drag` to a place outside the window stops on the way with the button still pressed. `release` it before going on.

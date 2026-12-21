@@ -162,7 +162,11 @@ bool FrequencyDial::Render(int64_t& hz, int64_t minHz, int64_t maxHz, DialState 
 		if (_hoveredDigit != lastHoveredDigit)
 			_wheelRest = 0.0f;
 		if (_hoveredDigit >= 0)
+		{
 			RenderWheel(hz, minHz, maxHz);
+			if (ImGui::IsMouseClicked(ImGuiMouseButton_Right))
+				ZeroFromHoveredDigit(hz, minHz, maxHz);
+		}
 		if (pressed && state == DialState::Normal)
 			StartEditing(hz);
 		DrawDigits(window->DrawList, layout, hz, state);
@@ -177,7 +181,8 @@ bool FrequencyDial::Render(int64_t& hz, int64_t minHz, int64_t maxHz, DialState 
 
 void FrequencyDial::RenderWheel(int64_t& hz, int64_t minHz, int64_t maxHz)
 {
-	ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
+	// Any pointer would cover the digit, and the highlight shows where the mouse is
+	ImGui::SetMouseCursor(ImGuiMouseCursor_None);
 	// Nothing under the dial may scroll
 	ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY);
 	_wheelRest += ImGui::GetIO().MouseWheel;
@@ -185,6 +190,13 @@ void FrequencyDial::RenderWheel(int64_t& hz, int64_t minHz, int64_t maxHz)
 	_wheelRest -= steps;
 	if (steps != 0.0f && minHz <= maxHz)
 		hz = std::clamp(hz + static_cast<int64_t>(steps) * StepOf(_hoveredDigit), minHz, maxHz);
+}
+
+void FrequencyDial::ZeroFromHoveredDigit(int64_t& hz, int64_t minHz, int64_t maxHz) const
+{
+	int64_t rounded = hz - hz % (StepOf(_hoveredDigit) * 10);
+	if (rounded != 0 && minHz <= maxHz)
+		hz = std::clamp(rounded, minHz, maxHz);
 }
 
 void FrequencyDial::StartEditing(int64_t hz)

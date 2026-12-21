@@ -247,9 +247,12 @@ class User:
 	# Tuning
 
 	def _turn(self, offset):
-		notches = self._random.choice((-5, -3, -2, -1, 1, 2, 3, 5))
 		# The digits from 100 MHz to 1 Hz, mostly the larger ones
 		digit = min(10, 2 + int(self._random.expovariate(0.5)))
+		if self._random.random() < 0.15:
+			self._ui.click(controls.DIGITS[digit] + offset, 21, "right")
+			return f"zeros from digit {digit}"
+		notches = self._random.choice((-5, -3, -2, -1, 1, 2, 3, 5))
 		self._ui.wheel(controls.DIGITS[digit] + offset, 21, notches)
 		return f"digit {digit}, {notches} notches"
 

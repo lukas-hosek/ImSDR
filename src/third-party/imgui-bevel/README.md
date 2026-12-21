@@ -24,7 +24,7 @@ Colour themes switch at runtime. **Navy** is the default; **Crimson** (dark), **
 | `Checkbox` | A sunken box with a check mark, then a caption. |
 | `StopSlider` | A slider over a fixed number of stops that shows your text, with optional tick marks. |
 | `ComboBox` | A drop-down list in a sunken well. Its options can have a note, a strip of colours, such as those of a colour map, and be greyed out. |
-| `FrequencyDial` | Eleven digits in a well, up to 99.999 GHz. The mouse wheel steps the digit under the mouse, with a carry, and a click lets the user type a frequency. It can be locked, with a padlock, or greyed out, with or without a frequency. |
+| `FrequencyDial` | Eleven digits in a well, up to 99.999 GHz. The mouse wheel steps the digit under the mouse, with a carry, a right click sets it and those after it to zero, and a click lets the user type a frequency. It can be locked, with a padlock, or greyed out, with or without a frequency. |
 | `NumberField` | A well into which the user types a number, within limits. A unit, such as MHz, can stand at its right end. |
 | `TextField` | A well into which the user types a line of text, with a hint while it is empty. |
 | `LevelMeter` | A well that fills up with the level, and a mark that holds the peak. At full scale it takes the palette's warning colour. Without the mark, for a level known exactly such as a buffer's, it warns when told. |

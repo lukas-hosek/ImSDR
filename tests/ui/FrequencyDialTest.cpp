@@ -177,6 +177,57 @@ TEST(DialIgnoresTheUserUnlessItIsNormal)
 	CHECK_EQUAL(tester.changeCount, 0);
 }
 
+TEST(DialZeroesFromTheDigitUnderTheMouse)
+{
+	DialTester tester;
+	const auto rightClick = [&tester](int place, int64_t hz)
+	{
+		tester.hz = hz;
+		tester.changeCount = 0;
+		tester.gui.MoveTo(tester.Place(place));
+		tester.gui.Press(ImGuiMouseButton_Right);
+		tester.gui.Release(ImGuiMouseButton_Right);
+		return tester.hz;
+	};
+	// 00.008.625.000: the 6, the 2 and the 5
+	CHECK_EQUAL(rightClick(7, 8'625'000), 8'000'000);
+	CHECK_EQUAL(tester.changeCount, 1);
+	CHECK_EQUAL(rightClick(8, 8'625'000), 8'600'000);
+	CHECK_EQUAL(rightClick(9, 8'625'000), 8'620'000);
+	CHECK_EQUAL(rightClick(13, 8'625'111), 8'625'110);
+	// Nothing but zeros would be left: the 8, the zeros in front of it, and a point
+	for (const int place : {5, 4, 0, 6})
+	{
+		CHECK_EQUAL(rightClick(place, 8'625'000), 8'625'000);
+		CHECK_EQUAL(tester.changeCount, 0);
+	}
+	// Already zero
+	CHECK_EQUAL(rightClick(11, 8'625'000), 8'625'000);
+	CHECK_EQUAL(tester.changeCount, 0);
+
+	tester.lowest = 94'000'000;
+	CHECK_EQUAL(rightClick(5, 98'700'000), 94'000'000);
+	tester.lowest = -9'000'000'000;
+	CHECK_EQUAL(rightClick(7, -8'625'000), -8'000'000);
+	tester.state = DialState::Locked;
+	CHECK_EQUAL(rightClick(7, 8'625'000), 8'625'000);
+}
+
+TEST(DialHidesThePointerOverADigit)
+{
+	DialTester tester;
+	tester.gui.MoveTo(tester.Place(4));
+	CHECK_EQUAL(ImGui::GetMouseCursor(), ImGuiMouseCursor_None);
+	// The unit
+	tester.gui.MoveTo(tester.Place(14));
+	CHECK(tester.dial.IsHovered());
+	CHECK_EQUAL(ImGui::GetMouseCursor(), ImGuiMouseCursor_Arrow);
+	tester.state = DialState::Locked;
+	tester.gui.MoveTo(tester.Place(4));
+	CHECK(tester.dial.IsHovered());
+	CHECK_EQUAL(ImGui::GetMouseCursor(), ImGuiMouseCursor_Arrow);
+}
+
 TEST(DialUnderstandsUnits)
 {
 	CHECK(FrequencyDial::Parse("145.5") == 145'500'000);
