@@ -102,7 +102,7 @@ A bookmark stores the radio's whole settings, apart from the label, the volume a
 - The heights the popover needs follow from the rows, as for the mode sections now.
 
 ## Tests
-- **DSP:** `tests/reference/radio.py`'s `automatic_gain` gets hang, decay, the highest gain and the fixed gain. `imsdr_dsp_tool automatic_gain` gets the same arguments, and can switch the settings once in the middle of the signal. `test_radio.py` compares the two over:
+- **DSP:** `tests/reference/radio.py`'s `automatic_gain` gets hang, decay, the highest gain and the fixed gain. `imsdr_dsp_tool automatic_gain` gets the same arguments, each as a list with a value for each block, and can reset before any block. `test_radio.py` compares the two over:
   - the presets of all modes;
   - a low highest gain;
   - the fixed gain;
@@ -117,7 +117,7 @@ A bookmark stores the radio's whole settings, apart from the label, the volume a
 - **Settings:** in `RadioTest`:
   - a round trip of every mode's AGC through JSON;
   - a bookmark carries the AGC, and leaves the label and volume as they are;
-  - a file with the old `common.agc` loads with the defaults;
+  - a key that isn't known is ignored;
   - `LimitRadioSettings` snaps the values;
   - `AgcSpeedOf` and `SetAgcSpeed` work in each mode;
   - Reset restores the AGC.

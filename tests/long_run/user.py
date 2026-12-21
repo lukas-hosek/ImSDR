@@ -358,7 +358,7 @@ class User:
 
 	def change_radio_settings(self):
 		index = self._radio_index()
-		if index is None:
+		if index is None or index >= controls.RADIOS_WITH_FIXED_SETTINGS:
 			return
 		y = radio_y(index)
 		what = self._random.choice(("first row", "second row", "third row", "AGC", "folder", "only when open", "label",

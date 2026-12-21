@@ -162,10 +162,10 @@ AM_SEARCH_BANDWIDTH = 500
 
 
 def automatic_gain(audio, levels, hang=0.0, decay=1.0, max_gain=AGC_MAX_GAIN, fixed_gain=None, level=AGC_TARGET / 100,
-	change=None):
+	changes=()):
 	"""hang and decay in seconds, decay as a time constant. max_gain and fixed_gain linear; fixed_gain None for the
-	automatic gain. level: that of the signal before, 0 after a reset. change: (sample, {name: value}), new settings
-	for the pieces that end after that sample"""
+	automatic gain. level: that of the signal before, 0 after a reset. changes: (sample, {name: value}) in order, new
+	settings for the pieces that end after that sample"""
 	settings = {"hang": hang, "decay": decay, "max_gain": max_gain, "fixed_gain": fixed_gain}
 	peaks = levels[:len(levels) // AGC_PIECE * AGC_PIECE].reshape(-1, AGC_PIECE).max(axis=1)
 	# 2 ms later
@@ -175,9 +175,11 @@ def automatic_gain(audio, levels, hang=0.0, decay=1.0, max_gain=AGC_MAX_GAIN, fi
 	holding = 0
 	for k, peak in enumerate(peaks):
 		start = (k + 1) * AGC_PIECE
-		if change is not None and start > change[0]:
-			settings.update(change[1])
+		while changes and start > changes[0][0]:
+			settings.update(changes[0][1])
+			changes = changes[1:]
 		hang_pieces = round(settings["hang"] * AUDIO_RATE / AGC_PIECE)
+		holding = min(holding, hang_pieces)
 		last = level
 		if settings["fixed_gain"] is not None:
 			level, holding = AGC_TARGET / settings["fixed_gain"], 0

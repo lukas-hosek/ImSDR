@@ -565,7 +565,7 @@ TEST(RadioStateIsSavedAndLoaded)
 	CHECK(other.Settings() == settings);
 	CHECK(other.LoadState(R"({"volume":0.5})", StateUse::Session).has_value());
 	CHECK(other.Settings() == RadioSettings{.volume = 0.5f});
-	// The AGC that all modes once had is ignored
+	// What it doesn't know is ignored
 	CHECK(other.LoadState(R"({"ssb":{"common":{"lowEdge":100,"agc":"Off"}}})", StateUse::Session).has_value());
 	CHECK_EQUAL(other.Settings().ssb.common.lowEdge, 100.0);
 	CHECK(other.Settings().ssb.agc == modules::SsbSettings{}.agc);
@@ -584,7 +584,7 @@ TEST(RadioAgcKeysSetThePresetsOfTheMode)
 		CHECK_EQUAL(agc.hang, presets.slow.hang);
 		CHECK_EQUAL(agc.decay, presets.slow.decay);
 		CHECK(modules::AgcSpeedOf(mode, agc) == modules::AgcSpeed::Slow);
-		// Off keeps the rest, for when it is turned on again
+		// Off changes nothing else
 		modules::SetAgcSpeed(mode, agc, modules::AgcSpeed::Off);
 		CHECK(!agc.isOn);
 		CHECK_EQUAL(agc.decay, presets.slow.decay);

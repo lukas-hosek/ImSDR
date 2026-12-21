@@ -58,21 +58,9 @@ AGC_SPEED = 148
 AGC_SPEED_X = {"Off": 493, "Slow": 539, "Fast": 587}
 AGC_FIRST_SLIDER = 177
 SETTINGS_PITCH = 28
+# Further down, the popover moves up to fit into the window, by its height
+RADIOS_WITH_FIXED_SETTINGS = 5
 
-
-def agc_sliders(mode, is_on):
-	"""How many sliders the AGC section has"""
-	if mode in ("WFM", "NFM"):
-		return 0
-	if not is_on:
-		return 1
-	return 2 if mode == "AM" else 3
-
-
-def agc_height(mode, is_on):
-	"""How far the AGC section moves the rows below it"""
-	sliders = agc_sliders(mode, is_on)
-	return 64 + SETTINGS_PITCH * sliders if sliders else 0
 DECIMATION_X = (122, 156, 191, 226, 264)
 
 SPECTRUM = (400, 70, 1400, 270)
@@ -188,6 +176,21 @@ class Controls:
 
 def brightness(picture, position):
 	return sum(picture.getpixel(position))
+
+
+def agc_sliders(mode, is_on):
+	"""How many sliders the AGC section has"""
+	if mode in ("WFM", "NFM"):
+		return 0
+	if not is_on:
+		return 1
+	return 2 if mode == "AM" else 3
+
+
+def agc_height(mode, is_on):
+	"""How far the AGC section moves the rows below it"""
+	sliders = agc_sliders(mode, is_on)
+	return 64 + SETTINGS_PITCH * sliders if sliders else 0
 
 
 def radio_y(index):

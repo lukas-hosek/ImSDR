@@ -24,12 +24,12 @@ constexpr const char* kWfmDeEmphasisHelp = "Broadcast FM standard: 50 µs in Eur
 constexpr const char* kNfmDeEmphasisHelp = "Two-way radio (amateur, PMR, marine) pre-emphasises voice at 6 dB per "
 	"octave across 300–3000 Hz: a 750 µs network. Turn it off when feeding a data decoder.";
 
-constexpr const char* kAmAgcHelp = "Follows the carrier, not the audio, so the modulation doesn't pump it. Slow suits "
-	"broadcasting; Fast follows fading.";
-constexpr const char* kSsbAgcHelp = "Falls at once on a strong signal. Hang holds the gain through the pauses in speech, "
-	"so the noise doesn't rise between words; then it recovers with the decay.";
-constexpr const char* kCwAgcHelp = "Hang holds the gain between characters, so the noise doesn't rise in the gaps. Fast "
-	"suits weak signals and changing stations.";
+constexpr const char* kAmAgcHelp = "Follows the carrier, not the audio, so the modulation doesn't pump it. Slow "
+	"suits broadcasting; Fast follows fading.";
+constexpr const char* kSsbAgcHelp = "Falls at once on a strong signal. Hang holds the gain through the pauses in "
+	"speech, so the noise doesn't rise between words; then it recovers with the decay.";
+constexpr const char* kCwAgcHelp = "Hang holds the gain between characters, so the noise doesn't rise in the gaps. "
+	"Fast suits weak signals and changing stations.";
 
 // "12.5k", "250"
 static std::string FormatFilterWidth(double width)
@@ -239,7 +239,8 @@ void RadioPanel::DrawSettings()
 	if (ImGui::IsItemHovered())
 	{
 		const char* agc = CurrentAgc(settings) ? ", its AGC too," : "";
-		bevel::Tooltip(std::format("All settings of {}{} back to their defaults", ModeName(settings.mode), agc).c_str());
+		bevel::Tooltip(
+			std::format("All settings of {}{} back to their defaults", ModeName(settings.mode), agc).c_str());
 	}
 	if (settings != _radio.Settings())
 		_radio.SetSettings(settings);

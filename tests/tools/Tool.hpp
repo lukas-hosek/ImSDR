@@ -38,8 +38,6 @@ public:
 		}
 	}
 
-	bool Has(const std::string& name) const { return _values.contains(name); }
-
 	std::string Text(const std::string& name) const
 	{
 		const auto found = _values.find(name);

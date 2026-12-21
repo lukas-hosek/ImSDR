@@ -93,7 +93,6 @@ TEST(RadioPanelShowsWhichKeysAreOn)
 	tester.gui.Click(filterKeys[1]);
 	CHECK(!LooksOn(tester, filterKeys, 0));
 	CHECK(LooksOn(tester, filterKeys, 1));
-
 }
 
 TEST(RadioPanelSetsTheFilterOfEachMode)
@@ -320,7 +319,8 @@ TEST(RadioSettingsSetTheAgc)
 	// After the three rows of USB: Speed, Hang, Decay and Max gain
 	std::vector<ImVec2> found = rows();
 	CHECK_EQUAL(found.size(), 13u);
-	std::vector<ImVec2> keys = tester.gui.FindControls({modules::kSettingsControlColumn, found[3].y}, {400, found[3].y});
+	std::vector<ImVec2> keys =
+		tester.gui.FindControls({modules::kSettingsControlColumn, found[3].y}, {400, found[3].y});
 	keys.resize(3);
 	CHECK(LooksOn(tester, keys, 1));
 	tester.gui.Click(keys[2]);

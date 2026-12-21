@@ -15,13 +15,6 @@ struct glz::meta<modules::RadioMode>
 };
 
 template <>
-struct glz::meta<modules::AgcSpeed>
-{
-	using enum modules::AgcSpeed;
-	static constexpr auto value = glz::enumerate(Off, Slow, Fast);
-};
-
-template <>
 struct glz::meta<modules::AmDetector>
 {
 	using enum modules::AmDetector;

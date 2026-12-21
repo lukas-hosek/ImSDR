@@ -293,13 +293,26 @@ def test_radio_receives_the_generated_station(run_dsp, band_file):
 
 # NFM, AM, SSB and CW
 
+AGC_BLOCK = 777
+
+
 def run_automatic_gain(run_dsp, audio, levels, hang=0.0, decay=1.0, max_gain=radio.AGC_MAX_GAIN, fixed_gain=None,
-	reset=0, second=None):
-	"""The C++ automatic gain. second: settings that take over after the first block, of 777 samples"""
+	resets=(), changes=()):
+	"""The C++ automatic gain. changes: (block, {name: value}) in order, settings that change before that block.
+	resets: the blocks before which it is reset"""
+	settings = {"hang": hang, "decay": decay, "max_gain": max_gain, "fixed_gain": fixed_gain}
+	blocks = 1 + max([block + 1 for block in resets] + [block for block, _ in changes], default=0)
+	lists = {name: [] for name in settings}
+	for block in range(blocks):
+		for start, new in changes:
+			if start == block:
+				settings.update(new)
+		for name, value in settings.items():
+			lists[name].append(str(value or 0))
+	arguments = {name: "|".join(values) for name, values in lists.items()}
+	arguments["reset"] = "|".join(str(int(block in resets)) for block in range(blocks))
 	samples = (audio + 1j * levels).astype(np.complex64)
-	arguments = {f"second_{name}": value or 0 for name, value in (second or {}).items()}
-	return run_dsp("automatic_gain", samples, np.float32, rate=AUDIO_RATE, hang=hang, decay=decay, max_gain=max_gain,
-		fixed_gain=fixed_gain or 0, reset=reset, block=777, **arguments)
+	return run_dsp("automatic_gain", samples, np.float32, rate=AUDIO_RATE, block=AGC_BLOCK, **arguments)
 
 
 AGC_CASES = {
@@ -311,9 +324,11 @@ AGC_CASES = {
 	"cw fast": {"hang": 0.1, "decay": 0.1},
 	"low highest gain": {"hang": 0.05, "decay": 0.05, "max_gain": 10},
 	"fixed": {"fixed_gain": 1000},
-	"to fixed": {"hang": 0.2, "decay": 0.2, "second": {"fixed_gain": 3}},
-	"from fixed": {"hang": 0.2, "decay": 0.2, "fixed_gain": 3, "second": {"fixed_gain": None}},
-	"highest gain lowered": {"decay": 0.05, "second": {"max_gain": 20}},
+	"to fixed": {"hang": 0.2, "decay": 0.2, "changes": [(1, {"fixed_gain": 3})]},
+	# While the hang lasts, which the fixed gain ends
+	"to fixed and back": {"hang": 0.2, "decay": 0.2, "changes": [(20, {"fixed_gain": 3}), (25, {"fixed_gain": None})]},
+	"hang shortened while it lasts": {"hang": 1, "decay": 0.2, "changes": [(26, {"hang": 0.1})]},
+	"highest gain lowered": {"decay": 0.05, "changes": [(1, {"max_gain": 20})]},
 }
 
 
@@ -329,14 +344,26 @@ def test_automatic_gain_is_like_the_reference(run_dsp, case, reset):
 	levels = (strength * (1 + 0.5 * random.random(count))).astype(np.float32)
 	audio = (levels * random.uniform(-1, 1, count)).astype(np.float32)
 	settings = dict(AGC_CASES[case])
-	second = settings.pop("second", None)
-	result = run_automatic_gain(run_dsp, audio, levels, reset=reset, second=second, **settings)
+	changes = settings.pop("changes", [])
+	result = run_automatic_gain(run_dsp, audio, levels, resets=[0] * reset, changes=changes, **settings)
 	expected = radio.automatic_gain(audio, levels, **settings, level=0 if reset else radio.AGC_TARGET / 100,
-		change=(777, second) if second else None)
+		changes=[(block * AGC_BLOCK, new) for block, new in changes])
 	assert np.abs(result - expected).max() < 1e-4 * np.abs(expected).max()
-	if "fixed_gain" not in settings and not second:
+	if "fixed_gain" not in settings and not changes:
 		# Audio that isn't higher than its level never exceeds the target, not even when the burst begins
 		assert np.abs(result).max() <= radio.AGC_TARGET * 1.0001
+
+
+def test_automatic_gain_forgets_the_signal_before_a_reset(run_dsp):
+	"""After a strong signal, in the middle of a piece and of the hang: nothing of it comes out any more"""
+	random = np.random.default_rng(4)
+	start = 20 * AGC_BLOCK
+	strength = np.where(np.arange(AUDIO_RATE) < start, 0.5, 0.002)
+	levels = (strength * (1 + 0.5 * random.random(AUDIO_RATE))).astype(np.float32)
+	audio = (levels * random.uniform(-1, 1, AUDIO_RATE)).astype(np.float32)
+	result = run_automatic_gain(run_dsp, audio, levels, hang=0.5, resets=[20])
+	expected = radio.automatic_gain(audio[start:], levels[start:], hang=0.5, level=0)
+	assert np.abs(result[start:] - expected).max() < 1e-4 * np.abs(expected).max()
 
 
 def constant_gain(run_dsp, strength, **settings):

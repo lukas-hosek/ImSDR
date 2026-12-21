@@ -2,7 +2,7 @@
 
 Design: the canvas page "AGC in the radio's settings · proposal" and [agc-architecture.md](agc-architecture.md).
 
-**Progress:** 3 of 5 steps done, working on step 4.
+**Progress:** all 5 steps done. What is left are the checks for the user, and the wrap-up.
 
 ## Steps
 - [x] **1. Hang, decay, highest gain and fixed gain in `dsp::AutomaticGain`.**
@@ -67,19 +67,25 @@ Design: the canvas page "AGC in the radio's settings · proposal" and [agc-archi
     - the rows below moving by 64 px plus 28 px a slider: Folder, "record when open", Label, Snap to and Reset.
 
     The range of the popover's sliders was 9 px too wide and is corrected.
-- [ ] **4. The whole test suite, and the documents.**
+- [x] **4. The whole test suite, and the documents.**
   - `cmake --workflow --preset default` passes, with no warnings.
   - The `README.md` and `.claude/CLAUDE.md` mention the AGC only in general terms, and are checked for that.
   - No long run. The sanitizer presets only if the user allows them, as the system disk is failing.
 
   *Tests:* everything.
-- [ ] **5. Review** of the whole branch by the `reviewer` agent.
-  *Done:*
+
+  *Done:* the whole suite passes in the optimised build and with the thread sanitizer, before and after the review's fixes. With the address sanitizer, everything passes but `test_slice_holds_the_same_signals` at 10 MS/s with a slice of 8 MHz, which fails every time: its recording has more than one capture, so samples were lost. Neither the recorder nor anything else that `imsdr_record_tool` runs was changed here, so it is fixed separately. `main` itself wasn't built with the address sanitizer to compare. The build has no warnings from ImSDR's code, except four from GCC's `<regex>` in `SessionTest.cpp` with the address sanitizer.
+- [x] **5. Review** of the whole branch by the `reviewer` agent.
+  *Done:* it found no bug in the app. Everything it found was fixed, nothing rejected:
+  - The long run clicked in the wrong rows of the sixth radio's settings, as that popover moves up to fit into the window. It now changes the settings only of the first five. In the app, the fifth one's rows are where the harness expects them.
+  - A switch from automatic to fixed and back in one run, a hang shortened while it lasts, and a reset in the middle weren't tested. `imsdr_dsp_tool automatic_gain` now takes a list of settings, one for each block, and the three tests are there. Each fails when the line that it is for is removed.
+  - The JSON names of `AgcSpeed` were unused, a few lines were too long, and two comments in the tests were wrong or about older files.
 
 ## Deviations from the plan
 | Step | The plan said | Done instead | Why |
 |---|---|---|---|
 | 3 | The long run keeps each radio's mode and AGC from its own clicks | Its popover actions below the AGC first click a mode key and a Speed key | The app saves its session only when it quits, and bookmarks change the mode, so clicks alone would lose track |
+| 5 | The long run changes the settings of any radio | Only of the first five | The sixth one's popover moves by its height, which the harness can't know before its first click |
 | 1 | A piece within 6 dB of the held level restarts the hang (rule B) | Only a piece at least as strong as the level does (rule A) | With B, a steady signal after a stronger one stayed up to 6 dB too low. The user chose A |
 
 ## Checks for the user
