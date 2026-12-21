@@ -413,7 +413,7 @@ TEST(RadioSettingsSetTheRecording)
 	const ImVec2 folder = rows[4];
 	const ImVec2 name = rows[5];
 	const ImVec2 whenOpen = rows[6];
-	CHECK(tester.gui.ReadText().contains("{date}_{label}_{freq}"));
+	CHECK(tester.gui.ReadText().contains("{date} {time} {mode} {freq}"));
 	// One format so far
 	tester.gui.Click(format);
 	const std::vector<ImVec2> formats = tester.gui.FindControls({140, format.y + 14}, {140, format.y + 60});
@@ -438,10 +438,12 @@ TEST(RadioSettingsSetTheRecording)
 	CHECK_EQUAL(pickFolder(0), 2u);
 	CHECK(tester.radio.Settings().recordingFolder.empty());
 
+	tester.gui.MoveTo(name);
+	CHECK(tester.gui.ReadText().contains("{date}, {time}, {mode}, {freq}, {label} and {rate}"));
 	tester.gui.Click(name);
 	tester.gui.Key(ImGuiKey_End);
 	tester.gui.Type("_x");
-	CHECK_EQUAL(tester.radio.Settings().recordingName, "{date}_{label}_{freq}_x");
+	CHECK_EQUAL(tester.radio.Settings().recordingName, "{date} {time} {mode} {freq}_x");
 	tester.gui.Click(whenOpen);
 	CHECK(!tester.radio.Settings().recordOnlyWhenOpen);
 
@@ -455,5 +457,5 @@ TEST(RadioSettingsSetTheRecording)
 	CHECK(tester.radio.LoadState(state, modules::StateUse::Session));
 	CHECK(tester.radio.Settings().recordingFolder.empty());
 	CHECK(!tester.radio.Settings().recordOnlyWhenOpen);
-	CHECK_EQUAL(tester.radio.Settings().recordingName, "{date}_{label}_{freq}_x");
+	CHECK_EQUAL(tester.radio.Settings().recordingName, "{date} {time} {mode} {freq}_x");
 }

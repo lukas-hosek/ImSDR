@@ -11,6 +11,7 @@ TEST(RecordingsGoIntoTheHomeFolder)
 	CHECK(!home.empty());
 	CHECK(home.is_absolute());
 	CHECK(platform::DefaultRecordingFolder() == home / "ImSDR" / "Recordings");
+	CHECK(platform::DefaultBasebandFolder() == home / "ImSDR" / "Baseband");
 }
 
 TEST(FoldersInTheHomeFolderBeginWithATilde)

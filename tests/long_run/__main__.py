@@ -59,7 +59,8 @@ class LongRun:
 		self._journal = Journal(folder)
 		self._app = App(arguments.binary, folder, display)
 		self._ui = Controls(display)
-		recording_folders = [self._app.home / "ImSDR" / "Recordings", self._app.home / "Other recordings"]
+		recording_folders = [self._app.home / "ImSDR" / "Recordings", self._app.home / "ImSDR" / "Baseband",
+			self._app.home / "Other recordings"]
 		for path in recording_folders:
 			path.mkdir(parents=True, exist_ok=True)
 		self._recordings = Recordings(recording_folders, self._journal)

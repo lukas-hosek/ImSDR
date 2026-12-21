@@ -14,6 +14,8 @@ std::filesystem::path HomeFolder();
 std::filesystem::path ConfigFolder();
 // Where recordings go until the user picks another folder: ~/ImSDR/Recordings
 std::filesystem::path DefaultRecordingFolder();
+// The same for those of the baseband: ~/ImSDR/Baseband
+std::filesystem::path DefaultBasebandFolder();
 // For the screen, with "~" for the home folder: "~/ImSDR/Recordings"
 std::string DescribeFolder(const std::filesystem::path& folder);
 

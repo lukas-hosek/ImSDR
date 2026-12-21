@@ -536,7 +536,7 @@ struct BasebandRecorderTester
 
 	const modules::ModuleContext& Context()
 	{
-		app.context.recordingFolder = folder.Path() / "default";
+		app.context.basebandFolder = folder.Path() / "default";
 		return app.context;
 	}
 
@@ -567,7 +567,7 @@ TEST(BasebandRecorderWritesASigMfFile)
 	recorder.Update();
 	CHECK(recorder.GetRecordingStatus().state == RecordingState::Armed);
 	modules::BasebandSettings settings = recorder.Settings();
-	settings.recordingName = "{label}_{freq}_{rate}";
+	settings.recordingName = "{format}_{freq}_{rate}";
 	recorder.SetSettings(settings);
 	recorder.Update();
 	tester.source.BeginRecordRun();
@@ -580,7 +580,7 @@ TEST(BasebandRecorderWritesASigMfFile)
 
 	const std::vector<std::filesystem::path> files = tester.Files();
 	CHECK_EQUAL(files.size(), 1u);
-	CHECK_EQUAL(files.at(0).filename(), "Baseband_100000k_1M.sigmf-meta");
+	CHECK_EQUAL(files.at(0).filename(), "ci8_100 MHz_1M.sigmf-meta");
 	auto reader = io::SigMfReader::Open(files.at(0));
 	CHECK(reader.has_value());
 	const io::SigMfMetadata& metadata = reader->Metadata();
@@ -595,6 +595,29 @@ TEST(BasebandRecorderWritesASigMfFile)
 	std::vector<std::byte> bytes(2 * sampleCount);
 	CHECK(reader->Read(0, bytes));
 	CHECK(std::ranges::equal(bytes, std::span(tester.sentBytes).first(bytes.size())));
+}
+
+TEST(BasebandRecorderNamesItsRecordings)
+{
+	BasebandRecorderTester tester;
+	BasebandRecorder& recorder = tester.recorder;
+	tester.source.recordStreamInfo.sampleRate = kRecordedRate;
+	recorder.SetInput(&tester.source);
+	const auto record = [&](const char* pattern)
+	{
+		recorder.SetSettings({.recordingName = pattern});
+		recorder.SetRecording(true);
+		recorder.Update();
+		tester.source.BeginRecordRun();
+		tester.Send(2);
+		tester.source.EndRecordRun();
+		CHECK(UpdateRecorderUntilState(recorder, RecordingState::Off));
+		return std::string(recorder.GetRecordingStatus().fileName.View());
+	};
+	// There is only one recorder, so it has no label to tell
+	CHECK_EQUAL(record("{label} {rate}"), "{label} 1M.sigmf-data");
+	// An empty field shows the default pattern
+	CHECK_EQUAL(record(""), "2026-01-01 10-00-00 UTC 1M 100 MHz.sigmf-data");
 }
 
 // The writer makes its buffer when a file begins, and the first blocks of a fast SDR come before that is done

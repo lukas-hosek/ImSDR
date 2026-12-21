@@ -89,8 +89,9 @@ RecordingTarget RadioModule::NextRecording() const
 	return {
 		.format = io::FileFormat::Wav,
 		.folder = RecordingFolder(),
-		.namePattern = Settings().recordingName,
+		.namePattern = Settings().recordingName.empty() ? kDefaultRecordingName : Settings().recordingName,
 		.label = Label(),
+		.mode = ModeName(Settings().mode),
 	};
 }
 

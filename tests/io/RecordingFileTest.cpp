@@ -19,20 +19,14 @@
 
 using namespace std::chrono_literals;
 
-// 13 December 2026, 08:30:15.25 UTC: 09:30 in Prague
+// 13 December 2026, 08:30:15.25 UTC
 static const std::chrono::system_clock::time_point kRecordingTime =
 	std::chrono::sys_days(std::chrono::year_month_day(2026y, std::chrono::December, 13d)) + 8h + 30min + 15s + 250ms;
 
-static std::string ExpandName(std::string_view pattern, std::string_view label = "Radio 2",
-	double centerFrequency = 96.6e6, double sampleRate = 8e6)
+static std::string ExpandName(std::string_view pattern, io::RecordingNameFields fields = {})
 {
-	const io::RecordingNameFields fields = {
-		.label = label,
-		.centerFrequency = centerFrequency,
-		.sampleRate = sampleRate,
-		.time = kRecordingTime,
-	};
-	return io::ExpandRecordingName(pattern, fields, std::chrono::locate_zone("Europe/Prague"));
+	fields.time = kRecordingTime;
+	return io::ExpandRecordingName(pattern, fields);
 }
 
 static std::vector<std::byte> ReadFileBytes(const std::filesystem::path& path)
@@ -96,28 +90,34 @@ static const io::SigMfCapture kFirstCapture = {.frequency = 100e6, .time = kReco
 
 TEST(NamePatternFillsInEveryField)
 {
-	CHECK_EQUAL(ExpandName("{date}_{label}_{freq}"), "20261213_Radio 2_96600k");
-	CHECK_EQUAL(ExpandName("{time}_{freq}_{rate}"), "0930_96600k_8M");
-	CHECK_EQUAL(ExpandName("{freq} {rate}", "", 446'006'250, 2.5e6), "446006.25k 2.5M");
-	CHECK_EQUAL(ExpandName("{rate}", "", 0, 48'000), "48k");
-	CHECK_EQUAL(ExpandName("{rate}", "", 0, 500), "500");
-	const io::RecordingNameFields fields = {.label = "x", .time = kRecordingTime};
-	CHECK_EQUAL(io::ExpandRecordingName("{date} {time}", fields, nullptr), "20261213 0830");
+	CHECK_EQUAL(ExpandName("{date} {time} {mode} {freq}", {.mode = "WFM", .centerFrequency = 96.6e6}),
+		"2026-12-13 08-30-15 UTC WFM 96.6 MHz");
+	CHECK_EQUAL(ExpandName("{label}_{format}", {.label = "Radio 2", .format = "ci8"}), "Radio 2_ci8");
+	// Only the decimals that it needs, to the Hz
+	CHECK_EQUAL(ExpandName("{freq}", {.centerFrequency = 1'703e6}), "1703 MHz");
+	CHECK_EQUAL(ExpandName("{freq}", {.centerFrequency = 446'006'250}), "446.00625 MHz");
+	CHECK_EQUAL(ExpandName("{freq}", {.centerFrequency = 10'489'550'001}), "10489.550001 MHz");
+	CHECK_EQUAL(ExpandName("{rate}", {.sampleRate = 20e6}), "20M");
+	CHECK_EQUAL(ExpandName("{rate}", {.sampleRate = 2.5e6}), "2.5M");
+	CHECK_EQUAL(ExpandName("{rate}", {.sampleRate = 500e3}), "500k");
+	CHECK_EQUAL(ExpandName("{rate}", {.sampleRate = 500}), "500");
 }
 
 TEST(NamePatternKeepsWhatItDoesntKnow)
 {
 	CHECK_EQUAL(ExpandName("{foo}_{date"), "{foo}_{date");
-	CHECK_EQUAL(ExpandName("a{}b{{label}}"), "a{}b{Radio 2}");
+	CHECK_EQUAL(ExpandName("a{}b{{label}}", {.label = "Radio 2"}), "a{}b{Radio 2}");
+	// Nor what this recording doesn't have
+	CHECK_EQUAL(ExpandName("{label} {mode} {format}"), "{label} {mode} {format}");
 }
 
 TEST(NameLosesWhatAFileNameCantHave)
 {
-	CHECK_EQUAL(ExpandName("{label}", "A/B:C?\"<x>|*\\"), "A_B_C___x____");
-	CHECK_EQUAL(ExpandName("{label}. .", "Radio"), "Radio");
-	CHECK_EQUAL(ExpandName("{label}", ""), "Recording");
+	CHECK_EQUAL(ExpandName("{label}", {.label = "A/B:C?\"<x>|*\\"}), "A_B_C___x____");
+	CHECK_EQUAL(ExpandName("{label}. .", {.label = "Radio"}), "Radio");
+	CHECK_EQUAL(ExpandName("{label}", {.label = " ."}), "Recording");
 	CHECK_EQUAL(ExpandName(""), "Recording");
-	CHECK_EQUAL(ExpandName("Über {label}", "Funk 2.5"), "Über Funk 2.5");
+	CHECK_EQUAL(ExpandName("Über {label}", {.label = "Funk 2.5"}), "Über Funk 2.5");
 }
 
 TEST(RecordingGetsAFreeName)

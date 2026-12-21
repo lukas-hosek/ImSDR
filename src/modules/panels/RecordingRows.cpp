@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "modules/panels/RecordingRows.hpp"
 
+#include <format>
 #include <imgui.h>
 #include <imgui_bevel/Form.hpp>
 #include <imgui_bevel/Paragraph.hpp>
@@ -12,11 +13,11 @@ namespace modules
 {
 
 constexpr float kRecordingNameHelpWidth = 300; // at 1x scale
-constexpr const char* kRecordingNameHelp = "{date}, {time}, {label}, {freq} and {rate} are filled in when a recording "
-	"begins. A file never replaces another one: the new one gets a number at the end.";
+constexpr const char* kRecordingNameHelp = "are filled in when a recording begins. A file never replaces another one: "
+	"the new one gets a number at the end.";
 
 void RecordingRows::Render(IModule& module, std::filesystem::path& folder, const std::filesystem::path& defaultFolder,
-	std::string& namePattern, const char* defaultName, IPanelHost& host, float controlColumn)
+	std::string& namePattern, const char* defaultName, const char* nameFields, IPanelHost& host, float controlColumn)
 {
 	// The folder in use, the default one if another is in use, and the system's dialog for any other
 	bevel::Form::Row("Folder", controlColumn);
@@ -35,7 +36,8 @@ void RecordingRows::Render(IModule& module, std::filesystem::path& folder, const
 	bevel::Form::Row("Name", controlColumn);
 	_nameField.Render(namePattern, defaultName);
 	if (ImGui::IsItemHovered())
-		bevel::Tooltip(kRecordingNameHelp, kRecordingNameHelpWidth * bevel::DpiScale());
+		bevel::Tooltip(std::format("{} {}", nameFields, kRecordingNameHelp).c_str(),
+			kRecordingNameHelpWidth * bevel::DpiScale());
 }
 
 } // namespace modules

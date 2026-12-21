@@ -117,7 +117,7 @@ struct CwSettings
 };
 
 // For the names of the files, see io::ExpandRecordingName()
-constexpr const char* kDefaultRecordingName = "{date}_{label}_{freq}";
+constexpr const char* kDefaultRecordingName = "{date} {time} {mode} {freq}";
 
 struct RadioSettings
 {
@@ -133,7 +133,7 @@ struct RadioSettings
 	std::string label; // empty: "Radio" and its number
 	float volume = 0.7f; // 0 to 1, 0 = muted
 	std::filesystem::path recordingFolder; // empty: the default
-	std::string recordingName = kDefaultRecordingName;
+	std::string recordingName = kDefaultRecordingName; // empty: the default, too
 	bool recordOnlyWhenOpen = true; // leaves out everything while the squelch is closed, in one file
 
 	bool operator==(const RadioSettings&) const = default;

@@ -232,7 +232,7 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 - Pressing REC while the source is stopped arms the recording: it starts with the first sample after Play.
 - While the baseband recorder records, its capture mode and format and the slice's width and frequency are locked too.
 - An existing file is never overwritten: the new one gets "_2", "_3" and so on at the end of its name.
-- Names come from a pattern that each module has, such as "{date}_{label}_{freq}", which gives "20261213_Radio 2_96600k.wav". The fields are in `interfaces.md`, under "Writing files". The folder is made when a recording begins in it.
+- Names come from a pattern that each module has, such as "{date} {time} {mode} {freq}", which gives "2026-12-13 08-30-15 UTC WFM 96.6 MHz.wav". The time is that of the first sample. The fields are in `interfaces.md`, under "Writing files". The folder is made when a recording begins in it.
 - Each module that records has a disk thread with a buffer of 4 s. Writing never waits: when the buffer is full, a block is lost, as with any other queue.
 - A recording can be read whatever happens to the program: SigMF metadata is complete before the first sample and is replaced in one step for each segment, and every second the data goes to the system and a WAV header is brought up to date. A crash loses at most that second and what was in the buffer.
 - Baseband format: SigMF. FLAC and WAV/RF64 may come later.
@@ -424,6 +424,6 @@ Each bookmark is parsed on its own, as in the session. One that can't be read is
 ## Files on disk
 
 - App state: `$XDG_CONFIG_HOME/imsdr/`, by default `~/.config/imsdr/`, which `platform::ConfigFolder()` knows. `session.json` and `bookmarks.json` are replaced through a second file (`io::ReplaceOwnFile()`), so they are never half written. They are indented by 4 spaces, for people to read and edit with ImSDR closed: `modules::SettingsToFileJson()` indents the whole document, also the embedded states, and `SettingsFromFileJson()` minifies them again when reading
-- Default recording folder: `~/ImSDR/Recordings`, made when the first recording begins. `platform::DefaultRecordingFolder()` has it, with the home folder that SDL gives
+- Default folders for recordings: `~/ImSDR/Recordings` for the radios and `~/ImSDR/Baseband` for the baseband recorder, each made when the first recording in it begins. `platform::DefaultRecordingFolder()` and `platform::DefaultBasebandFolder()` have them, with the home folder that SDL gives
 - `cmake --install` puts the binary in `bin/`, the launcher's entry `data/imsdr.desktop` in `share/applications/` and the icon `data/imsdr.svg` in `share/icons/hicolor/scalable/apps/`. The entry finds the window by its class, `imsdr`, the app id that `platform::Window` gives SDL.
 - The window's own icon is drawn by `platform::RenderAppIcon` from the same strokes as the SVG, so no image library is needed; a test keeps the two the same. X11 gets it at 64 px, which the window manager scales, Wayland at 16 to 128 px to choose from.

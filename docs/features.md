@@ -50,13 +50,13 @@ Any number of radios, added with + and removed with ×, receive anywhere in the 
 
 ### Recording a radio
 
-REC in a radio's header records its audio as WAV, 16-bit stereo at 48 kHz, and as RF64 beyond 4 GB. With "record when open", it leaves out what the squelch keeps closed. The folder and the name, a pattern such as `{date}_{label}_{freq}`, are set in the radio's popover. REC pressed while the source is stopped arms the recording for the next Play. An existing file is never overwritten, and stopping, closing the radio or quitting always finishes the file.
+REC in a radio's header records its audio as WAV, 16-bit stereo at 48 kHz, and as RF64 beyond 4 GB. With "record when open", it leaves out what the squelch keeps closed. The folder and the name, a pattern such as `{date} {time} {mode} {freq}`, are set in the radio's popover. REC pressed while the source is stopped arms the recording for the next Play. An existing file is never overwritten, and stopping, closing the radio or quitting always finishes the file.
 
 ![A radio's header while it records](features/radio-rec.png)
 
 ### Baseband recorder
 
-The window at the bottom of the sidebar records the SDR's whole span as SigMF: as received, which is ci8 from the HackRF and ci16 from the Airspy, or as ci16 or cf32. Or a slice of 500 kHz to 8 MHz, which is tuned like a radio and shows in the spectrum as "IQ". While it records, the SDR is locked: its tuning, rate, filters and converter, and the slice. It records from the player too, a slice of a wide recording, or all of it in another format or at a lower rate. A recording can be read after a crash, which loses at most the last seconds, and a full disk ends it cleanly.
+The window at the bottom of the sidebar records the SDR's whole span as SigMF: as received, which is ci8 from the HackRF and ci16 from the Airspy, or as ci16 or cf32. Or a slice of 500 kHz to 8 MHz, which is tuned like a radio and shows in the spectrum as "IQ". While it records, the SDR is locked: its tuning, rate, filters and converter, and the slice. It records from the player too, a slice of a wide recording, or all of it in another format or at a lower rate. A recording can be read after a crash, which loses at most the last seconds, and a full disk ends it cleanly. The folder and the name, a pattern such as `{date} {time} {rate} {freq}`, are set in the recorder's window.
 
 ![The baseband recorder in Slice mode](features/recorder.png)
 

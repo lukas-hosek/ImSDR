@@ -30,8 +30,8 @@ enum class BasebandFormat
 inline constexpr std::array kSliceWidths = {500'000, 1'000'000, 2'000'000, 4'000'000, 8'000'000};
 std::string SliceWidthName(int width); // "500k", "1M"
 
-// "0930_98000k_8M", see io::ExpandRecordingName()
-inline constexpr std::string_view kDefaultBasebandName = "{time}_{freq}_{rate}";
+// "2026-12-13 08-30-15 UTC 8M 98 MHz", see io::ExpandRecordingName()
+inline constexpr std::string_view kDefaultBasebandName = "{date} {time} {rate} {freq}";
 
 // What the recorder's window sets
 struct BasebandSettings
@@ -41,7 +41,7 @@ struct BasebandSettings
 	int sliceWidth = 1'000'000; // one of kSliceWidths
 	BasebandFormat format = BasebandFormat::Native;
 	std::filesystem::path recordingFolder; // empty: the default
-	std::string recordingName{kDefaultBasebandName};
+	std::string recordingName{kDefaultBasebandName}; // empty: the default, too
 
 	bool operator==(const BasebandSettings&) const = default;
 };

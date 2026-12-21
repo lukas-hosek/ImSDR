@@ -2,12 +2,14 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "io/RecordingName.hpp"
 
+#include "base/FrequencyText.hpp"
+
 #include <format>
 
 namespace io
 {
 
-// To a thousandth, without the zeros at the end: "96600", "446006.25", "2.5"
+// To a thousandth, without the zeros at the end: "500", "2.5"
 static std::string FormatNameNumber(double value)
 {
 	std::string text = std::format("{:.3f}", value);
@@ -32,27 +34,28 @@ static bool IsForbiddenInFileName(char character)
 	return static_cast<unsigned char>(character) < 0x20 || std::string_view(R"(<>:"/\|?*)").contains(character);
 }
 
-std::string ExpandRecordingName(std::string_view pattern, const RecordingNameFields& fields,
-	const std::chrono::time_zone* zone)
+std::string ExpandRecordingName(std::string_view pattern, const RecordingNameFields& fields)
 {
 	const auto time = std::chrono::floor<std::chrono::seconds>(fields.time);
-	const std::chrono::local_seconds localTime =
-		zone ? zone->to_local(time) : std::chrono::local_seconds(time.time_since_epoch());
 	std::string name;
 	while (!pattern.empty())
 	{
 		const size_t end = pattern.starts_with('{') ? pattern.find('}') : std::string_view::npos;
 		const std::string_view field = end == std::string_view::npos ? "" : pattern.substr(0, end + 1);
 		if (field == "{date}")
-			name += std::format("{:%Y%m%d}", localTime);
+			name += std::format("{:%Y-%m-%d}", time);
 		else if (field == "{time}")
-			name += std::format("{:%H%M}", localTime);
-		else if (field == "{label}")
-			name += fields.label;
+			name += std::format("{:%H-%M-%S} UTC", time);
 		else if (field == "{freq}")
-			name += FormatNameNumber(fields.centerFrequency / 1e3) + "k";
+			name += base::MegahertzText(fields.centerFrequency);
 		else if (field == "{rate}")
 			name += FormatNameRate(fields.sampleRate);
+		else if (field == "{label}" && !fields.label.empty())
+			name += fields.label;
+		else if (field == "{mode}" && !fields.mode.empty())
+			name += fields.mode;
+		else if (field == "{format}" && !fields.format.empty())
+			name += fields.format;
 		else
 		{
 			name += pattern[0];

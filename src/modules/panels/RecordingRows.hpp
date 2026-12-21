@@ -16,9 +16,11 @@ namespace modules
 class RecordingRows final
 {
 public:
-	// module is recordable. An empty folder stands for the default one.
+	// module is recordable. An empty folder or pattern stands for the default one. nameFields: those that the module
+	// has, for the tooltip: "{date}, {time} and {freq}"
 	void Render(IModule& module, std::filesystem::path& folder, const std::filesystem::path& defaultFolder,
-		std::string& namePattern, const char* defaultName, IPanelHost& host, float controlColumn);
+		std::string& namePattern, const char* defaultName, const char* nameFields, IPanelHost& host,
+		float controlColumn);
 
 private:
 	bevel::ComboBox _folderList{"folder"};

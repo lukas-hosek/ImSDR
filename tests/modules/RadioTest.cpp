@@ -1086,7 +1086,7 @@ TEST(RadioModuleRecordsIntoAWavFile)
 	CHECK(UpdateRadioUntilState(radio, RecordingState::Recording));
 	CHECK(test::UpdateUntil(radio, [&radio] { return !radio.GetRecordingStatus().fileName.View().empty(); }));
 	CHECK(!std::filesystem::exists(folder.Path() / "old"));
-	CHECK(radio.GetRecordingStatus().fileName.View().ends_with("_Radio 2_98700k.wav"));
+	CHECK(radio.GetRecordingStatus().fileName.View().ends_with(" UTC WFM 98.7 MHz.wav"));
 	// Stopping finishes the file and releases REC
 	station.End();
 	CHECK(UpdateRadioUntilState(radio, RecordingState::Off));
@@ -1116,6 +1116,36 @@ TEST(RadioModuleRecordsIntoAWavFile)
 	radio.SetRecording(false);
 	CHECK(UpdateRadioUntilState(radio, RecordingState::Off));
 	CHECK_EQUAL(FilesIn(folder.Path() / "new").size(), 2u);
+	station.End();
+}
+
+TEST(RadioModuleNamesItsRecordings)
+{
+	const test::TemporaryFolder folder;
+	Station station;
+	test::TestContext app;
+	RadioModule radio(app.context, 2);
+	radio.SetInput(&station.stream);
+	radio.SetCenter(kStationFrequency, {});
+	station.Begin();
+	const auto record = [&](const char* pattern)
+	{
+		RadioSettings settings = radio.Settings();
+		settings.recordingFolder = folder.Path();
+		settings.recordingName = pattern;
+		radio.SetSettings(settings);
+		radio.SetRecording(true);
+		SendStationBlocks(station, 5);
+		CHECK(test::UpdateUntil(radio, [&radio] { return !radio.GetRecordingStatus().fileName.IsEmpty(); }));
+		const std::string name(radio.GetRecordingStatus().fileName.View());
+		radio.SetRecording(false);
+		CHECK(UpdateRadioUntilState(radio, RecordingState::Off));
+		return name;
+	};
+	// It has no format to tell: that of a WAV file is always the same
+	CHECK_EQUAL(record("{label} {mode} {freq} {rate} {format}"), "Radio 2 WFM 98.7 MHz 48k {format}.wav");
+	// An empty field shows the default pattern
+	CHECK(record("").ends_with(" UTC WFM 98.7 MHz.wav"));
 	station.End();
 }
 

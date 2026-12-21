@@ -10,7 +10,6 @@
 #include <cmath>
 #include <cstring>
 #include <optional>
-#include <stdexcept>
 #include <utility>
 
 namespace modules
@@ -380,17 +379,11 @@ void RecordingWriter::BeginDiskFile(const Mark& mark)
 
 	_target.Fetch();
 	const RecordingTarget& target = _target.Get();
-	const std::chrono::time_zone* zone = nullptr;
-	try
-	{
-		zone = std::chrono::current_zone();
-	}
-	catch (const std::runtime_error&)
-	{
-		// The system has no time zones: the name then has UTC
-	}
 	const io::RecordingNameFields nameFields = {
 		.label = target.label,
+		.mode = target.mode,
+		// All WAV files have the same
+		.format = target.format == io::FileFormat::SigMf ? dsp::NameOf(start.format) : "",
 		.centerFrequency = start.centerFrequency,
 		.sampleRate = start.sampleRate,
 		.time = RecordedTime(start).value_or(std::chrono::system_clock::now()),
@@ -399,7 +392,7 @@ void RecordingWriter::BeginDiskFile(const Mark& mark)
 		{
 			.format = target.format,
 			.folder = target.folder,
-			.name = io::ExpandRecordingName(target.namePattern, nameFields, zone),
+			.name = io::ExpandRecordingName(target.namePattern, nameFields),
 			.sampleFormat = start.format,
 			.sampleRate = start.sampleRate,
 			.description = target.description,

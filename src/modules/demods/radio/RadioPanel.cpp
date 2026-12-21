@@ -31,6 +31,8 @@ constexpr const char* kSsbAgcHelp = "Falls at once on a strong signal. Hang hold
 constexpr const char* kCwAgcHelp = "Hang holds the gain between characters, so the noise doesn't rise in the gaps. "
 	"Fast suits weak signals and changing stations.";
 
+constexpr const char* kRadioNameFields = "{date}, {time}, {mode}, {freq}, {label} and {rate}";
+
 // "12.5k", "250"
 static std::string FormatFilterWidth(double width)
 {
@@ -380,7 +382,7 @@ void RadioPanel::DrawRecordingSettings(RadioSettings& settings)
 	int format = 0;
 	_formatList.Render(format, kFormats);
 	_recordingRows.Render(_radio, settings.recordingFolder, _radio.DefaultRecordingFolder(), settings.recordingName,
-		kDefaultRecordingName, _host, kSettingsControlColumn);
+		kDefaultRecordingName, kRadioNameFields, _host, kSettingsControlColumn);
 	bevel::Form::Row("Squelch", kSettingsControlColumn);
 	_whenOpenBox.Render(settings.recordOnlyWhenOpen, "record when open");
 }

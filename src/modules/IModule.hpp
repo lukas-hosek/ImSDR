@@ -58,6 +58,7 @@ struct ModuleContext
 {
 	audio::Mixer& mixer;
 	std::filesystem::path recordingFolder = {}; // the default, before the user picks another one
+	std::filesystem::path basebandFolder = {}; // the same for the baseband recorder
 	io::RecordingFileOpener openRecordingFile = io::CreateRecordingFile; // tests give a fake disk
 };
 

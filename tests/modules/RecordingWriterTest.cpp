@@ -55,8 +55,9 @@ TEST(RecordingWriterWritesSamplesAndSegments)
 	writer.SetTarget({
 		.format = io::FileFormat::SigMf,
 		.folder = folder.Path() / "Recordings",
-		.namePattern = "{label}_{freq}",
+		.namePattern = "{label}_{mode}_{freq}_{format}",
 		.label = "Radio 1",
+		.mode = "AM",
 		.description = "Test",
 	});
 	writer.BeginFile(MakeWriterStart());
@@ -73,14 +74,14 @@ TEST(RecordingWriterWritesSamplesAndSegments)
 	CHECK(UpdateWriterUntilState(writer, State::Off));
 
 	const modules::RecordingStatus& status = writer.Status();
-	CHECK_EQUAL(status.fileName.View(), "Radio 1_100000k.sigmf-data");
+	CHECK_EQUAL(status.fileName.View(), "Radio 1_AM_100 MHz_ci16.sigmf-data");
 	CHECK_EQUAL(status.bytes, 16'000u);
 	CHECK_NEAR(status.seconds, 0.004, 1e-9);
 	CHECK_EQUAL(status.bytesWaiting, 0u);
 	CHECK_EQUAL(status.lostSamples, 0u);
 	CHECK(status.error.IsEmpty());
 
-	auto reader = io::SigMfReader::Open(folder.Path() / "Recordings" / "Radio 1_100000k.sigmf-meta");
+	auto reader = io::SigMfReader::Open(folder.Path() / "Recordings" / "Radio 1_AM_100 MHz_ci16.sigmf-meta");
 	CHECK(reader.has_value());
 	CHECK_EQUAL(reader->Metadata().description, "Test");
 	CHECK_EQUAL(reader->Metadata().captures.size(), 2u);

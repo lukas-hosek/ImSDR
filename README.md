@@ -85,7 +85,7 @@ In the spectrum and the waterfall:
 - Drag the levels at the top and bottom of the scale to change the range of colours
 - Click a bookmark's tag to go there
 
-Recordings go to `~/ImSDR/Recordings`, unless you pick another folder. While the baseband is recorded, the tuning and the sample rate of the SDR are locked.
+Radio recordings go to `~/ImSDR/Recordings` and baseband recordings to `~/ImSDR/Baseband`, unless you pick another folder. While the baseband is recorded, the tuning and the sample rate of the SDR are locked.
 
 If the HackRF or the Airspy isn't found although it is plugged in, your user may not be allowed to use it: `sudo usermod -aG plugdev $USER`, then log in again.
 

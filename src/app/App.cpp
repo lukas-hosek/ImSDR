@@ -82,7 +82,9 @@ App::App(const Options& options)
 	  _surface(_instance, _window.CreateVulkanSurface(_instance.Handle())), _device(_instance, _surface),
 	  _swapchain(_device, _surface), _imgui(_window, _instance, _device, _swapchain), _modules(RegisterModules()),
 	  _mixer(_audioOut),
-	  _receiver(_modules.registry, {.mixer = _mixer, .recordingFolder = platform::DefaultRecordingFolder()},
+	  _receiver(_modules.registry,
+		  {.mixer = _mixer, .recordingFolder = platform::DefaultRecordingFolder(),
+			  .basebandFolder = platform::DefaultBasebandFolder()},
 		  FindFirstSource(_modules.registry)),
 	  _bookmarks(platform::ConfigFolder() / "bookmarks.json"), _spectrum(_device),
 	  _mainView(_window, _device, _modules.registry, _modules.panels, _receiver, _bookmarks, _spectrum)

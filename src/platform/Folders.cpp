@@ -34,6 +34,8 @@ std::filesystem::path ConfigFolder()
 
 std::filesystem::path DefaultRecordingFolder() { return BaseFolder() / "ImSDR" / "Recordings"; }
 
+std::filesystem::path DefaultBasebandFolder() { return BaseFolder() / "ImSDR" / "Baseband"; }
+
 std::string DescribeFolder(const std::filesystem::path& folder)
 {
 	const std::filesystem::path home = HomeFolder();

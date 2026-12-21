@@ -292,6 +292,7 @@ struct ModuleContext
 {
 	audio::Mixer& mixer;
 	std::filesystem::path recordingFolder; // the default, before the user picks another one
+	std::filesystem::path basebandFolder; // the same for the baseband recorder
 	io::RecordingFileOpener openRecordingFile = io::CreateRecordingFile; // tests give a fake disk
 };
 
@@ -425,8 +426,9 @@ struct RecordingTarget
 {
 	io::FileFormat format = io::FileFormat::SigMf;
 	std::filesystem::path folder;
-	std::string namePattern; // "{date}_{label}_{freq}"
-	std::string label;
+	std::string namePattern; // "{date} {time} {mode} {freq}"
+	std::string label; // for the name, as the mode is. Empty if the module has none.
+	std::string mode;
 	std::string description; // SigMF only: hardware settings and processing, as readable text
 };
 
@@ -565,9 +567,8 @@ public:
 std::expected<std::unique_ptr<IRecordingFile>, std::string> CreateRecordingFile(const RecordingFileSpec& spec,
 	const SigMfCapture& first);
 
-// "{date}_{label}_{freq}" gives "20261213_Radio 2_96600k"
-std::string ExpandRecordingName(std::string_view pattern, const RecordingNameFields& fields,
-	const std::chrono::time_zone* zone);
+// "{date} {time} {mode} {freq}" gives "2026-12-13 08-30-15 UTC WFM 96.6 MHz"
+std::string ExpandRecordingName(std::string_view pattern, const RecordingNameFields& fields);
 
 }
 ```
@@ -577,7 +578,7 @@ std::string ExpandRecordingName(std::string_view pattern, const RecordingNameFie
 - `WavWriter`'s header always has room for RF64's sizes: a `JUNK` chunk that becomes `ds64` beyond 4 GB (EBU Tech 3306). `Finish()` goes by the size of the file, so after a full disk the header gives the whole frames that made it.
 - A failed write says "Disk full" when the disk has less than 1 MB left, and "Can't write the file" otherwise.
 - `io::GetDiskSpace()` tells how much room a folder has, also one that doesn't exist yet.
-- The name's fields: `{date}` is YYYYMMDD and `{time}` HHMM, in local time; `{label}` is the module's; `{freq}` is the RF centre in kHz with a "k", as in "96600k" or "446006.25k"; `{rate}` the sample rate with "k" or "M", as in "8M". Anything else stays as written. Characters that a file name can't have on Linux or Windows become "_", and dots and spaces at the end are dropped.
+- The name's fields, which are filled in for every module by the same code: `{date}` and `{time}` are those of the first sample in UTC, as in "2026-12-13" and "08-30-15 UTC", without colons because Windows and FAT disks don't allow them; `{freq}` is the RF centre in MHz, with only the decimals that it needs, as in "1703 MHz" or "446.00625 MHz"; `{rate}` the sample rate with "k" or "M", as in "8M". A radio also has `{label}` and `{mode}`, as in "WFM", and the baseband recorder `{format}`, as in "ci8". Anything else stays as written, also a field that the module doesn't have. An empty pattern stands for the module's default. Characters that a file name can't have on Linux or Windows become "_", and dots and spaces at the end are dropped.
 
 ### Audio output
 
@@ -841,7 +842,7 @@ struct BasebandSettings
 	int sliceWidth = 1'000'000; // one of kSliceWidths
 	BasebandFormat format = BasebandFormat::Native;
 	std::filesystem::path recordingFolder; // empty: the default
-	std::string recordingName = kDefaultBasebandName; // "{time}_{freq}_{rate}"
+	std::string recordingName = kDefaultBasebandName; // "{date} {time} {rate} {freq}"
 };
 
 // The samples of a slice: cf32 at the rate of its width, and more precise than the span
@@ -1052,7 +1053,7 @@ struct RadioSettings
 	std::string label; // empty: "Radio" and its number
 	float volume = 0.7f; // 0 to 1, 0 = muted
 	std::filesystem::path recordingFolder; // empty: the default
-	std::string recordingName = kDefaultRecordingName; // "{date}_{label}_{freq}"
+	std::string recordingName = kDefaultRecordingName; // "{date} {time} {mode} {freq}"
 	bool recordOnlyWhenOpen = true; // leaves out everything while the squelch is closed, in one file
 };
 

@@ -76,7 +76,7 @@ TEST(BasebandPanelTellsWhatWouldBeRecorded)
 	CHECK(text.contains("ci8 as received · 8 MS/s · "));
 	CHECK(!text.contains("Full span"));
 	CHECK(text.contains(" left"));
-	CHECK(text.contains("{time}_{freq}_{rate}"));
+	CHECK(text.contains("{date} {time} {rate} {freq}"));
 
 	modules::BasebandSettings settings = tester.recorder.Settings();
 	settings.format = BasebandFormat::Cf32;
@@ -173,10 +173,12 @@ TEST(BasebandPanelSetsTheFolderAndTheName)
 	CHECK_EQUAL(options.size(), 3u);
 	tester.gui.Click(options.at(2));
 	CHECK(tester.host.askedForFolder == &tester.recorder);
+	tester.gui.MoveTo(rows[3]);
+	CHECK(tester.gui.ReadText().contains("{date}, {time}, {freq}, {rate} and {format}"));
 	tester.gui.Click(rows[3]);
 	tester.gui.Key(ImGuiKey_End);
 	tester.gui.Type("_x");
-	CHECK_EQUAL(tester.recorder.Settings().recordingName, "{time}_{freq}_{rate}_x");
+	CHECK_EQUAL(tester.recorder.Settings().recordingName, "{date} {time} {rate} {freq}_x");
 }
 
 TEST(BasebandPanelGreysOutWhatIsLocked)

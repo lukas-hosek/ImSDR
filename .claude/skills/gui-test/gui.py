@@ -35,7 +35,7 @@ NESTED_SCREEN_SIZE = (1600, 1000)
 NESTED_HOST_DEVICES = ("Xephyr virtual mouse", "Xephyr virtual keyboard")
 # The app's saved state goes here, so a test never reads or changes the user's own ~/.config/imsdr
 CONFIG_DIR = WORK_DIR / "config"
-# The app's home, so that recordings land in its ImSDR/Recordings rather than in the user's
+# The app's home, so that recordings land in its ImSDR folder rather than in the user's
 HOME_DIR = WORK_DIR / "home"
 # ImGui reads input once per frame; held this long, a press and its release land in different frames
 INPUT_HOLD_S = 0.05

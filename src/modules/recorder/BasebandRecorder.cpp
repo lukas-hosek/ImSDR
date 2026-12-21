@@ -33,7 +33,7 @@ constexpr std::chrono::milliseconds kRecorderQueueDepth{250};
 constexpr size_t kPermanentBasebandBytes = size_t{8} << 20;
 
 BasebandRecorder::BasebandRecorder(const ModuleContext& context)
-	: _defaultRecordingFolder(context.recordingFolder),
+	: _defaultRecordingFolder(context.basebandFolder),
 	  _recording("baseband disk", context.openRecordingFile, kPermanentBasebandBytes),
 	  _processor(_recording.Writer()), _thread(_processor, "baseband")
 {
@@ -188,8 +188,7 @@ RecordingTarget BasebandRecorder::Target() const
 	return {
 		.format = io::FileFormat::SigMf,
 		.folder = RecordingFolder(),
-		.namePattern = _settings.recordingName,
-		.label = Label(),
+		.namePattern = _settings.recordingName.empty() ? std::string(kDefaultBasebandName) : _settings.recordingName,
 		.description = std::move(description),
 	};
 }
