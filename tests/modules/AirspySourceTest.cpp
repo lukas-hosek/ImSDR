@@ -281,7 +281,8 @@ TEST(AirspyFirmwareHasAllRatesFromItsSeventhCandidateOn)
 		CHECK(!modules::AirspyFirmwareHasRate(firmware, 6e6));
 	}
 	// Also while the version isn't known yet, or if it says nothing
-	for (const char* const firmware : {"1.0.0-rc7", "1.0.0-rc10", "1.0.0-rc10-6", "1.0.0", "1.1.0", "", "something else"})
+	for (const char* const firmware :
+		{"1.0.0-rc7", "1.0.0-rc10", "1.0.0-rc10-6", "1.0.0", "1.1.0", "", "something else"})
 	{
 		for (const double rate : modules::kAirspySampleRates)
 			CHECK(modules::AirspyFirmwareHasRate(firmware, rate));
@@ -368,17 +369,19 @@ TEST(AirspyOffersTheFiltersThatSuitItsRate)
 		}
 	}
 	CHECK_EQUAL(modules::AirspyFilterStep(2.1e6), 1);
-	CHECK_EQUAL(modules::AirspyFilterStep(3.9e6), 30);
+	CHECK_EQUAL(modules::AirspyFilterStep(4.0e6), 30);
 	CHECK_EQUAL(modules::AirspyFilterStep(5.8e6), 32);
 	CHECK_EQUAL(modules::AirspyFilterStep(11.1e6), 63);
 }
 
 TEST(AirspyChoosesItsFilter)
 {
+	// What counts is how wide a filter really is: 6.8 MHz is 6.85, just enough at 12 MS/s with 8x, but 3.3 MHz is 3.26,
+	// and 6 MS/s with 16x needs 3.2875
 	const std::pair<double, std::array<double, 5>> expected[] = {
-		{12e6, {10.8e6, 9.2e6, 7.7e6, 7.0e6, 6.5e6}},
+		{12e6, {10.8e6, 9.2e6, 7.7e6, 6.8e6, 6.5e6}},
 		{10e6, {9.2e6, 7.7e6, 6.4e6, 5.8e6, 5.8e6}},
-		{6e6, {5.8e6, 5.8e6, 3.9e6, 3.5e6, 3.3e6}},
+		{6e6, {5.8e6, 5.8e6, 4.0e6, 3.5e6, 3.4e6}},
 		{2.5e6, {2.3e6, 2.1e6, 2.1e6, 2.1e6, 2.1e6}},
 	};
 	for (const auto& [rate, widths] : expected)

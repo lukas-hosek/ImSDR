@@ -2,7 +2,7 @@
 
 Design: the canvas page "Airspy rates and filter · proposal" and [airspy-improvements-architecture.md](airspy-improvements-architecture.md).
 
-**Progress:** 4 of 5 steps done, working on step 5.
+**Progress:** all 5 steps done. Next is the handover.
 
 ## Steps
 - [x] **1. Fixes of the conversion, the meter and the default gain.** Committed before the design of the rest, as four commits.
@@ -52,7 +52,6 @@ Design: the canvas page "Airspy rates and filter · proposal" and [airspy-improv
   - The image of 88.2 MHz, received through the app's own source, compared with the station inside the span: −42 dB at 12 MS/s, −46 at 10 and −34 at 2.5. With the widest filter that each rate offers it is −36, −9 and −20 dB. At 10 and 2.5 MS/s, 88.6 MHz, where the image falls, has the same level without the image, so there it is weaker than these numbers.
   - No losses in 12 s at each rate with ten new filters per second, nor in 13 changes between the rates, and the speed was right.
   - `NearestSampleRate()` is now `NearestValue()`, as the widths use it too.
-  - The filter at 3.95 MHz reads 3.9 MHz, and 4.0 in the plates.
 - [x] **4. The row "Filter" in the Airspy's window.** Under Decimate: the slider with the Auto key. `DrawStage()` becomes a method that the LNA, the mixer and the filter share. The `gui-test` skill gets the row.
 
   *Tests:* in `AirspyPanelTest`: Auto on shows the chosen width and greys the slider out; off goes on from there; both ends of the slider at each rate; the decimation moves Auto; the Auto keys are in one column; the lock.
@@ -60,7 +59,19 @@ Design: the canvas page "Airspy rates and filter · proposal" and [airspy-improv
   Then, with `gui-test`: the window against plates AR1, AR2 and AR4, and with the real Airspy the images at the lower end of the span while the slider moves.
 
   *Done:* all tests pass, and the build has no warnings. In the app with the real Airspy, the window matches the plates at every rate, with decimation, with the filter and the gain set by hand, and while Baseband records. At 10 MS/s and a centre of 93.5 MHz, the image of 88.2 MHz on 88.8 is at −90 dB with Auto and at −62 dB with the firmware's 9.9 MHz. At 5.8 MHz, the lower end of the span is empty up to 92.5 MHz.
-- [ ] **5. Review** of the whole branch by the `reviewer` agent, with the commits of step 1. After its fixes, all tests once more, also with both sanitizers.
+- [x] **5. Review** of the whole branch by the `reviewer` agent, with the commits of step 1. After its fixes, all tests once more, also with both sanitizers.
+
+  *Done:* it found no crash, race, lost samples or broken design rule, and six small things. All were right and are fixed:
+  - Auto compared the width that it needs with the rounded widths, so at 6 MS/s with 16× it was only 72 kHz wider than what is left of the span, not 100. It now goes by the real width of the step, and takes 3.4 MHz there, and 6.8 instead of 7.0 at 12 MS/s with 8×.
+  - The test of the conversion to IQ had become 6 dB weaker, as the carrier is 6 dB lower. Now an image has to be 78 dB below the carrier again.
+  - The filter at 3.95 MHz read 3.9 MHz, and 4.0 in the plates. Now it reads 4.0.
+  - architecture.md said that no filter gives much more than 40 dB. Far below the span, it is 47 to 60 dB.
+  - interfaces.md promised that every source marks a new gain or filter with `readjusted`. Only the HackRF's does, as only it has an IQ balancer.
+  - A line was too long.
+
+  It couldn't read the canvas, and the Airspy was in use, so it checked neither the plates nor the measurements.
+
+  All tests pass afterwards in the normal build and with the thread sanitizer. With the address sanitizer one fails: `test_slice_holds_the_same_signals` at 10 MS/s, as that build is too slow to cut a slice out of 10 MS/s in real time. On `main` it fails too, so it isn't part of this feature. With the real Airspy, nothing was lost at any rate, nor at 2.5 MS/s with either sanitizer, which reported nothing.
 
 `docs/features.md` and its screenshot follow in the wrap-up.
 

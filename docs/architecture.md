@@ -121,7 +121,7 @@ Main thread: UI, spectrum FFT, drawing
     | 2.5 MS/s | 2.3 MHz | 2.1 MHz | −40 dB | The lowest 0.2 MHz |
 
     With decimation, Auto takes the narrowest filter that is 0.1 MHz wider than what is left of the span, counted from the upper edge. Strong stations below that then don't overload the converter: at 10 MS/s with 2×, one there allows about two more gain levels.
-    - No filter weakens a signal by much more than 40 dB, so a very strong station can still leave an image.
+    - Even far below the span, no filter weakens a signal by more than 47 to 60 dB, so a very strong station can still leave an image.
     - The filter has 64 steps. Their widths, where a signal is 3 dB down, were measured on one Airspy R2, and may differ by a step or so on another. ImSDR offers the 52 that differ when written with one decimal. There are none between 4.1 and 5.8 MHz.
     - The firmware sets its own filter at every start, so ImSDR sets it after each. That takes 3.7 ms, which is within the first transfer.
     - A separate high-pass filter weakens the uppermost 0.4 MHz of the span at every rate. ImSDR leaves it as it is.

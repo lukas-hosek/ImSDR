@@ -69,7 +69,7 @@ Where each step is 3 dB down, in MHz. Measured on this device with a 50 Ω termi
 | 48–63 | 7.69, 7.86, 8.03, 8.21, 8.39, 8.59, 8.78, 9.00, 9.23, 9.45, 9.71, 9.95, 10.24, 10.52, 10.82, 11.13 |
 
 - There is nothing between 4.1 and 5.8 MHz.
-- Shown with one decimal, they are 52 different widths. Only these are offered, each with the step that is closest to it.
+- Shown with one decimal, they are 52 different widths. Only these are offered, each with the step that is closest to it. Auto goes by the real width of that step.
 - About 9 % above its width, the filter has weakened a signal by 35 dB.
 - With every filter, the uppermost 0.4 MHz of the span are weaker.
 - Another Airspy's filter may differ by a step or so.

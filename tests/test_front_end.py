@@ -184,7 +184,7 @@ def test_real_carrier_becomes_upright_and_has_no_image(run_dsp, place):
 	carrier = round(place * count) % count
 	assert db(spectrum[carrier]) == pytest.approx(-6.02, abs=0.01)
 	spectrum[carrier] = 0
-	assert db(spectrum).max() < -78
+	assert db(spectrum).max() < -6.02 - 78
 
 
 def test_clipped_real_signal_is_not_limited_again(run_dsp):

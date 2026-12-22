@@ -35,7 +35,7 @@ constexpr std::array<double, 64> kAirspyFilterSteps = {
 // The steps as they are offered: with one decimal in MHz, and only one of those that would then read the same
 constexpr std::array<double, 52> kAirspyFilterWidths = {
 	2.1e6, 2.2e6, 2.3e6, 2.4e6, 2.5e6, 2.6e6, 2.7e6, 2.8e6, 2.9e6, 3.0e6, 3.1e6, 3.2e6, 3.3e6, 3.4e6, 3.5e6, 3.6e6,
-	3.7e6, 3.8e6, 3.9e6, 4.1e6, 5.8e6, 5.9e6, 6.0e6, 6.1e6, 6.2e6, 6.3e6, 6.4e6, 6.5e6, 6.6e6, 6.7e6, 6.8e6, 7.0e6,
+	3.7e6, 3.8e6, 4.0e6, 4.1e6, 5.8e6, 5.9e6, 6.0e6, 6.1e6, 6.2e6, 6.3e6, 6.4e6, 6.5e6, 6.6e6, 6.7e6, 6.8e6, 7.0e6,
 	7.1e6, 7.3e6, 7.4e6, 7.5e6, 7.7e6, 7.9e6, 8.0e6, 8.2e6, 8.4e6, 8.6e6, 8.8e6, 9.0e6, 9.2e6, 9.4e6, 9.7e6, 9.9e6,
 	10.2e6, 10.5e6, 10.8e6, 11.1e6};
 
@@ -120,7 +120,10 @@ double AirspyFilterWidth(const AirspySettings& settings)
 	const double automatic = AirspyAutomaticFilterWidth(settings.sampleRate);
 	// Decimation keeps the middle of the span. Strong signals below that then don't have to reach the converter.
 	const double needed = settings.sampleRate / 2 * (1 + 1.0 / settings.decimation) + kAirspyFilterMargin;
-	const auto enough = std::ranges::lower_bound(widths, needed);
+	const auto enough = std::ranges::find_if(widths, [needed](double width)
+	{
+		return kAirspyFilterSteps[static_cast<size_t>(AirspyFilterStep(width))] >= needed;
+	});
 	return enough == widths.end() ? automatic : std::min(*enough, automatic);
 }
 
