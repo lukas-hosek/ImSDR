@@ -110,7 +110,7 @@ Main thread: UI, spectrum FFT, drawing
 - The HackRF switches to an external clock by itself when there is one. This can be shown, but not chosen.
 - PPM says how much too fast the HackRF's clock runs. Both the frequency and the sample rate are corrected for it.
 - The control calls of libhackrf and libairspy block, and are forbidden inside their callbacks. That is why they have a thread of their own.
-- **The Airspy R2** has a 12-bit converter for real samples, which libairspy delivers as int16. Its own conversion to IQ leaves images of up to −28 dB near the edges of the span, so ImSDR does that itself, see [Real samples](#real-samples).
+- **The Airspy R2** has a 12-bit converter for real samples, which libairspy delivers as int16. Its own conversion to IQ leaves images of up to −28 dB near the edges of the span, so ImSDR does that itself, see [Real samples](#real-samples). Everything that was found out about the device is in [airspy-investigation.md](airspy-investigation.md).
   - **The tuner's filter** keeps out what lies below the span. The converter would fold it in at the lower edge: a station 0.2 MHz below the span would appear 0.2 MHz inside. The span is mirrored in front of the converter, so the filter's width counts from the upper edge, and a narrower one weakens the lower end of the span. The user can choose a width between half the rate and the whole rate, or leave it to Auto, which rather weakens that end than lets in images:
 
     | Rate | Auto | The firmware's own | A station 0.2 MHz below the span, with Auto | Weakened by more than 3 dB, with Auto |
