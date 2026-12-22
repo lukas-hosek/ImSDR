@@ -2,7 +2,7 @@
 
 Measured in the night of 2026-12-22 with your Airspy R2 (firmware 1.0.0-rc10-6) at 10 MS/s, and the HackRF as a second receiver. Nothing in ImSDR's source was changed; the fix below was built and tested in a separate copy.
 
-**Since then,** on the same day: the fix of the conversion, the ADC meter that ends at −3.6 dBFS and the new default, Sensitive 10, are in the code. The filter and the rates of 12 and 6 MS/s are designed on the canvas, on the page "Airspy rates and filter · proposal". Below, "today" and "default" mean the state before that.
+**Since then,** on the same day: the fix of the conversion, the ADC meter that ends at −3.6 dBFS and the new default, Sensitive 10, are in the code. So are the choice of the filter, with an automatic one, and the rates of 12 and 6 MS/s, see [architecture.md](architecture.md). Below, "today" and "default" mean the state before that.
 
 ## Result
 
