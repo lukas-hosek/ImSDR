@@ -36,9 +36,10 @@ imsdr_add_test(modules
 	SOURCES modules/AirspySourceTest.cpp modules/BasebandRecorderTest.cpp modules/FileEnvelopeTest.cpp
 		modules/FrontEndProcessorTest.cpp modules/HackRfSourceTest.cpp modules/PlayerSourceTest.cpp modules/ProcessingThreadStressTest.cpp
 		modules/ProcessingThreadTest.cpp modules/RadioTest.cpp modules/RecordingSwitchTest.cpp
-		modules/RecordingWriterTest.cpp modules/SourcePipelineTest.cpp
+		modules/RecordingWriterTest.cpp modules/RtlSdrLossMeterTest.cpp modules/RtlSdrSourceTest.cpp
+		modules/SourcePipelineTest.cpp
 		support/AllocationCounter.cpp
-	LIBRARIES imsdr_modules imsdr_airspy imsdr_hackrf imsdr_player imsdr_radio imsdr_recorder)
+	LIBRARIES imsdr_modules imsdr_airspy imsdr_hackrf imsdr_player imsdr_radio imsdr_recorder imsdr_rtlsdr)
 imsdr_add_test(panels
 	SOURCES modules/AirspyPanelTest.cpp modules/BasebandPanelTest.cpp modules/HackRfPanelTest.cpp
 		modules/PlayerPanelTest.cpp modules/RadioPanelTest.cpp modules/RecordingTextTest.cpp

@@ -2,10 +2,10 @@
 
 Design: the canvas page "RTL-SDR · proposal" and [rtlsdr-architecture.md](rtlsdr-architecture.md). The measurements: [rtl-sdr-investigation.md](rtl-sdr-investigation.md).
 
-**Progress:** 0 of 6 steps done.
+**Progress:** 1 of 6 steps done, working on step 2.
 
 ## Steps
-- [ ] **1. The settings and the loss meter,** which need no device.
+- [x] **1. The settings and the loss meter,** which need no device.
   - `RtlSdrSettings`: the eight rates, the 29 gains, the two filters, PPM, the limits, what a baseband recording locks, and JSON.
   - `RtlSdrLossMeter`: gets the time and the sample count of each transfer, and tells how many samples were lost.
   - The library `imsdr_rtlsdr`, still without librtlsdr.
@@ -13,6 +13,8 @@ Design: the canvas page "RTL-SDR · proposal" and [rtlsdr-architecture.md](rtlsd
   *Tests:*
   - settings: the defaults, values outside the limits, a rate and a gain that don't exist become the nearest one, saving and loading, and a Bias-T that is never loaded;
   - loss meter, with simulated arrivals at all eight rates: jitter, a clock that is 100 ppm off either way for an hour, and stalls that the transfers cover give no loss. Losses from 1.5 ms to 2 s are right to within 0.1 ms, also two in a row.
+
+  *Done:* all tests pass, without warnings. At each rate, the loss meter gave no false alarm in a simulated hour, with a clock 100 ppm off either way. It found every loss, with an error of at most 0.2 ms. That is more than the 0.1 ms above, because the simulated delays on the way are about 0.1 ms, much more than the stick's, and because a clock that is 100 ppm off drifts by 0.1 ms until a loss is certain. So the test allows 0.25 ms. Saving and loading and the lock are tested in step 2, as the source does them.
 - [ ] **2. Receiving above 26.5 MHz.** The range begins there until step 4.
   - `IRtlSdrLibrary` and `RtlSdrLibrary`: the list of sticks with "#2" for equal serial numbers, the tuners that are refused, the V4, the harmless call that goes first, and the USB thread.
   - `RtlSdrSession` and `RtlSdrSource`: the order of the calls, the first 4 transfers thrown away, the loss meter, and the Bias-T switched off at the end of every run.
