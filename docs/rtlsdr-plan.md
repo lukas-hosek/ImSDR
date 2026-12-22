@@ -1,0 +1,90 @@
+# RTL-SDR: plan
+
+Design: the canvas page "RTL-SDR · proposal" and [rtlsdr-architecture.md](rtlsdr-architecture.md). The measurements: [rtl-sdr-investigation.md](rtl-sdr-investigation.md).
+
+**Progress:** 0 of 6 steps done.
+
+## Steps
+- [ ] **1. The settings and the loss meter,** which need no device.
+  - `RtlSdrSettings`: the eight rates, the 29 gains, the two filters, PPM, the limits, what a baseband recording locks, and JSON.
+  - `RtlSdrLossMeter`: gets the time and the sample count of each transfer, and tells how many samples were lost.
+  - The library `imsdr_rtlsdr`, still without librtlsdr.
+
+  *Tests:*
+  - settings: the defaults, values outside the limits, a rate and a gain that don't exist become the nearest one, saving and loading, and a Bias-T that is never loaded;
+  - loss meter, with simulated arrivals at all eight rates: jitter, a clock that is 100 ppm off either way for an hour, and stalls that the transfers cover give no loss. Losses from 1.5 ms to 2 s are right to within 0.1 ms, also two in a row.
+- [ ] **2. Receiving above 26.5 MHz.** The range begins there until step 4.
+  - `IRtlSdrLibrary` and `RtlSdrLibrary`: the list of sticks with "#2" for equal serial numbers, the tuners that are refused, the V4, the harmless call that goes first, and the USB thread.
+  - `RtlSdrSession` and `RtlSdrSource`: the order of the calls, the first 4 transfers thrown away, the loss meter, and the Bias-T switched off at the end of every run.
+  - Shared code: the hardware text from a virtual method, a device that isn't opened when it is plugged in, and the picker's label for "#2". The HackRF and the Airspy behave as before.
+  - `imsdr_rtlsdr_tool <seconds>`, with options for rate, decimation, retunes per second, frequency, gain and filter. It never switches on the Bias-T.
+  - README: `librtlsdr-dev` in the `apt install` command and in the table. architecture.md: the RTL-SDR, its rates, filter, threads and lost samples. interfaces.md: `IRtlSdrLibrary` and the changes of the shared code.
+
+  *Tests,* in `RtlSdrSourceTest` with `FakeRtlSdr`:
+  - the calls at the start and for each setting; a new gain, filter or PPM begins no new run, a new rate or decimation does;
+  - a call that fails at the start or later ends the run with its error;
+  - the Bias-T: a new source begins with it off, it is switched off after every kind of end except unplugging, comes back with the next run while its key is on, as with the Airspy, and is never saved;
+  - two sticks with the same serial number: names, labels and separate settings;
+  - a V4 is accepted, an E4000 and another R828D are refused with the message;
+  - lost samples: a gap of the right length, Dropped counts one, and nothing counts after the run was told to end;
+  - plugging in opens nothing, unplugging ends the run;
+  - the lock; and the USB thread doesn't allocate.
+
+  Then, with the real stick and the tool: each rate for 20 s without losses, also with 16× decimation. The process stopped for 1 s in the middle: the gap has the right length. Both filters. The speech and RDS of a real station are checked in step 5, with the app.
+- [ ] **3. Blocks with the right frequency while tuning.**
+  - `SdrSession`: a tuning has a time from which it holds. It is the end of the call, unless the kind of device says otherwise.
+  - `RtlSdrSession`: 0.7 times the length of the last such call after its start.
+  - architecture.md and interfaces.md: when a new frequency holds, in place of "after the call".
+
+  *Tests:*
+  - a fake stick whose samples change 60 ms into a call of 95 ms: blocks before and after have the right frequency, to within one transfer, also at ten retunes per second;
+  - the first tuning of a run holds at once;
+  - the tests of the HackRF's and the Airspy's sources pass unchanged.
+
+  Then, with the real stick: 88.2 and 95.7 MHz in turn, ten times a second. The spectrum of each block tells which one it was received at. At most one block per change may be marked wrong.
+- [ ] **4. HF.** The range now begins at 0.5 MHz.
+  - Direct sampling with the digital AGC below 26.5 MHz, except on the V4. After the way back, gain and filter are set again.
+  - `SdrSource::Tune()` begins a new run where the kind of device needs one, with the end `Restarting`.
+  - First, measure when a new frequency arrives on HF, and use that for the time from step 3.
+  - architecture.md: HF. interfaces.md: what `Restarting` means. The investigation: the new measurement, and its column on ImSDR says what is done.
+
+  *Tests,* in `RtlSdrSourceTest`:
+  - crossing 26.5 MHz both ways: one new run each, the calls in the right order, gain and filter back;
+  - crossing while the source is starting, while it restarts, and several times in quick succession: it ends on the last frequency;
+  - tuning on one side of it begins no new run;
+  - through a converter, the tuner's frequency counts, not the one shown;
+  - a V4 crosses without a new run and without direct sampling;
+  - while locked, nothing changes;
+  - a radio's recording goes on across 26.5 MHz, in one file.
+
+  Then, with the real stick and the tool: crossing 20 times without an error, and nothing lost on HF at 2.4 and 3.2 MS/s. A strong FM station has the same level before and after a visit to HF.
+- [ ] **5. The window, the popover and the app.**
+  - `RtlSdrPanel` in `imsdr_rtlsdr_panel`: the rows and lines of plates RT1 and RT2. `CorrectionKeys` can leave out the IQ balancer, and `SdrDeviceRows` gets the whole text of its last row.
+  - `RegisterRtlSdr` in `App.cpp`, after the Airspy.
+  - README: the sources, and the hint about `plugdev`. The `gui-test` skill: the source picker and the window. `tests/long_run/controls.py`: the player is one row lower.
+
+  *Tests,* in `RtlSdrPanelTest` with `ImGuiTester`:
+  - each control changes its setting, and the rate slider stops at all eight rates;
+  - on HF: Gain reads "auto" and is greyed out with Filter, and the right line shows on each side of 14.4 MHz. With a V4, none of it;
+  - while locked: Rate, Decimate, Filter and PPM are greyed out;
+  - the narrowest sidebar, the folded text, the popover and Reset;
+  - the panels of the HackRF, the Airspy and the player look as before.
+
+  Then, with `gui-test`: the app against plates RT1 to RT3. With the real stick: a stereo station with RDS on 95.7 MHz, tuning over 26.5 MHz and back, a baseband recording of the full span that is played afterwards, and the settings after a restart of the app.
+- [ ] **6. Review** of the whole branch by the `reviewer` agent. After its fixes, all tests once more, also with both sanitizers, and each rate with the real stick.
+
+`docs/features.md` and its screenshot follow in the wrap-up. The investigation stays, for the V4 and other sticks.
+
+In all steps, the Bias-T of the real stick stays off, and nothing is written to its EEPROM. The builds and test data are in `/dev/shm`.
+
+## Deviations from the plan
+| Step | The plan said | Done instead | Why |
+|---|---|---|---|
+
+## Checks for the user
+- [ ] The Bias-T, with something on the antenna port that needs it. It has to be off again after Stop and after quitting.
+- [ ] Unplug the stick and plug it in again, while it receives and while it records.
+- [ ] The feel of a drag with the right button: the stick can be tuned only about ten times a second.
+- [ ] HF with an antenna made for it: stations below 14.4 MHz, and how much the mirrored ones disturb up to 26.5 MHz.
+- [ ] Weak signals just above 26.5 MHz, such as CB radio at 27 MHz. The measurements found only noise there.
+- [ ] A USB hub or a slower PC, if you use one: Dropped stays at 0.
