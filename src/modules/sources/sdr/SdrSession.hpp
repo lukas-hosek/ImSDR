@@ -77,6 +77,12 @@ protected:
 	typename Types::Device& Device() { return *_device; } // only while it is open
 	typename Types::Report& NextReport() { return _report; } // the base class sends it
 	double SampleRate() const { return _sampleRate; } // of this run. Also on the device's thread.
+	// For ApplySettings(), right before it tunes: when the samples will come from the new frequency. Without it, they do
+	// once ApplySettings() has returned.
+	void ExpectTuning(const Request& request, std::chrono::steady_clock::time_point begin)
+	{
+		_tuning.Write({request.tunerFrequency, request.converter, begin});
+	}
 
 	virtual void OnDeviceOpened() {}
 	virtual void OnRunStarting() {} // before the device is opened
@@ -101,8 +107,12 @@ private:
 	{
 		double tunerFrequency = 0;
 		dsp::Converter converter;
+		std::chrono::steady_clock::time_point begin; // until then, the tuning before is still in the samples
 
-		bool operator==(const Tuning&) const = default;
+		bool HasSameFrequency(const Tuning& other) const
+		{
+			return tunerFrequency == other.tunerFrequency && converter == other.converter;
+		}
 		// Another LO only changes what the frequencies are called
 		bool HasSameSignal(const Tuning& other) const
 		{
@@ -147,7 +157,8 @@ template <class Write>
 bool SdrSession<Types>::Deliver(dsp::SampleFormat format, int sampleCount, const Write& write)
 {
 	_tuning.Fetch();
-	const Tuning& tuning = _tuning.Get();
+	const bool hasBegun = !_lastTuning || std::chrono::steady_clock::now() >= _tuning.Get().begin;
+	const Tuning tuning = hasBegun ? _tuning.Get() : *_lastTuning;
 	const base::Ref<dsp::Block> block = _pipeline.TryAcquire();
 	if (block)
 	{

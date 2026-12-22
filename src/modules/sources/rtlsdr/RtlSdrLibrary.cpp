@@ -19,8 +19,8 @@ namespace modules
 constexpr uint32_t kRtlSdrTransferCount = 64;
 constexpr uint32_t kRtlSdrTransferBytes = 2 * kRtlSdrTransferSamples;
 
-// After a pause of 0.4 s or more, the first call to the device usually fails
-constexpr auto kRtlSdrWakePause = std::chrono::milliseconds(100);
+// After a pause of 0.3 s or more, the first call to the device usually fails. After 0.2 s it never did.
+constexpr auto kRtlSdrWakePause = std::chrono::milliseconds(150);
 
 constexpr size_t kUsbStringSize = 256; // librtlsdr takes that for granted
 
@@ -71,6 +71,15 @@ public:
 	RtlSdrDevice& operator=(const RtlSdrDevice&) = delete;
 
 	const RtlSdrTuner& Tuner() const override { return _tuner; }
+
+	void WakeUp() override
+	{
+		// One that changes nothing takes the error. Some functions don't report it, and that of the Bias-T would even
+		// write something undefined to the chip.
+		if (std::chrono::steady_clock::now() - _lastCall > kRtlSdrWakePause)
+			static_cast<void>(rtlsdr_set_agc_mode(_device, 0));
+		_lastCall = std::chrono::steady_clock::now();
+	}
 
 	SdrResult SetFrequency(uint32_t hz) override
 	{
@@ -140,10 +149,7 @@ private:
 	template <class Function>
 	SdrResult Call(const char* action, const Function& call)
 	{
-		// One that changes nothing takes the error. Some functions don't report it, and that of the Bias-T would even
-		// write something undefined to the chip.
-		if (std::chrono::steady_clock::now() - _lastCall > kRtlSdrWakePause)
-			static_cast<void>(rtlsdr_set_agc_mode(_device, 0));
+		WakeUp();
 		const int result = call();
 		_lastCall = std::chrono::steady_clock::now();
 		return CheckRtlSdr(result, action);

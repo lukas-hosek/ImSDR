@@ -18,6 +18,12 @@ public:
 	std::string manufacturer = "Realtek";
 	std::string product = "RTL2838UHIDIR";
 
+	// Of a call that tunes: the samples come from the new frequency somewhere in the middle
+	std::chrono::milliseconds timeUntilTuned{3};
+	std::chrono::milliseconds timeAfterTuned{0};
+	// Every byte of a transfer is then the frequency in MHz at which it was received
+	bool isSendingFrequency = false;
+
 	std::atomic<int> transfersToLose = 0; // the next ones
 	// If there is one, it counts what the app allocates while it takes a transfer, except for the first one of a run
 	uint64_t (*countAllocations)() = nullptr;
@@ -49,9 +55,12 @@ public:
 
 	const modules::RtlSdrTuner& Tuner() const override { return _tuner; }
 
+	void WakeUp() override {}
 	modules::SdrResult SetFrequency(uint32_t hz) override
 	{
-		std::this_thread::sleep_for(kTuningTime);
+		std::this_thread::sleep_for(_desk.timeUntilTuned);
+		_frequency = hz;
+		std::this_thread::sleep_for(_desk.timeAfterTuned);
 		return Set("frequency", std::to_string(hz));
 	}
 	modules::SdrResult SetSampleRate(uint32_t hz) override
@@ -68,7 +77,9 @@ public:
 		return StartSending([this, &receiver, lostCount = 0](int number) mutable
 		{
 			lostCount += _desk.transfersToLose.exchange(0);
-			const std::vector<uint8_t> samples = Transfer(number + lostCount);
+			std::vector<uint8_t> samples = Transfer(number + lostCount);
+			if (_desk.isSendingFrequency)
+				std::ranges::fill(samples, static_cast<uint8_t>(_frequency / 1'000'000));
 			const std::chrono::duration<double> sinceBegin((number + lostCount + 1.0) * kTransferSamples / _sampleRate);
 			const bool isCounting = number > 0 && _desk.countAllocations != nullptr;
 			const uint64_t before = isCounting ? _desk.countAllocations() : 0;
@@ -81,6 +92,7 @@ public:
 private:
 	const modules::RtlSdrTuner _tuner;
 	double _sampleRate = 0;
+	std::atomic<uint32_t> _frequency = 0;
 };
 
 class FakeRtlSdrLibrary final

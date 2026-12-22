@@ -16,6 +16,9 @@ template class SdrSession<RtlSdrTypes>;
 // Samples may be missing in the first 100,000 bytes of a run
 constexpr int kRtlSdrFirstTransfers = 4;
 
+// The new frequency is in the samples 60 to 68 ms after a call begins that takes 96 ms
+constexpr double kRtlSdrTuningShare = 0.7;
+
 void RtlSdrSession::OnDeviceOpened()
 {
 	_deviceState.reset();
@@ -51,7 +54,7 @@ SdrResult RtlSdrSession::ApplySettings(const Request& request)
 	SdrCalls calls(!_deviceState);
 	IRtlSdrDevice& device = Device();
 	// First, as the rate and the filter tune again, and there is no frequency to tune to in a device just opened
-	calls.MakeIf(next.frequency != last.frequency, [&] { return device.SetFrequency(next.frequency); });
+	calls.MakeIf(next.frequency != last.frequency, [&] { return Tune(request, next.frequency); });
 	calls.MakeIf(next.sampleRate != last.sampleRate, [&] { return device.SetSampleRate(next.sampleRate); });
 	calls.MakeIf(next.filter != last.filter, [&] { return device.SetFilter(next.filter); });
 	calls.MakeIf(next.gain != last.gain, [&] { return device.SetGain(next.gain); });
@@ -59,6 +62,18 @@ SdrResult RtlSdrSession::ApplySettings(const Request& request)
 	if (calls.Result())
 		_deviceState = next;
 	return calls.Result();
+}
+
+SdrResult RtlSdrSession::Tune(const Request& request, uint32_t frequency)
+{
+	// Or it would count as a part of the call after a pause, and not otherwise
+	Device().WakeUp();
+	const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
+	ExpectTuning(request,
+		begin + std::chrono::duration_cast<std::chrono::steady_clock::duration>(kRtlSdrTuningShare * _tuningTime));
+	const SdrResult result = Device().SetFrequency(frequency);
+	_tuningTime = std::chrono::steady_clock::now() - begin;
+	return result;
 }
 
 void RtlSdrSession::OnRunEnded()

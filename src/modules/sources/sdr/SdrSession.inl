@@ -108,8 +108,8 @@ SdrResult SdrSession<Types>::Apply(const Request& request)
 	if (const SdrResult result = ApplySettings(request); !result)
 		return result;
 	// After the device is tuned, so that no block gets the new frequency too early
-	const Tuning tuning = {request.tunerFrequency, request.converter};
-	if (tuning != _appliedTuning)
+	const Tuning tuning = {request.tunerFrequency, request.converter, {}};
+	if (!_appliedTuning || !tuning.HasSameFrequency(*_appliedTuning))
 		_tuning.Write(tuning);
 	_appliedTuning = tuning;
 	return {};

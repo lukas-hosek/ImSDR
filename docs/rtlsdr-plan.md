@@ -2,7 +2,7 @@
 
 Design: the canvas page "RTL-SDR · proposal" and [rtlsdr-architecture.md](rtlsdr-architecture.md). The measurements: [rtl-sdr-investigation.md](rtl-sdr-investigation.md).
 
-**Progress:** 2 of 6 steps done, working on step 3.
+**Progress:** 3 of 6 steps done, working on step 4.
 
 ## Steps
 - [x] **1. The settings and the loss meter,** which need no device.
@@ -35,7 +35,7 @@ Design: the canvas page "RTL-SDR · proposal" and [rtlsdr-architecture.md](rtlsd
   Then, with the real stick and the tool: each rate for 20 s without losses, also with 16× decimation. The process stopped for 1 s in the middle: the gap has the right length. Both filters. The speech and RDS of a real station are checked in step 5, with the app.
 
   *Done:* all tests pass, without warnings, and those of the RTL-SDR with both sanitizers too. With the real stick on 95.7 MHz, all eight rates ran for 20 s each without a lost sample, partly while the PC was compiling and running the tests. So did 2.4 and 3.2 MS/s with 16× decimation, and the 2.1 MHz filter. With the process stopped for 1 s at 2.4 MS/s, 565 ms were reported as lost: the transfers hold the other 437 ms. What arrived and the gap together were as long as the run, 6.0 s. The first samples come 1.3 s after the start.
-- [ ] **3. Blocks with the right frequency while tuning.**
+- [x] **3. Blocks with the right frequency while tuning.**
   - `SdrSession`: a tuning has a time from which it holds. It is the end of the call, unless the kind of device says otherwise.
   - `RtlSdrSession`: 0.7 times the length of the last such call after its start.
   - architecture.md and interfaces.md: when a new frequency holds, in place of "after the call".
@@ -46,6 +46,8 @@ Design: the canvas page "RTL-SDR · proposal" and [rtlsdr-architecture.md](rtlsd
   - the tests of the HackRF's and the Airspy's sources pass unchanged.
 
   Then, with the real stick: 88.2 and 95.7 MHz in turn, ten times a second. The spectrum of each block tells which one it was received at. At most one block per change may be marked wrong.
+
+  *Done:* all tests pass, without warnings, and those of the RTL-SDR with both sanitizers too. Without the change, the new test fails. With the real stick, 60 changes each at 0.96 and 2.4 MS/s (ten a second) and at 3.2 MS/s (five and two a second): no change was marked more than one block off, and 31 to 52 of the 60 were exact. At first, some were off by three blocks, as the harmless call after a pause takes 8 to 9 ms. So it now comes before the time is measured.
 - [ ] **4. HF.** The range now begins at 0.5 MHz.
   - Direct sampling with the digital AGC below 26.5 MHz, except on the V4. After the way back, gain and filter are set again.
   - `SdrSource::Tune()` begins a new run where the kind of device needs one, with the end `Restarting`.
@@ -84,8 +86,9 @@ In all steps, the Bias-T of the real stick stays off, and nothing is written to 
 ## Deviations from the plan
 | Step | The plan said | Done instead | Why |
 |---|---|---|---|
-| 2 | A harmless `rtlsdr_set_testmode(dev, 0)` before each group of calls | `rtlsdr_set_agc_mode()` with the value it has, and only after a pause of 0.1 s | The test mode shares a register with the digital AGC, so it would switch the AGC off on HF |
+| 2 | A harmless `rtlsdr_set_testmode(dev, 0)` before each group of calls | `rtlsdr_set_agc_mode()` with the value it has, and only after a pause of 0.15 s | The test mode shares a register with the digital AGC, so it would switch the AGC off on HF |
 | 2 | Every run sets everything, as with the other SDRs | Only the first run after opening. The next ones set what has changed | Setting everything takes about 0.4 s, so changing the decimation would interrupt the picture for that long |
+| 3 | `SdrSession` asks the kind of device for the time | The device's session tells it, with `ExpectTuning()`, right before it tunes | Only it knows when the harmless call is over |
 | 2 | Test that nothing counts after the run was told to end | Only `RtlSdrDevice` drops those transfers, so no test with the fake covers it | The session never learns of them |
 
 ## Checks for the user

@@ -35,6 +35,8 @@ class IRtlSdrDevice : public ISdrDevice
 public:
 	virtual const RtlSdrTuner& Tuner() const = 0;
 
+	// After a pause, the device needs an extra call. All the others make it themselves, but then they take longer.
+	virtual void WakeUp() = 0;
 	virtual SdrResult SetFrequency(uint32_t hz) = 0;
 	virtual SdrResult SetSampleRate(uint32_t hz) = 0; // only while it doesn't receive
 	virtual SdrResult SetFilter(uint32_t hz) = 0; // see RtlSdrFilterRequest(). Tunes again.

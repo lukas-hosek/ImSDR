@@ -180,7 +180,7 @@ The R820T has 29 steps, in dB: 0, 0.9, 1.4, 2.7, 3.7, 7.7, 8.7, 12.5, 14.4, 15.7
 |---|---|
 | Open, close | 754 ms, 243 ms |
 | List the devices | 30 ms |
-| Tune | 95 ms |
+| Tune | 96 ms, always to within 1 ms |
 | Gain | 46 ms |
 | Tuner's bandwidth | 149 ms |
 | Digital AGC | 9 ms |
@@ -192,7 +192,8 @@ The R820T has 29 steps, in dB: 0, 0.9, 1.4, 2.7, 3.7, 7.7, 8.7, 12.5, 14.4, 15.7
 
 ## Traps in librtlsdr
 
-- **The first call after a pause fails.** After 400 ms or more without a control call, the next one fails with −9 (EPIPE) in most cases, whether the stick receives or not, and works when it is repeated. After 200 ms or less it never failed.
+- **The first call after a pause fails.** After 300 ms or more without a control call, the next one fails with −9 (EPIPE) in most cases, whether the stick receives or not, and works when it is repeated. After 200 ms or less it never failed.
+- `rtlsdr_set_testmode()` and `rtlsdr_set_agc_mode()` write to the same register, so the first one also switches the digital AGC off.
 - **Many functions hide errors.** `rtlsdr_set_center_freq()` returns 0 although the PLL hasn't locked, and `rtlsdr_reset_buffer()` always returns 0. `rtlsdr_set_bias_tee()` does too, and if its read fails as the first call after a pause, it writes an undefined value to the chip's pins.
 - `rtlsdr_read_async()` blocks until it is cancelled, so it needs a thread. `rtlsdr_cancel_async()` returns −2 if it isn't running yet.
 - The Bias-T stays on after the device is closed. On the V3 it is 4.5 V on GPIO 0.

@@ -347,7 +347,7 @@ public:
 - A module whose `CanTune()` is false also holds the SDR lock. The converter can't change then, so ignoring `SetCenter()` never leaves a module with an old one.
 - While a band isn't entirely inside the span of a block, a radio outputs silence. `RadioProcessor::SpanWidth()` tells the module the width of the running span, so that the panel can say why.
 - The level that a meter shows goes through `modules::LevelRelay`: the latest power, and the highest peak since the last frame.
-- **Retunes are not exact.** Neither the HackRF nor the Airspy says which sample is the first on the new frequency. The source marks the first block that arrives after the change with the new frequency and `retuned`. Samples near it may still belong to the old one, for about one USB transfer: with the HackRF 6.5 ms at 20 MS/s and 65 ms at 2 MS/s, with the Airspy 4.1 ms at 12 MS/s and 20 ms at 2.5 MS/s. The HackRF's source marks another gain or filter in the same way, with `readjusted`. Only the IQ balancer uses that, to measure again, and the Airspy has none.
+- **Retunes are not exact.** No SDR says which sample is the first on the new frequency. The source marks the first block that arrives after the change with the new frequency and `retuned`. Samples near it may still belong to the old one, for about one USB transfer: with the HackRF 6.5 ms at 20 MS/s and 65 ms at 2 MS/s, with the Airspy 4.1 ms at 12 MS/s and 20 ms at 2.5 MS/s, with the RTL-SDR 5.1 ms at 3.2 MS/s and 17 ms at 0.96 MS/s. The HackRF's source marks another gain or filter in the same way, with `readjusted`. Only the IQ balancer uses that, to measure again, and the Airspy has none.
 
 ### Recording
 
@@ -773,6 +773,7 @@ public:
   - The device is open only while it receives, so that other programs can use it in the meantime. To show the firmware's version, it is opened for a moment once it is plugged in. That and `ReadFirmwareVersion()` are only for the kinds of device whose `Types` have `kHasFirmware`, so not for the RTL-SDR.
   - `SourceStatus::device` comes from `SdrSource::DescribeDevice()`: the name and the firmware's version, or for the RTL-SDR, "RTL-SDR · R820T tuner".
   - `ApplySettings()` sets everything if the device may not know it yet. For the HackRF and the Airspy that is at the start of every run. The RTL-SDR is slow, so there it is only after the device was opened: another decimation then only stops and starts it.
+  - A block counts as received on a new frequency once `ApplySettings()` has returned. A session whose device is there earlier calls `ExpectTuning()` before it tunes, with the time from which blocks get the new frequency. The RTL-SDR's does.
   - Any call that fails ends the run, and the status says which one it was.
   - The Bias-T is never stored, so that it is never on by surprise. `SdrSource::SaveState()` writes it as off, and `LoadState()` ignores it and leaves it as it is, which in a new source is off, also when the JSON says it is on. So the settings of every kind of SDR have a `biasTee`.
   - The library sits behind interfaces that are derived from `ISdrLibrary` and `ISdrDevice`: `IHackRfLibrary` and `IHackRfDevice`, which have nothing that transmits, `IAirspyLibrary` and `IAirspyDevice`, and `IRtlSdrLibrary` and `IRtlSdrDevice`. Tests use fake ones.

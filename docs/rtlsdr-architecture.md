@@ -83,7 +83,7 @@ The chip doesn't report them, so `RtlSdrLossMeter` finds them by the clock, on t
 ### Which block has which frequency
 Today the session marks blocks with a new frequency once the call has returned. With this stick, the new frequency arrives 60 ms after the call begins, but it returns only after 95. While the user drags the picture, that would put about a third of the lines at the wrong place.
 
-- So a tuning gets a time from which it holds. The session writes it before the call, and `Deliver()` keeps the old one until then.
+- So a tuning gets a time from which it holds. The session writes it before the call (`ExpectTuning()`), and `Deliver()` keeps the old one until then.
 - For the RTL-SDR that is the start of the call plus 0.7 times the length of the last such call. For the HackRF and the Airspy it stays the end of the call. On HF, the moment still has to be measured.
 - A drag retunes about ten times a second, as fast as the library allows.
 

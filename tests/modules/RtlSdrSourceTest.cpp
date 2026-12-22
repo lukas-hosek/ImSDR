@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
+#include "modules/ProcessingThread.hpp"
 #include "modules/sources/rtlsdr/RtlSdrLibrary.hpp"
 #include "modules/sources/rtlsdr/RtlSdrSource.hpp"
 #include "support/AllocationCounter.hpp"
@@ -205,6 +206,64 @@ TEST(RtlSdrSendsOnlyWhatIsNew)
 		CHECK(runs[i].ends == std::vector<RunEnd>({i < 2 ? RunEnd::Restarting : RunEnd::Stopped}));
 	CHECK(runs[1].stream.format == dsp::SampleFormat::Cf32);
 	CHECK_EQUAL(runs[2].stream.sampleRate, 240e3);
+}
+
+// Compares the frequency of each block with the one it was received at, which is in its samples
+class FrequencyChecker final : public modules::IBlockProcessor
+{
+public:
+	void ApplySettings() override {}
+	void StreamStarted(const dsp::StreamInfo&) override {}
+	void Process(const dsp::Block& block) override
+	{
+		const dsp::BlockInfo& info = block.Info();
+		const double received = std::to_integer<int>(block.Bytes()[0]) * 1e6;
+		wrongCount += info.centerFrequency != info.converter.ToRf(received) ? 1 : 0;
+		if (info.centerFrequency == latest)
+			return;
+		if (info.retuned)
+			++retunedCount;
+		latest = info.centerFrequency;
+	}
+	void SamplesLost(uint64_t) override {}
+	void StreamEnded(RunEnd) override {}
+
+	std::atomic<double> latest = 0;
+	std::atomic<int> retunedCount = 0; // blocks with a new frequency that are marked for it
+	std::atomic<int> wrongCount = 0;
+};
+
+// A call that tunes returns long after the new frequency has arrived
+TEST(RtlSdrMarksBlocksWithTheFrequencyTheyWereReceivedAt)
+{
+	RtlSdrTester tester;
+	tester.desk.timeUntilTuned = 140ms;
+	tester.desk.timeAfterTuned = 60ms;
+	tester.desk.isSendingFrequency = true;
+	RtlSdrSource source(tester.control, kRtlSdrSerial);
+	FrequencyChecker checker;
+	modules::ProcessingThread thread(checker, "checker");
+	thread.SetInput(&source.RecordStream(), 500ms);
+	source.Start();
+	UpdateUntil(source, [&checker] { return checker.latest == 100e6; });
+	CHECK_EQUAL(checker.wrongCount, 0);
+	// Without a break, as while the user drags the picture
+	for (const double frequency : {110e6, 120e6, 130e6, 140e6})
+	{
+		source.Tune(frequency, {});
+		UpdateUntil(source, [&checker, frequency] { return checker.latest == frequency; });
+	}
+	CHECK_EQUAL(checker.retunedCount, 4);
+	// Only what the frequencies are called changes, so it holds at once
+	source.Tune(140e6, {.mixing = dsp::Converter::Mixing::LoMinusSdr, .loFrequency = 1e9});
+	const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
+	UpdateUntil(source, [&checker] { return checker.latest == 860e6; });
+	CHECK(std::chrono::steady_clock::now() - begin < 80ms);
+	source.Close();
+	thread.Close();
+	UpdateUntil(source, [&] { return source.IsClosed() && thread.IsClosed(); });
+	// There is a block every millisecond, so each change would otherwise leave about 60 with the wrong frequency
+	CHECK(checker.wrongCount < 4 * 20);
 }
 
 TEST(RtlSdrSwitchesItsBiasTeeOffAfterAFailure)

@@ -78,9 +78,11 @@ private:
 	};
 
 	static DeviceState DescribeDevice(const Request& request);
+	SdrResult Tune(const Request& request, uint32_t frequency);
 
 	// Control thread only
 	std::optional<DeviceState> _deviceState; // none: everything has to be set
+	std::chrono::duration<double> _tuningTime = {}; // of the last call
 
 	std::atomic<uint32_t> _lossCount = 0;
 	std::atomic<double> _longestLoss = 0;
