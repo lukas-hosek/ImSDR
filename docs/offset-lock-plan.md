@@ -1,0 +1,57 @@
+# Offset lock: plan
+
+Design: the canvas page "Offset lock · proposal" and [offset-lock-architecture.md](offset-lock-architecture.md).
+
+**Progress:** none of the 5 steps done.
+
+## Steps
+- [ ] **1. Two icons on one key, and the padlocks, in imgui-bevel.**
+  - `KeySpec::iconOn`, which `KeyGroup` draws while the key is latched on, also greyed out.
+  - `icons::DrawPadlock` and `icons::DrawPadlockOpen`, which share their code with the small padlock of a locked dial.
+  - The library's README and CLAUDE.md.
+
+  *Tests:* a new `KeyGroupTest`:
+  - a key with an `iconOn` draws it only while it is on, also greyed out;
+  - a key without one draws the same icon in both states.
+- [ ] **2. The offset lock in the engine, and in the session.**
+  - `Receiver::SetOffsetLock()` and `HasOffsetLock()`. `TuneSdr()` moves everything that is tuned by as much as the SDR really moved.
+  - `SavedReceiver::offsetLock`.
+  - `architecture.md` and `interfaces.md`: the rules for tuning, and what the session stores.
+
+  *Tests:* in the engine's tests:
+  - 100 to 105 MHz takes a radio from 102.8 to 107.8 MHz, and a second radio and the slice by 5 MHz too; with the lock off, everything is as before;
+  - a radio's dial and bookmark, inside the span and past its edge, and a Baseband bookmark;
+  - the end of the SDR's range, a locked SDR, and a converter that mirrors;
+  - the slice keeps its distance while the recorder is in Full mode;
+  - another SDR, and a file and back: the radios stay, and so does the lock's state;
+  - a thousand retunes back and forth end at exactly the frequencies where they began;
+  - the session keeps the state, is off without it, and moves nothing when it is restored.
+- [ ] **3. The key in the top bar.**
+  - `ui::OffsetLockKey`, right of the second dial, with both tooltips.
+  - The `gui-test` skill gets the new layout, and `tests/long_run` an action that presses the key. The long run isn't started.
+
+  *Tests:* a new `OffsetLockKeyTest`:
+  - a click toggles the receiver's lock;
+  - with a file it can't be clicked, keeps its state and says why;
+  - it can be pressed while Baseband records.
+
+  Then, with `gui-test` and `design-sync` at 1x, the top bar is compared with LOCK1 and LOCK4.
+- [ ] **4. A right drag on the grid of the selected module.**
+  - `ui::SpanGrid`, and `SpectrumNavigation` with the 6 px before the first step. `MainView` makes the grid.
+  - `architecture.md`: the drag with the right button.
+
+  *Tests:* in `SpectrumNavigationTest`:
+  - `SpanGrid::Nearest()` with the numbers of LOCK3, off the grid, at both ends of the range, and with no step inside it;
+  - 5 px move nothing and 7 px do, and back at the start, the first frequency is back;
+  - without a grid, a drag begins with the first pixel, and the tests that are there now pass unchanged.
+
+  Then, with `gui-test` and the real HackRF: a drag that takes a radio from the FM station on 94.6 MHz to the one on 95.7 MHz in steps of 100 kHz, with both examples of the request.
+- [ ] **5. Review** of the whole branch by the `reviewer` agent.
+
+## Deviations from the plan
+| Step | The plan said | Done instead | Why |
+|---|---|---|---|
+
+## Checks for the user
+- [ ] How the drag with a grid feels, on your own display and with your own mouse: the 6 px before it starts, and the jumps of 100 kHz when zoomed in.
+- [ ] Whether the audio during such a drag sounds as you expect.
