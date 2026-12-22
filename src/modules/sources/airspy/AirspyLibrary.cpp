@@ -25,7 +25,14 @@ static SdrResult CheckAirspy(int result, const char* action)
 class AirspyDevice final : public IAirspyDevice
 {
 public:
-	explicit AirspyDevice(airspy_device* device) : _device(device) {}
+	explicit AirspyDevice(airspy_device* device) : _device(device)
+	{
+		// libairspy's own conversion to IQ leaves mirror images near the edges of the span. The type also decides what
+		// SetSampleRate() has to ask for.
+		airspy_set_sample_type(_device, AIRSPY_SAMPLE_INT16_REAL);
+		// 12 bits per sample instead of 16. Very old firmware can't do it, but the samples are the same without it.
+		airspy_set_packing(_device, 1);
+	}
 	~AirspyDevice() override { airspy_close(_device); }
 	AirspyDevice(const AirspyDevice&) = delete;
 	AirspyDevice& operator=(const AirspyDevice&) = delete;
@@ -43,12 +50,9 @@ public:
 
 	SdrResult SetSampleRate(uint32_t hz) override
 	{
-		return CheckAirspy(airspy_set_samplerate(_device, hz), "Could not set the sample rate");
-	}
-
-	SdrResult SetPacking(bool isOn) override
-	{
-		return CheckAirspy(airspy_set_packing(_device, isOn ? 1 : 0), "Could not switch the USB packing");
+		// One that the firmware doesn't list counts as the rate of the real samples
+		const uint32_t rate = IsListedAirspyRate(hz) ? hz : 2 * hz;
+		return CheckAirspy(airspy_set_samplerate(_device, rate), "Could not set the sample rate");
 	}
 
 	SdrResult SetFrequency(uint32_t hz) override
@@ -88,12 +92,7 @@ public:
 
 	SdrResult Start(IAirspyReceiver& receiver) override
 	{
-		// libairspy's own conversion to IQ leaves mirror images near the edges of the span
-		return CheckAirspy(airspy_set_sample_type(_device, AIRSPY_SAMPLE_INT16_REAL), "Could not set the sample type")
-			.and_then([this, &receiver]
-			{
-				return CheckAirspy(airspy_start_rx(_device, OnTransfer, &receiver), "Could not start receiving");
-			});
+		return CheckAirspy(airspy_start_rx(_device, OnTransfer, &receiver), "Could not start receiving");
 	}
 
 	void Stop() override { airspy_stop_rx(_device); }

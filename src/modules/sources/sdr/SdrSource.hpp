@@ -64,8 +64,6 @@ protected:
 	virtual typename Types::Settings Limit(const typename Types::Settings& settings) const = 0;
 	// Those that interrupt the samples or change what they mean, besides the sample rate, the decimation and the PPM
 	virtual void KeepLocked(typename Types::Settings& next, const typename Types::Settings& last) const = 0;
-	// Because of another setting than the sample rate and the decimation
-	virtual bool NeedsNewRun(const typename Types::Settings&, const typename Types::Settings&) const { return false; }
 	virtual void OnSettingsChanged() {}
 	virtual dsp::StreamInfo RawStreamInfo() const = 0; // as the session delivers it
 	virtual std::string DescribeSettings(IqStreamKind stream) const = 0; // "LNA 24 dB, VGA 30 dB"

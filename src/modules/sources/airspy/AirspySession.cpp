@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
 
 namespace modules
 {
@@ -30,7 +31,6 @@ AirspySession::DeviceState AirspySession::DescribeDevice(const Request& request)
 	return {
 		// The device has no rates in between, so only the frequency is corrected for its clock
 		.sampleRate = static_cast<uint32_t>(settings.sampleRate),
-		.usbPacking = settings.usbPacking,
 		.frequency = static_cast<uint32_t>(std::llround(std::max(0.0, frequency))),
 		.gains = AirspyGainsOf(settings),
 		.isLnaAutomatic = isManual && settings.isLnaAutomatic,
@@ -41,6 +41,13 @@ AirspySession::DeviceState AirspySession::DescribeDevice(const Request& request)
 
 SdrResult AirspySession::ApplySettings(const Request& request)
 {
+	const std::string_view firmware = NextReport().firmware.View();
+	if (const double sampleRate = request.settings.sampleRate; !AirspyFirmwareHasRate(firmware, sampleRate))
+	{
+		return std::unexpected(std::format("{:g} MS/s needs firmware {} or newer, but this Airspy has {}",
+			sampleRate / 1e6, kAirspyFirmwareWithAllRates, firmware));
+	}
+
 	const DeviceState next = DescribeDevice(request);
 	const DeviceState last = _deviceState.value_or(DeviceState());
 	const bool isFirst = !_deviceState;
@@ -48,9 +55,6 @@ SdrResult AirspySession::ApplySettings(const Request& request)
 	SdrCalls calls(isFirst);
 	IAirspyDevice& device = Device();
 	calls.MakeIf(next.sampleRate != last.sampleRate, [&] { return device.SetSampleRate(next.sampleRate); });
-	// Old firmware can't do it. The samples are the same without it, so that is no reason not to receive.
-	if (calls.Result() && isFirst)
-		static_cast<void>(device.SetPacking(next.usbPacking));
 	calls.MakeIf(next.frequency != last.frequency, [&] { return device.SetFrequency(next.frequency); });
 
 	// A gain that is set counts only once the tuner no longer chooses it, and has to be set again then

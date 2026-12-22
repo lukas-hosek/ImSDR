@@ -13,8 +13,12 @@ namespace test
 class AirspyDesk final : public SdrDesk
 {
 public:
-	using SdrDesk::SdrDesk;
+	AirspyDesk(std::vector<std::string> plugged, std::string firmware = "1.0.0-rc10-6")
+		: SdrDesk(std::move(plugged)), firmware(std::move(firmware))
+	{
+	}
 
+	const std::string firmware;
 	std::atomic<int> transfersToLose = 0; // the next ones
 	// If there is one, it counts what the app allocates while it takes a transfer, except for the first one of a run
 	uint64_t (*countAllocations)() = nullptr;
@@ -41,10 +45,9 @@ public:
 		return samples;
 	}
 
-	std::expected<std::string, std::string> ReadFirmwareVersion() override { return "1.0.0-rc10-6"; }
+	std::expected<std::string, std::string> ReadFirmwareVersion() override { return _desk.firmware; }
 
 	modules::SdrResult SetSampleRate(uint32_t hz) override { return Set("rate", std::to_string(hz)); }
-	modules::SdrResult SetPacking(bool isOn) override { return Switch("packing", isOn); }
 	modules::SdrResult SetFrequency(uint32_t hz) override
 	{
 		std::this_thread::sleep_for(kTuningTime);

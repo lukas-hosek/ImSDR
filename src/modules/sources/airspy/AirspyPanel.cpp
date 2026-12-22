@@ -8,7 +8,6 @@
 
 #include <algorithm>
 #include <format>
-#include <imgui.h>
 #include <imgui_bevel/Form.hpp>
 #include <imgui_bevel/GreyedOut.hpp>
 #include <imgui_bevel/Paragraph.hpp>
@@ -41,7 +40,7 @@ static std::vector<bevel::KeySpec> MakeAirspyRateKeys()
 {
 	std::vector<bevel::KeySpec> keys;
 	for (const double rate : kAirspySampleRates)
-		keys.push_back({std::format("{:g} MS/s", rate / 1e6)});
+		keys.push_back({std::format("{:g}", rate / 1e6)});
 	return keys;
 }
 
@@ -55,6 +54,12 @@ static void DrawAirspyGainSlider(bevel::StopSlider& slider, int& gain, int highe
 AirspyPanel::AirspyPanel(AirspySource& source)
 	: _source(source), _gainModeKeys("gain mode", MakeAirspyGainModeKeys()), _rateKeys("rate", MakeAirspyRateKeys())
 {
+}
+
+std::string AirspyPanel::Warning() const
+{
+	const bool hasRate = AirspyFirmwareHasRate(_source.Report().firmware.View(), _source.Settings().sampleRate);
+	return hasRate ? "" : "firmware too old";
 }
 
 void AirspyPanel::DrawBody()
@@ -120,6 +125,7 @@ void AirspyPanel::DrawSampleRate(AirspySettings& settings)
 	const auto current = std::ranges::find(kAirspySampleRates, settings.sampleRate);
 	const int picked = bevel::Form::KeyRow("Rate", _rateKeys, 1u << (current - kAirspySampleRates.begin()),
 		kPanelControlColumn, IsLocked() ? ~0u : 0u);
+	bevel::Form::Unit("MS/s");
 	if (picked >= 0)
 		settings.sampleRate = kAirspySampleRates[static_cast<size_t>(picked)];
 }
@@ -129,13 +135,6 @@ void AirspyPanel::DrawSettings()
 	AirspySettings settings = _source.Settings();
 	bevel::Form::Section("DEVICE");
 	SdrDeviceRows::RenderSerial(_source.SerialNumber());
-	bevel::Form::Row("USB packing", kSettingsControlColumn);
-	{
-		const bevel::GreyedOut greyedOut(IsLocked());
-		_packingBox.Render(settings.usbPacking, settings.usbPacking ? "on" : "off");
-	}
-	if (ImGui::IsItemHovered())
-		bevel::Tooltip("Sends the 12-bit samples without gaps: 30 instead of 40 MB/s at 10 MS/s");
 	_deviceRows.RenderPpm(settings.ppm, kAirspyMaxPpm, IsLocked());
 	if (_deviceRows.RenderFooter(_source.Report().firmware.View(), IsLocked()))
 		settings = {};

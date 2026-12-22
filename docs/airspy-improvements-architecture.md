@@ -37,13 +37,13 @@ Nothing changes in the DSP: the conversion to IQ doesn't depend on the rate, and
 In one place, bursts of about 8000 samples arrived as garbage, at 12, 10 and 6 MS/s, and libairspy reported nothing. The likely cause is interference: the USB cable ran close to the computer there. Since the Airspy was moved to another port, there were none in 102 s at 10 MS/s and 67 s at 12, also after many changes of the rate. So it isn't a property of 12 MS/s, and no reason to leave it out. Finding such bursts and counting them as lost samples isn't part of this feature.
 
 ### Lines of the device's own
-Measured with the terminator, in the real samples. In ImSDR they are 6 dB lower. They stay at their place in the span whatever it is tuned to, and are the same at Sensitive 0 and 10, and with and without USB packing:
+Measured with the terminator, in the real samples. In ImSDR they are 6 dB lower. They stay at their place in the span whatever it is tuned to, and are the same at Sensitive 0 and 10, and with and without USB packing. Some change by a few dB from start to start:
 
 | Rate | Strongest lines, from the centre | Others |
 |---|---|---|
-| 12 MS/s | −2 MHz, 0 and +2 MHz: −66 to −68 dBFS | 13, at most −83 dBFS, mostly at whole MHz |
+| 12 MS/s | −2 and +2 MHz: −63 to −71 dBFS. 0: −66 or −85 dBFS, depending on the start | 13, at most −83 dBFS, mostly at whole MHz |
 | 10 MS/s | 0: −83 dBFS | 2, at −96 dBFS |
-| 6 MS/s | −1 MHz: −67 dBFS | 35 or more, at most −83 dBFS |
+| 6 MS/s | −1 MHz: −65 to −68 dBFS | 35 or more, at most −83 dBFS |
 | 2.5 MS/s | +1.246 MHz, at the edge: −74 dBFS | About 30, at most −78 dBFS |
 
 They come with these rates, and ImSDR doesn't remove them. `architecture.md` gets this table.
@@ -77,16 +77,14 @@ Where each step is 3 dB down, in MHz. Measured on this device with a 50 Ω termi
 **The slider** has the widths from half the rate to the whole rate. A narrower one would cut off the centre, where the tuning starts.
 
 ### Auto
-Auto is a little conservative: a weaker lower end of the span is better than images there. Without decimation, it is the widest filter that weakens a signal by about 30 dB right at the edge, and by about 40 dB from 0.2 MHz below it. At 6 MS/s, only one that cuts off a third of the span would do that, so there it is the next wider one:
+Auto is a little conservative: a weaker lower end of the span is better than images there. Without decimation, it is the widest filter that weakens a signal by more than 30 dB right at the edge, and by about 40 dB or more from 0.2 MHz below it. At 6 MS/s, only one that cuts off a third of the span would do that, so there it is the next wider one:
 
 | Rate | Auto | The firmware's own | What Auto does |
 |---|---|---|---|
-| 12 MS/s | 10.8 MHz, step 62 | 11.1 MHz, step 63 | The firmware's, which is the widest there is, lets in a station 0.2 MHz below the span only 36 dB weaker. Weakens the lowest 1.2 MHz instead of 0.9 |
+| 12 MS/s | 10.8 MHz, step 62 | 11.1 MHz, step 63 | The firmware's, which is the widest there is, weakens a station 0.2 MHz below the span by 36 to 39 dB, this one by 45. Weakens the lowest 1.2 MHz instead of 0.9 |
 | 10 MS/s | 9.2 MHz, step 56 | 9.9 MHz, step 59 | A station 0.2 MHz below the span is weakened by more than 40 dB, instead of 8. Weakens the lowest 0.8 MHz |
 | 6 MS/s | 5.8 MHz, step 32 | the same | Lets in images from up to 0.3 MHz below the span. The next narrower filter has 4.1 MHz |
 | 2.5 MS/s | 2.3 MHz, step 6 | 2.1 MHz, step 0 | Weakens the lowest 0.2 MHz instead of 0.4. Still keeps out what lies below |
-
-The 10.8 MHz filter hasn't been measured with a station yet. Its curve is that of the 11.1 MHz one, 0.3 MHz further inside the span.
 
 **With decimation,** only the middle of the span is left, up to `rate / 2 + rate / (2 · decimation)` from the upper edge. Auto then takes the narrowest filter that is at least 0.1 MHz wider than that, and never one wider than without decimation. At 10 MS/s with 2×, that is 7.7 MHz.
 

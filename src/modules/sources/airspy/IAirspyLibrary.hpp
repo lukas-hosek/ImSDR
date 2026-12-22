@@ -27,10 +27,7 @@ public:
 class IAirspyDevice : public ISdrDevice
 {
 public:
-	// Only while it doesn't receive
-	virtual SdrResult SetSampleRate(uint32_t hz) = 0; // of the span
-	virtual SdrResult SetPacking(bool isOn) = 0; // sends 12 bits per sample instead of 16
-
+	virtual SdrResult SetSampleRate(uint32_t hz) = 0; // of the span. Only while it doesn't receive.
 	virtual SdrResult SetFrequency(uint32_t hz) = 0;
 	virtual SdrResult SetLnaGain(int step) = 0;
 	virtual SdrResult SetMixerGain(int step) = 0;

@@ -35,7 +35,8 @@ struct AirspyTypes
 	static constexpr FrequencyRange kTunerRange = {24e6, 1800e6}; // Hz
 };
 
-// No transfer of libairspy has more IQ samples. With USB packing they are a quarter shorter.
+// No transfer of libairspy has more IQ samples. With USB packing, which only very old firmware can't do, they are a
+// quarter shorter.
 constexpr int kAirspyTransferSamples = 65'536;
 
 // The half of a source that works with the device. It turns the device's real samples into IQ, which go straight into
@@ -65,7 +66,6 @@ private:
 	struct DeviceState
 	{
 		uint32_t sampleRate = 0;
-		bool usbPacking = false;
 		uint32_t frequency = 0;
 		AirspyGains gains;
 		bool isLnaAutomatic = false;

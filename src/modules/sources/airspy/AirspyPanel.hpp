@@ -10,7 +10,6 @@
 #include "modules/panels/SdrDeviceRows.hpp"
 #include "modules/sources/airspy/AirspySource.hpp"
 
-#include <imgui_bevel/Checkbox.hpp>
 #include <imgui_bevel/KeyGroup.hpp>
 #include <imgui_bevel/StopSlider.hpp>
 
@@ -23,6 +22,7 @@ public:
 	explicit AirspyPanel(AirspySource& source);
 
 	std::string Title() const override { return "AIRSPY R2"; }
+	std::string Warning() const override;
 	std::string Summary() const override { return {}; } // the title is enough
 	bevel::IconPainter RailIcon() const override { return icons::DrawAntenna; }
 	void DrawBody() override;
@@ -62,7 +62,6 @@ private:
 	AdcMeter _adcMeter{0.664f, 10};
 	bevel::KeyGroup _rateKeys;
 	DecimationKeys _decimationKeys{kAirspyMaxDecimation};
-	bevel::Checkbox _packingBox{"usb packing"};
 	SdrDeviceRows _deviceRows{"Airspy"};
 };
 

@@ -40,7 +40,6 @@ struct AirspySettings
 	// These interrupt the samples or change what they mean, so they can't change while the source is locked
 	double sampleRate = 10'000'000; // of the span, before the decimation
 	int decimation = 1;
-	bool usbPacking = true; // the same samples with a quarter less traffic
 	double ppm = 0; // how much too fast the device's clock runs
 
 	bool operator==(const AirspySettings&) const = default;
@@ -51,13 +50,19 @@ constexpr AirspyGains kAirspyMaxGains = {.lna = 14, .mixer = 15, .vga = 15};
 constexpr int kAirspyMaxDecimation = 16;
 constexpr double kAirspyMaxPpm = 100;
 
-constexpr std::array<double, 2> kAirspySampleRates = {10e6, 2.5e6};
+constexpr std::array<double, 4> kAirspySampleRates = {12e6, 10e6, 6e6, 2.5e6};
+// The firmware has the others too, but doesn't list them
+constexpr bool IsListedAirspyRate(double sampleRate) { return sampleRate == 10e6 || sampleRate == 2.5e6; }
+// The first release with the rates that it doesn't list
+constexpr std::string_view kAirspyFirmwareWithAllRates = "1.0.0-rc7";
 
 std::string_view NameOf(AirspyGainMode mode); // "Sensitive"
 // Those that the stages get, also in a preset
 AirspyGains AirspyGainsOf(const AirspySettings& settings);
 // The manual mode begins with the gains that the preset had
 void SetAirspyGainMode(AirspySettings& settings, AirspyGainMode mode);
+// False only for a version that is known to be too old
+bool AirspyFirmwareHasRate(std::string_view firmware, double sampleRate);
 // With every value at one of those that the hardware has
 AirspySettings LimitAirspySettings(AirspySettings settings);
 

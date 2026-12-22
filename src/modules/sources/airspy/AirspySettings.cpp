@@ -6,6 +6,7 @@
 #include "modules/sources/sdr/NearestSampleRate.hpp"
 
 #include <algorithm>
+#include <charconv>
 
 namespace modules
 {
@@ -21,6 +22,16 @@ constexpr AirspyPreset kLinearPreset = {{
 	{0, 0, 4}, {0, 0, 5}, {0, 1, 6}, {0, 1, 7}, {0, 1, 8}, {0, 1, 9}, {0, 2, 10}, {1, 2, 10}, {3, 0, 10}, {5, 0, 10},
 	{6, 1, 10}, {8, 0, 10}, {9, 0, 10}, {8, 5, 10}, {9, 6, 10}, {9, 6, 11}, {10, 7, 11}, {12, 8, 11}, {13, 9, 11},
 	{14, 11, 11}, {14, 12, 12}, {14, 12, 13}}};
+
+constexpr std::string_view kAirspyCandidate = "1.0.0-rc";
+
+// 10 for "1.0.0-rc10-6"
+static int AirspyCandidateNumber(std::string_view firmware)
+{
+	int number = 0;
+	std::from_chars(firmware.data() + kAirspyCandidate.size(), firmware.data() + firmware.size(), number);
+	return number;
+}
 
 std::string_view NameOf(AirspyGainMode mode)
 {
@@ -54,6 +65,15 @@ void SetAirspyGainMode(AirspySettings& settings, AirspyGainMode mode)
 		settings.isMixerAutomatic = false;
 	}
 	settings.gainMode = mode;
+}
+
+bool AirspyFirmwareHasRate(std::string_view firmware, double sampleRate)
+{
+	if (IsListedAirspyRate(sampleRate))
+		return true;
+	if (!firmware.starts_with(kAirspyCandidate))
+		return !firmware.starts_with("0.");
+	return AirspyCandidateNumber(firmware) >= AirspyCandidateNumber(kAirspyFirmwareWithAllRates);
 }
 
 AirspySettings LimitAirspySettings(AirspySettings settings)

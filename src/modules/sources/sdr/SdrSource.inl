@@ -46,8 +46,7 @@ void SdrSource<Types>::SetSettings(const typename Types::Settings& settings)
 		next.ppm = last.ppm;
 		KeepLocked(next, last);
 	}
-	const bool needsNewRun =
-		next.sampleRate != last.sampleRate || next.decimation != last.decimation || NeedsNewRun(next, last);
+	const bool needsNewRun = next.sampleRate != last.sampleRate || next.decimation != last.decimation;
 	_request.settings = next;
 	OnSettingsChanged();
 	if (needsNewRun && _request.isRunWanted)

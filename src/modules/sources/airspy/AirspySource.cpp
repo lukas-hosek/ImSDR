@@ -12,16 +12,6 @@ namespace modules
 
 template class SdrSource<AirspyTypes>;
 
-void AirspySource::KeepLocked(AirspySettings& next, const AirspySettings& last) const
-{
-	next.usbPacking = last.usbPacking;
-}
-
-bool AirspySource::NeedsNewRun(const AirspySettings& next, const AirspySettings& last) const
-{
-	return next.usbPacking != last.usbPacking;
-}
-
 dsp::StreamInfo AirspySource::RawStreamInfo() const
 {
 	return {

@@ -29,6 +29,15 @@ struct AirspyPanelTester
 	std::vector<ImVec2> GainModeKeys() { return ControlsBeside(ControlsFromTheTop().at(0)); }
 	void PickGainMode(int index) { gui.Click(GainModeKeys().at(static_cast<size_t>(index))); }
 
+	void WaitForFirmware()
+	{
+		for (int round = 0; round < 5000 && source.Report().firmware.IsEmpty(); ++round)
+		{
+			gui.Frame();
+			std::this_thread::sleep_for(1ms);
+		}
+	}
+
 	test::AirspyDesk desk{{kAirspyPanelSerial}};
 	modules::AirspyControl control{std::make_unique<test::FakeAirspyLibrary>(desk), 20ms};
 	modules::AirspySource source{control, kAirspyPanelSerial};
@@ -189,6 +198,30 @@ TEST(AirspyPanelHasAllKeysInTheNarrowestSidebar)
 	tester.gui.Click(keys[2]);
 	CHECK(tester.Settings().gainMode == AirspyGainMode::Manual);
 	CHECK_EQUAL(tester.ControlsBeside(tester.ControlsFromTheTop().at(kLna)).size(), 2u);
+	const std::vector<ImVec2> rates = tester.ControlsBeside(tester.ControlsFromTheTop().at(kManualRate));
+	CHECK_EQUAL(rates.size(), 4u);
+	CHECK(rates[3].x < tester.width);
+}
+
+TEST(AirspyPanelWarnsOfOldFirmware)
+{
+	AirspyPanelTester tester{.desk{{kAirspyPanelSerial}, "1.0.0-rc6"}};
+	tester.WaitForFirmware();
+	for (const double rate : modules::kAirspySampleRates)
+	{
+		tester.source.SetSettings({.sampleRate = rate});
+		CHECK_EQUAL(tester.panel.Warning(), rate == 12e6 || rate == 6e6 ? "firmware too old" : "");
+	}
+}
+
+TEST(AirspyPanelHasNoWarningWithNewFirmware)
+{
+	AirspyPanelTester tester;
+	// Also before the version is known
+	tester.source.SetSettings({.sampleRate = 12e6});
+	CHECK(tester.panel.Warning().empty());
+	tester.WaitForFirmware();
+	CHECK(tester.panel.Warning().empty());
 }
 
 TEST(AirspyPanelSwitchesTheBiasTee)
@@ -212,10 +245,15 @@ TEST(AirspyPanelSetsTheRateAndTheDecimation)
 	AirspyPanelTester tester;
 	const std::vector<ImVec2> controls = tester.ControlsFromTheTop();
 	const std::vector<ImVec2> rates = tester.ControlsBeside(controls.at(kPresetRate));
-	CHECK_EQUAL(rates.size(), 2u);
+	CHECK_EQUAL(rates.size(), 4u);
+	CHECK(tester.gui.ReadText().contains("MS/s"));
 	CHECK(tester.gui.ReadText().contains("Span 10 MHz, no decimation"));
-	tester.gui.Click(rates[1]);
-	CHECK_EQUAL(tester.Settings().sampleRate, 2.5e6);
+	const double expectedRates[] = {12e6, 10e6, 6e6, 2.5e6};
+	for (size_t index = 0; index < rates.size(); ++index)
+	{
+		tester.gui.Click(rates[index]);
+		CHECK_EQUAL(tester.Settings().sampleRate, expectedRates[index]);
+	}
 	CHECK(tester.gui.ReadText().contains("Span 2.5 MHz, no decimation"));
 
 	const std::vector<ImVec2> decimations = tester.ControlsBeside(controls.at(kPresetDecimation));
@@ -226,7 +264,7 @@ TEST(AirspyPanelSetsTheRateAndTheDecimation)
 		CHECK_EQUAL(tester.Settings().decimation, 1 << index);
 	}
 	CHECK(tester.gui.ReadText().contains("Span 156.25 kHz · 156.25 kS/s to the DSP"));
-	tester.gui.Click(rates[0]);
+	tester.gui.Click(rates[1]);
 	CHECK_EQUAL(tester.Settings().sampleRate, 10e6);
 }
 
@@ -234,24 +272,15 @@ TEST(AirspyPanelHasTheSettingsOfTheDevice)
 {
 	AirspyPanelTester tester;
 	tester.isSettings = true;
-	for (int round = 0; round < 5000 && tester.source.Report().firmware.IsEmpty(); ++round)
-	{
-		tester.gui.Frame();
-		std::this_thread::sleep_for(1ms);
-	}
+	tester.WaitForFirmware();
 	const std::string text = tester.gui.ReadText();
 	CHECK(text.contains("…60c821534d4f"));
 	CHECK(text.contains("fw 1.0.0-rc10-6"));
 
 	const std::vector<ImVec2> fields = tester.gui.FindControls({140, 0}, {140, 400});
-	CHECK_EQUAL(fields.size(), 2u); // USB packing and PPM
+	CHECK_EQUAL(fields.size(), 1u); // the PPM
 	AirspySettings expected = tester.Settings();
-	CHECK(expected.usbPacking);
 	tester.gui.Click(fields[0]);
-	expected.usbPacking = false;
-	CHECK(tester.Settings() == expected);
-	CHECK(tester.gui.ReadText().contains("30 instead of 40 MB/s"));
-	tester.gui.Click(fields[1]);
 	tester.gui.Type("-12.5");
 	expected.ppm = -12.5;
 	CHECK(tester.Settings() == expected);
@@ -282,7 +311,7 @@ TEST(AirspyPanelGreysOutWhatIsLocked)
 			CHECK(tester.gui.CanUse(controls.at(static_cast<size_t>(control))));
 		CHECK_EQUAL(tester.gui.ReadText().contains("Locked while Baseband records"), isLocked);
 		tester.isSettings = true;
-		for (const ImVec2 control : {fields.at(0), fields.at(1), reset})
+		for (const ImVec2 control : {fields.at(0), reset})
 			CHECK_EQUAL(tester.gui.CanUse(control), !isLocked);
 	}
 }

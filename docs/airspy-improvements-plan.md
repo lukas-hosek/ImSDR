@@ -2,7 +2,7 @@
 
 Design: the canvas page "Airspy rates and filter · proposal" and [airspy-improvements-architecture.md](airspy-improvements-architecture.md).
 
-**Progress:** 1 of 5 steps done, working on step 2.
+**Progress:** 2 of 5 steps done, working on step 3.
 
 ## Steps
 - [x] **1. Fixes of the conversion, the meter and the default gain.** Committed before the design of the rest, as four commits.
@@ -14,7 +14,7 @@ Design: the canvas page "Airspy rates and filter · proposal" and [airspy-improv
   *Tests:* the conversion against its numpy reference, also with clipped signals, and the default gain in `AirspySourceTest`. The meter's end has no automatic test and was checked in the app.
 
   *Done:* the tests of `dsp`, `modules`, `panels`, `engine`, `io`, `base` and `app` and `test_front_end.py` pass, and the build has no warnings. The other tests weren't run. In the app with the real Airspy, new settings start at Sensitive 10, and at level 21 the meter reaches its end in the warning colour.
-- [ ] **2. The rates 12 and 6 MS/s.**
+- [x] **2. The rates 12 and 6 MS/s.**
   - `kAirspySampleRates` gets both. `AirspyLibrary::Open()` sets the sample type, and `SetSampleRate()` doubles the rates that the firmware doesn't list.
   - USB packing is always on, set by `AirspyLibrary::Open()`. The setting, `IAirspyDevice::SetPacking()` and the option of `imsdr_airspy_tool` go away.
   - Firmware older than 1.0.0-rc7 has neither rate. The header of the window then says "firmware too old" in the warning colour, and the error in the status bar names the version that is needed and the one that the Airspy has.
@@ -28,6 +28,12 @@ Design: the canvas page "Airspy rates and filter · proposal" and [airspy-improv
   - panel: the four keys, also in the narrowest sidebar, the popover, and the warning in the header.
 
   Then, with the real Airspy and `imsdr_airspy_tool`: each rate for 20 s, without losses and at the right speed, and changes between all of them on an open device. With `gui-test`: the window and the popover against plates AR1, AR3 and AR4, and stations in the right place at 12 and 6 MS/s.
+
+  *Done:* all tests pass, and the build has no warnings.
+  - The real Airspy, 20 s at each rate: 12,000,317, 9,998,376, 6,000,446 and 2,499,288 samples per second, nothing lost, and the front-end's queue at most 10 % full. After 13 changes between all rates on an open device, the speed was right each time and nothing was lost.
+  - In the app, at 12, 10 and 6 MS/s, the stations are in the right place and nothing is dropped. The window and the popover match the plates.
+  - Old firmware was only simulated, by a library that is loaded before libairspy and reports 1.0.0-rc6: the header and the status bar say what they should.
+  - `SdrSource::NeedsNewRun()` went away too, as nothing but the USB packing used it.
 - [ ] **3. The tuner's filter in the source.**
   - `AirspySettings::filterWidth`, the table of the 64 steps, Auto, and the functions for the stops, the step and the registers.
   - `IAirspyDevice::SetFilter()`. It is set after every start, and when it changes while the Airspy receives.
