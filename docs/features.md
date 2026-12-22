@@ -122,7 +122,7 @@ At the next start, everything is as it was left: the sources with their settings
 
 ### Crimson look
 
-Borrowed from Tracker UI v2: its colours on imgui-bevel's bevels, Space Grotesk with Geist Mono for figures, choices as flat pills of which only the active one is raised, and a colour of its own for each radio and the slice. The canvas page "Crimson look · proposals" has three variants, which can be mixed: A, slate pills and a small colour mark, closest to the tracker; B, each window in its own colour; C, crimson pills and tinted headers. Still open: which variant or mix, which fonts, whether it replaces imgui-bevel's Crimson or becomes a theme beside it, whether the pills change in every theme, as wifiscan uses them too, and the colour keys in the light themes.
+Borrowed from Tracker UI v2: its colours on imgui-bevel's bevels, Space Grotesk with Geist Mono for figures, choices as flat pills of which only the active one is raised, and a colour of its own for each radio and the slice. The canvas page "Crimson look · planned" has three variants, which can be mixed: A, slate pills and a small colour mark, closest to the tracker; B, each window in its own colour; C, crimson pills and tinted headers. Still open: which variant or mix, which fonts, whether it replaces imgui-bevel's Crimson or becomes a theme beside it, whether the pills change in every theme, as wifiscan uses them too, and the colour keys in the light themes.
 
 ### Tone squelch in the radio's window
 
@@ -152,7 +152,7 @@ LRPT, HRPT and LRIT/HRIT, as further kinds of demodulators with a window, a popo
 
 ### Title bar with tabs
 
-The app draws its own title bar, as Firefox does: the logo, the tabs SDR and Visualizer, and the keys of the window. It is an optional part of imgui-bevel that depends on SDL3: a borderless window whose bar `SDL_SetWindowHitTest` makes draggable, with rounded top corners where the compositor allows them. It is on the canvas page "Not implemented yet", plates W1 and W2, and the app is kept ready for it.
+The app draws its own title bar, as Firefox does: the logo, the tabs SDR and Visualizer, and the keys of the window. It is an optional part of imgui-bevel that depends on SDL3: a borderless window whose bar `SDL_SetWindowHitTest` makes draggable, with rounded top corners where the compositor allows them. It is on the canvas page "Title bar with tabs · planned", and the app is kept ready for it.
 
 ### More recording formats
 

@@ -12,7 +12,7 @@
 namespace ui
 {
 
-// Sizes from plate N
+// Sizes from the plate HybridBookmarks
 constexpr BookmarkListLayout kSpectrumBookmarkLayout = {
 	.title = "SPECTRUM BOOKMARKS",
 	.hint = "Click to tune · double-click to rename",

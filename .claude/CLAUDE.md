@@ -11,9 +11,17 @@ A software-defined radio receiver for Linux, in C++23 with Dear ImGui, Vulkan an
 - Rules that the user gives for working on ImSDR go into this file, not into memory
 
 ## Design canvas
-"ImSDR — GUI design", https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG (slug `0d7914b1-a60d-4f31-b5f0-388f19991ea9`), is the source of truth for the UI and its behaviour. Read the plate and its notes before implementing a piece of UI, and say so when the code has to depart from it.
+"ImSDR — GUI design", https://claude.ai/artifact/2fVgqepxZ9UqzaCMDPEhWG (slug `0d7914b1-a60d-4f31-b5f0-388f19991ea9`), is the source of truth for the UI and its behaviour. Read the plates and notes of a feature before implementing a piece of its UI, and say so when the code has to depart from them.
 - Read it with `list_files` and `read_file`: `read_artifact` doesn't show its content. `project/canvas.json` has the pages, the titles of the plates and all notes. Each plate is `project/<Name>.dc.html`
-- The pages "Current state" (`hybrid`), "Popover behaviour" (`popovers`) and "imgui-bevel controls" (`controls`) show what is implemented, with a ✓ in front of each title. "Not implemented yet" (`window`) has designs for later. A feature that is being designed has a page of its own, "<Feature> · proposal"
+- Every feature has a page of its own, whose name tells its state:
+  - **"<Feature> · implemented"**: the app works like this, and the plates and notes match it. Their titles begin with a ✓. The canvas opens on "Basic design" (`basic`): the window, the top bar, the sidebar, the spectrum and the waterfall, the offset lock, Display, the status bar and quitting. Its first plate, `Hybrid`, is an interactive mock of the whole app
+  - **"<Feature> · planned"**: designed, or only an idea, but not built. Its titles have no ✓
+- The way of a design through the canvas:
+  1. A newly designed feature, large or small, gets a page "<Feature> · planned" with all its plates and notes. A plate that changes existing UI starts as a copy, under a new name: the "· implemented" pages and the mock stay as the app is until the feature is built
+  2. Once the feature is finished, its plates and notes are brought in line with what was really built
+  3. A large feature keeps its page, renamed to "<Feature> · implemented". The plates and notes of a small one move to the pages that they belong to, in place of what they change there, and its page is removed. Either way, the plates get their ✓, and the mock and the other pages that show the change follow
+- Plates have letters, A, B, C, that count within their page and can change. In code and documents, name a plate by its file instead, such as `StatusTooltip`
+- Keep a page small, as one with many plates loads slowly: no second plate for what one that can be clicked already shows
 - Change it only when the user asks, or where the stages of a large feature say so.
 - The canvas is `locked` only to keep the user from accidentally editing the canvas while viewing. You can edit it freely.
 - The app has the sizes of the plates, also of the text: a font size means the same in both. The `design-sync` skill implements a plate, compares it with the app, and brings the canvas up to date
@@ -23,7 +31,7 @@ A large feature, one with new UI or several steps, is built in these stages; in 
 
 1. **Branch:** `<feature>`, from an up-to-date `main`. Everything of the feature is committed there.
 2. **Design:**
-   - On the canvas, a page "<Feature> · proposal": plates that mock the UI at the app's sizes, and notes on its behaviour, the decisions and what is still open. A plate that changes existing UI starts as a copy of the one on "Current state"
+   - On the canvas, a page "<Feature> · planned": plates that mock the UI at the app's sizes, and notes on its behaviour, the decisions and what is still open. A plate that changes existing UI starts as a copy of the implemented one
    - `docs/<feature>-architecture.md`, with the internals: threads and data flow, DSP and its numbers, the classes and interfaces that are added or changed, file formats, how it will be tested, and wherever there is a choice, the options with a recommendation
    - Build prototypes freely, such as of an algorithm in numpy: to check a design, to compare the options, and to make the data that the C++ code will be checked against. What they show goes into the architecture file, and a prototype that checks the C++ code becomes its reference in `tests/reference/`. Install the Python packages they need, and ask the user to install system packages where that would help
    - Go through the open questions with the user until they are happy with both
@@ -38,7 +46,7 @@ A large feature, one with new UI or several steps, is built in these stages; in 
 5. **Review:** the `reviewer` agent reviews the work independently. Give it the range of commits, the plan and the architecture file, but not your view of the code. Usually it reviews the whole branch once, as the plan's last step; a really large feature gets a review after each step. Fix what it finds in a commit of its own, and write in the plan what it found, what was fixed, and what was rejected and why.
 6. **Handover:** tell the user what is done and what to try. They use the feature for a while.
 7. **Wrap-up**, on the user's go:
-   - Bring the canvas up to date with the `design-sync` skill: the feature's plates and notes move to the pages of what is implemented, with a ✓, and show the app as it is. Then remove the feature's page
+   - Bring the canvas up to date with the `design-sync` skill: the plates and notes of the feature's page show the app as it is and get their ✓, and the page is renamed to "<Feature> · implemented". The mock and the other pages that show the change follow
    - Move the feature to Implemented in `docs/features.md`, with a screenshot of its UI
    - Check that architecture.md and interfaces.md have everything of the architecture file that is still true. Then delete it and the plan, and move the checks for the user that are still open to `docs/features.md`
    - Commit
@@ -48,7 +56,7 @@ The plan:
 ```markdown
 # <Feature>: plan
 
-Design: the canvas page "<Feature> · proposal" and [<feature>-architecture.md](<feature>-architecture.md).
+Design: the canvas page "<Feature> · planned" and [<feature>-architecture.md](<feature>-architecture.md).
 
 **Progress:** 2 of 6 steps done, working on step 3.
 
@@ -71,7 +79,7 @@ Design: the canvas page "<Feature> · proposal" and [<feature>-architecture.md](
 ## Small features
 Everything that isn't a large feature: fixes and small changes, without a branch, a plan or a review.
 - Don't run every test: run only those of the code that changed, and of what depends on it
-- If the UI changed, suggest bringing the design canvas up to date once the work is finished
+- If the UI changed, suggest bringing the design canvas up to date once the work is finished. If the feature has a "· planned" page, this moves its plates and notes to the pages that they belong to, and removes it
 
 ## Git
 - A commit message is one line in the past tense, such as "Added PulseAudio support". No body, and no co-author or other attribution lines

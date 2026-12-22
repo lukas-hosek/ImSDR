@@ -18,7 +18,7 @@
 namespace ui
 {
 
-// At 1x scale, from plate K
+// At 1x scale, from the plate PopDisplay
 constexpr float kDisplayPopoverWidth = 340.0f;
 constexpr float kDisplayControlColumn = 14.0f + 110.0f; // the popover's padding, then the labels
 constexpr float kDisplayRuleMargin = 4.0f;

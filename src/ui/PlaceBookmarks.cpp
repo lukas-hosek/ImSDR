@@ -10,7 +10,7 @@
 namespace ui
 {
 
-// Sizes from plate C
+// Sizes from the plate HybridPlayer
 constexpr BookmarkListLayout kPlaceBookmarkLayout = {
 	.title = "BOOKMARKS",
 	.hint = "Click to jump · double-click to rename",

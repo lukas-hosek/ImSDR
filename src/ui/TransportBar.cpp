@@ -15,7 +15,7 @@
 namespace ui
 {
 
-// At 1x scale, from plate C
+// At 1x scale, from the plate HybridPlayer
 constexpr ImVec2 kTransportPadding(10, 8);
 constexpr float kTransportGap = 10;
 

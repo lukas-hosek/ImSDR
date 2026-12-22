@@ -18,7 +18,7 @@ namespace ui
 
 using RecordingState = modules::RecordingStatus::State;
 
-// At 1x scale, from plate Q
+// At 1x scale, from the plate Quitting
 constexpr float kQuitDialogWidth = 432.0f;
 constexpr float kQuitLabelWidth = 82.0f;
 constexpr float kQuitNameGap = 10.0f;

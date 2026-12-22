@@ -941,7 +941,7 @@ public:
 }
 ```
 
-The sidebar draws what all modules share: header, REC key, cog, close key, popover frame and the key in the folded sidebar, with a demodulator's number on it. This is in `ui::ModuleWindow`, around a `bevel::DockWindow`; with the sidebar folded, the same window flies out as a popover, as wide as in the sidebar and with the same header, but without the chevron and the close key, which would look like one that closes the popover. A module whose `AsRecordable()` isn't null gets REC, left of the cog, and the window shows its recording as plate R does: the icon tells the state, and the key in the folded sidebar gets a red dot while it records. The header shows one text beside the title, the first of these that there is:
+The sidebar draws what all modules share: header, REC key, cog, close key, popover frame and the key in the folded sidebar, with a demodulator's number on it. This is in `ui::ModuleWindow`, around a `bevel::DockWindow`; with the sidebar folded, the same window flies out as a popover, as wide as in the sidebar and with the same header, but without the chevron and the close key, which would look like one that closes the popover. A module whose `AsRecordable()` isn't null gets REC, left of the cog, and the window shows its recording as the plate `RecKey` does: the icon tells the state, and the key in the folded sidebar gets a red dot while it records. The header shows one text beside the title, the first of these that there is:
 
 1. the error of a failed recording, in the warning colour, until the next press of REC
 2. the panel's `Warning()`, in the warning colour
@@ -1252,7 +1252,7 @@ While the SDR is locked:
 ### Quitting
 
 1. The engine saves the session, stops the source and closes all modules, as above.
-2. The window stays open until the last one is closed. If that takes longer than 0.3 s and something is still being written, `ui::QuitDialog` shows which recordings are being finished (plate Q on the canvas). `Receiver::FinishingRecordings()` lists those that were open or unfinished when `Close()` was called, also of radios that the user had just removed, and they stay in the list once they are done. The meter shows how much of what was left at that moment has been written since.
+2. The window stays open until the last one is closed. If that takes longer than 0.3 s and something is still being written, `ui::QuitDialog` shows which recordings are being finished (the plate `Quitting` on the canvas). `Receiver::FinishingRecordings()` lists those that were open or unfinished when `Close()` was called, also of radios that the user had just removed, and they stay in the list once they are done. The meter shows how much of what was left at that moment has been written since.
 3. "Quit now", or closing the window a second time (`Window::TakeCloseRequest()`; a signal such as SIGTERM counts the same), ends the process at once, without running destructors: those would wait for the threads. The recordings stay usable, because their metadata is written when they start and a WAV header is kept up to date, but the last seconds may be missing.
 
 ### Stopping

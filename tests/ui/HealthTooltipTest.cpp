@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-// Above a status bar at y = 610, as plate P has it
+// Above a status bar at y = 610, as the plate StatusTooltip has it
 struct HealthTooltipTester
 {
 	static bool IsEmpty(const ImRect& extent) { return extent.Min.x > extent.Max.x; }

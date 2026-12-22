@@ -26,8 +26,8 @@ struct IconStroke
 
 constexpr float kAppIconUnits = 32;
 
-// The app's icon of plate W3, "Peak": a white spectrum peak on a blue baseline, flat, without a background. The
-// launcher shows data/imsdr.svg, which draws the same strokes. Listed in the order they are drawn.
+// The app's icon, "Peak" on the plate Logos: a white spectrum peak on a blue baseline, flat, without a background.
+// The launcher shows data/imsdr.svg, which draws the same strokes. Listed in the order they are drawn.
 std::span<const IconStroke> AppIconStrokes();
 
 // size × size pixels, row by row from the top, four bytes each: red, green, blue, and an alpha that the colour isn't
