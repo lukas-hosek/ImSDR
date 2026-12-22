@@ -141,7 +141,12 @@ void SdrSession<Types>::EndRun(dsp::RunEnd end, const std::string& error)
 		_device->Stop();
 	_isStreaming = false;
 	if (_device)
+	{
+		// However the run has ended, and whatever ImSDR knows about the device
+		if constexpr (Types::kKeepsBiasTee)
+			static_cast<void>(_device->SetBiasTee(false));
 		OnRunEnded();
+	}
 	if (!error.empty())
 		_device = nullptr;
 	_report.endedRunId = _runId;

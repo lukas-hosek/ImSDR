@@ -47,7 +47,7 @@ void HackRfPanel::DrawBody()
 	_correctionKeys.Render(settings.corrections);
 	_adcMeter.Render(_source.AdcLevel());
 	bevel::Form::Rule(kPanelRuleMargin);
-	DrawSampleRate(settings);
+	_rateSlider.Render(settings.sampleRate, kHackRfSampleRates, IsLocked());
 	DrawFilter(settings);
 	_decimationKeys.Render(settings.decimation, IsLocked());
 	bevel::Form::Caption(SpanText(settings.sampleRate, settings.decimation).c_str());
@@ -82,17 +82,6 @@ void HackRfPanel::DrawSwitches(HackRfSettings& settings)
 	}
 	if (_switches.HoveredKey() == kBiasTeeSwitch)
 		bevel::Tooltip("Puts 3.3 V on the antenna port");
-}
-
-void HackRfPanel::DrawSampleRate(HackRfSettings& settings)
-{
-	bevel::Form::Row("Rate", kPanelControlColumn);
-	const bevel::GreyedOut greyedOut(IsLocked());
-	const auto current = std::ranges::find(kHackRfSampleRates, settings.sampleRate);
-	int stop = static_cast<int>(current - kHackRfSampleRates.begin());
-	if (_rateSlider.Render(stop, static_cast<int>(kHackRfSampleRates.size()),
-			std::format("{:g} MS/s", settings.sampleRate / 1e6)))
-		settings.sampleRate = kHackRfSampleRates[static_cast<size_t>(stop)];
 }
 
 void HackRfPanel::DrawFilter(HackRfSettings& settings)

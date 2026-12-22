@@ -96,9 +96,9 @@ Today the session marks blocks with a new frequency once the call has returned. 
 - **Tuners:** the R820T and R820T2, which the library can't tell apart, and the V4.
 - **The V4** is an R828D tuner whose USB strings are "RTLSDRBlog" and "Blog V4". librtlsdr itself goes by these strings, so ImSDR does too. `hasUpconverter` is the only thing that the rest of the code asks. Everything else is taken from the V3: gain steps, filters, rates, range. It stays marked as untested in `docs/features.md`.
 - **Any other tuner** ends the run with "This RTL-SDR has a tuner that ImSDR doesn't support: E4000". That includes other sticks with an R828D, and the V4L, whose R828S librtlsdr 2.0.1 doesn't know. What to look at when adding one is in [Other sticks](rtl-sdr-investigation.md#other-sticks).
-- **Serial numbers** are mostly 00000001. If two sticks have the same one, the later one in the list becomes "00000001 #2", also for its saved settings. Swapping two such sticks swaps their settings.
+- **Serial numbers** are mostly 00000001. If two sticks have the same one, the later one in the list becomes "00000001 #2", also for its saved settings. Swapping two such sticks swaps their settings, except for the Bias-T.
 - **Nothing is opened when a stick is plugged in,** unlike with the Airspy: there is no firmware version to read, and it would take a second and take the stick from the kernel's TV driver.
-- **Bias-T:** a source always begins with it off, as with the other SDRs. It is switched off whenever a run ends, as the chip keeps it on otherwise. ImSDR never writes to the stick's EEPROM.
+- **Bias-T:** a source always begins with it off, as with the other SDRs. It is switched off whenever a run ends, as the chip keeps it on otherwise. Once a stick was plugged in or unplugged, the switch itself goes off as soon as nothing is received, because nobody knows then which stick has this serial number. ImSDR never writes to the stick's EEPROM.
 
 ## Classes
 
@@ -109,6 +109,7 @@ class IRtlSdrDevice : public ISdrDevice
 {
 public:
 	virtual const RtlSdrTuner& Tuner() const = 0; // its name, "R820T", and hasUpconverter: it receives HF too, so without direct sampling
+	virtual void WakeUp() = 0; // the call that goes first. The others make it too, but then they take longer.
 	virtual SdrResult SetSampleRate(uint32_t hz) = 0; // only while it doesn't receive
 	virtual SdrResult SetFilter(uint32_t hz) = 0; // what the library is asked for, not the real width
 	virtual SdrResult SetDirectSampling(bool isOn) = 0; // with the digital AGC. Only while it doesn't receive. Resets the gain.
@@ -134,6 +135,7 @@ Changed in the shared code:
 - **`SdrProvider`:** the source picker shows the last four digits of a serial number, and "0001 #2" for the second stick with the same one.
 - **`RunEnd::Restarting`:** no longer means only a new rate or decimation, so its comment and interfaces.md change.
 - **`CorrectionKeys`:** can leave out the IQ balancer.
+- **`SampleRateSlider`:** the Rate row of the HackRF's window, now shared.
 
 `librtlsdr-dev` joins the `apt install` command in the README.
 
@@ -141,7 +143,8 @@ Changed in the shared code:
 
 - **Loss meter:** simulated arrivals with jitter, a clock 100 ppm off, stalls that the transfers cover, and losses from 1 ms to 2 s.
 - **Tuning times:** a fake device whose samples change during the call. No block may get a frequency that it wasn't received with.
-- **Source, with `FakeRtlSdr`:** the order of the calls, a failing first call, crossing 26.5 MHz both ways with gain and filter set again, a V4 on HF without direct sampling, the Bias-T off in a new source and after every run, equal serial numbers, an unsupported tuner, and the lock.
+- **Source, with `FakeRtlSdr`:** the order of the calls, crossing 26.5 MHz both ways with gain and filter set again, a V4 on HF without direct sampling, the Bias-T off in a new source and after every run, equal serial numbers, an unsupported tuner, and the lock.
+- **`RtlSdrLibrary`, with a stand-in for librtlsdr:** which sticks it lists and opens, its errors, the harmless call after a pause, and that nothing arrives once it was told to stop.
 - **Panel, with `ImGuiTester`:** all rows, also greyed out on HF and while locked, and the narrowest sidebar.
 - **Real device:** `imsdr_rtlsdr_tool <seconds>`, like those for the HackRF and the Airspy. All rates without losses, both filters, retuning, and HF.
 - **UI:** the `gui-test` skill against plates RT1 to RT3. The player moves down one row in the source picker, for `tests/long_run/controls.py` too.

@@ -15,7 +15,7 @@ namespace modules
 
 template <class Types>
 SdrSource<Types>::SdrSource(typename Types::Control& control, std::string serialNumber)
-	: _control(control), _pipeline(std::format("{} front-end", Types::kTypeId)),
+	: _control(control), _knownChangeCount(control.ChangeCount()), _pipeline(std::format("{} front-end", Types::kTypeId)),
 	  _session(base::MakeRef<typename Types::Session>(control, _pipeline, std::move(serialNumber)))
 {
 	_control.Add(_session);
@@ -141,6 +141,8 @@ void SdrSource<Types>::Update()
 	_pipeline.Update();
 	if (wasRunGoing && _pipeline.CanBeginRun())
 		HandleRunEnd();
+	if constexpr (!Types::kHasUniqueSerialNumbers)
+		ForgetBiasTee();
 	if (_isClosing && _pipeline.CanBeginRun())
 		_pipeline.Close();
 	_adcLevel = TakeAdcLevel();
@@ -162,6 +164,20 @@ void SdrSource<Types>::HandleRunEnd()
 	_isRestarting = false;
 	// Also after a failure, when nobody has asked for the end: this run isn't wanted any longer
 	RequestEnd(dsp::RunEnd::Stopped);
+}
+
+// Once a device was plugged in or unplugged, another one may have this serial number, with an antenna that must not get
+// the voltage. Only the one that is receiving is certainly still the same.
+template <class Types>
+void SdrSource<Types>::ForgetBiasTee()
+{
+	if (!_pipeline.CanBeginRun() || _knownChangeCount == _control.ChangeCount())
+		return;
+	_knownChangeCount = _control.ChangeCount();
+	if (!Settings().biasTee)
+		return;
+	_request.settings.biasTee = false;
+	Send();
 }
 
 template <class Types>

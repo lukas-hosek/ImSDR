@@ -77,8 +77,8 @@ protected:
 	typename Types::Device& Device() { return *_device; } // only while it is open
 	typename Types::Report& NextReport() { return _report; } // the base class sends it
 	double SampleRate() const { return _sampleRate; } // of this run. Also on the device's thread.
-	// For ApplySettings(), right before it tunes: when the samples will come from the new frequency. Without it, they do
-	// once ApplySettings() has returned.
+	// For ApplySettings(), right before it tunes: when the samples will come from the new frequency. Without it, they
+	// do once ApplySettings() has returned.
 	void ExpectTuning(const Request& request, std::chrono::steady_clock::time_point begin)
 	{
 		_tuning.Write({request.tunerFrequency, request.converter, begin});

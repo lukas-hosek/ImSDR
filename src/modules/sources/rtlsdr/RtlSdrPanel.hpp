@@ -8,6 +8,7 @@
 #include "modules/panels/DecimationKeys.hpp"
 #include "modules/panels/PanelRegistry.hpp"
 #include "modules/panels/RailIcons.hpp"
+#include "modules/panels/SampleRateSlider.hpp"
 #include "modules/panels/SdrDeviceRows.hpp"
 #include "modules/sources/rtlsdr/RtlSdrSource.hpp"
 
@@ -34,7 +35,6 @@ private:
 	void DrawGain(RtlSdrSettings& settings);
 	void DrawBiasTee(RtlSdrSettings& settings);
 	void DrawCorrections(RtlSdrSettings& settings);
-	void DrawSampleRate(RtlSdrSettings& settings);
 	void DrawFilter(RtlSdrSettings& settings);
 	std::string DirectSamplingText() const;
 
@@ -43,7 +43,7 @@ private:
 	bevel::KeyGroup _biasTeeKey{"bias-t", {{"Bias-T"}}};
 	CorrectionKeys _correctionKeys{false};
 	AdcMeter _adcMeter{127.5f / 128.0f, 6}; // of cu8
-	bevel::StopSlider _rateSlider{"rate", true};
+	SampleRateSlider _rateSlider;
 	DecimationKeys _decimationKeys{kRtlSdrMaxDecimation};
 	bevel::KeyGroup _filterKeys;
 	SdrDeviceRows _deviceRows{"RTL-SDR"};

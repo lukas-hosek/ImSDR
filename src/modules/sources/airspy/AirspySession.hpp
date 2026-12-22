@@ -32,6 +32,9 @@ struct AirspyTypes
 	static constexpr std::string_view kName = "Airspy R2";
 	static constexpr std::string_view kShortName = "Airspy"; // in messages
 	static constexpr bool kHasFirmware = true;
+	static constexpr bool kHasUniqueSerialNumbers = true;
+	// The voltage stays on the antenna port after a run, and even after ImSDR has quit, unless it is switched off
+	static constexpr bool kKeepsBiasTee = true;
 	// Officially up to 1750 MHz, but the tuner still locks at 1800
 	static constexpr FrequencyRange kTunerRange = {24e6, 1800e6}; // Hz
 };
@@ -60,7 +63,6 @@ protected:
 	void OnRunStarting() override;
 	SdrResult ApplySettings(const Request& request) override;
 	SdrResult StartDevice() override;
-	void OnRunEnded() override;
 
 private:
 	// The settings as the device knows them

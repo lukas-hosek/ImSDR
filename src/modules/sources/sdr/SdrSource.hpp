@@ -6,6 +6,7 @@
 #include "modules/SourcePipeline.hpp"
 #include "modules/sources/sdr/SdrSession.hpp"
 
+#include <cstdint>
 #include <string>
 
 namespace modules
@@ -81,6 +82,7 @@ private:
 	void RequestEnd(dsp::RunEnd end);
 	void HandleRunEnd();
 	void UpdateStatus();
+	void ForgetBiasTee();
 	void Send() { _session->Send(_request); }
 
 	typename Types::Control& _control;
@@ -90,6 +92,7 @@ private:
 	typename Types::Session::Request _request;
 	bool _isRestarting = false; // the run ends only to begin again with something that can't change during one
 	bool _isClosing = false;
+	uint32_t _knownChangeCount; // of the devices that are plugged in
 
 	SourcePipeline _pipeline;
 	const base::Ref<typename Types::Session> _session; // shared with the control thread

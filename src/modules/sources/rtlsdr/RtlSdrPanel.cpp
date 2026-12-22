@@ -54,7 +54,7 @@ void RtlSdrPanel::DrawBody()
 	DrawCorrections(settings);
 	_adcMeter.Render(_source.AdcLevel());
 	bevel::Form::Rule(kPanelRuleMargin);
-	DrawSampleRate(settings);
+	_rateSlider.Render(settings.sampleRate, kRtlSdrSampleRates, IsLocked());
 	_decimationKeys.Render(settings.decimation, IsLocked());
 	DrawFilter(settings);
 	bevel::Form::Caption(SpanText(settings.sampleRate, settings.decimation).c_str());
@@ -90,17 +90,6 @@ void RtlSdrPanel::DrawCorrections(RtlSdrSettings& settings)
 	IqCorrections corrections = {.dcBlock = settings.dcBlock};
 	_correctionKeys.Render(corrections);
 	settings.dcBlock = corrections.dcBlock;
-}
-
-void RtlSdrPanel::DrawSampleRate(RtlSdrSettings& settings)
-{
-	bevel::Form::Row("Rate", kPanelControlColumn);
-	const bevel::GreyedOut greyedOut(IsLocked());
-	const auto current = std::ranges::find(kRtlSdrSampleRates, settings.sampleRate);
-	int stop = static_cast<int>(current - kRtlSdrSampleRates.begin());
-	if (_rateSlider.Render(stop, static_cast<int>(kRtlSdrSampleRates.size()),
-			std::format("{:g} MS/s", settings.sampleRate / 1e6)))
-		settings.sampleRate = kRtlSdrSampleRates[static_cast<size_t>(stop)];
 }
 
 void RtlSdrPanel::DrawFilter(RtlSdrSettings& settings)

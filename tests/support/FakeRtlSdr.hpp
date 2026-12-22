@@ -21,6 +21,7 @@ public:
 	// Of a call that tunes: the samples come from the new frequency somewhere in the middle
 	std::chrono::milliseconds timeUntilTuned{3};
 	std::chrono::milliseconds timeAfterTuned{0};
+	std::chrono::milliseconds timeToWakeUp{0}; // after a pause
 	// Every byte of a transfer is then the frequency in MHz at which it was received
 	bool isSendingFrequency = false;
 
@@ -36,6 +37,7 @@ class FakeRtlSdrDevice final : public FakeSdrDevice<modules::IRtlSdrDevice, RtlS
 {
 public:
 	static constexpr int kTransferSamples = 4096;
+	static constexpr auto kPause = std::chrono::milliseconds(50); // shorter than the real one, as the tests are
 
 	FakeRtlSdrDevice(RtlSdrDesk& desk, std::string serialNumber)
 		: FakeSdrDevice(desk, std::move(serialNumber)),
@@ -55,12 +57,19 @@ public:
 
 	const modules::RtlSdrTuner& Tuner() const override { return _tuner; }
 
-	void WakeUp() override {}
+	void WakeUp() override
+	{
+		if (std::chrono::steady_clock::now() - _lastCall > kPause)
+			std::this_thread::sleep_for(_desk.timeToWakeUp);
+		_lastCall = std::chrono::steady_clock::now();
+	}
 	modules::SdrResult SetFrequency(uint32_t hz) override
 	{
+		WakeUp();
 		std::this_thread::sleep_for(_desk.timeUntilTuned);
 		_frequency = hz;
 		std::this_thread::sleep_for(_desk.timeAfterTuned);
+		_lastCall = std::chrono::steady_clock::now();
 		return Set("frequency", std::to_string(hz));
 	}
 	modules::SdrResult SetSampleRate(uint32_t hz) override
@@ -94,6 +103,7 @@ private:
 	const modules::RtlSdrTuner _tuner;
 	double _sampleRate = 0;
 	std::atomic<uint32_t> _frequency = 0;
+	std::chrono::steady_clock::time_point _lastCall;
 };
 
 class FakeRtlSdrLibrary final
@@ -105,7 +115,7 @@ public:
 	std::expected<std::unique_ptr<modules::IRtlSdrDevice>, std::string> Open(const std::string& serialNumber) override
 	{
 		return modules::IdentifyRtlSdrTuner(_rtlSdrDesk.chip, _rtlSdrDesk.manufacturer, _rtlSdrDesk.product)
-			.and_then([this, &serialNumber](const modules::RtlSdrTuner&) { return FakeSdrLibrary::Open(serialNumber); });
+			.and_then([&](const modules::RtlSdrTuner&) { return FakeSdrLibrary::Open(serialNumber); });
 	}
 
 private:

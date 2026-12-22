@@ -90,13 +90,6 @@ SdrResult AirspySession::StartDevice()
 	return result;
 }
 
-void AirspySession::OnRunEnded()
-{
-	// The device would leave the voltage on the antenna port, also after ImSDR has quit. So it is switched off however
-	// the run has ended, and whatever ImSDR knows about it.
-	static_cast<void>(Device().SetBiasTee(false));
-}
-
 void AirspySession::Receive(std::span<const int16_t> samples, uint64_t lostSamples)
 {
 	if (_isFirstTransfer)

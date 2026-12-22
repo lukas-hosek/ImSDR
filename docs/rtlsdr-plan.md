@@ -2,7 +2,7 @@
 
 Design: the canvas page "RTL-SDR · proposal" and [rtlsdr-architecture.md](rtlsdr-architecture.md). The measurements: [rtl-sdr-investigation.md](rtl-sdr-investigation.md).
 
-**Progress:** 5 of 6 steps done, working on step 6.
+**Progress:** all 6 steps done. Next: the user tries it, then the wrap-up.
 
 ## Steps
 - [x] **1. The settings and the loss meter,** which need no device.
@@ -85,7 +85,21 @@ Design: the canvas page "RTL-SDR · proposal" and [rtlsdr-architecture.md](rtlsd
   - 23 s of the full span were recorded while the window was locked, as cu8, and played afterwards with every station in its place.
   - After a restart, gain, rate, filter and DC block were as before, and the Bias-T was off.
   - Dropped stayed at 0 throughout.
-- [ ] **6. Review** of the whole branch by the `reviewer` agent. After its fixes, all tests once more, also with both sanitizers, and each rate with the real stick.
+- [x] **6. Review** of the whole branch by the `reviewer` agent. After its fixes, all tests once more, also with both sanitizers, and each rate with the real stick.
+
+  *Done:* it found three bugs and gaps in the tests and documents. All are fixed, and each fix of a bug has a test that fails without it:
+  - **The Bias-T could come on at another stick** with the same serial number, when the first one was unplugged or swapped with the switch on. The switch now goes off once a stick was plugged in or unplugged, as soon as nothing is received. That also covers a swap while stopped, which the review didn't mention. The HackRF and the Airspy have serial numbers of their own and keep their switch as before.
+  - **Two sticks that the user may not open** were listed as one device without a name.
+  - **If the kernel's driver kept the stick,** the error blamed the tuner, as librtlsdr reports success then.
+  - **Tests:** the harmless call after a pause and the tuning time on HF weren't covered. The new `RtlSdrLibraryTest` runs `RtlSdrLibrary` with a stand-in for librtlsdr.
+  - **Shared code:** the Rate row is now `SampleRateSlider`, also for the HackRF, and `SdrSession` switches off the Bias-T after a run, also for the Airspy.
+  - **Documents:** interfaces.md on runs, the lock and `Restarting`, two missing rows in the table below, and five lines that were too long.
+
+  Rejected: a better message than "has stopped sending samples" when one of two equal sticks is unplugged. Nothing tells ImSDR which of them is gone.
+
+  Not covered: ImSDR looks for sticks once a second. If one of two equal sticks is unplugged and Play is pressed within that second, the other one can still get the voltage.
+
+  Afterwards, all tests pass, those in C++ also with both sanitizers. With the real stick, each rate ran for 5 s without a loss, also with 16× decimation, the narrower filter, on HF and while tuning four times a second. A stall of 1 s was found with its full length.
 
 `docs/features.md` and its screenshot follow in the wrap-up. The investigation stays, for the V4 and other sticks.
 
@@ -94,9 +108,11 @@ In all steps, the Bias-T of the real stick stays off, and nothing is written to 
 ## Deviations from the plan
 | Step | The plan said | Done instead | Why |
 |---|---|---|---|
+| 1 | Losses are found to within 0.1 ms | The test allows 0.25 ms for each | The simulated delays are 0.1 ms, and a clock that is 100 ppm off adds as much until the loss is certain |
 | 2 | A harmless `rtlsdr_set_testmode(dev, 0)` before each group of calls | `rtlsdr_set_agc_mode()` with the value it has, and only after a pause of 0.15 s | The test mode shares a register with the digital AGC, so it would switch the AGC off on HF |
 | 2 | Every run sets everything, as with the other SDRs | Only the first run after opening. The next ones set what has changed | Setting everything takes about 0.4 s, so changing the decimation would interrupt the picture for that long |
-| 2 | Test that nothing counts after the run was told to end | Only `RtlSdrDevice` drops those transfers, so no test with the fake covers it | The session never learns of them |
+| 2 | Test that nothing counts after the run was told to end, with the fake | `RtlSdrLibraryTest` does it, since the review | Only `RtlSdrDevice` drops those transfers, so the session never learns of them |
+| 2 | Test that two sticks with the same serial number have separate settings | Only that their ids differ | `ReceiverKeepsTheSettingsOfEveryDevice` tests that settings are kept by id |
 | 3 | `SdrSession` asks the kind of device for the time | The device's session tells it, with `ExpectTuning()`, right before it tunes | Only it knows when the harmless call is over |
 | 5 | The Gain row of plate RT1 is 24 px high | 22 px, like every other row | 24 is the height of the Airspy's rows with an Auto key, copied by mistake. The plate gets corrected in the wrap-up |
 

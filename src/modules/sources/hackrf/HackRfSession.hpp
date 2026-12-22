@@ -37,6 +37,9 @@ struct HackRfTypes
 	static constexpr std::string_view kName = "HackRF One";
 	static constexpr std::string_view kShortName = "HackRF"; // in messages
 	static constexpr bool kHasFirmware = true;
+	static constexpr bool kHasUniqueSerialNumbers = true;
+	// The voltage stays on the antenna port after a run, and even after ImSDR has quit, unless it is switched off
+	static constexpr bool kKeepsBiasTee = false;
 	static constexpr FrequencyRange kTunerRange = {1e6, 6e9}; // Hz
 };
 

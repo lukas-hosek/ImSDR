@@ -5,8 +5,10 @@
 #include "base/RefCounted.hpp"
 #include "modules/sources/sdr/ISdrLibrary.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <string_view>
@@ -37,6 +39,7 @@ public:
 	// Any thread: those that are plugged in
 	std::vector<SdrListing> Devices() const;
 	bool IsPresent(std::string_view serialNumber) const;
+	uint32_t ChangeCount() const { return _changeCount; } // how often that list has changed
 
 	void Add(base::Ref<ISdrSession> session);
 	void Wake(); // a session has something to do
@@ -63,6 +66,7 @@ private:
 
 	mutable std::mutex _devicesMutex;
 	std::vector<SdrListing> _devices;
+	std::atomic<uint32_t> _changeCount = 0;
 
 	// Never held during a call to the library, so the main thread doesn't wait for one
 	std::mutex _wakeMutex;

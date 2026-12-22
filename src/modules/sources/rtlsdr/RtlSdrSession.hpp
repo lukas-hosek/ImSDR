@@ -39,6 +39,9 @@ struct RtlSdrTypes
 	static constexpr std::string_view kName = "RTL-SDR";
 	static constexpr std::string_view kShortName = "RTL-SDR"; // in messages
 	static constexpr bool kHasFirmware = false;
+	static constexpr bool kHasUniqueSerialNumbers = false; // most have 00000001
+	// The voltage stays on the antenna port after a run, and even after ImSDR has quit, unless it is switched off
+	static constexpr bool kKeepsBiasTee = true;
 	static constexpr FrequencyRange kTunerRange = {0.5e6, 1766e6}; // Hz
 };
 

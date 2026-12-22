@@ -104,6 +104,8 @@ TEST(RtlSdrProviderTellsEqualSticksApart)
 	using Serials = std::vector<std::string>;
 	CHECK((modules::DistinctRtlSdrSerialNumbers({"00000001", "77", "00000001", "", "00000001", "77"}) ==
 		Serials{"00000001", "77", "00000001 #2", "", "00000001 #3", "77 #2"}));
+	// These can't be asked for theirs, and so not be used
+	CHECK((modules::DistinctRtlSdrSerialNumbers({"", "", "77"}) == Serials{"", "", "77"}));
 	CHECK(modules::DistinctRtlSdrSerialNumbers({}).empty());
 }
 
@@ -236,37 +238,55 @@ public:
 	std::atomic<int> wrongCount = 0;
 };
 
-// A call that tunes returns long after the new frequency has arrived
-TEST(RtlSdrMarksBlocksWithTheFrequencyTheyWereReceivedAt)
+// A call that tunes returns long after the new frequency has arrived. With the tuner, that is after 70 % of its time,
+// and on HF after 30 %.
+static void CheckFrequencyMarks(
+	std::chrono::milliseconds timeUntilTuned, std::chrono::milliseconds timeAfterTuned, double first, double step)
 {
 	RtlSdrTester tester;
-	tester.desk.timeUntilTuned = 140ms;
-	tester.desk.timeAfterTuned = 60ms;
+	tester.desk.timeUntilTuned = timeUntilTuned;
+	tester.desk.timeAfterTuned = timeAfterTuned;
+	tester.desk.timeToWakeUp = 100ms;
 	tester.desk.isSendingFrequency = true;
 	RtlSdrSource source(tester.control, kRtlSdrSerial);
+	source.Tune(first, {});
 	FrequencyChecker checker;
 	modules::ProcessingThread thread(checker, "checker");
 	thread.SetInput(&source.RecordStream(), 500ms);
 	source.Start();
-	UpdateUntil(source, [&checker] { return checker.latest == 100e6; });
+	UpdateUntil(source, [&checker, first] { return checker.latest == first; });
 	CHECK_EQUAL(checker.wrongCount, 0);
-	// Without a break, as while the user drags the picture
-	for (const double frequency : {110e6, 120e6, 130e6, 140e6})
+	// Without a break, as while the user drags the picture, and at last after a pause, when the device is slow to answer
+	for (int change = 1; change <= 4; ++change)
 	{
+		if (change == 4)
+			std::this_thread::sleep_for(timeAfterTuned + 2 * test::FakeRtlSdrDevice::kPause);
+		const double frequency = first + change * step;
 		source.Tune(frequency, {});
 		UpdateUntil(source, [&checker, frequency] { return checker.latest == frequency; });
 	}
 	CHECK_EQUAL(checker.retunedCount, 4);
-	// Only what the frequencies are called changes, so it holds at once
-	source.Tune(140e6, {.mixing = dsp::Converter::Mixing::LoMinusSdr, .loFrequency = 1e9});
+	// Only what the frequencies are called changes, so it holds as soon as the call before has returned
+	source.Tune(first + 4 * step, {.mixing = dsp::Converter::Mixing::LoMinusSdr, .loFrequency = 1e9});
 	const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
-	UpdateUntil(source, [&checker] { return checker.latest == 860e6; });
-	CHECK(std::chrono::steady_clock::now() - begin < 80ms);
+	UpdateUntil(source, [&] { return checker.latest == 1e9 - first - 4 * step; });
+	CHECK(std::chrono::steady_clock::now() - begin < timeAfterTuned + 20ms);
 	source.Close();
 	thread.Close();
 	UpdateUntil(source, [&] { return source.IsClosed() && thread.IsClosed(); });
-	// There is a block every millisecond, so each change would otherwise leave about 60 with the wrong frequency
+	// There is a block every millisecond, so each change would otherwise leave about 60 with the wrong frequency, or
+	// 100 after the pause
 	CHECK(checker.wrongCount < 4 * 20);
+}
+
+TEST(RtlSdrMarksBlocksWithTheFrequencyTheyWereReceivedAt)
+{
+	CheckFrequencyMarks(140ms, 60ms, 100e6, 10e6);
+}
+
+TEST(RtlSdrMarksBlocksOnHfWithTheFrequencyTheyWereReceivedAt)
+{
+	CheckFrequencyMarks(60ms, 140ms, 2e6, 5e6);
 }
 
 TEST(RtlSdrReceivesHfPastItsTuner)
@@ -474,6 +494,69 @@ TEST(RtlSdrSwitchesItsBiasTeeOffAfterAFailure)
 		CHECK_EQUAL(source.GetStatus().error.View(), "gain failed");
 		CloseAndWait(source);
 	}
+}
+
+// Most sticks have the same serial number. Which one has it, and which has it with a #2, follows from their order.
+TEST(RtlSdrNeverPowersTheAntennaOfAnotherStick)
+{
+	RtlSdrTester tester;
+	RtlSdrSource source(tester.control, kRtlSdrSerial);
+	const std::string second = kRtlSdrSerial + " #2";
+	const auto waitForScan = [&](bool isSecondThere)
+	{
+		UpdateUntil(source, [&] { return tester.control.IsPresent(second) == isSecondThere; });
+		source.Update();
+	};
+	const RtlSdrSettings settings = {.gain = 402, .biasTee = true};
+	const RtlSdrSettings withoutBiasTee = {.gain = 402};
+
+	// The first of two is unplugged while it receives
+	tester.desk.Plug(second);
+	waitForScan(true);
+	source.SetSettings(settings);
+	source.Start();
+	UpdateUntil(source, SourceState::Running);
+	tester.desk.hasStalled = true;
+	tester.desk.Unplug(second);
+	UpdateUntil(source, SourceState::Stopped);
+	CHECK(source.Settings() == withoutBiasTee);
+	tester.desk.hasStalled = false;
+	tester.desk.TakeCalls();
+	source.Start();
+	UpdateUntil(source, SourceState::Running);
+	const std::vector<std::string> calls = tester.desk.TakeCalls();
+	CHECK(std::ranges::contains(calls, "bias-t off") && !std::ranges::contains(calls, "bias-t on"));
+
+	// While it receives, the open one is still the same. Afterwards nobody knows which one gets opened.
+	source.SetSettings(settings);
+	tester.desk.Plug(second);
+	waitForScan(true);
+	CHECK(source.Settings() == settings);
+	source.Stop();
+	UpdateUntil(source, SourceState::Stopped);
+	CHECK(source.Settings() == withoutBiasTee);
+
+	// Nothing receives
+	source.SetSettings(settings);
+	tester.desk.Unplug(second);
+	waitForScan(false);
+	CHECK(source.Settings() == withoutBiasTee);
+	// The only one is swapped for another
+	source.SetSettings(settings);
+	tester.desk.Unplug(kRtlSdrSerial);
+	UpdateUntil(source, SourceState::Unavailable);
+	CHECK(source.Settings() == withoutBiasTee);
+	tester.desk.Plug(kRtlSdrSerial);
+	UpdateUntil(source, SourceState::Stopped);
+
+	// It is the user's choice as long as nothing is plugged in or unplugged, also after a failure
+	source.SetSettings(settings);
+	source.Start();
+	UpdateUntil(source, SourceState::Running);
+	tester.desk.hasStalled = true;
+	UpdateUntil(source, SourceState::Stopped);
+	CHECK(source.Settings() == settings);
+	CloseAndWait(source);
 }
 
 TEST(RtlSdrLeavesAGapForWhatWasLost)

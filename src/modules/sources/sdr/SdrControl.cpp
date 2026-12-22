@@ -39,7 +39,10 @@ void SdrControl::Scan()
 	std::vector<SdrListing> devices = _library->ListDevices();
 	_nextScan = std::chrono::steady_clock::now() + _scanPeriod;
 	const std::scoped_lock lock(_devicesMutex);
+	if (devices == _devices)
+		return;
 	_devices = std::move(devices);
+	++_changeCount;
 }
 
 void SdrControl::Add(base::Ref<ISdrSession> session)

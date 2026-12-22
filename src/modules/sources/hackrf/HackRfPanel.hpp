@@ -8,6 +8,7 @@
 #include "modules/panels/DecimationKeys.hpp"
 #include "modules/panels/PanelRegistry.hpp"
 #include "modules/panels/RailIcons.hpp"
+#include "modules/panels/SampleRateSlider.hpp"
 #include "modules/panels/SdrDeviceRows.hpp"
 #include "modules/sources/hackrf/HackRfSource.hpp"
 
@@ -35,7 +36,6 @@ private:
 	bool IsLocked() const { return !_source.LockHolder().empty(); }
 	void DrawGains(HackRfSettings& settings);
 	void DrawSwitches(HackRfSettings& settings);
-	void DrawSampleRate(HackRfSettings& settings);
 	void DrawFilter(HackRfSettings& settings);
 
 	HackRfSource& _source;
@@ -44,7 +44,7 @@ private:
 	bevel::KeyGroup _switches;
 	CorrectionKeys _correctionKeys;
 	AdcMeter _adcMeter{127.0f / 128.0f, 6}; // of ci8
-	bevel::StopSlider _rateSlider{"rate", true};
+	SampleRateSlider _rateSlider;
 	bevel::ComboBox _filterList{"filter"};
 	std::vector<bevel::ComboOption> _filterOptions; // the automatic one first
 	DecimationKeys _decimationKeys{kHackRfMaxDecimation};

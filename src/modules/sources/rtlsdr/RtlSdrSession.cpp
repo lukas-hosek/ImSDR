@@ -88,11 +88,8 @@ SdrResult RtlSdrSession::Tune(const Request& request, uint32_t frequency, Tuning
 
 void RtlSdrSession::OnRunEnded()
 {
-	// The device would leave the voltage on the antenna port, also after ImSDR has quit. So it is switched off however
-	// the run has ended, and whatever ImSDR knows about it.
-	static_cast<void>(Device().SetBiasTee(false));
 	if (_deviceState)
-		_deviceState->biasTee = false;
+		_deviceState->biasTee = false; // SdrSession has switched it off
 }
 
 void RtlSdrSession::Receive(std::span<const uint8_t> samples, std::chrono::steady_clock::time_point arrival)

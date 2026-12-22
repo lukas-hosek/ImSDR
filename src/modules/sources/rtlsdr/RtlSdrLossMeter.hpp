@@ -19,8 +19,8 @@ public:
 
 	explicit RtlSdrLossMeter(double sampleRate) : _sampleRate(sampleRate) {}
 
-	// For each transfer, as it arrives. Returns how many samples were lost, about 0.75 s after it happened: only then is
-	// it certain that they aren't just late.
+	// For each transfer, as it arrives. Returns how many samples were lost, about 0.75 s after it happened: only then
+	// is it certain that they aren't just late.
 	uint64_t Add(TimePoint time, int sampleCount);
 
 private:

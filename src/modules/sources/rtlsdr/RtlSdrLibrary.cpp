@@ -114,7 +114,8 @@ public:
 	SdrResult SetGain(int tenthsOfDb) override
 	{
 		// It also ends the tuner's automatic gain
-		return Call("Could not set the gain", [this, tenthsOfDb] { return rtlsdr_set_tuner_gain(_device, tenthsOfDb); });
+		constexpr const char* kAction = "Could not set the gain";
+		return Call(kAction, [this, tenthsOfDb] { return rtlsdr_set_tuner_gain(_device, tenthsOfDb); });
 	}
 
 	SdrResult SetBiasTee(bool isOn) override
@@ -185,6 +186,8 @@ std::vector<std::string> DistinctRtlSdrSerialNumbers(std::vector<std::string> se
 	const std::vector<std::string> original = serialNumbers;
 	for (size_t i = 0; i < original.size(); ++i)
 	{
+		if (original[i].empty())
+			continue;
 		const auto end = original.begin() + static_cast<ptrdiff_t>(i);
 		if (const ptrdiff_t earlierCount = std::count(original.begin(), end, original[i]); earlierCount > 0)
 			serialNumbers[i] += std::format(" #{}", earlierCount + 1);
@@ -237,8 +240,12 @@ std::expected<std::unique_ptr<IRtlSdrDevice>, std::string> RtlSdrLibrary::Open(c
 		return std::unexpected("The RTL-SDR isn't connected");
 	rtlsdr_dev_t* device = nullptr;
 	const uint32_t index = static_cast<uint32_t>(found - serialNumbers.begin());
-	if (const SdrResult result = CheckRtlSdr(rtlsdr_open(&device, index), "Could not open the RTL-SDR"); !result)
+	constexpr const char* kAction = "Could not open the RTL-SDR";
+	if (const SdrResult result = CheckRtlSdr(rtlsdr_open(&device, index), kAction); !result)
 		return std::unexpected(result.error());
+	// librtlsdr reports success if the kernel's driver doesn't give the device away
+	if (device == nullptr)
+		return std::unexpected(std::format("{}: the kernel's driver is using it", kAction));
 
 	std::array<char, kUsbStringSize> manufacturer = {};
 	std::array<char, kUsbStringSize> product = {};
