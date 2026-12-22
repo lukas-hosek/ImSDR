@@ -20,7 +20,8 @@ Offsets are from the centre of the span, and levels are relative to full scale (
 | [The lower rates let in more from outside than decimating on the PC](#usable-span) | Offered from 0.96 MS/s |
 | [The chip never reports lost samples, but the clock shows them](#finding-losses) | Found by the clock |
 | [Gaps at the start and the end of each run](#rates-and-lost-samples) | Thrown away |
-| [The tuner's filter can't be narrower than 2.1 MHz](#the-tuners-filter) | Keys for 2.1, 2.8 and 6 MHz |
+| [The tuner's filter can't be narrower than 2.1 MHz](#the-tuners-filter) | Keys for 2.1 and 2.8 MHz |
+| [The 6 MHz filter shows no more of the span, and lets in more from outside](#usable-span) | Not offered |
 | [Below 25.85 to 26.2 MHz the tuner receives 64 times the frequency, and reports success](#frequencies-and-the-pll) | Direct sampling below 26.5 MHz |
 | [HF needs the digital AGC](#hf-direct-sampling) | Switched on there |
 | [HF folds at 14.4 MHz](#hf-direct-sampling) | Can't be helped. The window says so |
@@ -149,7 +150,7 @@ At a rate that doesn't divide 28.8 MHz evenly, the resampler repeats a pattern: 
 | More | The whole span | 6 or more |
 
 - **Up to 1.7 MHz it is always the same filter,** from about 0.5 to 2.55 MHz of the tuner's intermediate frequency. The library only moves that frequency, so a "narrower" filter just lies off the centre. 1.7 MHz is the one in the middle.
-- So there are three useful widths, 2.1, 2.8 and 6 MHz. A strong station within ±1 MHz always reaches the converter.
+- So there are three widths, 2.1, 2.8 and 6 MHz. A strong station within ±1 MHz always reaches the converter.
 - Without a width, the library takes the rate: 2.8 MHz at 2.4 MS/s, but 6 MHz at 2.88 and 3.2. There, 2.43 MHz has to be asked for.
 - The width also sets the intermediate frequency: 1.815 MHz with 2.43 MHz, 1.45 MHz with 1.7 MHz, 3.57 MHz with 6 MHz.
 - Noise alone is not enough to measure this. At full gain without a signal it is smaller than one step of the 8-bit samples, unless the digital AGC is on.

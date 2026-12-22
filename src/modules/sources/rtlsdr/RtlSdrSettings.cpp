@@ -13,9 +13,7 @@ namespace modules
 
 uint32_t RtlSdrFilterRequest(double width)
 {
-	if (width == kRtlSdrFilterWidths.front())
-		return 1'700'000;
-	return width == kRtlSdrFilterWidths.back() ? 6'000'000 : 2'430'000;
+	return width == kRtlSdrFilterWidths.front() ? 1'700'000 : 2'430'000;
 }
 
 static int NearestRtlSdrGain(int wanted)

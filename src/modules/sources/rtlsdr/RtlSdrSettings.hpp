@@ -40,8 +40,9 @@ constexpr std::array<double, 9> kRtlSdrSampleRates = {
 // The steps of the R820T, in tenths of a dB. The library takes only these.
 constexpr std::array<int, 29> kRtlSdrGains = {0, 9, 14, 27, 37, 77, 87, 125, 144, 157, 166, 197, 207, 229, 254, 280,
 	297, 328, 338, 364, 372, 386, 402, 421, 434, 439, 445, 480, 496};
-// How much the tuner's filter really lets through. It has nothing narrower.
-constexpr std::array<double, 3> kRtlSdrFilterWidths = {2.1e6, 2.8e6, 6e6};
+// How much the tuner's filter really lets through. It has nothing narrower, and the next wider one, 6 MHz, only lets in
+// more from outside the span.
+constexpr std::array<double, 2> kRtlSdrFilterWidths = {2.1e6, 2.8e6};
 
 // What librtlsdr has to be asked for to get a filter of this width: it counts differently
 uint32_t RtlSdrFilterRequest(double width);

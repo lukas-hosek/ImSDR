@@ -22,7 +22,7 @@ The Airspy delivers real samples, and ImSDR makes IQ of them itself, because the
 
 ### RTL-SDR
 
-It receives from 0.5 to 1766 MHz, at nine rates from 0.96 to 3.2 MS/s. The default of 2.4 MS/s shows 2 MHz cleanly, and 2.88 MS/s shows 2.4 MHz. 3.2 MS/s shows no more than that. The window has one slider for the gain, the Bias-T, the DC block, decimation, the converter's level, and the tuner's filter: 2.8 MHz for the whole span, 2.1 MHz against strong stations next to it, and 6 MHz for tests. The cog's popover has the serial number and the PPM correction. Below 26.5 MHz, ImSDR goes past the tuner by itself. The gain is then automatic, the filter does nothing, and a line in the window says which stations can show up mirrored.
+It receives from 0.5 to 1766 MHz, at nine rates from 0.96 to 3.2 MS/s. The default of 2.4 MS/s shows 2 MHz cleanly, and 2.88 MS/s shows 2.4 MHz. 3.2 MS/s shows no more than that. The window has one slider for the gain, the Bias-T, the DC block, decimation, the converter's level, and the tuner's filter: 2.8 MHz for the whole span, or 2.1 MHz against strong stations next to it. The cog's popover has the serial number and the PPM correction. Below 26.5 MHz, ImSDR goes past the tuner by itself. The gain is then automatic, the filter does nothing, and a line in the window says which stations can show up mirrored.
 
 The RTL-SDR never says that it lost samples. ImSDR finds that out by the clock, from about 1 ms on, and shows it under Dropped like any other loss.
 

@@ -179,7 +179,6 @@ TEST(RtlSdrSendsOnlyWhatIsNew)
 	tester.desk.TakeCalls();
 	tester.Change(source, [](RtlSdrSettings& settings) { settings.gain = 402; }, {"gain 402"});
 	tester.Change(source, [](RtlSdrSettings& settings) { settings.filterWidth = 2.1e6; }, {"filter 1700000"});
-	tester.Change(source, [](RtlSdrSettings& settings) { settings.filterWidth = 6e6; }, {"filter 6000000"});
 	tester.Change(source, [](RtlSdrSettings& settings) { settings.ppm = 10; }, {"frequency 99999000"});
 	CHECK_EQUAL(source.CenterFrequency(), 100e6);
 	tester.Change(source, [](RtlSdrSettings& settings) { settings.dcBlock = false; }, {});
@@ -203,7 +202,7 @@ TEST(RtlSdrSendsOnlyWhatIsNew)
 
 	// A device that was closed forgets everything
 	source.Start();
-	tester.Expect(source, {"open " + kRtlSdrSerial, "frequency 199998000", "rate 960000", "filter 6000000", "gain 402",
+	tester.Expect(source, {"open " + kRtlSdrSerial, "frequency 199998000", "rate 960000", "filter 1700000", "gain 402",
 		"bias-t on", "start"});
 	CloseAndWait(source);
 	record.Close();
@@ -678,7 +677,7 @@ TEST(RtlSdrSettingsStayWithinTheHardware)
 	const auto limit = modules::LimitRtlSdrSettings;
 	CHECK(limit({}) == RtlSdrSettings());
 	CHECK((limit({.gain = 9999, .sampleRate = 1e9, .filterWidth = 1e9, .decimation = 100, .ppm = 1000}) ==
-		RtlSdrSettings{.gain = 496, .sampleRate = 3.2e6, .filterWidth = 6e6, .decimation = 16, .ppm = 100}));
+		RtlSdrSettings{.gain = 496, .sampleRate = 3.2e6, .filterWidth = 2.8e6, .decimation = 16, .ppm = 100}));
 	CHECK((limit({.gain = -9999, .sampleRate = -1, .filterWidth = 0, .decimation = 0, .ppm = -1000}) ==
 		RtlSdrSettings{.gain = 0, .sampleRate = 0.96e6, .filterWidth = 2.1e6, .decimation = 1, .ppm = -100}));
 	CHECK((limit({.gain = 200, .sampleRate = 2e6, .filterWidth = 2.3e6, .decimation = 6}) ==
@@ -696,5 +695,4 @@ TEST(RtlSdrSettingsStayWithinTheHardware)
 		CHECK_EQUAL(limit({.filterWidth = width}).filterWidth, width);
 	CHECK_EQUAL(modules::RtlSdrFilterRequest(2.1e6), 1'700'000u);
 	CHECK_EQUAL(modules::RtlSdrFilterRequest(2.8e6), 2'430'000u);
-	CHECK_EQUAL(modules::RtlSdrFilterRequest(6e6), 6'000'000u);
 }
