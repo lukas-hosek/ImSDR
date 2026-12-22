@@ -175,7 +175,7 @@ What no automatic test can tell, and is still to be checked:
 - Switch on the Bias-T of the Airspy R2, with something on the antenna port that needs it
 - A long run at 12 MS/s with the Airspy R2, for hours, to verify that it is stable. The tests so far took about a minute each. `tests.long_run` can't do it yet, as it uses only the HackRF
 - 12 MS/s with the Airspy R2 and its cable where they normally are: no bursts of garbage in the waterfall. libairspy doesn't report them, and they probably come from interference when the cable runs close to the computer
-- Whether the Airspy R2's own lines in the spectrum disturb: at 12 MS/s at the centre and 2 MHz on either side, at 6 MS/s 1 MHz below the centre
+- Whether the Airspy R2's own line in the spectrum at 6 MS/s disturbs, 1 MHz below the centre. Those at 12 MS/s are visible, but don't matter
 - Whether the Airspy R2's automatic filter is as conservative as it should be, with real stations
 - The feel of tuning, dragging, zooming, panning and the wheel over the digits
 - With the offset lock on, the feel of a drag with the right button: the 6 px before it begins, and the jumps of 100 kHz when zoomed in. And whether the audio sounds as expected meanwhile
