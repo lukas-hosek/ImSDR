@@ -137,7 +137,8 @@ void KeyGroup::DrawKeyContent(
 	ImRect content(rect.Min + offset, rect.Max + offset);
 	if (key.icon != nullptr)
 	{
-		key.icon(draw, content, color);
+		IconPainter icon = key.iconOn != nullptr && Bevel::IsOn(look) ? key.iconOn : key.icon;
+		icon(draw, content, color);
 		if (!key.badge.empty())
 			DrawBadge(draw, key.badge, content, color);
 		if (key.dot != 0)

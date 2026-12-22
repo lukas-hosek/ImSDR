@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // imgui-bevel - copyright (c) 2026 Lukas Hosek
 #include "imgui_bevel/Icons.hpp"
+#include "Padlock.hpp"
 #include "imgui_bevel/Style.hpp"
 #include <array>
 #include <cmath>
@@ -41,6 +42,13 @@ void DrawRibbon(ImDrawList* draw, ImVec2 centre, float halfWidth, float scale, I
 	for (const ImVec2& point : points)
 		draw->PathLineTo(centre + point * scale);
 	draw->PathFillConcave(color);
+}
+
+void DrawPadlockIcon(ImDrawList* draw, const ImRect& key, bool isOpen, ImU32 color)
+{
+	// The square of 16 units in which the design draws it is as large as the font
+	float unit = IconScale(key) * kDesignFontSize / 16.0f;
+	detail::DrawPadlock(draw, key.GetCenter(), {.unit = unit, .lineWidth = 2.0f * unit}, isOpen, color);
 }
 
 } // namespace
@@ -140,6 +148,10 @@ void DrawBookmarkPlus(ImDrawList* draw, const ImRect& key, ImU32 color)
 	draw->AddLine(plus - ImVec2(3.0f, 0.0f) * scale, plus + ImVec2(3.0f, 0.0f) * scale, color, kPlusLineWidth * scale);
 	draw->AddLine(plus - ImVec2(0.0f, 3.0f) * scale, plus + ImVec2(0.0f, 3.0f) * scale, color, kPlusLineWidth * scale);
 }
+
+void DrawPadlock(ImDrawList* draw, const ImRect& key, ImU32 color) { DrawPadlockIcon(draw, key, false, color); }
+
+void DrawPadlockOpen(ImDrawList* draw, const ImRect& key, ImU32 color) { DrawPadlockIcon(draw, key, true, color); }
 
 void DrawChevronsLeft(ImDrawList* draw, const ImRect& key, ImU32 color) { DrawChevrons(draw, key, color, 1.0f); }
 

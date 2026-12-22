@@ -35,6 +35,7 @@ add_library(imgui_bevel STATIC
 	src/Style.cpp
 	src/EmSquare.cpp
 	src/Paragraph.cpp
+	src/Padlock.cpp
 	src/Bevel.cpp
 	src/KeyGroup.cpp
 	src/SegmentedControl.cpp

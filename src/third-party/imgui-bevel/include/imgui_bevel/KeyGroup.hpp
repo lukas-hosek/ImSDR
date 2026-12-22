@@ -29,6 +29,9 @@ struct KeySpec
 	ImU32 dot{0};
 	// A small icon before the label of a key without icon, such as a record dot before "REC"
 	IconPainter leadingIcon{nullptr};
+	// What an icon key shows instead of icon while it is latched on, such as a closed padlock for an open one. Null:
+	// icon in both states.
+	IconPainter iconOn{nullptr};
 };
 
 // A row of keys sitting in a sunken trough, such as the segments of a SegmentedControl or a play toggle and a

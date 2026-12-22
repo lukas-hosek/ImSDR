@@ -2,10 +2,10 @@
 
 Design: the canvas page "Offset lock · proposal" and [offset-lock-architecture.md](offset-lock-architecture.md).
 
-**Progress:** none of the 5 steps done.
+**Progress:** 1 of 5 steps done, working on step 2.
 
 ## Steps
-- [ ] **1. Two icons on one key, and the padlocks, in imgui-bevel.**
+- [x] **1. Two icons on one key, and the padlocks, in imgui-bevel.**
   - `KeySpec::iconOn`, which `KeyGroup` draws while the key is latched on, also greyed out.
   - `icons::DrawPadlock` and `icons::DrawPadlockOpen`, which share their code with the small padlock of a locked dial.
   - The library's README and CLAUDE.md.
@@ -13,6 +13,8 @@ Design: the canvas page "Offset lock · proposal" and [offset-lock-architecture.
   *Tests:* a new `KeyGroupTest`:
   - a key with an `iconOn` draws it only while it is on, also greyed out;
   - a key without one draws the same icon in both states.
+
+  *Done:* all tests pass, without warnings. `KeyGroupTest` also checks that a key that is only held down keeps its first icon, and that the shackle of the open padlock is higher and lacks its right side. The padlocks are looked at in step 3, where the first key shows them. The small padlock of a locked dial is drawn as before. One test, `BasebandRecorderNamesItsRecordings`, fails now and then, also in a build from before this branch: it presses REC again before the recorder has let go of its last input. It has nothing to do with this feature, and was left as it is.
 - [ ] **2. The offset lock in the engine, and in the session.**
   - `Receiver::SetOffsetLock()` and `HasOffsetLock()`. `TuneSdr()` moves everything that is tuned by as much as the SDR really moved.
   - `SavedReceiver::offsetLock`.

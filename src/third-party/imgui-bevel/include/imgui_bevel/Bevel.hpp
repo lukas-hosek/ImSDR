@@ -55,6 +55,8 @@ public:
 	[[nodiscard]] static float FieldHeight();
 
 	[[nodiscard]] static KeyLook LookOf(bool on, bool hovered, bool held, bool disabled);
+	// Whether a key with this look is latched on, also greyed out
+	[[nodiscard]] static bool IsOn(KeyLook look);
 
 	// A standalone key (not in a trough) also gets a dark ring around it
 	static void DrawKey(ImDrawList* draw, const ImRect& rect, KeyLook look, bool standalone);

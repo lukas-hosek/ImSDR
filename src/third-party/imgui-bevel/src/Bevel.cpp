@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // imgui-bevel - copyright (c) 2026 Lukas Hosek
 #include "imgui_bevel/Bevel.hpp"
+#include "Padlock.hpp"
 #include "imgui_bevel/Style.hpp"
 #include <algorithm>
 #include <cmath>
@@ -56,6 +57,11 @@ KeyLook Bevel::LookOf(bool on, bool hovered, bool held, bool disabled)
 	return hovered ? KeyLook::Hovered : KeyLook::Idle;
 }
 
+bool Bevel::IsOn(KeyLook look)
+{
+	return look == KeyLook::On || look == KeyLook::OnHovered || look == KeyLook::DisabledOn;
+}
+
 ImU32 Bevel::KeyFaceColor(KeyLook look)
 {
 	const Palette& colors = GetStyle().colors;
@@ -101,8 +107,7 @@ ImU32 Bevel::KeyTextColor(KeyLook look)
 
 ImVec2 Bevel::ContentOffset(KeyLook look)
 {
-	bool sunk =
-		look == KeyLook::Held || look == KeyLook::On || look == KeyLook::OnHovered || look == KeyLook::DisabledOn;
+	bool sunk = look == KeyLook::Held || IsOn(look);
 	float edge = EdgeWidth();
 	return sunk ? ImVec2(edge, edge) : ImVec2(0.0f, 0.0f);
 }
@@ -246,17 +251,8 @@ float Bevel::PadlockSize() { return std::round(kPadlockSize * DpiScale()); }
 
 void Bevel::DrawPadlock(ImDrawList* draw, ImVec2 centre, ImU32 color)
 {
-	// The design draws it in a square of 16
 	float unit = PadlockSize() / 16.0f;
-	ImVec2 bodyMin(std::round(centre.x - 5.5f * unit), std::round(centre.y - unit));
-	ImVec2 bodyMax(std::round(centre.x + 5.5f * unit), std::round(centre.y + 6.5f * unit));
-	draw->AddRectFilled(bodyMin, bodyMax, color);
-	float middle = (bodyMin.x + bodyMax.x) * 0.5f;
-	float radius = 3.2f * unit;
-	draw->PathLineTo(ImVec2(middle - radius, bodyMin.y));
-	draw->PathArcTo(ImVec2(middle, bodyMin.y - 2.2f * unit), radius, IM_PI, 2.0f * IM_PI);
-	draw->PathLineTo(ImVec2(middle + radius, bodyMin.y));
-	draw->PathStroke(color, ImDrawFlags_None, 1.8f * unit);
+	detail::DrawPadlock(draw, centre, {.unit = unit, .lineWidth = 1.8f * unit}, false, color);
 }
 
 void Bevel::DrawEtchedFrame(ImDrawList* draw, const ImRect& rect)

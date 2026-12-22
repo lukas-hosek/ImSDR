@@ -18,7 +18,7 @@ Colour themes switch at runtime. **Navy** is the default; **Crimson** (dark), **
 
 | Control | What it is |
 |---|---|
-| `KeyGroup` | A row of keys in a trough, with text or icons. You decide which keys are latched on, which are greyed out, and what a click does. `SetHeight` fits it into a smaller row, such as a status line, and `SetVertical` stands the keys one above the other. An icon key can carry a small badge, such as a number, and a coloured dot in its corner, such as one that says that something records or is in use; `SetDot` switches it. A text key can have a small icon before its label. Keys can be painted in the warning colour, such as one whose action has failed. |
+| `KeyGroup` | A row of keys in a trough, with text or icons. You decide which keys are latched on, which are greyed out, and what a click does. `SetHeight` fits it into a smaller row, such as a status line, and `SetVertical` stands the keys one above the other. An icon key can carry a small badge, such as a number, and a coloured dot in its corner, such as one that says that something records or is in use; `SetDot` switches it. It can also show another icon while it is on, such as a closed padlock for an open one. A text key can have a small icon before its label. Keys can be painted in the warning colour, such as one whose action has failed. |
 | `SegmentedControl` | A `KeyGroup` with exactly one key on, such as a choice of view. |
 | `PushButton` | A raised key standing on its own. It can be greyed out. |
 | `Checkbox` | A sunken box with a check mark, then a caption. |

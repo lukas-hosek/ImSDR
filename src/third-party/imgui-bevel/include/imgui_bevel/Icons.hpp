@@ -29,6 +29,9 @@ void DrawRecordRing(ImDrawList* draw, const ImRect& key, ImU32 color);
 // For a list of bookmarks, and for adding one
 void DrawBookmark(ImDrawList* draw, const ImRect& key, ImU32 color);
 void DrawBookmarkPlus(ImDrawList* draw, const ImRect& key, ImU32 color);
+// For locking something: closed while it is locked, and open while it isn't
+void DrawPadlock(ImDrawList* draw, const ImRect& key, ImU32 color);
+void DrawPadlockOpen(ImDrawList* draw, const ImRect& key, ImU32 color);
 // For folding a panel at the left edge, and for unfolding it
 void DrawChevronsLeft(ImDrawList* draw, const ImRect& key, ImU32 color);
 void DrawChevronsRight(ImDrawList* draw, const ImRect& key, ImU32 color);
