@@ -15,10 +15,12 @@ Offsets are from the centre of the span, and levels are relative to full scale (
 | Quirk | What ImSDR does |
 |---|---|
 | [3.2 MS/s works, but shows no more than 2.88](#usable-span) | Offered all the same |
+| [At 2.56 MS/s, every signal shows up three more times, 30 to 39 dB weaker](#false-copies) | Offered all the same |
+| [Some odd rates near the top lose samples](#any-rate) | Only fixed rates that were tried |
 | [The lower rates let in more from outside than decimating on the PC](#usable-span) | Offered from 0.96 MS/s |
 | [The chip never reports lost samples, but the clock shows them](#finding-losses) | Found by the clock |
 | [Gaps at the start and the end of each run](#rates-and-lost-samples) | Thrown away |
-| [The tuner's filter can't be narrower than 2.1 MHz](#the-tuners-filter) | Keys for 2.1 and 2.8 MHz |
+| [The tuner's filter can't be narrower than 2.1 MHz](#the-tuners-filter) | Keys for 2.1, 2.8 and 6 MHz |
 | [Below 25.85 to 26.2 MHz the tuner receives 64 times the frequency, and reports success](#frequencies-and-the-pll) | Direct sampling below 26.5 MHz |
 | [HF needs the digital AGC](#hf-direct-sampling) | Switched on there |
 | [HF folds at 14.4 MHz](#hf-direct-sampling) | Can't be helped. The window says so |
@@ -51,6 +53,18 @@ Four independent checks found no lost samples:
 - The clock ran 1.9 to 2.9 ppm off the PC's.
 - Not tested: a USB hub, a slower PC, another stick.
 
+### Any rate
+The converter always runs at 28.8 MS/s, and a resampler in the chip makes the rate from that. Its ratio has 22 bits after the point, of which the library uses 20, so a rate comes out to within 0.03 Hz at the lowest and 0.34 Hz at the highest. So any whole number within the limits is accepted. 900,000 and 3,200,001 are refused.
+
+Odd ones, for 7 s each with the test counter:
+
+| Rate, S/s | Result |
+|---|---|
+| 911,111, 1,234,567, 1,792,000, 2,160,000, 2,345,678 and 2,718,281 | Nothing lost after the start. Right to within 8 ppm by the PC's clock, which is the accuracy of such a short run |
+| 3,141,592 | 27 % lost: 188 bytes at a time, about 9000 times a second, from the start to the end |
+
+The last one was tried only once. 2.88 and 3.2 MS/s, which divide the clock evenly, lost nothing right afterwards. So the resampler seems to have trouble with uneven ratios at high rates, as it does at [2.56 MS/s](#false-copies).
+
 ### Finding losses
 The chip never says that samples were lost. The PC's clock does: delays on the way only make the data later, so the earliest arrival in a window of time is steady to a few microseconds, and a loss moves it for good. A prototype with windows of 0.25 s, which reports a loss once three windows in a row are more than 1 ms late, had its receiving thread stopped on purpose, with 64 transfers of 32 KiB waiting:
 
@@ -73,8 +87,10 @@ Two filters shape the span: the chip's own digital one, which depends on the rat
 |---|---|---|---|
 | 2.4 MS/s | 2.8 MHz | ±0.91: −1 to −2 dB. ±1.01: −2 to −3. ±1.08: −3 to −5 | At ±1.08: −17 to −20 dB. ±1.01: −23 to −34. ±0.91: −39 or less |
 | 2.4 MS/s | 2.1 MHz | ±0.91: −2 to −3. ±1.01: −7 to −11. ±1.08: −12 to −21 | −46 dB or less everywhere |
+| 2.4 MS/s | 6 MHz | ±0.91: −1. ±1.01: −3. ±1.08: −5 | At ±1.08: −16. ±1.01: −23. ±0.91: −37 or less |
 | 2.56 MS/s | 2.8 MHz | ±0.97: −1 to −2. ±1.08: −3 to −4. ±1.15: −5 to −6 | At ±1.15: −20 to −32. ±1.08: −31 or less |
 | 2.88 MS/s | 2.8 MHz | ±1.09: −2 to −3. ±1.21: −4 to −5. ±1.30: −7 to −9 | At +1.30: −22. ±1.21: −30 or less |
+| 2.88 MS/s | 6 MHz | ±1.09: −3. ±1.21: −5. ±1.30: −7 | At ±1.30: −21. ±1.21: −27 to −29. ±1.09: −37 or less |
 | 2.88 MS/s | 2.1 MHz | ±1.09: −11 to −22. ±1.21: −24 to −42 | −41 dB or less |
 | 3.2 MS/s | 2.8 MHz | ±1.22: −4 to −6. ±1.34: −10 to −15. ±1.44: −16 to −29 | Beyond ±1.3: −22 to −25. ±1.22: −34 or less |
 | 3.2 MS/s | 2.1 MHz | ±1.22: −25 to −34 | −39 dB or less |
@@ -89,7 +105,7 @@ Two filters shape the span: the chip's own digital one, which depends on the rat
 
 - **3.2 MS/s shows no more than 2.88:** the chip's digital filter cuts off at about ±1.25 MHz at both.
 - **The lower rates are worse than decimating 2.4 MS/s on the PC:** the chip's filter is soft, so a station just outside comes in at −12 dB, and the samples still have only 8 bits.
-- 2.4 and 2.88 MS/s are whole fractions of the crystal, 28.8 MHz / 12 and / 10.
+- **The 6 MHz filter shows no more of the span than the one of 2.8 MHz.** The difference is above the span: what lies 0.2 MHz beyond its upper edge comes in 10 dB stronger at 2.4 MS/s, and more than 20 dB at 2.88.
 
 The chip's digital filter by itself, from noise, at a share of the rate from the centre. Noise from outside the span is in it too, so the outermost values are too high:
 
@@ -100,6 +116,19 @@ The chip's digital filter by itself, from noise, at a share of the rate from the
 | 2.4 MS/s | −0.5 | −1.8 | −3.7 | −5.6 |
 | 1.92 MS/s | −0.2 | −1.3 | −2.7 | −4.2 |
 | 0.25 to 1.6 MS/s | 0 | −0.4 to −1.1 | −1.5 to −2.5 | −2.3 to −3.5 |
+
+### False copies
+At a rate that doesn't divide 28.8 MHz evenly, the resampler repeats a pattern: at 2.56 MS/s, 28.8 MHz / 11.25, every four samples. If it isn't exact, each signal shows up again at a distance of 1/4, 2/4 and 3/4 of the rate. The 88.2 MHz station was compared with what stood at these places, by correlation, which finds copies down to about −90 dB:
+
+| Rate, MS/s | 28.8 MHz divided by | Strongest copy |
+|---|---|---|
+| **2.56** | 11.25 | **−30 dB,** at 2/4 of the rate. The others: −33 to −39 |
+| 1.024, 1.536, 1.792, 2.048, 2.16 | 28.125, 18.75, 16.07, 14.0625, 13.33 | −82 dB or less |
+| 0.96, 1.152, 1.2, 1.44, 1.6, 1.8, 1.92, 2.4, 2.88, 3.2 | Whole numbers | −80 dB or less, which is chance: they repeat nothing |
+
+- 2.56 MS/s was the same in ten captures, with two tunings and both wide filters. In the FM band, false stations stand between the real ones there, and fall silent together with them.
+- The test counter doesn't show it, as it comes in behind the resampler.
+- Among the rates that were compared, it is the only uneven one above 2.4 MS/s.
 
 ## The tuner's filter
 
@@ -212,7 +241,7 @@ Nothing in this section was measured, as there was no other stick to try.
 - **RTL-SDR Blog V4L ("Lite"):** an R828S tuner with two inputs, also with an upconverter ([datasheet](https://www.rtl-sdr.com/wp-content/uploads/2026/08/RTLSDR_V4L_Datasheet4.pdf), [announcement](https://www.rtl-sdr.com/rtl-sdr-blog-v4l-lite-now-available-for-purchase/)). librtlsdr 2.0.1 doesn't know it; Osmocom [added it later](https://github.com/osmocom/rtl-sdr/commit/0204c9cfb1c5ff7bd64f466ce5b8fe53b40a636a).
 - **Other tuners** (E4000, FC0012, FC0013, FC2580): other gain steps, filters and frequencies. The library treats them as zero-IF, so they may well have a stronger DC spike and mirror images.
 
-What to measure first on another stick: the lowest and highest frequency at which it really receives, not just locks. The widths of its filters. The usable span at 2.4 and 2.88 MS/s. HF. Whether the automatic gain clips. The time from a tuning call to the new frequency.
+What to measure first on another stick: the lowest and highest frequency at which it really receives, not just locks. The widths of its filters. The usable span at 2.4 and 2.88 MS/s. The false copies at 2.56. HF. Whether the automatic gain clips. The time from a tuning call to the new frequency.
 
 ## Still open
 

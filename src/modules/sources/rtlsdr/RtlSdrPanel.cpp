@@ -20,13 +20,14 @@ namespace modules
 constexpr const char* kRtlSdrFilterHints[] = {
 	"Keeps out what lies outside of the span, but only 1.8 MHz of it stay usable",
 	"The whole usable span",
+	"Shows hardly more of the span than 2.8, and lets in more from outside",
 };
 
 static std::vector<bevel::KeySpec> MakeRtlSdrFilterKeys()
 {
 	std::vector<bevel::KeySpec> keys;
 	for (const double width : kRtlSdrFilterWidths)
-		keys.push_back({std::format("{:.1f}", width / 1e6)});
+		keys.push_back({std::format("{:g}", width / 1e6)});
 	return keys;
 }
 

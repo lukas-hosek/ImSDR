@@ -176,7 +176,7 @@ TEST(RtlSdrPanelSetsTheDecimationAndTheFilter)
 	CHECK(tester.HasText("Span 150 kHz · 150 kS/s to the DSP"));
 
 	const std::vector<ImVec2> filters = tester.KeysOf(RtlSdrPanelTester::kFilter);
-	CHECK_EQUAL(filters.size(), 2u);
+	CHECK_EQUAL(filters.size(), 3u);
 	CHECK_EQUAL(expected.filterWidth, 2.8e6);
 	tester.gui.Click(filters[0]);
 	expected.filterWidth = 2.1e6;
@@ -186,6 +186,10 @@ TEST(RtlSdrPanelSetsTheDecimationAndTheFilter)
 	expected.filterWidth = 2.8e6;
 	CHECK(tester.Settings() == expected);
 	CHECK(tester.HasText("The whole usable span"));
+	tester.gui.Click(filters[2]);
+	expected.filterWidth = 6e6;
+	CHECK(tester.Settings() == expected);
+	CHECK(tester.HasText("lets in more from outside"));
 }
 
 TEST(RtlSdrPanelTellsWhatIsDifferentOnHf)
@@ -258,7 +262,7 @@ TEST(RtlSdrPanelHasAllControlsInTheNarrowestSidebar)
 	tester.gui.Frame();
 	const std::pair<RtlSdrPanelTester::BodyControl, size_t> rows[] = {{RtlSdrPanelTester::kGain, 1},
 		{RtlSdrPanelTester::kBiasTee, 1}, {RtlSdrPanelTester::kCorrections, 1}, {RtlSdrPanelTester::kRate, 1},
-		{RtlSdrPanelTester::kDecimation, 5}, {RtlSdrPanelTester::kFilter, 2}};
+		{RtlSdrPanelTester::kDecimation, 5}, {RtlSdrPanelTester::kFilter, 3}};
 	for (const auto& [row, count] : rows)
 	{
 		const std::vector<ImVec2> keys = tester.KeysOf(row);

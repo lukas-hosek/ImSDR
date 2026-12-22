@@ -2,7 +2,7 @@
 
 Design: the canvas page "RTL-SDR · proposal" and [rtlsdr-architecture.md](rtlsdr-architecture.md). The measurements: [rtl-sdr-investigation.md](rtl-sdr-investigation.md).
 
-**Progress:** all 6 steps done. Next: the user tries it, then the wrap-up.
+**Progress:** all 7 steps done, the last one asked for after the handover. Next: the user tries it, then the wrap-up.
 
 ## Steps
 - [x] **1. The settings and the loss meter,** which need no device.
@@ -101,6 +101,14 @@ Design: the canvas page "RTL-SDR · proposal" and [rtlsdr-architecture.md](rtlsd
 
   Afterwards, all tests pass, those in C++ also with both sanitizers. With the real stick, each rate ran for 5 s without a loss, also with 16× decimation, the narrower filter, on HF and while tuning four times a second. A stall of 1 s was found with its full length.
 
+- [x] **7. More rates, and the 6 MHz filter,** as the user asked.
+  - All whole rates that divide the chip's clock evenly, and those that SDR++ and SoapyRTLSDR offer: 16 instead of eight.
+  - A third key for the filter, for tests.
+
+  *Tests:* those of the settings, the loss meter, the source and the panel, with the new values.
+
+  *Done:* all 12 C++ test programs and 545 Python tests pass (1 skipped). With the real stick, each of the eight new rates ran for 4 s without a loss, and 2.56 MS/s for 15 s with the chip's test counter. In the app, 2.56 MS/s with the 6 MHz filter received the FM band, and the filter could be changed meanwhile. It turned up that 2.56 MS/s shows every signal three more times, 30 to 39 dB weaker, and that none of the other rates does ([False copies](rtl-sdr-investigation.md#false-copies)).
+
 `docs/features.md` and its screenshot follow in the wrap-up. The investigation stays, for the V4 and other sticks.
 
 In all steps, the Bias-T of the real stick stays off, and nothing is written to its EEPROM. The builds and test data are in `/dev/shm`.
@@ -115,6 +123,7 @@ In all steps, the Bias-T of the real stick stays off, and nothing is written to 
 | 2 | Test that two sticks with the same serial number have separate settings | Only that their ids differ | `ReceiverKeepsTheSettingsOfEveryDevice` tests that settings are kept by id |
 | 3 | `SdrSession` asks the kind of device for the time | The device's session tells it, with `ExpectTuning()`, right before it tunes | Only it knows when the harmless call is over |
 | 5 | The Gain row of plate RT1 is 24 px high | 22 px, like every other row | 24 is the height of the Airspy's rows with an Auto key, copied by mistake. The plate gets corrected in the wrap-up |
+| 5 | Eight rates and two filters, as on plate RT1 | 16 rates and three filters, in step 7 | The user asked for them. The plate follows in the wrap-up |
 
 ## Checks for the user
 - [ ] The Bias-T, with something on the antenna port that needs it. It has to be off again after Stop and after quitting.
