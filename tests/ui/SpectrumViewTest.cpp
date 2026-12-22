@@ -8,6 +8,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <imgui_bevel/ThemeRegistry.hpp>
+#include <string_view>
+#include <vector>
 
 namespace ui
 {
@@ -165,6 +168,26 @@ TEST(PalettesRunThroughTheirStops)
 		const std::array<uint32_t, 256> colors = palette.Colors();
 		for (size_t stop = 0; stop < palette.stops.size(); ++stop)
 			CHECK_EQUAL(colors[stop * 51], palette.stops[stop]);
+	}
+}
+
+TEST(PalettesOfThemesGetLighterWithTheLevel)
+{
+	for (const char* const name : {"Navy", "Crimson", "hax0r"})
+	{
+		const auto palette = std::ranges::find(WaterfallPalettes(), std::string_view(name), &WaterfallPalette::name);
+		CHECK(palette != WaterfallPalettes().end());
+		if (palette == WaterfallPalettes().end())
+			continue;
+		// As dark as the spectrum above the waterfall
+		CHECK_EQUAL(palette->stops.front(), bevel::FindTheme(name)->palette.wellFill);
+		std::vector<float> luminances;
+		for (const uint32_t color : palette->Colors())
+		{
+			const ImVec4 rgb = ImGui::ColorConvertU32ToFloat4(color);
+			luminances.push_back(0.2126f * rgb.x + 0.7152f * rgb.y + 0.0722f * rgb.z);
+		}
+		CHECK(std::ranges::is_sorted(luminances));
 	}
 }
 

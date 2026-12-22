@@ -53,7 +53,7 @@ The theme doesn't switch the palette: it is picked in Display.
 
 ## What else changes
 
-- **`tests/long_run`:** the theme list opens upwards, so a sixth theme moves its first row up by 31 px, to y = 692. `theme_row()` has to follow, or the run would end on Crimson instead of Navy, and it reads its pictures by their colours. `change_display()` picks one of six palettes.
+- **`tests/long_run`:** the theme list opens upwards, so a sixth theme moves its first row up by 31 px, to y = 692. `theme_row()` has to follow, or the run would end on Crimson instead of Navy, and it reads its pictures by their colours. `change_display()` picks one of six palettes. The rows of a list are 18 px apart, not 16 as `LIST_ROW` had it, or it would never reach the last palette.
 - **The word "amber"** in architecture.md, interfaces.md, features.md, the `gui-test` skill and the comments becomes "the warning colour", as it is orange in hax0r.
 - **imgui-bevel's own texts:** the list of themes in its README, its CLAUDE.md and `ThemeRegistry.hpp`, and a screenshot of the demo, `docs/hax0r.png`, beside those of the other themes.
 - **docs/features.md:** the theme in the list under the status bar, and the two waterfall palettes.

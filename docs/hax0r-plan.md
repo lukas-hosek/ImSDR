@@ -2,7 +2,7 @@
 
 Design: the canvas page "hax0r theme · proposal" and [hax0r-architecture.md](hax0r-architecture.md).
 
-**Progress:** 1 of 4 steps done, working on step 2.
+**Progress:** 2 of 4 steps done, working on step 3.
 
 ## Steps
 - [x] **1. The theme hax0r in imgui-bevel.**
@@ -17,7 +17,7 @@ Design: the canvas page "hax0r theme · proposal" and [hax0r-architecture.md](ha
   Then, with `gui-test`: the demo in hax0r with every control, and the app at 1440 × 900 against the plates HaxPicker and HaxMain.
 
   *Done:* all tests pass and the build has no warnings. The demo was checked with its popover, lists, greyed-out controls and a meter that clips. The app was checked with a recording of known signals: the list of themes, the radio's settings, and the player. The colours in the screenshot are exactly those of the palette. The session keeps the theme. The first row of the theme list is at y = 692, as `theme_row()` has it now.
-- [ ] **2. The waterfall palettes Crimson and hax0r.**
+- [x] **2. The waterfall palettes Crimson and hax0r.**
   - Two entries in `WaterfallPalette.cpp`, after Navy.
   - `change_display()` in `tests/long_run`.
 
@@ -26,6 +26,8 @@ Design: the canvas page "hax0r theme · proposal" and [hax0r-architecture.md](ha
   - in `DisplayPopoverTest`, the longer list and a click on Crimson.
 
   Then, with `gui-test`: both palettes with the signals of `tests/signals/band.py`, against the plates HaxMain, HaxCrimson and HaxPopDisplay.
+
+  *Done:* all tests pass and the build has no warnings. In the app, the list has the order of the design, and both palettes show the noise, the stations and the keyed CW signal clearly. The palette stays when the theme changes, and the session keeps it by name.
 - [ ] **3. The warning colour in the documents.** What a warning looks like depends on the theme now, so architecture.md, interfaces.md, the `gui-test` skill and the comments say "the warning colour" instead of "amber". No code changes.
 
   *Tests:* the build has no warnings, and all tests pass.
@@ -36,6 +38,7 @@ Design: the canvas page "hax0r theme · proposal" and [hax0r-architecture.md](ha
 ## Deviations from the plan
 | Step | The plan said | Done instead | Why |
 |---|---|---|---|
+| 2 | Only `change_display()` changes in `tests/long_run` | `LIST_ROW` is 18 instead of 16, too | The rows of the lists are 18 px apart in the app, so a click on the sixth palette hit the fifth. Other long lists were off as well |
 
 ## Checks for the user
 - [ ] How the theme looks on your own display, in the light in which you use it: whether the tint of the background is as faint as you want it.

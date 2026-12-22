@@ -548,7 +548,7 @@ class User:
 		elif what == "line rate":
 			self._ui.click(self._random.choice((1234, 1268, 1304, 1343)), 170)
 		elif what == "palette":
-			self._ui.pick_row(1316, 253, self._random.randint(0, 3))
+			self._ui.pick_row(1316, 253, self._random.randint(0, 5))
 		elif what == "speed":
 			self._ui.click(self._random.choice((1234, 1272, 1314, 1357)), 282)
 		else:

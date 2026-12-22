@@ -3,6 +3,7 @@
 #include "support/ImGuiTester.hpp"
 #include "support/Test.hpp"
 #include "ui/DisplayPopover.hpp"
+#include "ui/WaterfallPalette.hpp"
 
 #include <string>
 #include <vector>
@@ -76,8 +77,8 @@ TEST(DisplayPopoverSetsTheSpectrumAndTheWaterfall)
 	tester.gui.Click(tester.Keys(kLineRateRow).back());
 	CHECK_EQUAL(tester.settings.spectrum.transform.lineRate, 100);
 
-	tester.Pick(kPaletteRow, 2, 4);
-	CHECK_EQUAL(tester.settings.palette, 2);
+	tester.Pick(kPaletteRow, 2, 6);
+	CHECK_EQUAL(ui::WaterfallPalettes()[static_cast<size_t>(tester.settings.palette)].name, std::string("Crimson"));
 	tester.gui.Click(tester.Keys(kSpeedRow).back());
 	CHECK_EQUAL(tester.settings.spectrum.linesPerRow, 8);
 	// 500 rows of 8 lines each, 100 lines a second

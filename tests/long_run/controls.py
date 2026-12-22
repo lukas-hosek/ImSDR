@@ -77,7 +77,7 @@ SCRUB_BAR = (522, 1254)
 # 3.3 V on the antenna port, which nothing in this run may ever switch on
 BIAS_TEE = (162, 160, 236, 192)
 
-LIST_ROW = 16 # in the lists that drop down from a field
+LIST_ROW = 18 # in the lists that drop down from a field
 FIRST_LIST_ROW = 25 # below the middle of the field
 
 
