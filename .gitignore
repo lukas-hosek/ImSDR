@@ -2,6 +2,9 @@
 build/
 /compile_commands.json
 
+# Baseband recordings, too large for git
+/test-recordings/
+
 # IDE
 .claude/settings.local.json
 .copilot/
