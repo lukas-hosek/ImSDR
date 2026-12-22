@@ -42,7 +42,8 @@ def main(title, width, height):
 	window = create_window(connection, title, width, height)
 	window.map()
 	connection.flush()
-	server = subprocess.Popen(["Xephyr", "-displayfd", "1", "-parent", str(window.id), "-no-host-grab"])
+	# Without -noreset, it would enable its input devices again whenever its last client disconnects
+	server = subprocess.Popen(["Xephyr", "-displayfd", "1", "-parent", str(window.id), "-no-host-grab", "-noreset"])
 	print(server.pid, flush=True)
 	is_new = True
 	while server.poll() is None:
