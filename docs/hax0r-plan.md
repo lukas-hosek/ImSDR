@@ -2,7 +2,7 @@
 
 Design: the canvas page "hax0r theme · proposal" and [hax0r-architecture.md](hax0r-architecture.md).
 
-**Progress:** 2 of 4 steps done, working on step 3.
+**Progress:** 3 of 4 steps done, working on step 4.
 
 ## Steps
 - [x] **1. The theme hax0r in imgui-bevel.**
@@ -28,9 +28,11 @@ Design: the canvas page "hax0r theme · proposal" and [hax0r-architecture.md](ha
   Then, with `gui-test`: both palettes with the signals of `tests/signals/band.py`, against the plates HaxMain, HaxCrimson and HaxPopDisplay.
 
   *Done:* all tests pass and the build has no warnings. In the app, the list has the order of the design, and both palettes show the noise, the stations and the keyed CW signal clearly. The palette stays when the theme changes, and the session keeps it by name.
-- [ ] **3. The warning colour in the documents.** What a warning looks like depends on the theme now, so architecture.md, interfaces.md, the `gui-test` skill and the comments say "the warning colour" instead of "amber". No code changes.
+- [x] **3. The warning colour in the documents.** What a warning looks like depends on the theme now, so architecture.md, interfaces.md, the `gui-test` skill and the comments say "the warning colour" instead of "amber". No code changes.
 
   *Tests:* the build has no warnings, and all tests pass.
+
+  *Done:* both. `docs/features.md` still says "amber" once, for the wrap-up.
 - [ ] **4. Review** of the whole branch by the `reviewer` agent.
 
 `docs/features.md` follows in the wrap-up.

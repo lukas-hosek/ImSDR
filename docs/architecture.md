@@ -251,8 +251,8 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 |---|---|
 | SDR unplugged | Receiving stops and Play greys out. After replugging, Play works again but receiving doesn't restart by itself |
 | No device at startup | The source picker starts on the baseband player |
-| Dropped samples | Status bar readouts turn amber, see "Status bar" |
-| Disk full | Recording stops and REC is released. The key stays amber until it is pressed again, and the header says so |
+| Dropped samples | The status bar's readouts turn to the warning colour, see "Status bar" |
+| Disk full | Recording stops and REC is released. The key keeps the warning colour until it is pressed again, and the header says so |
 | File fails to open | The player shows the reason in place of the file name |
 | SigMF file with more than one centre frequency | The player uses the first one for the whole file. Our own recordings have one, unless the SDR was retuned right before REC |
 
@@ -261,8 +261,8 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 - **Buffer**: the fullest queue or disk buffer, not counting the spectrum.
 - **Dropped**: how many times the HackRF, a demodulator or the recorder lost samples. It counts gaps, not samples, because the HackRF's firmware reports only how many gaps there were and the longest one. This needs USB API 1.06 or newer. Of the Airspy only those are known that libairspy's queue had no room for. Blocks skipped by the spectrum don't count.
 - A gap counts only where it happened. Samples lost in the raw queue in front of the front-end are missing for every radio, but count once, for the SDR.
-- Once a gap was counted, both readouts are amber until the source starts again.
-- While either is hovered, a tooltip breaks both down per module (plate P on the canvas): how full its queue is, and its gaps as "1 gap, 210 ms" or "2 gaps, longest 1.6 ms", the only length that the HackRF tells. A row's percentage and meter are amber while its queue is full, its gaps once it has any. The SDR's row shows the raw queue in front of the front-end, with the gaps of the hardware counted in. Below a rule, in muted text, the spectrum's queue and how many blocks it skipped.
+- Once a gap was counted, both readouts are in the warning colour until the source starts again. That is the theme's `warn`, such as amber in Navy and orange in hax0r.
+- While either is hovered, a tooltip breaks both down per module (plate P on the canvas): how full its queue is, and its gaps as "1 gap, 210 ms" or "2 gaps, longest 1.6 ms", the only length that the HackRF tells. A row's percentage and meter have the warning colour while its queue is full, its gaps once it has any. The SDR's row shows the raw queue in front of the front-end, with the gaps of the hardware counted in. Below a rule, in muted text, the spectrum's queue and how many blocks it skipped.
 - Each thread keeps its own atomic counters and the UI only reads them.
 - **CPU**: what all threads of ImSDR together need, in percent of one core, as in `top`. So it can be over 100 %.
 - The text at the left end describes the source's hardware or file. If the source can't start or has stopped by itself, the reason takes its place.

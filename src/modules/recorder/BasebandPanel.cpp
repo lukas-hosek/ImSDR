@@ -15,7 +15,7 @@ namespace modules
 {
 
 constexpr double kDiskCheckInterval = 2; // seconds
-constexpr double kShortTimeLeft = 5 * 60; // seconds: then the disk is shown in amber
+constexpr double kShortTimeLeft = 5 * 60; // seconds: then the disk is shown in the warning colour
 constexpr const char* kBasebandNameFields = "{date}, {time}, {freq}, {rate} and {format}";
 
 // "8 MS/s", "250 kS/s"

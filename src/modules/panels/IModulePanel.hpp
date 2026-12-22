@@ -16,8 +16,8 @@ public:
 	virtual ~IModulePanel() = default;
 
 	virtual std::string Title() const = 0; // "RADIO 1"
-	// Both stand in the header, unless they are empty. The warning is amber, "span too narrow". The summary is in
-	// italics, only while the window is folded and has neither a warning nor a recording to show.
+	// Both stand in the header, unless they are empty. The warning, "span too narrow", is in the warning colour. The
+	// summary is in italics, only while the window is folded and has neither a warning nor a recording to show.
 	virtual std::string Warning() const { return {}; }
 	virtual std::string Summary() const { return {}; }
 	virtual bevel::IconPainter RailIcon() const = 0; // its key in the folded sidebar

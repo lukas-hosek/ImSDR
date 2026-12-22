@@ -67,7 +67,7 @@ uint32_t ModuleWindow::OnMask() const
 		KeyBit(_keys.settings, _settings.IsOpen());
 }
 
-// REC stays amber after a failure, until the next press
+// REC keeps the warning colour after a failure, until the next press
 uint32_t ModuleWindow::WarningMask() const
 {
 	return KeyBit(_keys.record, _recording && _recording->state == modules::RecordingStatus::State::Failed);

@@ -351,7 +351,7 @@ public:
 
 ### Recording
 
-The REC key in a module's header, the red dot in the collapsed sidebar and the amber warning all use this.
+The REC key in a module's header, the red dot in the collapsed sidebar and the warning all use this.
 
 ```cpp
 namespace modules
@@ -406,7 +406,7 @@ When a recording ends by itself, because the source stopped or the disk is full,
 |---|---|---|
 | REC pressed while the source is stopped | `Armed`: starts with the first sample after Play | Same |
 | Source stops, is unplugged or is switched | The file is finished and REC is released | Same |
-| Disk full or another error | `Failed`: the recording stops and REC is released, but stays amber until the next press | Same |
+| Disk full or another error | `Failed`: the recording stops and REC is released, but keeps the warning colour until the next press | Same |
 | Sample rate or decimation changes | The same file continues without the moment in between | Not possible, the SDR is locked |
 | SDR retuned | The file continues | Not possible, the SDR is locked |
 | Converter changed | The file continues | Not possible, the SDR is locked |
@@ -901,7 +901,7 @@ public:
 	virtual ~IModulePanel() = default;
 
 	virtual std::string Title() const = 0; // "RADIO 1"
-	virtual std::string Warning() const { return {}; } // in the header, in amber: "span too narrow"
+	virtual std::string Warning() const { return {}; } // in the header, in the warning colour: "span too narrow"
 	virtual std::string Summary() const { return {}; } // in the header while folded, if it has nothing else to show
 	virtual bevel::IconPainter RailIcon() const = 0; // its key in the folded sidebar: an antenna, a wave
 	virtual void DrawBody() = 0;
@@ -937,8 +937,8 @@ public:
 
 The sidebar draws what all modules share: header, REC key, cog, close key, popover frame and the key in the folded sidebar, with a demodulator's number on it. This is in `ui::ModuleWindow`, around a `bevel::DockWindow`; with the sidebar folded, the same window flies out as a popover, as wide as in the sidebar and with the same header, but without the chevron and the close key, which would look like one that closes the popover. A module whose `AsRecordable()` isn't null gets REC, left of the cog, and the window shows its recording as plate R does: the icon tells the state, and the key in the folded sidebar gets a red dot while it records. The header shows one text beside the title, the first of these that there is:
 
-1. the error of a failed recording, in amber, until the next press of REC
-2. the panel's `Warning()`, in amber
+1. the error of a failed recording, in the warning colour, until the next press of REC
+2. the panel's `Warning()`, in the warning colour
 3. "armed", or the time and the size, "03:41 · 4.4 GB", in the accent colour, also while the end of the file is being written
 4. the panel's `Summary()`, in muted italics, only while the window is folded. The HackRF and the player have one. A module that records needs none, as its header is for the recording
 

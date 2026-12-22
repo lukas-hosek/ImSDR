@@ -84,7 +84,7 @@ void StatusBar::Render(ImVec2 position, float width, const engine::Receiver& rec
 	ImVec2 cursor(bar.Min.x + std::round(kPadding * bevel::DpiScale()), CentredTop(bar, ImGui::GetFontSize()));
 	AppendText(cursor, bevel::GetStyle().colors.mutedText, description);
 	AppendReadout(cursor, bar, "Rate", sampleRate > 0 ? std::format("{:.3f} MS/s", sampleRate / 1e6) : "–");
-	// Both stay amber for the rest of the run, as the tooltip tells where it happened
+	// Both keep the warning colour for the rest of the run, as the tooltip tells where it happened
 	const uint32_t droppedCount = receiver.DroppedCount();
 	const bool hasLost = droppedCount > 0;
 	const ImRect buffer =

@@ -40,7 +40,7 @@ struct BandOverlayColors
 	static BandOverlayColors Of(bool isSelected)
 	{
 		const bevel::Palette& colors = bevel::GetStyle().colors;
-		// The lightest blue would vanish in a light theme
+		// The lightest accent would vanish in a light theme
 		const ImU32 muted = bevel::GetStyle().isLight ? colors.accent : colors.accentTextHover;
 		if (isSelected)
 		{
