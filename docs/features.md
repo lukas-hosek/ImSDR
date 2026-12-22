@@ -155,14 +155,11 @@ The tuner's filter always lets through the upper end of the span, and decimation
 | 6 MS/s | 5.8 → 4.1 | 4.0 → 2.5 | 3.5 → 2.1 | 3.4 → 2.1 |
 
 - **Why 0.9 MHz:** a second filter weakens the uppermost 0.4 MHz, which is also why the real samples can't simply be decimated before they become IQ. More distance also keeps away the stations just above the span, which the tuner's mixer folds in. With 1 MHz, 12 MS/s with 4× and 6 MS/s with 2× would need a filter between 4.1 and 5.8 MHz, and the tuner has none.
-- **2.5 MS/s stays as it is:** it already has the tuner's narrowest filter with decimation.
+- **2.5 MS/s gains nothing:** it already has the tuner's narrowest filter with decimation.
+- **The range begins at 26.7 MHz** instead of 24, at every rate and decimation. The tuner's oscillator doesn't go low enough for less, and at 2.5 MS/s it already doesn't reach the lowest frequencies of the dial.
 - **The Airspy's own lines:** from 4× on, the strongest ones, at the centre and 1 or 2 MHz beside it, would no longer be in what is kept.
 
-An idea, not decided. First comes a measurement with a prototype, at several distances from the edge:
-
-- How well the tuner rejects what lies just above the span. If it does so poorly, this only swaps one kind of image for another.
-- Whether strong stations leave harmonics and difference products in what is kept. Now they fall outside from 4× on. With the Airspy tuned lower, the signal reaches the converter at a lower frequency, and they fall outside only if no more than 0.9 MHz is kept.
-- What happens near 24 MHz, where the Airspy would be tuned below its range.
+Designed in [airspy-decimation-architecture.md](airspy-decimation-architecture.md), with the measurements of a prototype, and planned in [airspy-decimation-plan.md](airspy-decimation-plan.md). With a strong station just above what is kept, the noise floor was 9 dB lower at the same gain. With the strong stations inside it, it was only 1 to 3 dB.
 
 ### Decoders for weather satellites
 
