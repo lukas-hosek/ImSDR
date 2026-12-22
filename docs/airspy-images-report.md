@@ -118,7 +118,7 @@ The levels outside are those of 88.2 MHz, measured only where its image falls in
 
 ### Other ways
 
-- **12 MS/s:** the firmware has this rate, but doesn't list it. In 10 s there was no sign of lost samples, but a finer check on the next day found bursts of garbage, 6 in 19 s, and fewer at 10 and 6 MS/s. They came with the USB port, or the cable in it: the Airspy was on bus 1, port 9 then. On bus 3, port 10, where it also was in the night, there were none in 90 s at 10 MS/s and 37 s at 12, also after many changes of the rate. libairspy reports nothing of them. Without USB packing, 7 % of the samples are lost at this rate. It moves the worst folding out of a span of 10 MHz without giving up any of it. Signals from far outside fold in as strongly as before. It needs a resampler, or a span of 12 MHz with a bad edge of its own.
+- **12 MS/s:** the firmware has this rate, but doesn't list it. In 10 s there was no sign of lost samples, but a finer check on the next day found bursts of garbage, 6 in 19 s, and fewer at 10 and 6 MS/s. They probably came from interference: the Airspy was on another USB port then (bus 1, port 9), with the cable close to the computer. On bus 3, port 10, there were none in 102 s at 10 MS/s and 67 s at 12, also after many changes of the rate. libairspy reports nothing of them. Without USB packing, 7 % of the samples are lost at this rate. It moves the worst folding out of a span of 10 MHz without giving up any of it. Signals from far outside fold in as strongly as before. It needs a resampler, or a span of 12 MHz with a bad edge of its own.
 - **The tuner's own image** around its LO isn't a problem: below −85 dBFS. The firmware never calibrates it, but there is nothing to gain here.
 
 ## How to tell them apart
