@@ -64,9 +64,10 @@ def halfband(passband, stopband_db=DESIGN_STOPBAND_DB):
 
 
 def real_to_iq(samples):
-	"""ci16 at half the rate, from real int16 samples. Half of the signal is in its mirror image, hence the factor 2"""
+	"""ci16 at half the rate, from real int16 samples. A carrier has half its amplitude: the rest is in its mirror
+	image, which is filtered out"""
 	shifted = samples * np.array([1, 1j, -1, -1j])[np.arange(len(samples)) % 4]
-	filtered = 2 * np.convolve(shifted, halfband(0.95 / 4))[:len(samples):2]
+	filtered = np.convolve(shifted, halfband(0.95 / 4))[:len(samples):2]
 	return to_ci16(filtered.astype(np.complex64), 1)
 
 

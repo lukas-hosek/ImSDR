@@ -24,8 +24,9 @@ public:
 
 	explicit RealToIqConverter(int maxInputSamples);
 
-	// output gets as many numbers as input: I and Q of half as many samples. A carrier at the full scale of the input
-	// has the amplitude of the full scale there, and what doesn't fit gets the highest or lowest value.
+	// output gets as many numbers as input: I and Q of half as many samples. A carrier has half the amplitude there
+	// that it has in the input. This leaves room for clipped signals, whose I goes far beyond the input's peaks:
+	// limiting it makes mirror images.
 	void Process(std::span<const int16_t> input, int16_t* output);
 	// Instead of Process() if nobody needs the result: what comes next is right all the same
 	void Skip(std::span<const int16_t> input);
@@ -35,7 +36,7 @@ private:
 	void Split(std::span<const int16_t> input);
 	void DropUsed(size_t count);
 
-	// Those of a half-band filter at the distance 1, 3, 5, ... from the middle one, times two
+	// Those of a half-band filter at the distance 1, 3, 5, ... from the middle one, relative to it
 	std::vector<float> _coefficients;
 	// The even and the odd samples, after they were shifted by a quarter of their rate. This makes the even ones real
 	// and the odd ones imaginary. The first parts are left over from the call before.

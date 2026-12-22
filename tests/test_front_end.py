@@ -182,9 +182,23 @@ def test_real_carrier_becomes_upright_and_has_no_image(run_dsp, place):
 	iq = to_complex(run_dsp("real_to_iq", samples, np.int16, block=4096, skipped=-1))[1000:1000 + count]
 	spectrum = np.fft.fft(iq) / count
 	carrier = round(place * count) % count
-	assert db(spectrum[carrier]) == pytest.approx(0, abs=0.01)
+	assert db(spectrum[carrier]) == pytest.approx(-6.02, abs=0.01)
 	spectrum[carrier] = 0
 	assert db(spectrum).max() < -78
+
+
+def test_clipped_real_signal_is_not_limited_again(run_dsp):
+	"""In the Airspy R2, strong signals clip at 0.66 of the converter's full scale. That makes them flat, and I goes
+	far beyond their peaks. Limiting it would make mirror images, because Q stays as it is"""
+	time = np.arange(48_000)
+	phases = np.random.default_rng(1).uniform(0, 2 * np.pi, 6)
+	stations = zip([0.41, 0.31, 0.29, 0.17, 0.14, 0.04], phases)
+	signal = sum(np.cos(2 * np.pi * frequency * time + phase) for frequency, phase in stations)
+	samples = np.rint(np.clip(signal, -0.66, 0.66) * 32768).astype(np.int16)
+	iq = to_complex(run_dsp("real_to_iq", samples, np.int16, block=4000, skipped=-1))
+	assert np.abs(iq.imag).max() == pytest.approx(0.33, abs=0.001)
+	# With the amplitude of the input, I would need twice as much
+	assert 0.5 < np.abs(iq.real).max() < 0.9
 
 
 @pytest.mark.parametrize("block", [131_072, 1000, 7])

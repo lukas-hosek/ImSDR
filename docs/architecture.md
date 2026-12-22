@@ -48,7 +48,7 @@ Some receivers have only one analog-to-digital converter. It samples the tuner's
 - Multiplying by 1, i, −1, −i, ... shifts the spectrum by a quarter of the rate. This puts the centre at 0 Hz, and the signal comes out upright.
 - A half-band filter then removes the other half of the spectrum, which is the mirror image, and every second sample is left out. After the shift every sample is either real or imaginary. So Q is only delayed, and I needs all of the filter's arithmetic.
 - The conversion leaves no images in the inner 95% of the span: they are 78 dB down or more. Towards the edges the filter ends, and there they appear. What the converter itself has folded into the span before, no filter can remove.
-- A carrier at the full scale of the converter has the amplitude 1.0. I and Q of other signals can go beyond the range, where they are limited.
+- A carrier at the full scale of the converter has the amplitude 0.5, so it reads 6 dB lower than one from a converter for IQ. This leaves room for a signal that clips: the filter makes peaks from it that are higher than the converter's range, and limiting I there, but not Q, would give every strong station a mirror image.
 
 I and Q come from the same converter, so there is no imbalance between them, and no DC spike at the centre.
 
