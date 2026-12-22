@@ -120,7 +120,7 @@ void HackRfPanel::DrawSettings()
 	// The HackRF changes to an external clock by itself
 	bevel::Form::TextRow("Clock", _source.Report().hasExternalClock ? "CLKIN" : "Internal", kSettingsControlColumn);
 	_deviceRows.RenderPpm(settings.ppm, kHackRfMaxPpm, IsLocked());
-	if (_deviceRows.RenderFooter(_source.Report().firmware.View(), IsLocked()))
+	if (_deviceRows.RenderFooter(FirmwareText(_source.Report().firmware.View()), IsLocked()))
 		settings = {};
 	if (settings != _source.Settings())
 		_source.SetSettings(settings);

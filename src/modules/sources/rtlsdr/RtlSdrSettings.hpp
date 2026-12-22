@@ -30,6 +30,8 @@ constexpr double kRtlSdrMaxPpm = 100;
 // Below, the tuner receives other frequencies than those it is asked for. The antenna is then connected straight to the
 // converter, except in devices with an upconverter.
 constexpr double kRtlSdrLowestTunerFrequency = 26.5e6;
+// Half of the rate at which the converter samples: without the tuner, everything is mirrored there
+constexpr double kRtlSdrFoldingFrequency = 14.4e6;
 
 // Whole fractions of the chip's clock of 28.8 MHz
 constexpr std::array<double, 8> kRtlSdrSampleRates = {0.96e6, 1.2e6, 1.44e6, 1.6e6, 1.92e6, 2.4e6, 2.88e6, 3.2e6};

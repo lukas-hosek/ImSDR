@@ -16,7 +16,7 @@ WINDOW_SIZE = (1440, 900)
 
 PLAY = (22, 21)
 SOURCE_LIST = (158, 21)
-SOURCE_ROWS = {"hackrf": 46, "player": 78} # the Airspy between them isn't used
+SOURCE_ROWS = {"hackrf": 46, "player": 94} # the Airspy and the RTL-SDR between them aren't used
 CONVERTER = (535, 21)
 OFFSET_LOCK = (834, 21) # behind the second dial, while a radio with a number of one digit is selected
 LOCKED_DIAL_SHIFT = 15 # by the padlock on the SDR's dial, which moves everything behind it

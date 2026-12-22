@@ -45,7 +45,7 @@ public:
 	SourceStatus GetStatus() const override { return _status; }
 	FrequencyRange GetTunableRange() const override;
 	void Tune(double tunerHz, const dsp::Converter& converter) override;
-	double CenterFrequency() const override { return _request.converter.ToRf(_request.tunerFrequency); }
+	double CenterFrequency() const override { return ToRf(_request.tunerFrequency); }
 	double SampleRate() const override { return Settings().sampleRate / Settings().decimation; }
 	dsp::StreamInfo RecordStreamInfo() const override;
 	void SetLock(std::string_view holder) override { _lockHolder = holder; }
@@ -58,6 +58,7 @@ protected:
 	SdrSource(typename Types::Control& control, std::string serialNumber);
 
 	double TunerFrequency() const { return _request.tunerFrequency; }
+	double ToRf(double tunerHz) const { return _request.converter.ToRf(tunerHz); }
 	SourcePipeline& Pipeline() { return _pipeline; }
 	typename Types::Session& Session() { return *_session; }
 	const typename Types::Session& Session() const { return *_session; }

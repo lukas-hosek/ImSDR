@@ -13,7 +13,8 @@ namespace modules
 class CorrectionKeys final
 {
 public:
-	CorrectionKeys();
+	// Without the IQ balancer for a device that makes no mirror images
+	explicit CorrectionKeys(bool hasIqBalancer = true);
 
 	// With a reason why the samples can't be balanced, that key is greyed out and tells it
 	void Render(IqCorrections& corrections, const char* balancerObstacle = nullptr);

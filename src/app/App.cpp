@@ -9,6 +9,7 @@
 #include "modules/sources/airspy/AirspyPanel.hpp"
 #include "modules/sources/hackrf/HackRfPanel.hpp"
 #include "modules/sources/player/PlayerPanel.hpp"
+#include "modules/sources/rtlsdr/RtlSdrPanel.hpp"
 #include "platform/Folders.hpp"
 
 #include <SDL3/SDL_events.h>
@@ -36,6 +37,7 @@ static ModuleKinds RegisterModules()
 	ModuleKinds modules;
 	RegisterHackRf(modules.registry, modules.panels);
 	RegisterAirspy(modules.registry, modules.panels);
+	RegisterRtlSdr(modules.registry, modules.panels);
 	RegisterPlayer(modules.registry, modules.panels);
 	RegisterRadio(modules.registry, modules.panels);
 	RegisterBasebandRecorder(modules.panels);

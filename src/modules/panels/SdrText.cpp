@@ -27,4 +27,9 @@ std::string ShortSerialText(const std::string& serialNumber)
 	return "…" + serialNumber.substr(serialNumber.size() - kShownSerialLength);
 }
 
+std::string FirmwareText(std::string_view version)
+{
+	return version.empty() ? std::string() : std::format("fw {}", version);
+}
+
 } // namespace modules

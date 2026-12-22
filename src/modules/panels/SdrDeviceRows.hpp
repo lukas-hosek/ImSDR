@@ -5,7 +5,6 @@
 #include <imgui_bevel/NumberField.hpp>
 #include <imgui_bevel/PushButton.hpp>
 #include <string>
-#include <string_view>
 
 namespace modules
 {
@@ -19,9 +18,9 @@ public:
 
 	static void RenderSerial(const std::string& serialNumber);
 	void RenderPpm(double& ppm, double highest, bool isLocked);
-	// Below a rule: the firmware's version, empty while it isn't known, and the Reset button. Returns true when all
-	// settings have to go back to their defaults.
-	bool RenderFooter(std::string_view firmware, bool isLocked);
+	// Below a rule: a note about the hardware, such as its firmware's version, and the Reset button. Returns true when
+	// all settings have to go back to their defaults.
+	bool RenderFooter(const std::string& note, bool isLocked);
 
 private:
 	const std::string _deviceName;

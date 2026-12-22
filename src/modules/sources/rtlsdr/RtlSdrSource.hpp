@@ -6,6 +6,7 @@
 #include "modules/sources/sdr/SdrProvider.hpp"
 #include "modules/sources/sdr/SdrSource.hpp"
 
+#include <optional>
 #include <string>
 
 namespace modules
@@ -20,6 +21,8 @@ public:
 
 	// On HF: the tuner isn't used, so its gain and its filter do nothing
 	bool IsDirectSampling() const { return IsDirectSamplingAt(TunerFrequency()); }
+	// The part of HF that shows up mirrored where the source receives now, as strong as at its own place
+	std::optional<FrequencyRange> MirroredRange() const;
 
 	SourceStatus GetStatus() const override;
 

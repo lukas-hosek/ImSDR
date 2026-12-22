@@ -1,6 +1,6 @@
 # ImSDR
 
-A software-defined radio receiver for Linux, in C++23 with Dear ImGui, Vulkan and SDL3. The binary is `imsdr`. It receives with the HackRF One and the Airspy R2, or plays SigMF recordings.
+A software-defined radio receiver for Linux, in C++23 with Dear ImGui, Vulkan and SDL3. The binary is `imsdr`. It receives with the HackRF One, the Airspy R2 and the RTL-SDR, or plays SigMF recordings.
 
 ## Documents
 - `docs/features.md`: what is implemented, with screenshots in `docs/features/`, what is planned, and the checks by hand that are still open. Update it in the same change as the code: a finished feature moves to Implemented

@@ -4,6 +4,7 @@
 
 #include "modules/sources/sdr/SdrSource.inl"
 
+#include <algorithm>
 #include <format>
 
 namespace modules
@@ -23,6 +24,15 @@ SourceStatus RtlSdrSource::GetStatus() const
 	status.hardwareGaps = Session().LossCount();
 	status.longestHardwareGap = Session().LongestLoss();
 	return status;
+}
+
+std::optional<FrequencyRange> RtlSdrSource::MirroredRange() const
+{
+	if (!IsDirectSampling() || TunerFrequency() <= kRtlSdrFoldingFrequency)
+		return std::nullopt;
+	const double end = ToRf(kRtlSdrFoldingFrequency);
+	const double otherEnd = ToRf(2 * kRtlSdrFoldingFrequency - kRtlSdrLowestTunerFrequency);
+	return FrequencyRange{std::min(end, otherEnd), std::max(end, otherEnd)};
 }
 
 void RtlSdrSource::KeepLocked(RtlSdrSettings& next, const RtlSdrSettings& last) const

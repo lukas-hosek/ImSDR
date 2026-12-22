@@ -17,7 +17,15 @@ enum CorrectionKey
 	kIqBalancerKey
 };
 
-CorrectionKeys::CorrectionKeys() : _keys("corrections", {{"DC block"}, {"IQ balancer"}})
+static std::vector<bevel::KeySpec> MakeCorrectionKeys(bool hasIqBalancer)
+{
+	std::vector<bevel::KeySpec> keys = {{"DC block"}};
+	if (hasIqBalancer)
+		keys.push_back({"IQ balancer"});
+	return keys;
+}
+
+CorrectionKeys::CorrectionKeys(bool hasIqBalancer) : _keys("corrections", MakeCorrectionKeys(hasIqBalancer))
 {
 }
 

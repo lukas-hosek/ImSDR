@@ -2,7 +2,7 @@
 
 Design: the canvas page "RTL-SDR · proposal" and [rtlsdr-architecture.md](rtlsdr-architecture.md). The measurements: [rtl-sdr-investigation.md](rtl-sdr-investigation.md).
 
-**Progress:** 4 of 6 steps done, working on step 5.
+**Progress:** 5 of 6 steps done, working on step 6.
 
 ## Steps
 - [x] **1. The settings and the loss meter,** which need no device.
@@ -66,7 +66,7 @@ Design: the canvas page "RTL-SDR · proposal" and [rtlsdr-architecture.md](rtlsd
   Then, with the real stick and the tool: crossing 20 times without an error, and nothing lost on HF at 2.4 and 3.2 MS/s. A strong FM station has the same level before and after a visit to HF.
 
   *Done:* all tests pass, without warnings, and those of the RTL-SDR with both sanitizers too. With the real stick, 20 crossings gave 20 new runs, no error and no loss. It took 0.27 s down and 0.74 s up until samples came, a little longer than planned, as the start of a run is in it. 95.7 MHz had −20.0 dBFS each time, to within 0.1 dB. Stations on 909 and 1188 kHz were at their places. 20 s at 1.2 MHz lost nothing at 2.4 and 3.2 MS/s. On HF, tuning takes 27 ms and the new frequency arrives after 8, so it has a factor of its own (0.3). None of 240 changes there was marked more than one block off.
-- [ ] **5. The window, the popover and the app.**
+- [x] **5. The window, the popover and the app.**
   - `RtlSdrPanel` in `imsdr_rtlsdr_panel`: the rows and lines of plates RT1 and RT2. `CorrectionKeys` can leave out the IQ balancer, and `SdrDeviceRows` gets the whole text of its last row.
   - `RegisterRtlSdr` in `App.cpp`, after the Airspy.
   - README: the sources, and the hint about `plugdev`. The `gui-test` skill: the source picker and the window. `tests/long_run/controls.py`: the player is one row lower.
@@ -79,6 +79,12 @@ Design: the canvas page "RTL-SDR · proposal" and [rtlsdr-architecture.md](rtlsd
   - the panels of the HackRF, the Airspy and the player look as before.
 
   Then, with `gui-test`: the app against plates RT1 to RT3. With the real stick: a stereo station with RDS on 95.7 MHz, tuning over 26.5 MHz and back, a baseband recording of the full span that is played afterwards, and the settings after a restart of the app.
+
+  *Done:* 11 new tests; all others pass unchanged, also those of the other panels. In the app at 1440 × 900, the window, the popover, the source picker, the folded text, the locked state, both HF lines and the narrowest sidebar look like the plates, apart from the row below in the table. With the real stick:
+  - 95.7 MHz came in with its station name and song from RDS. Tuning to 1.2 and 20 MHz and back left a gap in the waterfall, and the stations were in place again.
+  - 23 s of the full span were recorded while the window was locked, as cu8, and played afterwards with every station in its place.
+  - After a restart, gain, rate, filter and DC block were as before, and the Bias-T was off.
+  - Dropped stayed at 0 throughout.
 - [ ] **6. Review** of the whole branch by the `reviewer` agent. After its fixes, all tests once more, also with both sanitizers, and each rate with the real stick.
 
 `docs/features.md` and its screenshot follow in the wrap-up. The investigation stays, for the V4 and other sticks.
@@ -92,6 +98,7 @@ In all steps, the Bias-T of the real stick stays off, and nothing is written to 
 | 2 | Every run sets everything, as with the other SDRs | Only the first run after opening. The next ones set what has changed | Setting everything takes about 0.4 s, so changing the decimation would interrupt the picture for that long |
 | 2 | Test that nothing counts after the run was told to end | Only `RtlSdrDevice` drops those transfers, so no test with the fake covers it | The session never learns of them |
 | 3 | `SdrSession` asks the kind of device for the time | The device's session tells it, with `ExpectTuning()`, right before it tunes | Only it knows when the harmless call is over |
+| 5 | The Gain row of plate RT1 is 24 px high | 22 px, like every other row | 24 is the height of the Airspy's rows with an Auto key, copied by mistake. The plate gets corrected in the wrap-up |
 
 ## Checks for the user
 - [ ] The Bias-T, with something on the antenna port that needs it. It has to be off again after Stop and after quitting.

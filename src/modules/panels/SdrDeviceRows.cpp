@@ -26,11 +26,10 @@ void SdrDeviceRows::RenderPpm(double& ppm, double highest, bool isLocked)
 	_ppmField.Render(ppm, -highest, highest);
 }
 
-bool SdrDeviceRows::RenderFooter(std::string_view firmware, bool isLocked)
+bool SdrDeviceRows::RenderFooter(const std::string& note, bool isLocked)
 {
 	bevel::Form::Rule(kSettingsRuleMargin);
-	const std::string version = firmware.empty() ? std::string() : std::format("fw {}", firmware);
-	const bool isReset = bevel::Form::ButtonRow(version.c_str(), _resetButton, isLocked);
+	const bool isReset = bevel::Form::ButtonRow(note.c_str(), _resetButton, isLocked);
 	if (ImGui::IsItemHovered())
 		bevel::Tooltip(std::format("All settings of this {} back to their defaults", _deviceName).c_str());
 	return isReset;

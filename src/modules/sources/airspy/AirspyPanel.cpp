@@ -163,7 +163,7 @@ void AirspyPanel::DrawSettings()
 	bevel::Form::Section("DEVICE");
 	SdrDeviceRows::RenderSerial(_source.SerialNumber());
 	_deviceRows.RenderPpm(settings.ppm, kAirspyMaxPpm, IsLocked());
-	if (_deviceRows.RenderFooter(_source.Report().firmware.View(), IsLocked()))
+	if (_deviceRows.RenderFooter(FirmwareText(_source.Report().firmware.View()), IsLocked()))
 		settings = {};
 	if (settings != _source.Settings())
 		_source.SetSettings(settings);
