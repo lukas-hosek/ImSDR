@@ -214,9 +214,12 @@ TEST(ReceiverRecordsTheActiveSource)
 	FakeSource& second = tester.Active(receiver);
 	tester.Begin(receiver);
 	recorder.SetRecording(true);
-	tester.SendBlock(second);
-	CHECK(test::UpdateUntil(receiver, [&] { return recorder.GetRecordingStatus().state == State::Recording; }));
-	CHECK_EQUAL(tester.disk->openCount, 2);
+	// Connected once the recorder's thread has let go of the first source
+	CHECK(test::UpdateUntil(receiver, [&]
+	{
+		tester.SendBlock(second);
+		return tester.disk->openCount == 2 && recorder.GetRecordingStatus().state == State::Recording;
+	}));
 
 	// The receiver isn't closed before the file is finished
 	tester.disk->isHeld = true;

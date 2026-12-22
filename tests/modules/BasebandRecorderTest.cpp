@@ -607,9 +607,13 @@ TEST(BasebandRecorderNamesItsRecordings)
 	{
 		recorder.SetSettings({.recordingName = pattern});
 		recorder.SetRecording(true);
-		recorder.Update();
 		tester.source.BeginRecordRun();
-		tester.Send(2);
+		// Connected once the thread has let go of the last recording's input
+		CHECK(test::UpdateUntil(recorder, [&]
+		{
+			tester.Send(1);
+			return recorder.GetRecordingStatus().state == RecordingState::Recording;
+		}));
 		tester.source.EndRecordRun();
 		CHECK(UpdateRecorderUntilState(recorder, RecordingState::Off));
 		return std::string(recorder.GetRecordingStatus().fileName.View());
