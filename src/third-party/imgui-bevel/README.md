@@ -132,7 +132,7 @@ bevel::ApplyImGuiColors(bevel::GetStyle().colors);  // optional: plain ImGui wid
 
 `bevel::GetStyle()` holds the palette, whether it is a light theme's (`isLight`), the fonts and the corner radius. Every control reads it each frame, so a change shows on the next frame.
 
-A theme is a name, a `Palette` and `isLight`. The library registers its own five in a theme registry (`ThemeRegistry.hpp`); you add yours with the same call, and a `ThemePicker` lists them all. `isLight` also tells your own drawing, such as a chart, which background it is on.
+A theme is a name, a `Palette` and `isLight`. The library registers its own in a theme registry (`ThemeRegistry.hpp`); you add yours with the same call, and a `ThemePicker` lists them all. `isLight` also tells your own drawing, such as a chart, which background it is on.
 
 ```cpp
 #include <imgui_bevel/ThemePicker.hpp>

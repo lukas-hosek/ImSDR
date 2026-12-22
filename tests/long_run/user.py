@@ -651,9 +651,9 @@ class User:
 		self._ui.resize(*controls.WINDOW_SIZE)
 
 	def change_theme(self):
-		"""And back to the first one, as the pictures are read by their colours"""
+		"""A light one, the dark ones, and back to the first, as the pictures are read by their colours"""
 		self._did("change the theme")
-		for row in (2, 1, 0):
+		for row in (3, 2, 1, 0):
 			self._ui.click(*controls.THEME)
 			time.sleep(0.3)
 			self._ui.click(*controls.theme_row(row))

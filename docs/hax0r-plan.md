@@ -2,7 +2,7 @@
 
 Design: the canvas page "hax0r theme · proposal" and [hax0r-architecture.md](hax0r-architecture.md).
 
-**Progress:** 3 of 4 steps done, working on step 4.
+**Progress:** all 4 steps done.
 
 ## Steps
 - [x] **1. The theme hax0r in imgui-bevel.**
@@ -33,14 +33,19 @@ Design: the canvas page "hax0r theme · proposal" and [hax0r-architecture.md](ha
   *Tests:* the build has no warnings, and all tests pass.
 
   *Done:* both. `docs/features.md` still says "amber" once, for the wrap-up.
-- [ ] **4. Review** of the whole branch by the `reviewer` agent.
+- [x] **4. Review** of the whole branch by the `reviewer` agent.
+
+  *Done:* it found no bugs in the app or the library, and five small things.
+  - Fixed: the long run visited only dark themes, as the light ones moved down; imgui-bevel's README still counted five themes; a comment was longer than 120 columns; and the architecture file left out the contrast of a warning on a key.
+  - Fixed in part: the table below read as if the long run now reached every row of every list. It reaches the first nine.
+  - Left as it is: a list of more than nine rows scrolls, which `pick_row()` doesn't do, so the long run still never picks the wide filters of the HackRF. That is older than this branch and has nothing to do with the theme.
 
 `docs/features.md` follows in the wrap-up.
 
 ## Deviations from the plan
 | Step | The plan said | Done instead | Why |
 |---|---|---|---|
-| 2 | Only `change_display()` changes in `tests/long_run` | `LIST_ROW` is 18 instead of 16, too | The rows of the lists are 18 px apart in the app, so a click on the sixth palette hit the fifth. Other long lists were off as well |
+| 2 | Only `change_display()` changes in `tests/long_run` | `LIST_ROW` is 18 instead of 16, too | The rows of the lists are 18 px apart in the app, so a click on the sixth palette hit the fifth. In the list of bins, the clicks were off from the sixth row on |
 
 ## Checks for the user
 - [ ] How the theme looks on your own display, in the light in which you use it: whether the tint of the background is as faint as you want it.

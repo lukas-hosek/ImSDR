@@ -21,7 +21,8 @@ struct Theme
 
 // Adds a theme to the list a ThemePicker shows and returns its index. A theme named like one already registered
 // replaces it in place and keeps its index. Register at startup, before rendering: a registration may invalidate the
-// span Themes() returned. The library registers its own (Navy, Crimson, hax0r, Frost, Bone, Daylight) the same way, first.
+// span Themes() returned. The library registers its own (Navy, Crimson, hax0r, Frost, Bone, Daylight) the same way,
+// first.
 size_t RegisterTheme(Theme theme);
 
 // Every registered theme, in registration order

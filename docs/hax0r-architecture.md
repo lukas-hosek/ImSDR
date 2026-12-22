@@ -29,7 +29,7 @@ A sixth theme, dark with green accents, a waterfall palette that matches it, and
 The three translucent fields, `onInnerShadow`, `popoverShadow` and `listHoverTint`, keep Navy's values, as in Crimson.
 
 - **Neutrals:** each has the luma of its Navy counterpart, to within 1 of 255, so the bevels look as deep. Their tint is a green, weaker than Navy's blue everywhere: about half as strong in the keys and popovers, and four fifths in the background, which has little tint in Navy too.
-- **Contrast:** 5.8:1 at the lowest, for the label of an idle key, which is the same as in Navy.
+- **Contrast:** 5.8:1 at the lowest for labels, values and small print, on an idle key, which is the same as in Navy. A warning on a key, such as REC after a failed recording, has 5.2:1, and 4.5:1 while the mouse is on it. Navy's amber has 6.8:1 and 6.0:1.
 - **`warn` is orange**, not Navy's amber, which is too close to the greens. It colours what `warn` colours in every theme: warning texts, and a level meter that clips or runs full. Green-blind people can hardly tell it from the accent at the end of a meter. That is accepted, as the other themes don't have the problem.
 
 Nothing in ImSDR needs the new theme by name. The spectrum's trace, fill, grid and bands are mixed from the palette, the session stores the theme by name, and the picker makes its list as long as there are themes. The red of REC is the same in every theme.
@@ -53,7 +53,7 @@ The theme doesn't switch the palette: it is picked in Display.
 
 ## What else changes
 
-- **`tests/long_run`:** the theme list opens upwards, so a sixth theme moves its first row up by 31 px, to y = 692. `theme_row()` has to follow, or the run would end on Crimson instead of Navy, and it reads its pictures by their colours. `change_display()` picks one of six palettes. The rows of a list are 18 px apart, not 16 as `LIST_ROW` had it, or it would never reach the last palette.
+- **`tests/long_run`:** the theme list opens upwards, so a sixth theme moves its first row up by 31 px, to y = 692. `theme_row()` has to follow, or the run would end on Crimson instead of Navy, and it reads its pictures by their colours. `change_theme()` begins one row further down, so that it still visits a light theme. `change_display()` picks one of six palettes. The rows of a list are 18 px apart, not 16 as `LIST_ROW` had it, or it would never reach the last palette.
 - **The word "amber"** in architecture.md, interfaces.md, features.md, the `gui-test` skill and the comments becomes "the warning colour", as it is orange in hax0r.
 - **imgui-bevel's own texts:** the list of themes in its README, its CLAUDE.md and `ThemeRegistry.hpp`, and a screenshot of the demo, `docs/hax0r.png`, beside those of the other themes.
 - **docs/features.md:** the theme in the list under the status bar, and the two waterfall palettes.
