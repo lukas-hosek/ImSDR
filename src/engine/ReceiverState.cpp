@@ -57,6 +57,7 @@ struct SavedReceiver
 	double tunerFrequency = 100e6; // Hz, of the SDR
 	glz::raw_json converter;
 	std::vector<glz::raw_json> converterPresets; // the user's own
+	bool offsetLock = false;
 	std::vector<SavedDemodulator> demodulators;
 	SavedRecorder recorder;
 };
@@ -83,6 +84,7 @@ std::string Receiver::SaveState() const
 		.activeDevice = _sourceId.deviceId,
 		.tunerFrequency = _tunerFrequency,
 		.converter = {modules::SettingsToJson(_converter)},
+		.offsetLock = _hasOffsetLock,
 		.recorder = {
 			.sliceFrequency = _recorder.GetBand().center,
 			.isSelected = _selected == &_recorder,
@@ -144,6 +146,7 @@ std::vector<std::string> Receiver::LoadState(std::string_view json)
 		else
 			problems.push_back(std::format("A preset for a converter can't be read: {}", preset.error()));
 	}
+	_hasOffsetLock = saved->offsetLock;
 	_tunerFrequency = std::clamp(saved->tunerFrequency, 0.0, kHighestSavedFrequency);
 	if (IsSdr())
 		Tune(_tunerFrequency);

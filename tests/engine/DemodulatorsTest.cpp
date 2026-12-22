@@ -364,6 +364,163 @@ TEST(TheSliceStaysInsideTheSpan)
 	CHECK_EQUAL(recorder.GetBand().center, 151e6);
 }
 
+// The SDR at 100 MHz, a radio at 102.8 MHz, another one at 97.5 MHz and a slice of 1 MHz at 101 MHz
+struct OffsetLockTester : DemodulatorsTester
+{
+	OffsetLockTester()
+	{
+		receiver.Recorder().SetSettings({.capture = modules::BasebandCapture::Slice, .sliceWidth = 1'000'000});
+		receiver.MoveBand(radio, 102.8e6);
+		receiver.MoveBand(other, 97.5e6);
+		receiver.MoveBand(receiver.Recorder(), 101e6);
+		receiver.SetOffsetLock(true);
+	}
+
+	double Slice() const { return receiver.Recorder().GetBand().center; }
+	// Nothing is left for the span rule to correct either
+	void CheckFrequencies(double sdr, double expectedRadio, double expectedOther, double expectedSlice)
+	{
+		for (int frame = 0; frame < 2; ++frame)
+		{
+			CHECK_EQUAL(receiver.CenterFrequency(), sdr);
+			CHECK_EQUAL(radio.band.center, expectedRadio);
+			CHECK_EQUAL(other.band.center, expectedOther);
+			CHECK_EQUAL(Slice(), expectedSlice);
+			receiver.Update();
+		}
+	}
+
+	FakeDemodulator& radio = Add();
+	FakeDemodulator& other = Add();
+};
+
+TEST(OffsetLockMovesEverythingWithTheSdr)
+{
+	OffsetLockTester tester;
+	tester.CheckFrequencies(100e6, 102.8e6, 97.5e6, 101e6);
+	tester.receiver.TuneSdr(105e6);
+	tester.CheckFrequencies(105e6, 107.8e6, 102.5e6, 106e6);
+	tester.receiver.TuneSdr(95e6);
+	tester.CheckFrequencies(95e6, 97.8e6, 92.5e6, 96e6);
+
+	// Off again, they stay where they are until the edge of the span reaches them
+	tester.receiver.SetOffsetLock(false);
+	tester.receiver.TuneSdr(96e6);
+	tester.CheckFrequencies(96e6, 97.8e6, 92.5e6, 96e6);
+	tester.receiver.TuneSdr(97e6);
+	tester.receiver.Update();
+	tester.CheckFrequencies(97e6, 97.8e6, 93.1e6, 96e6);
+}
+
+TEST(OffsetLockLetsARadioTuneOnItsOwn)
+{
+	OffsetLockTester tester;
+	// Inside the span, with its dial or its tag. It keeps its new distance from then on.
+	tester.receiver.TuneBand(tester.radio, 101.3e6);
+	tester.CheckFrequencies(100e6, 101.3e6, 97.5e6, 101e6);
+	tester.receiver.MoveBand(tester.radio, 103e6);
+	tester.CheckFrequencies(100e6, 103e6, 97.5e6, 101e6);
+	tester.receiver.TuneSdr(102e6);
+	tester.CheckFrequencies(102e6, 105e6, 99.5e6, 103e6);
+	// A tag stops at the edge
+	tester.receiver.MoveBand(tester.radio, 110e6);
+	tester.CheckFrequencies(102e6, 105.9e6, 99.5e6, 103e6);
+
+	// Past the edge, the SDR follows just enough, and everything else moves as far as it did
+	tester.receiver.TuneBand(tester.radio, 107.9e6);
+	tester.CheckFrequencies(104e6, 107.9e6, 101.5e6, 105e6);
+	tester.receiver.TuneBand(tester.other, 95e6);
+	tester.CheckFrequencies(98.9e6, 102.8e6, 95e6, 99.9e6);
+}
+
+TEST(OffsetLockStopsWhereTheSdrDoes)
+{
+	OffsetLockTester tester;
+	tester.Sdr().tunerRange = {99e6, 104e6};
+	tester.receiver.TuneSdr(110e6);
+	tester.CheckFrequencies(104e6, 106.8e6, 101.5e6, 105e6);
+	tester.receiver.TuneSdr(120e6);
+	tester.CheckFrequencies(104e6, 106.8e6, 101.5e6, 105e6);
+	tester.receiver.TuneSdr(100e6);
+	tester.CheckFrequencies(100e6, 102.8e6, 97.5e6, 101e6);
+
+	// It can still be switched while something needs the SDR as it is
+	tester.radio.isRecordable = true;
+	tester.radio.needsSdrLock = true;
+	tester.receiver.SetOffsetLock(false);
+	tester.receiver.SetOffsetLock(true);
+	CHECK(tester.receiver.HasOffsetLock());
+	tester.receiver.TuneSdr(103e6);
+	tester.CheckFrequencies(100e6, 102.8e6, 97.5e6, 101e6);
+	tester.receiver.TuneBand(tester.other, 90e6);
+	tester.CheckFrequencies(100e6, 102.8e6, 96.1e6, 101e6);
+}
+
+TEST(OffsetLockWorksWithEveryConverter)
+{
+	const dsp::Converter converters[] = {
+		{Mixing::SdrPlusLo, 9750e6}, {Mixing::SdrMinusLo, 50e6}, {Mixing::LoMinusSdr, 5150e6}};
+	for (const dsp::Converter& converter : converters)
+	{
+		OffsetLockTester tester;
+		// This only relabels what is received
+		tester.receiver.SetConverter(converter);
+		const double sdr = converter.ToRf(100e6);
+		const double radio = converter.ToRf(102.8e6);
+		const double other = converter.ToRf(97.5e6);
+		const double slice = converter.ToRf(101e6);
+		tester.CheckFrequencies(sdr, radio, other, slice);
+		// In RF, also where the tuner goes the other way
+		tester.receiver.TuneSdr(sdr + 5e6);
+		tester.CheckFrequencies(sdr + 5e6, radio + 5e6, other + 5e6, slice + 5e6);
+		CHECK_EQUAL(tester.Sdr().tunerFrequency, converter.IsMirroring() ? 95e6 : 105e6);
+		CHECK(tester.radio.converter == converter);
+	}
+}
+
+// It doesn't show then, but waits at the same distance for the next time
+TEST(OffsetLockKeepsTheDistanceOfAnUnusedSlice)
+{
+	OffsetLockTester tester;
+	tester.receiver.Recorder().SetSettings({.capture = modules::BasebandCapture::Full, .sliceWidth = 1'000'000});
+	CHECK(tester.receiver.Recorder().AsTunable() == nullptr);
+	tester.receiver.TuneSdr(200e6);
+	tester.CheckFrequencies(200e6, 202.8e6, 197.5e6, 201e6);
+}
+
+// They stay on their stations. The lock is only about tuning.
+TEST(OffsetLockIgnoresAnotherSource)
+{
+	OffsetLockTester tester;
+	tester.receiver.SelectSource({"fake", "2"});
+	tester.CheckFrequencies(100e6, 102.8e6, 97.5e6, 101e6);
+	tester.receiver.TuneSdr(101e6);
+	tester.CheckFrequencies(101e6, 103.8e6, 98.5e6, 102e6);
+
+	// A file has no centre to tune, and the SDR is where it was after it
+	tester.receiver.SelectSource(kPlayer);
+	CHECK(tester.receiver.HasOffsetLock());
+	tester.receiver.TuneSdr(200e6);
+	CHECK_EQUAL(tester.radio.band.center, 103.8e6);
+	tester.receiver.SelectSource(kSdr);
+	tester.CheckFrequencies(101e6, 103.8e6, 98.5e6, 102e6);
+	CHECK(tester.receiver.HasOffsetLock());
+}
+
+TEST(OffsetLockDoesNotDrift)
+{
+	OffsetLockTester tester;
+	tester.receiver.SetConverter({Mixing::SdrPlusLo, 10'368'000'123});
+	const double sdr = tester.receiver.CenterFrequency();
+	const double radio = tester.radio.band.center;
+	const double other = tester.other.band.center;
+	const double slice = tester.Slice();
+	for (int step = 1; step <= 1000; ++step)
+		tester.receiver.TuneSdr(sdr + (step % 2 == 0 ? step : -step) * 12'345'677.3);
+	tester.receiver.TuneSdr(sdr);
+	tester.CheckFrequencies(sdr, radio, other, slice);
+}
+
 TEST(ReceiverCountsTheLossesOfItsDemodulators)
 {
 	DemodulatorsTester tester;

@@ -70,6 +70,10 @@ public:
 	modules::FrequencyRange CenterRange() const; // where the centre frequency can be
 	bool CanTune() const; // neither with a file nor while the SDR is locked
 	void TuneSdr(double centerHz); // or as near as the SDR gets
+	// While it is on, tuning the SDR moves the demodulators and the slice along, so that they keep their distance from
+	// its centre. With a file it has no effect.
+	void SetOffsetLock(bool isOn) { _hasOffsetLock = isOn; }
+	bool HasOffsetLock() const { return _hasOffsetLock; }
 	const dsp::Converter& Converter() const; // the one in use
 	// The tuner stays where it is, only the RF changes: that of the SDR and of everything tuned inside its span
 	void SetConverter(const dsp::Converter& converter);
@@ -149,6 +153,7 @@ private:
 	modules::IDemodulator* CreateDemodulator(std::string_view typeId, int number);
 	// Of the demodulators and the recorder. The recorder's slice is here also while it records the whole span.
 	std::vector<modules::ITunable*> Tunables();
+	void ShiftBands(double byHz);
 	const modules::DemodulatorType* FindDemodulatorType(std::string_view typeId) const; // null if there is none
 	modules::IDemodulator* FindDemodulator(const modules::IModule& module) const; // null if it isn't one
 	modules::IDemodulator* LastUsedDemodulator(std::string_view typeId) const; // null if there is none
@@ -166,6 +171,7 @@ private:
 	double _tunerFrequency = 100e6;
 	dsp::Converter _converter;
 	engine::ConverterPresets _converterPresets;
+	bool _hasOffsetLock = false;
 	bool _isStartWaiting = false; // until the source has stopped
 	std::vector<std::unique_ptr<modules::IIqSource>> _closingSources;
 	bool _isClosing = false;

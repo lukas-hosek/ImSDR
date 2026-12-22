@@ -2,7 +2,7 @@
 
 Design: the canvas page "Offset lock · proposal" and [offset-lock-architecture.md](offset-lock-architecture.md).
 
-**Progress:** 1 of 5 steps done, working on step 2.
+**Progress:** 2 of 5 steps done, working on step 3.
 
 ## Steps
 - [x] **1. Two icons on one key, and the padlocks, in imgui-bevel.**
@@ -14,8 +14,8 @@ Design: the canvas page "Offset lock · proposal" and [offset-lock-architecture.
   - a key with an `iconOn` draws it only while it is on, also greyed out;
   - a key without one draws the same icon in both states.
 
-  *Done:* all tests pass, without warnings. `KeyGroupTest` also checks that a key that is only held down keeps its first icon, and that the shackle of the open padlock is higher and lacks its right side. The padlocks are looked at in step 3, where the first key shows them. The small padlock of a locked dial is drawn as before. One test, `BasebandRecorderNamesItsRecordings`, fails now and then, also in a build from before this branch: it presses REC again before the recorder has let go of its last input. It has nothing to do with this feature, and was left as it is.
-- [ ] **2. The offset lock in the engine, and in the session.**
+  *Done:* all tests pass, without warnings. `KeyGroupTest` also checks that a key that is only held down keeps its first icon, and that the shackle of the open padlock is higher and lacks its right side. The padlocks are looked at in step 3, where the first key shows them. The small padlock of a locked dial is drawn as before. One test, `BasebandRecorderNamesItsRecordings`, fails now and then: it presses REC again before the recorder has let go of its last input. It is the same on `main`, as this branch changes nothing that `test_modules` is built from, and was left as it is.
+- [x] **2. The offset lock in the engine, and in the session.**
   - `Receiver::SetOffsetLock()` and `HasOffsetLock()`. `TuneSdr()` moves everything that is tuned by as much as the SDR really moved.
   - `SavedReceiver::offsetLock`.
   - `architecture.md` and `interfaces.md`: the rules for tuning, and what the session stores.
@@ -28,6 +28,8 @@ Design: the canvas page "Offset lock · proposal" and [offset-lock-architecture.
   - another SDR, and a file and back: the radios stay, and so does the lock's state;
   - a thousand retunes back and forth end at exactly the frequencies where they began;
   - the session keeps the state, is off without it, and moves nothing when it is restored.
+
+  *Done:* all of these tests pass, and nothing had to change apart from `TuneSdr()`. The tests also check that the span rule finds nothing to correct after a shift, and that an unused slice waits at its distance. All earlier tests pass, except the one from step 1 that fails now and then.
 - [ ] **3. The key in the top bar.**
   - `ui::OffsetLockKey`, right of the second dial, with both tooltips.
   - The `gui-test` skill gets the new layout, and `tests/long_run` an action that presses the key. The long run isn't started.

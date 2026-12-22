@@ -100,6 +100,30 @@ TEST(ReceiverStateHoldsTheTuningAndTheConverter)
 	CHECK(after.receiver.IsSelected(after.receiver.Recorder()));
 }
 
+TEST(ReceiverStateHoldsTheOffsetLock)
+{
+	StateTester before;
+	CHECK(!before.receiver.HasOffsetLock());
+	before.Add();
+	before.receiver.SetOffsetLock(true);
+	before.receiver.TuneSdr(433e6);
+	before.receiver.MoveBand(before.Demodulator(0), 434.5e6);
+
+	// Tuning the SDR to where it was moves nothing
+	StateTester after;
+	CHECK(after.receiver.LoadState(before.receiver.SaveState()).empty());
+	CHECK(after.receiver.HasOffsetLock());
+	CHECK_EQUAL(after.receiver.CenterFrequency(), 433e6);
+	CHECK_EQUAL(after.Demodulator(0).band.center, 434.5e6);
+	CHECK_EQUAL(after.receiver.Recorder().GetBand().center, before.receiver.Recorder().GetBand().center);
+	after.receiver.TuneSdr(434e6);
+	CHECK_EQUAL(after.Demodulator(0).band.center, 435.5e6);
+
+	StateTester without;
+	CHECK(without.receiver.LoadState("{}").empty());
+	CHECK(!without.receiver.HasOffsetLock());
+}
+
 TEST(ReceiverStateHoldsTheSettingsOfEveryDevice)
 {
 	StateTester before;

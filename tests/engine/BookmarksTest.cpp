@@ -214,6 +214,31 @@ TEST(BookmarkOutsideTheSpanMovesTheSdrJustEnough)
 	CHECK_EQUAL(tester.receiver.CenterFrequency(), 106.1e6);
 }
 
+TEST(BookmarkMovesEverythingOnlyIfItTunesTheSdr)
+{
+	BookmarkTester tester;
+	tester.receiver.SetOffsetLock(true);
+	const Bookmark baseband = tester.BookmarkAt(120e6);
+	const FakeDemodulator& waiting = tester.Add(FakeDemodulator::kOtherTypeId);
+	const FakeDemodulator& used = tester.Add();
+	const auto check = [&](double sdr, double expectedWaiting, double expectedUsed)
+	{
+		tester.receiver.Update();
+		CHECK_EQUAL(tester.receiver.CenterFrequency(), sdr);
+		CHECK_EQUAL(waiting.band.center, expectedWaiting);
+		CHECK_EQUAL(used.band.center, expectedUsed);
+	};
+	// Inside the span, it tunes only its radio
+	tester.receiver.Apply(tester.BookmarkAt(103e6));
+	check(100e6, 100e6, 103e6);
+	// Outside, the SDR moves just enough, and the other radio as far as the SDR
+	tester.receiver.Apply(tester.BookmarkAt(110e6));
+	check(106.1e6, 106.1e6, 110e6);
+	// That of the SDR takes both along
+	tester.receiver.Apply(baseband);
+	check(120e6, 120e6, 123.9e6);
+}
+
 TEST(BookmarkHasToFitIntoTheRangeOfTheSdr)
 {
 	BookmarkTester tester;

@@ -175,8 +175,13 @@ void Receiver::UpdateLock() { _source->SetLock(LockHolder()); }
 void Receiver::TuneSdr(double centerHz)
 {
 	UpdateLock();
-	if (CanTune())
-		Tune(_converter.ToTuner(centerHz));
+	if (!CanTune())
+		return;
+	const double previous = CenterFrequency();
+	Tune(_converter.ToTuner(centerHz));
+	// Only as far as the SDR really got
+	if (_hasOffsetLock)
+		ShiftBands(CenterFrequency() - previous);
 }
 
 const dsp::Converter& Receiver::Converter() const { return IsSdr() ? _converter : kNoConverter; }
@@ -216,6 +221,12 @@ std::vector<modules::ITunable*> Receiver::Tunables()
 	}
 	tunables.push_back(&_recorder);
 	return tunables;
+}
+
+void Receiver::ShiftBands(double byHz)
+{
+	for (modules::ITunable* const tunable : Tunables())
+		tunable->SetCenter(tunable->GetBand().center + byHz, Converter());
 }
 
 const modules::DemodulatorType* Receiver::FindDemodulatorType(std::string_view typeId) const

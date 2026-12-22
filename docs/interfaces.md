@@ -874,7 +874,7 @@ public:
 - **It is connected only while REC is on,** so that its queue, 250 ms deep, takes no memory otherwise. Right after a release, the next press waits until the blocks of the last recording are worked off: a file that began with those would also end with them. Switching between Full and Slice changes the stream of an armed recording.
 - **Native** copies the bytes as received. A slice or a decimated stream has none of its own, so it becomes ci16, or cf32 if it has more than 14 effective bits. ci16 made from floats has 1.0 at 16384.
 - **The slice** is cut out with `dsp::DownConverter`, like a radio's channel. Its sample rate is its width, and the inner 90% of it are free of folded signals, as with any decimation.
-- **The slice is an `ITunable`**, which the engine keeps inside the span with those of the demodulators. `AsTunable()` is null in Full mode, so that it neither shows nor can be tuned then. The engine still moves it along, but to the middle of the span rather than to its edge, where it would surprise the user later.
+- **The slice is an `ITunable`**, which the engine keeps inside the span with those of the demodulators. `AsTunable()` is null in Full mode, so that it neither shows nor can be tuned then. The engine still moves it along: with the offset lock at its distance, and otherwise to the middle of the span rather than to its edge, where it would surprise the user later.
 - **If the slice is wider than the span**, `CanRecord()` is false, and an armed recording is released.
 - **A block that doesn't hold the whole slice** is skipped like lost samples. That happens right after a retune, and in a played file whose centre moves.
 - **A mirrored stream** is turned upright: `dsp::SwapIq()` swaps I and Q of the raw bytes, without a conversion.
@@ -1177,6 +1177,7 @@ void RadioPanel::DrawBody()
 
 - **Active source:** creates it, starts and stops it, and connects the spectrum, the demodulators and the recorder to its streams. There is always one: without any device it is the player. Play pressed while the source is still stopping is remembered, and the source starts as soon as it has stopped.
 - **Frequencies:** owns the SDR's tuner frequency, in whole Hz, and the converter, and calls `Tune()`. A new converter leaves the tuner where it is and changes the RF. With the player, it takes the centre frequency from the source instead, and passes an empty converter to all modules: a file already stores the RF. The converter key is greyed out, and the user's choice comes back with the next SDR.
+- **Offset lock:** `SetOffsetLock()`. While it is on, `TuneSdr()` also calls `SetCenter()` on everything that can be tuned, the slice included, and shifts it by as much as the SDR's centre has moved. `TuneSdr()` is the only place that does, so what calls `Tune()` for another reason, such as another source, a new converter or `LoadState()`, leaves the bands where they are. A file and the SDR lock stop it along with the tuning. It isn't the SDR lock, which keeps the SDR as it is while something records.
 - **Converter presets:** `engine::ConverterPresets` has those that come with ImSDR, which can't be changed, and then the user's own. Picking one only calls `SetConverter()`, and the list marks the one that equals the converter in use. So a preset that is deleted leaves the converter as it is.
 - **Demodulators:** adds them by their `TypeId()` in the middle of the span, gives them the new stream when the source changes, and removes them. `TuneBand()` tunes one of them, and the SDR with it as far as it takes; `MoveBand()`, for dragging in the spectrum, stops at the edge of the span and leaves the SDR where it is. `SetBandEdge()` stops a dragged edge there too, also where the module moves the other edge with it, so that the span rule never has to move the centre during the drag.
 - **Recorder:** owns the one `BasebandRecorder` (`Recorder()`), and gives it the new source when that changes.
@@ -1201,7 +1202,7 @@ A band can leave the span in many ways: the SDR is retuned, a panel switches to 
 - **A band that sticks out** is moved inwards until it touches the edge. The SDR stays where it is.
 - **A band wider than the span** can't fit. Only its centre is kept inside the span. A radio is silent, and its header says why; the slice can't be recorded.
 
-Only tuning a demodulator past the edge with its dial, or clicking a bookmark outside the span, retunes the SDR, just enough. The engine tunes both in the same call, so the check finds nothing to correct.
+Only tuning a demodulator past the edge with its dial, or clicking a bookmark outside the span, retunes the SDR, just enough. The engine tunes both in the same call, so the check finds nothing to correct. With the offset lock, the other bands move along in this call too, and stay inside the span for the same reason.
 
 ### Tunable range
 
