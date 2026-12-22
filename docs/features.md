@@ -12,7 +12,11 @@ The HackRF's window in the sidebar has its gains, LNA and VGA, the Preamp and th
 
 ### Airspy R2
 
-It receives from 24 to 1800 MHz, at 10 or 2.5 MS/s. Its gain is one of two presets, Sensitive or Linear, with one slider for the level, or set by hand for each stage of the tuner, where the LNA and the mixer can also set themselves. The window has the Bias-T, decimation and the converter's level too, and the cog's popover the serial number, USB packing and the PPM correction. The Airspy delivers real samples, and ImSDR makes IQ of them itself, because the conversion in libairspy leaves mirror images near the edges of the span. So it needs neither DC block nor IQ balancer.
+It receives from 24 to 1800 MHz, at 12, 10, 6 or 2.5 MS/s. Its gain is one of two presets, Sensitive or Linear, with one slider for the level, or set by hand for each stage of the tuner, where the LNA and the mixer can also set themselves. The window has the Bias-T, decimation and the converter's level too, and the cog's popover the serial number and the PPM correction. For 12 and 6 MS/s, the Airspy needs firmware 1.0.0-rc7 or newer; with an older one, the window's header says so.
+
+What lies just below the span would appear in it as a mirror image, so the tuner's filter has to keep it out. With Auto, ImSDR picks its width by the rate and the decimation, and rather weakens the lower end of the span than show images there. The slider sets it by hand, from half the span to all of it.
+
+The Airspy delivers real samples, and ImSDR makes IQ of them itself, because the conversion in libairspy leaves mirror images near the edges of the span. So it needs neither DC block nor IQ balancer.
 
 ![The Airspy R2's window while it receives](features/airspy.png)
 
@@ -126,6 +130,12 @@ The waterfall gets a time axis. Nothing about it is decided yet.
 
 More sources, each with the same two streams as the HackRF and the Airspy R2. The Airspy HF+ corrects its IQ imbalance itself, so its settings offer a choice: its own correction, which is the default, ImSDR's IQ balancer, or neither, never both. Without its library's correction there is also no fine tuning, so the source then has to tune the last kHz itself. [What is known so far](https://github.com/lukas-hosek/ImSDR/blob/6ac78b4/docs/continuation-work.md#iq-imbalance-of-the-airspy-hf).
 
+### Narrower filter for the Airspy R2 with decimation
+
+The tuner's filter always lets through the upper end of the span, and decimation keeps the middle. So the filter has to reach down to the middle, and strong stations above it load the converter for nothing. Instead, the Airspy is tuned lower, so that what is kept begins 0.5 MHz below the upper edge, and the front-end shifts it back to the centre before it decimates. Every frequency shown stays the same. At 10 MS/s, the automatic filter would go from 7.7 to 5.8 MHz with 2×, from 6.4 to 3.1 with 4×, and from 5.8 to 2.1 with 8× and 16×. The 0.5 MHz are needed because a second filter weakens the uppermost 0.4 MHz, which is also why the real samples can't simply be decimated before they become IQ.
+
+An idea, not decided. First comes a measurement with a prototype: the tuner's mixer folds in what lies just above the span, and it isn't known how well the tuner rejects that so close to the edge. If it does so poorly, this only swaps one kind of image for another. It also needs a check near 24 MHz, where the Airspy would be tuned below its range.
+
 ### Decoders for weather satellites
 
 LRPT, HRPT and LRIT/HRIT, as further kinds of demodulators with a window, a popover and a band in the spectrum. One that must not lose a sample, such as HRPT, takes the SDR lock like the baseband recorder. Still open is where their pictures are shown. Preferred: a tab of their own in the window's title bar, see below. The other options are a split pane right of the spectrum with a tab per decoder, tabs over the main area, the picture in place of the waterfall, or floating windows.
@@ -163,6 +173,10 @@ What no automatic test can tell, and is still to be checked:
 - RDS of real stations: the name and text come, also those with accents, and a station that changes its name every few seconds looks right
 - Unplug the HackRF and the Airspy R2 and plug them in again, each while it receives and while it records
 - Switch on the Bias-T of the Airspy R2, with something on the antenna port that needs it
+- A long run at 12 MS/s with the Airspy R2, for hours, to verify that it is stable. The tests so far took about a minute each. `tests.long_run` can't do it yet, as it uses only the HackRF
+- 12 MS/s with the Airspy R2 and its cable where they normally are: no bursts of garbage in the waterfall. libairspy doesn't report them, and they probably come from interference when the cable runs close to the computer
+- Whether the Airspy R2's own lines in the spectrum disturb: at 12 MS/s at the centre and 2 MHz on either side, at 6 MS/s 1 MHz below the centre
+- Whether the Airspy R2's automatic filter is as conservative as it should be, with real stations
 - The feel of tuning, dragging, zooming, panning and the wheel over the digits
 - With the offset lock on, the feel of a drag with the right button: the 6 px before it begins, and the jumps of 100 kHz when zoomed in. And whether the audio sounds as expected meanwhile
 - A real converter
