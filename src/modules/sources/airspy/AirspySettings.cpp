@@ -3,10 +3,11 @@
 #include "modules/sources/airspy/AirspySettings.hpp"
 
 #include "modules/SourcePipeline.hpp"
-#include "modules/sources/sdr/NearestSampleRate.hpp"
+#include "modules/sources/sdr/NearestValue.hpp"
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 
 namespace modules
 {
@@ -22,6 +23,24 @@ constexpr AirspyPreset kLinearPreset = {{
 	{0, 0, 4}, {0, 0, 5}, {0, 1, 6}, {0, 1, 7}, {0, 1, 8}, {0, 1, 9}, {0, 2, 10}, {1, 2, 10}, {3, 0, 10}, {5, 0, 10},
 	{6, 1, 10}, {8, 0, 10}, {9, 0, 10}, {8, 5, 10}, {9, 6, 10}, {9, 6, 11}, {10, 7, 11}, {12, 8, 11}, {13, 9, 11},
 	{14, 11, 11}, {14, 12, 12}, {14, 12, 13}}};
+
+// How far each step of the tuner's filter reaches until it has halved the power, in Hz. Measured on one Airspy R2.
+constexpr std::array<double, 64> kAirspyFilterSteps = {
+	2.07e6, 2.10e6, 2.14e6, 2.18e6, 2.21e6, 2.25e6, 2.29e6, 2.34e6, 2.37e6, 2.42e6, 2.46e6, 2.51e6, 2.56e6, 2.62e6,
+	2.66e6, 2.72e6, 2.78e6, 2.84e6, 2.90e6, 2.96e6, 3.03e6, 3.10e6, 3.18e6, 3.26e6, 3.34e6, 3.42e6, 3.52e6, 3.62e6,
+	3.72e6, 3.83e6, 3.95e6, 4.07e6, 5.77e6, 5.87e6, 5.97e6, 6.07e6, 6.16e6, 6.27e6, 6.38e6, 6.49e6, 6.62e6, 6.73e6,
+	6.85e6, 6.99e6, 7.11e6, 7.26e6, 7.40e6, 7.55e6, 7.69e6, 7.86e6, 8.03e6, 8.21e6, 8.39e6, 8.59e6, 8.78e6, 9.00e6,
+	9.23e6, 9.45e6, 9.71e6, 9.95e6, 10.24e6, 10.52e6, 10.82e6, 11.13e6};
+
+// The steps as they are offered: with one decimal in MHz, and only one of those that would then read the same
+constexpr std::array<double, 52> kAirspyFilterWidths = {
+	2.1e6, 2.2e6, 2.3e6, 2.4e6, 2.5e6, 2.6e6, 2.7e6, 2.8e6, 2.9e6, 3.0e6, 3.1e6, 3.2e6, 3.3e6, 3.4e6, 3.5e6, 3.6e6,
+	3.7e6, 3.8e6, 3.9e6, 4.1e6, 5.8e6, 5.9e6, 6.0e6, 6.1e6, 6.2e6, 6.3e6, 6.4e6, 6.5e6, 6.6e6, 6.7e6, 6.8e6, 7.0e6,
+	7.1e6, 7.3e6, 7.4e6, 7.5e6, 7.7e6, 7.9e6, 8.0e6, 8.2e6, 8.4e6, 8.6e6, 8.8e6, 9.0e6, 9.2e6, 9.4e6, 9.7e6, 9.9e6,
+	10.2e6, 10.5e6, 10.8e6, 11.1e6};
+
+// How much wider the automatic filter is than what the decimation leaves of the span
+constexpr double kAirspyFilterMargin = 100e3;
 
 constexpr std::string_view kAirspyCandidate = "1.0.0-rc";
 
@@ -76,6 +95,42 @@ bool AirspyFirmwareHasRate(std::string_view firmware, double sampleRate)
 	return AirspyCandidateNumber(firmware) >= AirspyCandidateNumber(kAirspyFirmwareWithAllRates);
 }
 
+std::span<const double> AirspyFilterWidths(double sampleRate)
+{
+	// A narrower one would cut off the centre, and a wider one lets in even more that doesn't belong into the span
+	const auto first = std::ranges::lower_bound(kAirspyFilterWidths, sampleRate / 2);
+	return {first, std::ranges::upper_bound(kAirspyFilterWidths, sampleRate)};
+}
+
+// Without decimation. What lies below the span appears in it as an image, so that end is rather too weak than wrong.
+static double AirspyAutomaticFilterWidth(double sampleRate)
+{
+	if (sampleRate == 12e6)
+		return 10.8e6;
+	if (sampleRate == 10e6)
+		return 9.2e6;
+	return sampleRate == 6e6 ? 5.8e6 : 2.3e6;
+}
+
+double AirspyFilterWidth(const AirspySettings& settings)
+{
+	const std::span<const double> widths = AirspyFilterWidths(settings.sampleRate);
+	if (settings.filterWidth > 0)
+		return NearestValue(widths, settings.filterWidth);
+	const double automatic = AirspyAutomaticFilterWidth(settings.sampleRate);
+	// Decimation keeps the middle of the span. Strong signals below that then don't have to reach the converter.
+	const double needed = settings.sampleRate / 2 * (1 + 1.0 / settings.decimation) + kAirspyFilterMargin;
+	const auto enough = std::ranges::lower_bound(widths, needed);
+	return enough == widths.end() ? automatic : std::min(*enough, automatic);
+}
+
+int AirspyFilterStep(double width)
+{
+	const auto nearest =
+		std::ranges::min_element(kAirspyFilterSteps, {}, [width](double step) { return std::abs(step - width); });
+	return static_cast<int>(nearest - kAirspyFilterSteps.begin());
+}
+
 AirspySettings LimitAirspySettings(AirspySettings settings)
 {
 	settings.gainLevel = std::clamp(settings.gainLevel, 0, kAirspyMaxGainLevel);
@@ -83,7 +138,8 @@ AirspySettings LimitAirspySettings(AirspySettings settings)
 	gains.lna = std::clamp(gains.lna, 0, kAirspyMaxGains.lna);
 	gains.mixer = std::clamp(gains.mixer, 0, kAirspyMaxGains.mixer);
 	gains.vga = std::clamp(gains.vga, 0, kAirspyMaxGains.vga);
-	settings.sampleRate = NearestSampleRate(kAirspySampleRates, settings.sampleRate);
+	settings.sampleRate = NearestValue(kAirspySampleRates, settings.sampleRate);
+	settings.filterWidth = settings.filterWidth > 0 ? NearestValue(kAirspyFilterWidths, settings.filterWidth) : 0;
 	settings.decimation = LimitDecimation(settings.decimation, kAirspyMaxDecimation);
 	settings.ppm = std::clamp(settings.ppm, -kAirspyMaxPpm, kAirspyMaxPpm);
 	return settings;

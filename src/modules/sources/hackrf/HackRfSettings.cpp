@@ -3,7 +3,7 @@
 #include "modules/sources/hackrf/HackRfSettings.hpp"
 
 #include "modules/SourcePipeline.hpp"
-#include "modules/sources/sdr/NearestSampleRate.hpp"
+#include "modules/sources/sdr/NearestValue.hpp"
 
 #include <algorithm>
 
@@ -28,7 +28,7 @@ HackRfSettings LimitHackRfSettings(HackRfSettings settings)
 {
 	settings.lnaGain = LimitGain(settings.lnaGain, kHackRfMaxLnaGain, kHackRfLnaGainStep);
 	settings.vgaGain = LimitGain(settings.vgaGain, kHackRfMaxVgaGain, kHackRfVgaGainStep);
-	settings.sampleRate = NearestSampleRate(kHackRfSampleRates, settings.sampleRate);
+	settings.sampleRate = NearestValue(kHackRfSampleRates, settings.sampleRate);
 	settings.filterWidth = settings.filterWidth > 0 ? HackRfFilterWidth(settings) : 0;
 	settings.decimation = LimitDecimation(settings.decimation, kHackRfMaxDecimation);
 	settings.ppm = std::clamp(settings.ppm, -kHackRfMaxPpm, kHackRfMaxPpm);

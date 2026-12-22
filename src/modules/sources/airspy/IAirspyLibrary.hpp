@@ -38,6 +38,8 @@ public:
 	virtual SdrResult SetBiasTee(bool isOn) = 0; // stays on until it is switched off, also after Stop()
 
 	virtual SdrResult Start(IAirspyReceiver& receiver) = 0;
+	// From 0, the narrowest. Only while it receives, as Start() brings back the filter of the firmware.
+	virtual SdrResult SetFilter(int step) = 0;
 };
 
 // What ImSDR needs of libairspy

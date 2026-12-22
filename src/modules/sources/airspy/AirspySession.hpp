@@ -58,7 +58,7 @@ public:
 protected:
 	void OnRunStarting() override;
 	SdrResult ApplySettings(const Request& request) override;
-	SdrResult StartDevice() override { return Device().Start(*this); }
+	SdrResult StartDevice() override;
 	void OnRunEnded() override;
 
 private:
@@ -71,6 +71,7 @@ private:
 		bool isLnaAutomatic = false;
 		bool isMixerAutomatic = false;
 		bool biasTee = false;
+		int filterStep = 0;
 	};
 
 	static DeviceState DescribeDevice(const Request& request);

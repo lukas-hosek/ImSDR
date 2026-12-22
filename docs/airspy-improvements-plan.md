@@ -2,7 +2,7 @@
 
 Design: the canvas page "Airspy rates and filter · proposal" and [airspy-improvements-architecture.md](airspy-improvements-architecture.md).
 
-**Progress:** 2 of 5 steps done, working on step 3.
+**Progress:** 3 of 5 steps done, working on step 4.
 
 ## Steps
 - [x] **1. Fixes of the conversion, the meter and the default gain.** Committed before the design of the rest, as four commits.
@@ -34,7 +34,7 @@ Design: the canvas page "Airspy rates and filter · proposal" and [airspy-improv
   - In the app, at 12, 10 and 6 MS/s, the stations are in the right place and nothing is dropped. The window and the popover match the plates.
   - Old firmware was only simulated, by a library that is loaded before libairspy and reports 1.0.0-rc6: the header and the status bar say what they should.
   - `SdrSource::NeedsNewRun()` went away too, as nothing but the USB packing used it.
-- [ ] **3. The tuner's filter in the source.**
+- [x] **3. The tuner's filter in the source.**
   - `AirspySettings::filterWidth`, the table of the 64 steps, Auto, and the functions for the stops, the step and the registers.
   - `IAirspyDevice::SetFilter()`. It is set after every start, and when it changes while the Airspy receives.
   - Locked while Baseband records, and saved per device.
@@ -47,6 +47,12 @@ Design: the canvas page "Airspy rates and filter · proposal" and [airspy-improv
   - source: the filter comes after the start in every run; a change sends only the filter and begins no new run; a failure at the start and one later both end the run and stop the device; the lock.
 
   Then, with the real Airspy: the station on 88.2 MHz, 0.2 MHz below the span at 12, 10 and 2.5 MS/s, with Auto and with the widest filter. Its image has to be as weak as it was in the measurements for the design. Again no losses, also while the filter changes several times per second.
+
+  *Done:* all tests pass, and the build has no warnings.
+  - The image of 88.2 MHz, received through the app's own source, compared with the station inside the span: −42 dB at 12 MS/s, −46 at 10 and −34 at 2.5. With the widest filter that each rate offers it is −36, −9 and −20 dB. At 10 and 2.5 MS/s, 88.6 MHz, where the image falls, has the same level without the image, so there it is weaker than these numbers.
+  - No losses in 12 s at each rate with ten new filters per second, nor in 13 changes between the rates, and the speed was right.
+  - `NearestSampleRate()` is now `NearestValue()`, as the widths use it too.
+  - The filter at 3.95 MHz reads 3.9 MHz, and 4.0 in the plates.
 - [ ] **4. The row "Filter" in the Airspy's window.** Under Decimate: the slider with the Auto key. `DrawStage()` becomes a method that the LNA, the mixer and the filter share. The `gui-test` skill gets the row.
 
   *Tests:* in `AirspyPanelTest`: Auto on shows the chosen width and greys the slider out; off goes on from there; both ends of the slider at each rate; the decimation moves Auto; the Auto keys are in one column; the lock.

@@ -3,6 +3,7 @@
 #pragma once
 
 #include <array>
+#include <span>
 #include <string_view>
 
 namespace modules
@@ -37,8 +38,9 @@ struct AirspySettings
 	bool isMixerAutomatic = false;
 	bool biasTee = false; // puts 4.5 V on the antenna port
 
-	// These interrupt the samples or change what they mean, so they can't change while the source is locked
-	double sampleRate = 10'000'000; // of the span, before the decimation
+	// These interrupt the samples or change what the span contains, so they can't change while the source is locked
+	double sampleRate = 10'000'000; // before the decimation
+	double filterWidth = 0; // Hz, 0 = automatic. Kept as it is at a rate that doesn't have it.
 	int decimation = 1;
 	double ppm = 0; // how much too fast the device's clock runs
 
@@ -63,6 +65,15 @@ AirspyGains AirspyGainsOf(const AirspySettings& settings);
 void SetAirspyGainMode(AirspySettings& settings, AirspyGainMode mode);
 // False only for a version that is known to be too old
 bool AirspyFirmwareHasRate(std::string_view firmware, double sampleRate);
+
+// The widths of the tuner's filter that are of use at this rate, from the narrowest to the widest one. They count from
+// the upper edge of the span, so a narrower filter weakens its lower end.
+std::span<const double> AirspyFilterWidths(double sampleRate);
+// The one that the settings lead to
+double AirspyFilterWidth(const AirspySettings& settings);
+// The number of the tuner's setting with this width, from 0 for the narrowest one to 63
+int AirspyFilterStep(double width);
+
 // With every value at one of those that the hardware has
 AirspySettings LimitAirspySettings(AirspySettings settings);
 

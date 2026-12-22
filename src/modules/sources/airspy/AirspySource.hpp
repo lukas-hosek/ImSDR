@@ -20,7 +20,7 @@ public:
 
 protected:
 	AirspySettings Limit(const AirspySettings& settings) const override { return LimitAirspySettings(settings); }
-	void KeepLocked(AirspySettings&, const AirspySettings&) const override {}
+	void KeepLocked(AirspySettings& next, const AirspySettings& last) const override;
 	dsp::StreamInfo RawStreamInfo() const override;
 	std::string DescribeSettings(IqStreamKind stream) const override;
 	dsp::SignalLevel TakeAdcLevel() override;

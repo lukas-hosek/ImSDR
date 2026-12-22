@@ -95,6 +95,15 @@ public:
 		return CheckAirspy(airspy_start_rx(_device, OnTransfer, &receiver), "Could not start receiving");
 	}
 
+	SdrResult SetFilter(int step) override
+	{
+		const std::array<uint8_t, 2> values = AirspyFilterRegisters(step);
+		return WriteTuner(10, values[0], "Could not set the filter").and_then([this, &values]
+		{
+			return WriteTuner(11, values[1], "Could not set the filter");
+		});
+	}
+
 	void Stop() override { airspy_stop_rx(_device); }
 	bool IsStreaming() override { return airspy_is_streaming(_device) == AIRSPY_TRUE; }
 
@@ -105,6 +114,11 @@ private:
 		receiver.Receive({static_cast<const int16_t*>(transfer->samples), static_cast<size_t>(transfer->sample_count)},
 			transfer->dropped_samples);
 		return 0;
+	}
+
+	SdrResult WriteTuner(uint8_t number, uint8_t value, const char* action)
+	{
+		return CheckAirspy(airspy_r820t_write(_device, number, value), action);
 	}
 
 	airspy_device* _device;
@@ -118,6 +132,14 @@ std::string_view AirspyFirmwareVersion(std::string_view description)
 	const std::string_view version = description.substr(mark + 2, description.find(' ', mark + 2) - mark - 2);
 	// Between releases, the number of changes and the latest one's hash follow. The hash says nothing to the user.
 	return version.substr(0, version.find("-g"));
+}
+
+std::array<uint8_t, 2> AirspyFilterRegisters(int step)
+{
+	// Four coarse ranges with 16 steps each, whose numbers count down. The other bits are as the firmware sets them.
+	constexpr std::array<uint8_t, 4> kRanges = {0xe0, 0x80, 0x60, 0x00};
+	return {static_cast<uint8_t>(0xb0 | (15 - step % 16)),
+		static_cast<uint8_t>(kRanges[static_cast<size_t>(step / 16)] | 0x0f)};
 }
 
 std::vector<SdrListing> AirspyLibrary::ListDevices()

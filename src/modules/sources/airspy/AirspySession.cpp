@@ -36,6 +36,7 @@ AirspySession::DeviceState AirspySession::DescribeDevice(const Request& request)
 		.isLnaAutomatic = isManual && settings.isLnaAutomatic,
 		.isMixerAutomatic = isManual && settings.isMixerAutomatic,
 		.biasTee = settings.biasTee,
+		.filterStep = AirspyFilterStep(AirspyFilterWidth(settings)),
 	};
 }
 
@@ -71,9 +72,22 @@ SdrResult AirspySession::ApplySettings(const Request& request)
 	calls.MakeIf(next.gains.vga != last.gains.vga, [&] { return device.SetVgaGain(next.gains.vga); });
 
 	calls.MakeIf(next.biasTee != last.biasTee, [&] { return device.SetBiasTee(next.biasTee); });
+	if (!isFirst) // it can only be set after the start
+		calls.MakeIf(next.filterStep != last.filterStep, [&] { return device.SetFilter(next.filterStep); });
 	if (calls.Result())
 		_deviceState = next;
 	return calls.Result();
+}
+
+SdrResult AirspySession::StartDevice()
+{
+	IAirspyDevice& device = Device();
+	if (const SdrResult result = device.Start(*this); !result)
+		return result;
+	const SdrResult result = device.SetFilter(_deviceState->filterStep);
+	if (!result)
+		device.Stop();
+	return result;
 }
 
 void AirspySession::OnRunEnded()

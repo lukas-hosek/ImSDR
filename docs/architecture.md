@@ -111,7 +111,20 @@ Main thread: UI, spectrum FFT, drawing
 - PPM says how much too fast the HackRF's clock runs. Both the frequency and the sample rate are corrected for it.
 - The control calls of libhackrf and libairspy block, and are forbidden inside their callbacks. That is why they have a thread of their own.
 - **The Airspy R2** has a 12-bit converter for real samples, which libairspy delivers as int16. Its own conversion to IQ leaves images of up to −28 dB near the edges of the span, so ImSDR does that itself, see [Real samples](#real-samples).
-  - At 10 MS/s the lowest 1 MHz of the span isn't reliable. The tuner's filter lets signals through that lie just below the span, and the converter folds them in at its edge: one that is 0.1 MHz outside appears 0.1 MHz inside, only 6 dB weaker. At 0.5 MHz it is 18 dB, and from 0.9 MHz on 40 to 60 dB, which very strong stations still exceed. At 2.5 MS/s it is more than 40 dB from the edge on, but the filter weakens the lowest 0.4 MHz of the span. At every rate, the uppermost 0.4 MHz are weaker too.
+  - **The tuner's filter** keeps out what lies below the span. The converter would fold it in at the lower edge: a station 0.2 MHz below the span would appear 0.2 MHz inside. The span is mirrored in front of the converter, so the filter's width counts from the upper edge, and a narrower one weakens the lower end of the span. The user can choose a width between half the rate and the whole rate, or leave it to Auto, which rather weakens that end than lets in images:
+
+    | Rate | Auto | The firmware's own | A station 0.2 MHz below the span, with Auto | Weakened by more than 3 dB, with Auto |
+    |---|---|---|---|---|
+    | 12 MS/s | 10.8 MHz | 11.1 MHz | −45 dB, instead of −36 | The lowest 1.2 MHz |
+    | 10 MS/s | 9.2 MHz | 9.9 MHz | −45 dB or less, instead of −8 | The lowest 0.8 MHz |
+    | 6 MS/s | 5.8 MHz | 5.8 MHz | −27 dB. The next narrower filter has 4.1 MHz | The lowest 0.2 MHz |
+    | 2.5 MS/s | 2.3 MHz | 2.1 MHz | −40 dB | The lowest 0.2 MHz |
+
+    With decimation, Auto takes the narrowest filter that is 0.1 MHz wider than what is left of the span, counted from the upper edge. Strong stations below that then don't overload the converter: at 10 MS/s with 2×, one there allows about two more gain levels.
+    - No filter weakens a signal by much more than 40 dB, so a very strong station can still leave an image.
+    - The filter has 64 steps. Their widths, where a signal is 3 dB down, were measured on one Airspy R2, and may differ by a step or so on another. ImSDR offers the 52 that differ when written with one decimal. There are none between 4.1 and 5.8 MHz.
+    - The firmware sets its own filter at every start, so ImSDR sets it after each. That takes 3.7 ms, which is within the first transfer.
+    - A separate high-pass filter weakens the uppermost 0.4 MHz of the span at every rate. ImSDR leaves it as it is.
   - **Rates:** 12, 10, 6 and 2.5 MS/s. The firmware has 12 and 6 only since 1.0.0-rc7 (April 2016), and never lists them. ImSDR decides by the version whether it has them, as libairspy can't tell a refused rate from a failed USB transfer. The firmware's 4.096 MS/s isn't offered.
   - libairspy takes a rate that the firmware doesn't list as that of the real samples, so twice the span, unless it converts to IQ itself: then it doubles the number on its own. So the sample type is set before the rate, as soon as the device is open.
   - The first transfer of each run is thrown away. The tuner needs up to 5 ms before there is a signal, and with USB packing, half a millisecond of garbage may come before that.
@@ -237,7 +250,7 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 - **cf32 tag** (decimated or slice): ci16 by default, with ±1.0 at ±16384. cf32 when the effective bits exceed about 14, or when the user picks it.
 - **A slice** has the sample rate of its width: 500 kHz, 1, 2, 4 or 8 MHz. `dsp::DownConverter` cuts it out, as it does with a radio's channel, and keeps its inner 90% free of folded signals.
 - No dither and no noise shaping: the signal's own noise is well above one ci16 step.
-- **SDR lock:** a module can ask for it while it records, because an interruption would ruin data such as HRPT. The SDR's tuning, sample rate, decimation, baseband filter and PPM correction are then locked, and so are all converter settings. The baseband recorder uses it in Full and Slice mode, and later decoders will. Radio doesn't: a short pop in the audio does no harm.
+- **SDR lock:** a module can ask for it while it records, because an interruption would ruin data such as HRPT. The SDR's tuning, sample rate, decimation, analog filter and PPM correction are then locked, and so are all converter settings. The baseband recorder uses it in Full and Slice mode, and later decoders will. Radio doesn't: a short pop in the audio does no harm.
 - So a baseband recording is one file with one sample rate and one centre frequency. Lost samples, and a jump in a file being played, begin a new capture segment. A looping file is one continuous signal: going back to the start is not a jump.
 - The baseband recorder also records from a file being played: Slice cuts a part out of a wide recording. Full converts it to another format or, with the player's decimation on, to a lower sample rate; with neither, it copies the file's own bytes.
 - A recording keeps the time at which the signal was received, also when it is made from a file.

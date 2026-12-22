@@ -116,7 +116,8 @@ TEST(AirspyDeliversIq)
 	source.Start();
 	UpdateUntil(source, SourceState::Running);
 	CHECK(tester.desk.TakeCalls() == std::vector<std::string>({"open " + kAirspySerial, "rate 10000000",
-		"frequency 100000000", "auto-lna off", "auto-mixer off", "lna 12", "mixer 4", "vga 5", "bias-t off", "start"}));
+		"frequency 100000000", "auto-lna off", "auto-mixer off", "lna 12", "mixer 4", "vga 5", "bias-t off", "start",
+		"filter 56"}));
 	UpdateUntil(source, [&record] { return record.TotalSamples() >= 20 * kAirspyBlockSamples; });
 	source.Stop();
 	UpdateUntil(source, SourceState::Stopped);
@@ -287,6 +288,141 @@ TEST(AirspyFirmwareHasAllRatesFromItsSeventhCandidateOn)
 	}
 }
 
+TEST(AirspySetsItsFilterWhileItReceives)
+{
+	AirspyTester tester;
+	AirspySource source(tester.control, kAirspySerial);
+	tester.Settle(source);
+	StreamCollector record(source.RecordStream());
+	source.Start();
+	UpdateUntil(source, [&record] { return record.TotalSamples() > 0; });
+	CHECK_EQUAL(tester.desk.TakeCalls().back(), "filter 56");
+	const auto setWidth = [](double width)
+	{
+		return [width](AirspySettings& settings) { settings.filterWidth = width; };
+	};
+	tester.Change(source, setWidth(9.9e6), {"filter 59"});
+	tester.Change(source, setWidth(7.7e6), {"filter 48"});
+	// The same as the automatic one
+	tester.Change(source, setWidth(9.2e6), {"filter 56"});
+	tester.Change(source, setWidth(0), {});
+	CHECK_EQUAL(record.Runs().size(), 1u);
+
+	// A start brings back the filter of the firmware, so every run sets it again
+	tester.Change(source, [](AirspySettings& settings) { settings.decimation = 2; },
+		{"stop", "bias-t off", "rate 10000000", "frequency 100000000", "auto-lna off", "auto-mixer off", "lna 12",
+		"mixer 4", "vga 5", "bias-t off", "start", "filter 48"});
+	CloseAndWait(source);
+	record.Close();
+}
+
+TEST(AirspyWhoseFilterCannotBeSetStops)
+{
+	AirspyTester tester;
+	AirspySource source(tester.control, kAirspySerial);
+	tester.Settle(source);
+	tester.desk.FailAt("filter");
+	source.Start();
+	UpdateUntil(source, SourceState::Stopped);
+	CHECK_EQUAL(source.GetStatus().error.View(), "filter failed");
+	const std::vector<std::string> calls = tester.desk.TakeCalls();
+	CHECK((std::vector<std::string>(calls.end() - 4, calls.end()) ==
+		std::vector<std::string>({"start", "filter 56", "stop", "bias-t off"})));
+	CHECK_EQUAL(tester.desk.openCount, 0);
+
+	tester.desk.FailAt("");
+	source.Start();
+	UpdateUntil(source, SourceState::Running);
+	CHECK(source.GetStatus().error.IsEmpty());
+	tester.desk.TakeCalls();
+	tester.desk.FailAt("filter");
+	source.SetSettings({.filterWidth = 8e6});
+	UpdateUntil(source, SourceState::Stopped);
+	CHECK_EQUAL(source.GetStatus().error.View(), "filter failed");
+	CHECK(tester.desk.TakeCalls() == std::vector<std::string>({"filter 50", "stop", "bias-t off"}));
+	CloseAndWait(source);
+}
+
+TEST(AirspyOffersTheFiltersThatSuitItsRate)
+{
+	const auto checkEnds = [](double sampleRate, size_t count, double narrowest, double widest)
+	{
+		const std::span<const double> widths = modules::AirspyFilterWidths(sampleRate);
+		CHECK_EQUAL(widths.size(), count);
+		CHECK_EQUAL(widths.front(), narrowest);
+		CHECK_EQUAL(widths.back(), widest);
+	};
+	checkEnds(12e6, 30, 6.0e6, 11.1e6);
+	checkEnds(10e6, 28, 5.8e6, 9.9e6);
+	checkEnds(6e6, 14, 3.0e6, 6.0e6);
+	checkEnds(2.5e6, 5, 2.1e6, 2.5e6);
+	// Each has a step of its own
+	for (const double rate : modules::kAirspySampleRates)
+	{
+		int last = -1;
+		for (const double width : modules::AirspyFilterWidths(rate))
+		{
+			const int step = modules::AirspyFilterStep(width);
+			CHECK(step > last);
+			last = step;
+		}
+	}
+	CHECK_EQUAL(modules::AirspyFilterStep(2.1e6), 1);
+	CHECK_EQUAL(modules::AirspyFilterStep(3.9e6), 30);
+	CHECK_EQUAL(modules::AirspyFilterStep(5.8e6), 32);
+	CHECK_EQUAL(modules::AirspyFilterStep(11.1e6), 63);
+}
+
+TEST(AirspyChoosesItsFilter)
+{
+	const std::pair<double, std::array<double, 5>> expected[] = {
+		{12e6, {10.8e6, 9.2e6, 7.7e6, 7.0e6, 6.5e6}},
+		{10e6, {9.2e6, 7.7e6, 6.4e6, 5.8e6, 5.8e6}},
+		{6e6, {5.8e6, 5.8e6, 3.9e6, 3.5e6, 3.3e6}},
+		{2.5e6, {2.3e6, 2.1e6, 2.1e6, 2.1e6, 2.1e6}},
+	};
+	for (const auto& [rate, widths] : expected)
+	{
+		int decimation = 1;
+		for (const double width : widths)
+		{
+			CHECK_EQUAL(modules::AirspyFilterWidth({.sampleRate = rate, .decimation = decimation}), width);
+			decimation *= 2;
+		}
+	}
+}
+
+TEST(AirspyKeepsTheFilterThatTheUserWants)
+{
+	AirspySettings settings = {.sampleRate = 10e6, .filterWidth = 9.9e6};
+	CHECK_EQUAL(modules::AirspyFilterWidth(settings), 9.9e6);
+	settings.decimation = 8;
+	CHECK_EQUAL(modules::AirspyFilterWidth(settings), 9.9e6);
+	// The nearest one that suits the rate
+	settings.sampleRate = 6e6;
+	settings = modules::LimitAirspySettings(settings);
+	CHECK_EQUAL(modules::AirspyFilterWidth(settings), 6e6);
+	settings.sampleRate = 12e6;
+	settings = modules::LimitAirspySettings(settings);
+	CHECK_EQUAL(modules::AirspyFilterWidth(settings), 9.9e6);
+
+	CHECK_EQUAL(modules::LimitAirspySettings({.filterWidth = 5e6}).filterWidth, 5.8e6);
+	CHECK_EQUAL(modules::LimitAirspySettings({.filterWidth = 1}).filterWidth, 2.1e6);
+	CHECK_EQUAL(modules::LimitAirspySettings({.filterWidth = 99e6}).filterWidth, 11.1e6);
+	CHECK_EQUAL(modules::LimitAirspySettings({.filterWidth = -1}).filterWidth, 0.0);
+}
+
+// The values were read back from a device
+TEST(AirspyFilterHasTheRegistersOfTheTuner)
+{
+	using Registers = std::array<uint8_t, 2>;
+	CHECK((modules::AirspyFilterRegisters(0) == Registers{0xbf, 0xef}));
+	CHECK((modules::AirspyFilterRegisters(32) == Registers{0xbf, 0x6f}));
+	CHECK((modules::AirspyFilterRegisters(56) == Registers{0xb7, 0x0f}));
+	CHECK((modules::AirspyFilterRegisters(59) == Registers{0xb4, 0x0f}));
+	CHECK((modules::AirspyFilterRegisters(63) == Registers{0xb0, 0x0f}));
+}
+
 TEST(AirspyBeginsAnotherRunForWhatItCannotChange)
 {
 	AirspyTester tester;
@@ -361,14 +497,14 @@ TEST(LockedAirspyKeepsItsStream)
 	AirspySource source(tester.control, kAirspySerial);
 	source.SetLock("Baseband");
 	source.SetSettings({.gainMode = AirspyGainMode::Linear, .gainLevel = 3, .biasTee = true, .sampleRate = 2.5e6,
-		.decimation = 8, .ppm = 5});
+		.filterWidth = 2.5e6, .decimation = 8, .ppm = 5});
 	source.Tune(200e6, {});
 	CHECK((source.Settings() ==
 		AirspySettings{.gainMode = AirspyGainMode::Linear, .gainLevel = 3, .biasTee = true}));
 	CHECK_EQUAL(source.CenterFrequency(), 100e6);
 	source.SetLock("");
-	source.SetSettings({.sampleRate = 2.5e6});
-	CHECK((source.Settings() == AirspySettings{.sampleRate = 2.5e6}));
+	source.SetSettings({.sampleRate = 2.5e6, .filterWidth = 2.5e6});
+	CHECK((source.Settings() == AirspySettings{.sampleRate = 2.5e6, .filterWidth = 2.5e6}));
 	CloseAndWait(source);
 }
 
@@ -410,7 +546,7 @@ TEST(AirspyStateSurvivesSaving)
 	AirspySource source(tester.control, kAirspySerial);
 	const AirspySettings settings = {.gainMode = AirspyGainMode::Manual, .gainLevel = 5,
 		.manualGains = {.lna = 1, .mixer = 2, .vga = 3}, .isLnaAutomatic = true, .biasTee = true,
-		.sampleRate = 2.5e6, .decimation = 2, .ppm = 1.5};
+		.sampleRate = 2.5e6, .filterWidth = 9.9e6, .decimation = 2, .ppm = 1.5};
 	source.SetSettings(settings);
 	const std::string state = source.SaveState();
 	// By name, so that the order of the modes may change

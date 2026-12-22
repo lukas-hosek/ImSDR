@@ -74,6 +74,8 @@ public:
 		});
 	}
 
+	modules::SdrResult SetFilter(int step) override { return Set("filter", std::to_string(step)); }
+
 private:
 	modules::SdrResult Switch(const std::string& name, bool isOn) { return Set(name, isOn ? "on" : "off"); }
 };

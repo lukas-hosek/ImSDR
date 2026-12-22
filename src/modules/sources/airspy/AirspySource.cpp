@@ -12,6 +12,11 @@ namespace modules
 
 template class SdrSource<AirspyTypes>;
 
+void AirspySource::KeepLocked(AirspySettings& next, const AirspySettings& last) const
+{
+	next.filterWidth = last.filterWidth;
+}
+
 dsp::StreamInfo AirspySource::RawStreamInfo() const
 {
 	return {
