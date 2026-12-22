@@ -7,16 +7,12 @@
 #include "modules/panels/SdrText.hpp"
 #include "modules/sources/hackrf/HackRfLibrary.hpp"
 
-#include <algorithm>
 #include <format>
 #include <imgui_bevel/Form.hpp>
-#include <imgui_bevel/GreyedOut.hpp>
 #include <imgui_bevel/Paragraph.hpp>
 
 namespace modules
 {
-
-constexpr const char* kAutomaticFilter = "Auto · ¾ of rate";
 
 // In the order of their keys
 enum HackRfSwitch
@@ -28,9 +24,6 @@ enum HackRfSwitch
 HackRfPanel::HackRfPanel(HackRfSource& source)
 	: _source(source), _switches("switches", {{"Preamp"}, {"Bias-T"}})
 {
-	_filterOptions.push_back({.label = kAutomaticFilter});
-	for (const double width : kHackRfFilterWidths)
-		_filterOptions.push_back({.label = base::MegahertzText(width)});
 }
 
 std::string HackRfPanel::Summary() const
@@ -48,8 +41,8 @@ void HackRfPanel::DrawBody()
 	_adcMeter.Render(_source.AdcLevel());
 	bevel::Form::Rule(kPanelRuleMargin);
 	_rateSlider.Render(settings.sampleRate, kHackRfSampleRates, IsLocked());
-	DrawFilter(settings);
 	_decimationKeys.Render(settings.decimation, IsLocked());
+	DrawFilter(settings);
 	bevel::Form::Caption(SpanText(settings.sampleRate, settings.decimation).c_str());
 	if (IsLocked())
 		bevel::Form::LockNote(LockText(_source.LockHolder()).c_str());
@@ -86,19 +79,9 @@ void HackRfPanel::DrawSwitches(HackRfSettings& settings)
 
 void HackRfPanel::DrawFilter(HackRfSettings& settings)
 {
-	bevel::Form::Row("Filter", kPanelControlColumn);
-	const bevel::GreyedOut greyedOut(IsLocked());
-	HackRfSettings automatic = settings;
-	automatic.filterWidth = 0;
-	_filterOptions.front().note = base::MegahertzText(HackRfFilterWidth(automatic));
-
-	// 0, so the automatic one, isn't found
-	const auto current = std::ranges::find(kHackRfFilterWidths, settings.filterWidth);
-	const bool isAutomatic = current == kHackRfFilterWidths.end();
-	const size_t selected = isAutomatic ? 0 : static_cast<size_t>(current - kHackRfFilterWidths.begin()) + 1;
-	const int picked = _filterList.Render(_filterOptions[selected].label, static_cast<int>(selected), _filterOptions);
-	if (picked >= 0)
-		settings.filterWidth = picked == 0 ? 0 : kHackRfFilterWidths[static_cast<size_t>(picked) - 1];
+	const double width = HackRfFilterWidth(settings);
+	_filterSlider.Render(settings.filterWidth, width, kHackRfFilterWidths, base::MegahertzText(width),
+		"Up to three quarters of the rate", IsLocked());
 }
 
 void HackRfPanel::DrawSettings()

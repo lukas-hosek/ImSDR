@@ -51,6 +51,8 @@ RADIO_PITCH = 40
 RECORDER_Y = 851 # while it is folded
 
 SLIDER = (110, 318)
+SLIDER_WITH_AUTO = (110, 262)
+AUTO_X = 302
 MODE_X = {"WFM": 41, "NFM": 83, "AM": 121, "USB": 160, "LSB": 202, "CW": 240}
 # The settings popover of a radio, from its header. In AM, USB, LSB and CW it has an AGC section after the mode's own
 # three rows: Speed, then a slider for each of Hang (not in AM), Decay and Max gain, or only one, Gain, while it is off.

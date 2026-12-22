@@ -21,8 +21,8 @@ struct HackRfPanelTester
 		kSwitches,
 		kCorrections,
 		kRate,
-		kFilter,
 		kDecimation,
+		kFilter,
 		kBodyControlCount
 	};
 
@@ -143,22 +143,40 @@ TEST(HackRfPanelSetsTheRateAndTheDecimation)
 TEST(HackRfPanelSetsTheFilter)
 {
 	HackRfPanelTester tester;
-	const ImVec2 field = tester.ControlsFromTheTop()[HackRfPanelTester::kFilter];
-	// The list scrolls to the current one, so that the first and the second are in view
-	const auto pick = [&tester, field](int row)
-	{
-		tester.gui.Click(field);
-		const std::vector<ImVec2> rows = tester.gui.FindControls({140, field.y + 14}, {140, field.y + 110});
-		tester.gui.Click(rows[static_cast<size_t>(row)]);
-		CHECK(!ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup));
-	};
-	CHECK_EQUAL(tester.Settings().filterWidth, 0);
-	pick(1);
-	CHECK_EQUAL(tester.Settings().filterWidth, modules::kHackRfFilterWidths[0]);
-	pick(2);
-	CHECK_EQUAL(tester.Settings().filterWidth, modules::kHackRfFilterWidths[1]);
-	pick(0);
-	CHECK_EQUAL(tester.Settings().filterWidth, 0);
+	const std::vector<ImVec2> row = tester.KeysBeside(tester.ControlsFromTheTop()[HackRfPanelTester::kFilter]);
+	CHECK_EQUAL(row.size(), 2u);
+	const ImVec2 slider = row[0];
+	const ImVec2 automatic = row[1];
+	const ImVec2 leftEnd = {HackRfPanelTester::kLeftEnd, slider.y};
+	const ImVec2 rightEnd = {automatic.x - 36, slider.y}; // half of the key, the gap, and a little of the slider
+
+	// The width that was chosen shows also while the slider can't be used
+	HackRfSettings expected = tester.Settings();
+	CHECK_EQUAL(expected.filterWidth, 0.0);
+	CHECK(!tester.gui.CanUse(slider));
+	CHECK(tester.gui.ReadText().contains("6 MHz"));
+	tester.gui.Click(leftEnd);
+	CHECK(tester.Settings() == expected);
+	// It goes on from there
+	tester.gui.Click(automatic);
+	expected.filterWidth = 6e6;
+	CHECK(tester.Settings() == expected);
+	CHECK(tester.gui.ReadText().contains("Up to three quarters of the rate"));
+
+	tester.gui.Click(leftEnd);
+	CHECK_EQUAL(tester.Settings().filterWidth, modules::kHackRfFilterWidths.front());
+	CHECK(tester.gui.ReadText().contains("1.75 MHz"));
+	tester.gui.Click(rightEnd);
+	CHECK_EQUAL(tester.Settings().filterWidth, modules::kHackRfFilterWidths.back());
+	CHECK(tester.gui.ReadText().contains("28 MHz"));
+
+	tester.gui.Click(automatic);
+	expected.filterWidth = 0;
+	CHECK(tester.Settings() == expected);
+	expected.sampleRate = 20e6;
+	tester.source.SetSettings(expected);
+	CHECK(tester.gui.ReadText().contains("15 MHz"));
+	CHECK(!tester.gui.CanUse(slider));
 }
 
 TEST(HackRfPanelShowsTheDevice)
@@ -213,8 +231,11 @@ TEST(HackRfPanelGreysOutWhatIsLocked)
 	HackRfPanelTester tester;
 	const std::vector<ImVec2> controls = tester.ControlsFromTheTop();
 	const ImVec2 decimationKey = tester.KeysBeside(controls[HackRfPanelTester::kDecimation]).at(2);
+	const ImVec2 automaticFilter = tester.KeysBeside(controls[HackRfPanelTester::kFilter]).at(1);
+	tester.gui.Click(automaticFilter); // off, so that only the lock can grey out the slider
 	const auto checkLocked = [&](bool isLocked)
 	{
+		CHECK_EQUAL(tester.gui.CanUse(automaticFilter), !isLocked);
 		for (const int control : {HackRfPanelTester::kRate, HackRfPanelTester::kFilter})
 			CHECK_EQUAL(tester.gui.CanUse(controls[static_cast<size_t>(control)]), !isLocked);
 		CHECK_EQUAL(tester.gui.CanUse(decimationKey), !isLocked);

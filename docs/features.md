@@ -6,7 +6,7 @@ What ImSDR does, and what is planned. The [design canvas](https://claude.ai/arti
 
 ### HackRF One
 
-The HackRF's window in the sidebar has its gains, LNA and VGA, the Preamp and the Bias-T, the sample rate from 2 to 20 MS/s, the baseband filter, decimation in software, and a meter of the level at its converter. Its centre tunes from 1 MHz to 6 GHz. The cog's popover has the serial number, the clock and the PPM correction. Each HackRF keeps its settings under its serial number, except the Bias-T, which is always off at first, so that it never powers an antenna that shorts DC by surprise. When it is unplugged, it stops, and Play works again once it is back.
+The HackRF's window in the sidebar has its gains, LNA and VGA, the Preamp and the Bias-T, the sample rate from 2 to 20 MS/s, decimation in software, the baseband filter, chosen by the rate or by hand, and a meter of the level at its converter. Its centre tunes from 1 MHz to 6 GHz. The cog's popover has the serial number, the clock and the PPM correction. Each HackRF keeps its settings under its serial number, except the Bias-T, which is always off at first, so that it never powers an antenna that shorts DC by surprise. When it is unplugged, it stops, and Play works again once it is back.
 
 ![The HackRF's window while it receives](features/hackrf.png)
 

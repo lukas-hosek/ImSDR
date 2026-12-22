@@ -9,7 +9,6 @@
 #include <algorithm>
 #include <format>
 #include <imgui_bevel/Form.hpp>
-#include <imgui_bevel/GreyedOut.hpp>
 #include <imgui_bevel/Paragraph.hpp>
 
 namespace modules
@@ -100,10 +99,10 @@ void AirspyPanel::DrawGain(AirspySettings& settings)
 		settings.gainLevel, kAirspyMaxGainLevel + 1, AirspyGainText(settings.gainLevel, kAirspyMaxGainLevel));
 }
 
-void AirspyPanel::DrawStage(SliderRow& row, int& gain, int highest, bool* isAutomatic)
+void AirspyPanel::DrawStage(AutomaticSlider& row, int& gain, int highest, bool* isAutomatic)
 {
 	const std::string text = isAutomatic != nullptr && *isAutomatic ? "auto" : AirspyGainText(gain, highest);
-	DrawSliderRow(row, gain, highest + 1, text, isAutomatic, "The tuner sets this stage by itself");
+	row.Render(gain, highest + 1, text, isAutomatic, "The tuner sets this stage by itself");
 }
 
 void AirspyPanel::DrawBiasTee(AirspySettings& settings)
@@ -126,35 +125,9 @@ void AirspyPanel::DrawSampleRate(AirspySettings& settings)
 
 void AirspyPanel::DrawFilter(AirspySettings& settings)
 {
-	const std::span<const double> widths = AirspyFilterWidths(settings.sampleRate);
 	const double width = AirspyFilterWidth(settings);
-	const int current = static_cast<int>(std::ranges::find(widths, width) - widths.begin());
-	int picked = current;
-	const bool wasAutomatic = settings.filterWidth == 0;
-	bool isAutomatic = wasAutomatic;
-	DrawSliderRow(_filter, picked, static_cast<int>(widths.size()), std::format("{:.1f} MHz", width / 1e6),
-		&isAutomatic, "Chosen by the rate and the decimation", IsLocked());
-	if (isAutomatic)
-		settings.filterWidth = 0;
-	else if (wasAutomatic || picked != current) // otherwise the wish stays, which this rate may not have
-		settings.filterWidth = widths[static_cast<size_t>(picked)];
-}
-
-void AirspyPanel::DrawSliderRow(SliderRow& row, int& index, int stopCount, const std::string& text, bool* isAutomatic,
-	const char* hint, bool isLocked)
-{
-	// Also without its key, so that the sliders of all such rows are equally long
-	bevel::Form::Row(row.label.c_str(), kPanelControlColumn, row.automaticKey);
-	{
-		const bevel::GreyedOut greyedOut(isLocked || (isAutomatic != nullptr && *isAutomatic));
-		row.slider.Render(index, stopCount, text);
-	}
-	if (isAutomatic == nullptr)
-		return;
-	if (bevel::Form::KeysAtEnd(row.automaticKey, *isAutomatic ? 1u : 0u, isLocked ? 1u : 0u) == 0)
-		*isAutomatic = !*isAutomatic;
-	if (row.automaticKey.HoveredKey() == 0)
-		bevel::Tooltip(hint);
+	_filterSlider.Render(settings.filterWidth, width, AirspyFilterWidths(settings.sampleRate),
+		std::format("{:.1f} MHz", width / 1e6), "Chosen by the rate and the decimation", IsLocked());
 }
 
 void AirspyPanel::DrawSettings()

@@ -234,9 +234,11 @@ class User:
 			left, right = controls.SLIDER
 			self._ui.click(left + (right - left) * self._random.randint(0, 6) / 6, y + 186)
 		elif what == "filter":
-			self._ui.pick_row(208, y + 214, self._random.choice((0, 0, self._random.randint(1, 16))))
+			# While Auto is on, a click on the slider does nothing
+			x = self._random.choice((controls.AUTO_X, self._random.uniform(*controls.SLIDER_WITH_AUTO)))
+			self._ui.click(x, y + 245)
 		elif what == "decimation":
-			self._ui.click(self._random.choice(controls.DECIMATION_X), y + 243)
+			self._ui.click(self._random.choice(controls.DECIMATION_X), y + 215)
 		self._set_open(controls.SOURCE_Y, False)
 		if what == "ppm":
 			self._ui.click(320, y)
@@ -699,7 +701,7 @@ class User:
 		if self._set_open(controls.SOURCE_Y, True):
 			left, right = controls.SLIDER
 			self._ui.click(left + (right - left) * 2 / 6, controls.SOURCE_Y + 186)
-			self._ui.click(controls.DECIMATION_X[0], controls.SOURCE_Y + 243)
+			self._ui.click(controls.DECIMATION_X[0], controls.SOURCE_Y + 215)
 			self._set_open(controls.SOURCE_Y, False)
 		self._ui.click(*controls.DISPLAY)
 		time.sleep(0.25)

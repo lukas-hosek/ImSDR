@@ -6,16 +6,15 @@
 #include "modules/panels/AdcMeter.hpp"
 #include "modules/panels/CorrectionKeys.hpp"
 #include "modules/panels/DecimationKeys.hpp"
+#include "modules/panels/FilterSlider.hpp"
 #include "modules/panels/PanelRegistry.hpp"
 #include "modules/panels/RailIcons.hpp"
 #include "modules/panels/SampleRateSlider.hpp"
 #include "modules/panels/SdrDeviceRows.hpp"
 #include "modules/sources/hackrf/HackRfSource.hpp"
 
-#include <imgui_bevel/ComboBox.hpp>
 #include <imgui_bevel/KeyGroup.hpp>
 #include <imgui_bevel/StopSlider.hpp>
-#include <vector>
 
 namespace modules
 {
@@ -45,9 +44,8 @@ private:
 	CorrectionKeys _correctionKeys;
 	AdcMeter _adcMeter{127.0f / 128.0f, 6}; // of ci8
 	SampleRateSlider _rateSlider;
-	bevel::ComboBox _filterList{"filter"};
-	std::vector<bevel::ComboOption> _filterOptions; // the automatic one first
 	DecimationKeys _decimationKeys{kHackRfMaxDecimation};
+	FilterSlider _filterSlider;
 	SdrDeviceRows _deviceRows{"HackRF"};
 };
 
