@@ -2,7 +2,7 @@
 
 Design: the canvas page "Airspy rates and filter · proposal" and [airspy-improvements-architecture.md](airspy-improvements-architecture.md).
 
-**Progress:** 3 of 5 steps done, working on step 4.
+**Progress:** 4 of 5 steps done, working on step 5.
 
 ## Steps
 - [x] **1. Fixes of the conversion, the meter and the default gain.** Committed before the design of the rest, as four commits.
@@ -53,11 +53,13 @@ Design: the canvas page "Airspy rates and filter · proposal" and [airspy-improv
   - No losses in 12 s at each rate with ten new filters per second, nor in 13 changes between the rates, and the speed was right.
   - `NearestSampleRate()` is now `NearestValue()`, as the widths use it too.
   - The filter at 3.95 MHz reads 3.9 MHz, and 4.0 in the plates.
-- [ ] **4. The row "Filter" in the Airspy's window.** Under Decimate: the slider with the Auto key. `DrawStage()` becomes a method that the LNA, the mixer and the filter share. The `gui-test` skill gets the row.
+- [x] **4. The row "Filter" in the Airspy's window.** Under Decimate: the slider with the Auto key. `DrawStage()` becomes a method that the LNA, the mixer and the filter share. The `gui-test` skill gets the row.
 
   *Tests:* in `AirspyPanelTest`: Auto on shows the chosen width and greys the slider out; off goes on from there; both ends of the slider at each rate; the decimation moves Auto; the Auto keys are in one column; the lock.
 
   Then, with `gui-test`: the window against plates AR1, AR2 and AR4, and with the real Airspy the images at the lower end of the span while the slider moves.
+
+  *Done:* all tests pass, and the build has no warnings. In the app with the real Airspy, the window matches the plates at every rate, with decimation, with the filter and the gain set by hand, and while Baseband records. At 10 MS/s and a centre of 93.5 MHz, the image of 88.2 MHz on 88.8 is at −90 dB with Auto and at −62 dB with the firmware's 9.9 MHz. At 5.8 MHz, the lower end of the span is empty up to 92.5 MHz.
 - [ ] **5. Review** of the whole branch by the `reviewer` agent, with the commits of step 1. After its fixes, all tests once more, also with both sanitizers.
 
 `docs/features.md` and its screenshot follow in the wrap-up.
@@ -65,6 +67,7 @@ Design: the canvas page "Airspy rates and filter · proposal" and [airspy-improv
 ## Deviations from the plan
 | Step | The plan said | Done instead | Why |
 |---|---|---|---|
+| 4 | imgui-bevel needs no change | `StopSlider` writes its text to ImGui's log, as ImGui's own sliders do | The tests read the width from that log |
 
 ## Checks for the user
 - [ ] 12 MS/s with the Airspy and its cable where you normally have them: no bursts of garbage in the waterfall. They probably came from interference, when the cable ran close to the computer, and libairspy doesn't report them.

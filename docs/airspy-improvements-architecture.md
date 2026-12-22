@@ -125,7 +125,7 @@ double filterWidth = 0;         // Hz, 0 = automatic
 - **Filter:** a row of its own under Decimate, above the text about the span. It is a `StopSlider` with an "Auto" key at its end, like the rows of the LNA and the mixer. `DrawStage()` becomes a method that both use; the difference is that the filter's slider shows its width while Auto is on. The key's tooltip says "Chosen by the rate and the decimation". When Auto is switched off, the slider goes on from the width that was chosen.
 - **USB packing** disappears from the popover.
 - **`Warning()`:** "firmware too old", see [Sample rates](#sample-rates).
-- imgui-bevel needs no change. The window becomes one row taller.
+- In imgui-bevel, `StopSlider` writes its text to ImGui's log, so that tests can read it. The window becomes one row taller.
 
 ## Tests
 - **Settings:** the stops of each rate lie between its half and the whole, and no two read the same. Auto for every rate and decimation. A wish survives a change of the rate. Saving and loading, also of values that don't exist.

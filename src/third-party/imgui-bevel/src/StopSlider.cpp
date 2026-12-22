@@ -106,6 +106,9 @@ bool StopSlider::Render(int& index, int stopCount, const std::string& text)
 	draw->PushClipRect(well.Min, well.Max, true);
 	draw->AddText(textPos, GetStyle().colors.text, text.c_str());
 	draw->PopClipRect();
+	// As ImGui's own sliders do, for ImGui's log
+	if (ImGui::GetCurrentContext()->LogEnabled)
+		ImGui::LogRenderedText(&textPos, text.c_str());
 	return changed;
 }
 

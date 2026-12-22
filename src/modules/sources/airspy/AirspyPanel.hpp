@@ -30,10 +30,10 @@ public:
 	void DrawSettings() override;
 
 private:
-	// The row of one of the tuner's stages
-	struct GainStage
+	// The row of a value that the user or the receiver itself chooses
+	struct SliderRow
 	{
-		explicit GainStage(const std::string& label)
+		explicit SliderRow(const std::string& label)
 			: label(label), slider(label), automaticKey(label + " auto", {{"Auto"}})
 		{
 		}
@@ -46,22 +46,27 @@ private:
 	bool IsLocked() const { return !_source.LockHolder().empty(); }
 	void DrawGain(AirspySettings& settings);
 	// Without isAutomatic, the stage has no key, because the tuner can't set it by itself
-	static void DrawStage(GainStage& stage, int& gain, int highest, bool* isAutomatic);
+	static void DrawStage(SliderRow& row, int& gain, int highest, bool* isAutomatic);
 	void DrawBiasTee(AirspySettings& settings);
 	void DrawSampleRate(AirspySettings& settings);
+	void DrawFilter(AirspySettings& settings);
+	// The hint is that of the key, which is missing without isAutomatic
+	static void DrawSliderRow(SliderRow& row, int& index, int stopCount, const std::string& text, bool* isAutomatic,
+		const char* hint, bool isLocked = false);
 
 	AirspySource& _source;
 	bevel::KeyGroup _gainModeKeys;
 	bevel::StopSlider _levelSlider{"level"};
-	GainStage _lna{"LNA"};
-	GainStage _mixer{"Mixer"};
-	GainStage _vga{"VGA"};
+	SliderRow _lna{"LNA"};
+	SliderRow _mixer{"Mixer"};
+	SliderRow _vga{"VGA"};
 	bevel::KeyGroup _biasTeeKey{"bias-t", {{"Bias-T"}}};
 	// The signal clips in the device at -3.6 dB, before it reaches the converter's full scale. The headroom is larger
 	// than the HackRF's, because strong stations overload this receiver even earlier.
 	AdcMeter _adcMeter{0.664f, 10};
 	bevel::KeyGroup _rateKeys;
 	DecimationKeys _decimationKeys{kAirspyMaxDecimation};
+	SliderRow _filter{"Filter"};
 	SdrDeviceRows _deviceRows{"Airspy"};
 };
 

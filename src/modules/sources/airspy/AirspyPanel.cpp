@@ -45,10 +45,9 @@ static std::vector<bevel::KeySpec> MakeAirspyRateKeys()
 }
 
 // Steps from 0 to the highest, as the tuner's gains have no unit
-static void DrawAirspyGainSlider(bevel::StopSlider& slider, int& gain, int highest, bool isAutomatic = false)
+static std::string AirspyGainText(int gain, int highest)
 {
-	const bevel::GreyedOut greyedOut(isAutomatic);
-	slider.Render(gain, highest + 1, isAutomatic ? "auto" : std::format("{} / {}", gain, highest));
+	return std::format("{} / {}", gain, highest);
 }
 
 AirspyPanel::AirspyPanel(AirspySource& source)
@@ -71,6 +70,7 @@ void AirspyPanel::DrawBody()
 	bevel::Form::Rule(kPanelRuleMargin);
 	DrawSampleRate(settings);
 	_decimationKeys.Render(settings.decimation, IsLocked());
+	DrawFilter(settings);
 	bevel::Form::Caption(SpanText(settings.sampleRate, settings.decimation).c_str());
 	if (IsLocked())
 		bevel::Form::LockNote(LockText(_source.LockHolder()).c_str());
@@ -96,20 +96,14 @@ void AirspyPanel::DrawGain(AirspySettings& settings)
 		return;
 	}
 	bevel::Form::Row("Level", kPanelControlColumn);
-	DrawAirspyGainSlider(_levelSlider, settings.gainLevel, kAirspyMaxGainLevel);
+	_levelSlider.Render(
+		settings.gainLevel, kAirspyMaxGainLevel + 1, AirspyGainText(settings.gainLevel, kAirspyMaxGainLevel));
 }
 
-void AirspyPanel::DrawStage(GainStage& stage, int& gain, int highest, bool* isAutomatic)
+void AirspyPanel::DrawStage(SliderRow& row, int& gain, int highest, bool* isAutomatic)
 {
-	// Also without its key, so that all three sliders are equally long
-	bevel::Form::Row(stage.label.c_str(), kPanelControlColumn, stage.automaticKey);
-	DrawAirspyGainSlider(stage.slider, gain, highest, isAutomatic != nullptr && *isAutomatic);
-	if (isAutomatic == nullptr)
-		return;
-	if (bevel::Form::KeysAtEnd(stage.automaticKey, *isAutomatic ? 1u : 0u) == 0)
-		*isAutomatic = !*isAutomatic;
-	if (stage.automaticKey.HoveredKey() == 0)
-		bevel::Tooltip("The tuner sets this stage by itself");
+	const std::string text = isAutomatic != nullptr && *isAutomatic ? "auto" : AirspyGainText(gain, highest);
+	DrawSliderRow(row, gain, highest + 1, text, isAutomatic, "The tuner sets this stage by itself");
 }
 
 void AirspyPanel::DrawBiasTee(AirspySettings& settings)
@@ -128,6 +122,39 @@ void AirspyPanel::DrawSampleRate(AirspySettings& settings)
 	bevel::Form::Unit("MS/s");
 	if (picked >= 0)
 		settings.sampleRate = kAirspySampleRates[static_cast<size_t>(picked)];
+}
+
+void AirspyPanel::DrawFilter(AirspySettings& settings)
+{
+	const std::span<const double> widths = AirspyFilterWidths(settings.sampleRate);
+	const double width = AirspyFilterWidth(settings);
+	const int current = static_cast<int>(std::ranges::find(widths, width) - widths.begin());
+	int picked = current;
+	const bool wasAutomatic = settings.filterWidth == 0;
+	bool isAutomatic = wasAutomatic;
+	DrawSliderRow(_filter, picked, static_cast<int>(widths.size()), std::format("{:.1f} MHz", width / 1e6),
+		&isAutomatic, "Chosen by the rate and the decimation", IsLocked());
+	if (isAutomatic)
+		settings.filterWidth = 0;
+	else if (wasAutomatic || picked != current) // otherwise the wish stays, which this rate may not have
+		settings.filterWidth = widths[static_cast<size_t>(picked)];
+}
+
+void AirspyPanel::DrawSliderRow(SliderRow& row, int& index, int stopCount, const std::string& text, bool* isAutomatic,
+	const char* hint, bool isLocked)
+{
+	// Also without its key, so that the sliders of all such rows are equally long
+	bevel::Form::Row(row.label.c_str(), kPanelControlColumn, row.automaticKey);
+	{
+		const bevel::GreyedOut greyedOut(isLocked || (isAutomatic != nullptr && *isAutomatic));
+		row.slider.Render(index, stopCount, text);
+	}
+	if (isAutomatic == nullptr)
+		return;
+	if (bevel::Form::KeysAtEnd(row.automaticKey, *isAutomatic ? 1u : 0u, isLocked ? 1u : 0u) == 0)
+		*isAutomatic = !*isAutomatic;
+	if (row.automaticKey.HoveredKey() == 0)
+		bevel::Tooltip(hint);
 }
 
 void AirspyPanel::DrawSettings()

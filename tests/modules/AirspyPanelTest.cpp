@@ -66,6 +66,7 @@ enum AirspyPresetControl
 	kPresetBiasTee,
 	kPresetRate,
 	kPresetDecimation,
+	kPresetFilter,
 	kPresetControlCount
 };
 
@@ -78,6 +79,7 @@ enum AirspyManualControl
 	kManualBiasTee,
 	kManualRate,
 	kManualDecimation,
+	kManualFilter,
 	kManualControlCount
 };
 
@@ -201,6 +203,9 @@ TEST(AirspyPanelHasAllKeysInTheNarrowestSidebar)
 	const std::vector<ImVec2> rates = tester.ControlsBeside(tester.ControlsFromTheTop().at(kManualRate));
 	CHECK_EQUAL(rates.size(), 4u);
 	CHECK(rates[3].x < tester.width);
+	const std::vector<ImVec2> filter = tester.ControlsBeside(tester.ControlsFromTheTop().at(kManualFilter));
+	CHECK_EQUAL(filter.size(), 2u);
+	CHECK(filter[1].x < tester.width);
 }
 
 TEST(AirspyPanelWarnsOfOldFirmware)
@@ -268,6 +273,85 @@ TEST(AirspyPanelSetsTheRateAndTheDecimation)
 	CHECK_EQUAL(tester.Settings().sampleRate, 10e6);
 }
 
+TEST(AirspyPanelSetsTheFilter)
+{
+	AirspyPanelTester tester;
+	const float y = tester.ControlsFromTheTop().at(kPresetFilter).y;
+	const std::vector<ImVec2> row = tester.ControlsBeside({0, y});
+	CHECK_EQUAL(row.size(), 2u);
+	const ImVec2 slider = row[0];
+	const ImVec2 automatic = row[1];
+	const ImVec2 leftEnd = {AirspyPanelTester::kLeftEnd, y};
+	const ImVec2 rightEnd = {automatic.x - 36, y}; // half of the key and the gap before it, and a little of the slider
+
+	// The width that was chosen shows also while the slider can't be used
+	AirspySettings expected = tester.Settings();
+	CHECK_EQUAL(expected.filterWidth, 0.0);
+	CHECK(!tester.gui.CanUse(slider));
+	CHECK(tester.gui.ReadText().contains("9.2 MHz"));
+	tester.gui.Click(leftEnd);
+	CHECK(tester.Settings() == expected);
+	// It goes on from there
+	tester.gui.Click(automatic);
+	expected.filterWidth = 9.2e6;
+	CHECK(tester.Settings() == expected);
+	CHECK(tester.gui.ReadText().contains("Chosen by the rate and the decimation"));
+	CHECK(tester.gui.CanUse(slider));
+
+	const std::pair<double, std::pair<double, double>> ends[] = {
+		{12e6, {6.0e6, 11.1e6}}, {10e6, {5.8e6, 9.9e6}}, {6e6, {3.0e6, 6.0e6}}, {2.5e6, {2.1e6, 2.5e6}}};
+	for (const auto& [rate, widths] : ends)
+	{
+		expected.sampleRate = rate;
+		tester.source.SetSettings(expected);
+		tester.gui.Click(leftEnd);
+		CHECK_EQUAL(tester.Settings().filterWidth, widths.first);
+		tester.gui.Click(rightEnd);
+		CHECK_EQUAL(tester.Settings().filterWidth, widths.second);
+	}
+	tester.gui.Click(automatic);
+	expected.filterWidth = 0;
+	CHECK(tester.Settings() == expected);
+	CHECK(tester.gui.ReadText().contains("2.3 MHz"));
+	CHECK(!tester.gui.CanUse(slider));
+}
+
+TEST(AirspyPanelKeepsTheFilterThatAnotherRateLacks)
+{
+	AirspyPanelTester tester;
+	tester.source.SetSettings({.sampleRate = 10e6, .filterWidth = 9.9e6});
+	const std::vector<ImVec2> rates = tester.ControlsBeside(tester.ControlsFromTheTop().at(kPresetRate));
+	tester.gui.Click(rates.at(2));
+	CHECK(tester.gui.ReadText().contains("6.0 MHz"));
+	CHECK_EQUAL(tester.Settings().filterWidth, 9.9e6);
+	tester.gui.Click(rates.at(1));
+	CHECK(tester.gui.ReadText().contains("9.9 MHz"));
+}
+
+TEST(AirspyPanelChoosesTheFilterByTheDecimation)
+{
+	AirspyPanelTester tester;
+	const std::vector<ImVec2> decimations = tester.ControlsBeside(tester.ControlsFromTheTop().at(kPresetDecimation));
+	const char* const widths[] = {"9.2 MHz", "7.7 MHz", "6.4 MHz", "5.8 MHz", "5.8 MHz"};
+	for (size_t index = 0; index < std::size(widths); ++index)
+	{
+		tester.gui.Click(decimations.at(index));
+		CHECK(tester.gui.ReadText().contains(widths[index]));
+		CHECK_EQUAL(tester.Settings().filterWidth, 0.0);
+	}
+}
+
+TEST(AirspyPanelHasItsAutomaticKeysInOneColumn)
+{
+	AirspyPanelTester tester;
+	tester.PickGainMode(2);
+	const std::vector<ImVec2> controls = tester.ControlsFromTheTop();
+	const std::vector<ImVec2> lnaRow = tester.ControlsBeside(controls.at(kLna));
+	const std::vector<ImVec2> filterRow = tester.ControlsBeside(controls.at(kManualFilter));
+	CHECK_EQUAL(filterRow.at(0).x, lnaRow.at(0).x);
+	CHECK_EQUAL(filterRow.at(1).x, lnaRow.at(1).x);
+}
+
 TEST(AirspyPanelHasTheSettingsOfTheDevice)
 {
 	AirspyPanelTester tester;
@@ -301,11 +385,15 @@ TEST(AirspyPanelGreysOutWhatIsLocked)
 	tester.gui.Frame();
 	const std::vector<ImVec2> fields = tester.gui.FindControls({140, 0}, {140, 400});
 	const ImVec2 reset = tester.gui.FindControls({310, 0}, {310, 400}).at(1);
+	tester.isSettings = false;
+	const std::vector<ImVec2> filter = tester.ControlsBeside(controls.at(kPresetFilter));
+	tester.gui.Click(filter.at(1)); // Auto off, so that only the lock can grey out the slider
 	for (const bool isLocked : {false, true})
 	{
 		tester.source.SetLock(isLocked ? "Baseband" : "");
 		tester.isSettings = false;
-		for (const int control : {kPresetRate, kPresetDecimation})
+		CHECK_EQUAL(tester.gui.CanUse(filter.at(1)), !isLocked);
+		for (const int control : {kPresetRate, kPresetDecimation, kPresetFilter})
 			CHECK_EQUAL(tester.gui.CanUse(controls.at(static_cast<size_t>(control))), !isLocked);
 		for (const int control : {kGainMode, kLevel, kPresetBiasTee})
 			CHECK(tester.gui.CanUse(controls.at(static_cast<size_t>(control))));
