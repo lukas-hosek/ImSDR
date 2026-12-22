@@ -20,6 +20,16 @@ The Airspy delivers real samples, and ImSDR makes IQ of them itself, because the
 
 ![The Airspy R2's window while it receives](features/airspy.png)
 
+### RTL-SDR
+
+It receives from 0.5 to 1766 MHz, at nine rates from 0.96 to 3.2 MS/s. The default of 2.4 MS/s shows 2 MHz cleanly, and 2.88 MS/s shows 2.4 MHz. 3.2 MS/s shows no more than that. The window has one slider for the gain, the Bias-T, the DC block, decimation, the converter's level, and the tuner's filter: 2.8 MHz for the whole span, 2.1 MHz against strong stations next to it, and 6 MHz for tests. The cog's popover has the serial number and the PPM correction. Below 26.5 MHz, ImSDR goes past the tuner by itself. The gain is then automatic, the filter does nothing, and a line in the window says which stations can show up mirrored.
+
+The RTL-SDR never says that it lost samples. ImSDR finds that out by the clock, from about 1 ms on, and shows it under Dropped like any other loss.
+
+It was built and tested with an RTL-SDR Blog V3. Other sticks with an R820T or R820T2 tuner should work the same, and the RTL-SDR Blog V4 is supported too, but none of them was tried yet. A stick with another tuner is refused, with a message that names the tuner. [How the RTL-SDR behaves](rtl-sdr-investigation.md) has all measurements.
+
+![The RTL-SDR's window while it receives](features/rtlsdr.png)
+
 ### Baseband player
 
 It plays SigMF recordings in ci8, cu8, ci16 or cf32, from ImSDR or from other programs. "Baseband player…" in the source picker opens one, and so does a path on the command line. A transport bar under the waterfall has keys back to the start, Play and Stop, the time, a scrub bar with the level along the file, bookmarks of places in the recording, and a key that goes back to the SDR. The player can loop and decimate, and its cog's popover corrects what a file says about its sample format, rate and centre.
@@ -50,7 +60,7 @@ They are calculated and drawn by the GPU, with ImSDR's own FFT in a Vulkan compu
 
 ### DC block and IQ balancer
 
-The HackRF and the player have both, in the row Correct of their window. The DC block removes the spike at the centre. The IQ balancer removes the weaker mirror images of strong signals on the other side of the centre. It measures them all the time from the signals themselves, so nothing is calibrated or stored, and with the HackRF the images end up 59 to 72 dB below their signals instead of 48 to 57. The HackRF begins with the DC block on and the balancer off, and a file that is opened with both off.
+The HackRF and the player have both, in the row Correct of their window. The RTL-SDR has only the DC block, as its samples have no mirror images. The DC block removes the spike at the centre. The IQ balancer removes the weaker mirror images of strong signals on the other side of the centre. It measures them all the time from the signals themselves, so nothing is calibrated or stored, and with the HackRF the images end up 59 to 72 dB below their signals instead of 48 to 57. The HackRF begins with the DC block on and the balancer off, the RTL-SDR with the DC block on, and a file that is opened with both off.
 
 ### Radios
 
@@ -66,7 +76,7 @@ REC in a radio's header records its audio as WAV, 16-bit stereo at 48 kHz, and a
 
 ### Baseband recorder
 
-The window at the bottom of the sidebar records the SDR's whole span as SigMF: as received, which is ci8 from the HackRF and ci16 from the Airspy, or as ci16 or cf32. Or a slice of 500 kHz to 8 MHz, which is tuned like a radio and shows in the spectrum as "IQ". While it records, the SDR is locked: its tuning, rate, filters and converter, and the slice. It records from the player too, a slice of a wide recording, or all of it in another format or at a lower rate. A recording can be read after a crash, which loses at most the last seconds, and a full disk ends it cleanly. The folder and the name, a pattern such as `{date} {time} {rate} {freq}`, are set in the recorder's window.
+The window at the bottom of the sidebar records the SDR's whole span as SigMF: as received, which is ci8 from the HackRF, ci16 from the Airspy and cu8 from the RTL-SDR, or as ci16 or cf32. Or a slice of 500 kHz to 8 MHz, which is tuned like a radio and shows in the spectrum as "IQ". While it records, the SDR is locked: its tuning, rate, filters and converter, and the slice. It records from the player too, a slice of a wide recording, or all of it in another format or at a lower rate. A recording can be read after a crash, which loses at most the last seconds, and a full disk ends it cleanly. The folder and the name, a pattern such as `{date} {time} {rate} {freq}`, are set in the recorder's window.
 
 ![The baseband recorder in Slice mode](features/recorder.png)
 
@@ -126,9 +136,9 @@ Today the squelch cuts off 3 to 21 ms of the start of a signal, and with "record
 
 The waterfall gets a time axis. Nothing about it is decided yet.
 
-### RTL-SDR and Airspy HF+
+### Airspy HF+
 
-More sources, each with the same two streams as the HackRF and the Airspy R2. The Airspy HF+ corrects its IQ imbalance itself, so its settings offer a choice: its own correction, which is the default, ImSDR's IQ balancer, or neither, never both. Without its library's correction there is also no fine tuning, so the source then has to tune the last kHz itself. [What is known so far](https://github.com/lukas-hosek/ImSDR/blob/6ac78b4/docs/continuation-work.md#iq-imbalance-of-the-airspy-hf).
+Another source, with the same two streams as the other SDRs. The Airspy HF+ corrects its IQ imbalance itself, so its settings offer a choice: its own correction, which is the default, ImSDR's IQ balancer, or neither, never both. Without its library's correction there is also no fine tuning, so the source then has to tune the last kHz itself. [What is known so far](https://github.com/lukas-hosek/ImSDR/blob/6ac78b4/docs/continuation-work.md#iq-imbalance-of-the-airspy-hf).
 
 ### Narrower filter for the Airspy R2 with decimation
 
@@ -171,12 +181,17 @@ What no automatic test can tell, and is still to be checked:
 - Listen to each mode on real signals: clicks, AGC pumping, the stereo image, the tails of the squelch
 - Listen to the noise blanker, the notch and the noise reduction with real interference, and try the tone squelch with a real two-way radio
 - RDS of real stations: the name and text come, also those with accents, and a station that changes its name every few seconds looks right
-- Unplug the HackRF and the Airspy R2 and plug them in again, each while it receives and while it records
+- Unplug the HackRF, the Airspy R2 and the RTL-SDR and plug them in again, each while it receives and while it records
 - Switch on the Bias-T of the Airspy R2, with something on the antenna port that needs it
 - A long run at 12 MS/s with the Airspy R2, for hours, to verify that it is stable. The tests so far took about a minute each. `tests.long_run` can't do it yet, as it uses only the HackRF
 - 12 MS/s with the Airspy R2 and its cable where they normally are: no bursts of garbage in the waterfall. libairspy doesn't report them, and they probably come from interference when the cable runs close to the computer
 - Whether the Airspy R2's own line in the spectrum at 6 MS/s disturbs, 1 MHz below the centre. Those at 12 MS/s are visible, but don't matter
 - Whether the Airspy R2's automatic filter is as conservative as it should be, with real stations
+- Switch on the Bias-T of the RTL-SDR, with something on the antenna port that needs it. It has to be off again after Stop and after quitting
+- The feel of a drag with the right button with the RTL-SDR, which can be tuned only about ten times a second
+- HF with the RTL-SDR and an antenna made for it: stations below 14.4 MHz, and how much the mirrored ones disturb up to 26.5 MHz
+- Weak signals just above 26.5 MHz with the RTL-SDR, such as CB radio at 27 MHz. The measurements found only noise there
+- The RTL-SDR on a USB hub or a slower PC: Dropped stays at 0
 - The feel of tuning, dragging, zooming, panning and the wheel over the digits
 - With the offset lock on, the feel of a drag with the right button: the 6 px before it begins, and the jumps of 100 kHz when zoomed in. And whether the audio sounds as expected meanwhile
 - A real converter
