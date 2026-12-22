@@ -146,9 +146,23 @@ Another source, with the same two streams as the other SDRs. The Airspy HF+ corr
 
 ### Narrower filter for the Airspy R2 with decimation
 
-The tuner's filter always lets through the upper end of the span, and decimation keeps the middle. So the filter has to reach down to the middle, and strong stations above it load the converter for nothing. Instead, the Airspy is tuned lower, so that what is kept begins 0.5 MHz below the upper edge, and the front-end shifts it back to the centre before it decimates. Every frequency shown stays the same. At 10 MS/s, the automatic filter would go from 7.7 to 5.8 MHz with 2×, from 6.4 to 3.1 with 4×, and from 5.8 to 2.1 with 8× and 16×. The 0.5 MHz are needed because a second filter weakens the uppermost 0.4 MHz, which is also why the real samples can't simply be decimated before they become IQ.
+The tuner's filter always lets through the upper end of the span, and decimation keeps the middle. So the filter has to reach down to the middle, and strong stations above it load the converter for nothing. Instead, the Airspy is tuned lower, so that what is kept ends 0.9 MHz below the upper edge, and the front-end shifts it back to the centre before it decimates. Every frequency shown stays the same, and so do the effective bits that decimation adds. The automatic filter would then have, in MHz, now → then:
 
-An idea, not decided. First comes a measurement with a prototype: the tuner's mixer folds in what lies just above the span, and it isn't known how well the tuner rejects that so close to the edge. If it does so poorly, this only swaps one kind of image for another. It also needs a check near 24 MHz, where the Airspy would be tuned below its range.
+| Rate | 2× | 4× | 8× | 16× |
+|---|---|---|---|---|
+| 12 MS/s | 9.2 → 7.1 | 7.7 → 4.1 | 6.8 → 2.5 | 6.5 → 2.1 |
+| 10 MS/s | 7.7 → 6.1 | 6.4 → 3.5 | 5.8 → 2.3 | 5.8 → 2.1 |
+| 6 MS/s | 5.8 → 4.1 | 4.0 → 2.5 | 3.5 → 2.1 | 3.4 → 2.1 |
+
+- **Why 0.9 MHz:** a second filter weakens the uppermost 0.4 MHz, which is also why the real samples can't simply be decimated before they become IQ. More distance also keeps away the stations just above the span, which the tuner's mixer folds in. With 1 MHz, 12 MS/s with 4× and 6 MS/s with 2× would need a filter between 4.1 and 5.8 MHz, and the tuner has none.
+- **2.5 MS/s stays as it is:** it already has the tuner's narrowest filter with decimation.
+- **The Airspy's own lines:** from 4× on, the strongest ones, at the centre and 1 or 2 MHz beside it, would no longer be in what is kept.
+
+An idea, not decided. First comes a measurement with a prototype, at several distances from the edge:
+
+- How well the tuner rejects what lies just above the span. If it does so poorly, this only swaps one kind of image for another.
+- Whether strong stations leave harmonics and difference products in what is kept. Now they fall outside from 4× on. With the Airspy tuned lower, the signal reaches the converter at a lower frequency, and they fall outside only if no more than 0.9 MHz is kept.
+- What happens near 24 MHz, where the Airspy would be tuned below its range.
 
 ### Decoders for weather satellites
 
