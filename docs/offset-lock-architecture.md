@@ -39,7 +39,7 @@ if (_hasOffsetLock)
 | A radio's dial or bookmark, inside the span | `TuneBand()`, which doesn't reach `TuneSdr()` | only this radio moves |
 | The same, past the edge | `TuneBand()`, which calls `TuneSdr()` | the SDR moves just enough, and everything else by as much. Then `TuneBand()` puts the radio where it was meant to go |
 | A tag dragged in the spectrum | `MoveBand()` | only this one moves, up to the edge |
-| Another source, a file, a restored session | `Tune()` directly | the radios stay on their stations |
+| Another source, a file, a restored session | `Tune()` directly | the radios stay on their stations, unless the span rule has to move them: into the span of a file, where they then stay when the SDR is back, as today |
 | Another converter | `SetConverter()`, which moves the bands itself | as today |
 | The SDR is locked by a recording, or a file is played | `CanTune()` is false | nothing moves |
 

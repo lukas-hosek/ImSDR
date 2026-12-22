@@ -3,6 +3,8 @@
 #include "engine/Receiver.hpp"
 #include "support/FakeDemodulator.hpp"
 #include "support/FakeSource.hpp"
+#include "support/SmallRecording.hpp"
+#include "support/TemporaryFolder.hpp"
 #include "support/Test.hpp"
 #include "support/TestContext.hpp"
 #include "support/UpdateUntil.hpp"
@@ -496,15 +498,31 @@ TEST(OffsetLockIgnoresAnotherSource)
 	tester.CheckFrequencies(100e6, 102.8e6, 97.5e6, 101e6);
 	tester.receiver.TuneSdr(101e6);
 	tester.CheckFrequencies(101e6, 103.8e6, 98.5e6, 102e6);
-
-	// A file has no centre to tune, and the SDR is where it was after it
+	// A player without a file has no span either
 	tester.receiver.SelectSource(kPlayer);
-	CHECK(tester.receiver.HasOffsetLock());
-	tester.receiver.TuneSdr(200e6);
-	CHECK_EQUAL(tester.radio.band.center, 103.8e6);
+	tester.receiver.Update();
 	tester.receiver.SelectSource(kSdr);
 	tester.CheckFrequencies(101e6, 103.8e6, 98.5e6, 102e6);
+}
+
+// As without the lock, the file's span takes in the bands, and they stay there afterwards
+TEST(OffsetLockGoesOnFromWhereAFileLeavesTheBands)
+{
+	const test::TemporaryFolder folder;
+	OffsetLockTester tester;
+	tester.receiver.OpenFile(kPlayer, test::WriteRecording(folder, "a"));
+	tester.receiver.Update();
+	tester.CheckFrequencies(98e6, 98.4e6, 97.6e6, 98e6);
+	// It has no centre that could be tuned
 	CHECK(tester.receiver.HasOffsetLock());
+	tester.receiver.TuneSdr(200e6);
+	tester.CheckFrequencies(98e6, 98.4e6, 97.6e6, 98e6);
+
+	tester.receiver.SelectSource(kSdr);
+	CHECK(tester.receiver.HasOffsetLock());
+	tester.CheckFrequencies(100e6, 98.4e6, 97.6e6, 98e6);
+	tester.receiver.TuneSdr(105e6);
+	tester.CheckFrequencies(105e6, 103.4e6, 102.6e6, 103e6);
 }
 
 TEST(OffsetLockDoesNotDrift)

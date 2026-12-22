@@ -108,6 +108,12 @@ void MainView::RenderTopBar(const ImRect& mainArea)
 		ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, top + offset));
 	};
 	ImGui::PushFont(nullptr, kToolbarFontSize);
+	const float spacing = ImGui::GetStyle().ItemSpacing.x;
+	const float displayLeft = mainArea.Max.x - _displayPopover.KeyWidth();
+	const float bookmarksLeft = displayLeft - spacing - _bookmarks.KeysWidth();
+	// In a narrow window, what doesn't fit is cut off. It would otherwise take the clicks on the keys drawn over it.
+	const ImRect clip = ImGui::GetCurrentWindow()->ClipRect;
+	ImGui::PushClipRect(clip.Min, ImVec2(bookmarksLeft - spacing, clip.Max.y), true);
 	RenderPlayKey();
 	// The fields are lower than the keys
 	placeNext(std::floor((TopBarHeight() - bevel::Bevel::FieldHeight()) / 2));
@@ -120,11 +126,10 @@ void MainView::RenderTopBar(const ImRect& mainArea)
 	RenderDemodulatorDial();
 	placeNext(0);
 	_offsetLockKey.Render();
+	ImGui::PopClipRect();
 	// At the right end
-	const float displayLeft = mainArea.Max.x - _displayPopover.KeyWidth();
 	ImGui::SameLine();
-	ImGui::SetCursorScreenPos(
-		ImVec2(displayLeft - ImGui::GetStyle().ItemSpacing.x - _bookmarks.KeysWidth(), top));
+	ImGui::SetCursorScreenPos(ImVec2(bookmarksLeft, top));
 	_bookmarks.Render(mainArea);
 	ImGui::SameLine();
 	ImGui::SetCursorScreenPos(ImVec2(displayLeft, top));

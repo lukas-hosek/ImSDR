@@ -2,7 +2,7 @@
 
 Design: the canvas page "Offset lock · proposal" and [offset-lock-architecture.md](offset-lock-architecture.md).
 
-**Progress:** 4 of 5 steps done, working on step 5.
+**Progress:** all 5 steps done.
 
 ## Steps
 - [x] **1. Two icons on one key, and the padlocks, in imgui-bevel.**
@@ -14,7 +14,7 @@ Design: the canvas page "Offset lock · proposal" and [offset-lock-architecture.
   - a key with an `iconOn` draws it only while it is on, also greyed out;
   - a key without one draws the same icon in both states.
 
-  *Done:* all tests pass, without warnings. `KeyGroupTest` also checks that a key that is only held down keeps its first icon, and that the shackle of the open padlock is higher and lacks its right side. The padlocks are looked at in step 3, where the first key shows them. The small padlock of a locked dial is drawn as before. One test, `BasebandRecorderNamesItsRecordings`, fails now and then: it presses REC again before the recorder has let go of its last input. It is the same on `main`, as this branch changes nothing that `test_modules` is built from, and was left as it is.
+  *Done:* all tests pass, without warnings. `KeyGroupTest` also checks that a key that is only held down keeps its first icon, and that the shackle of the open padlock is higher and lacks its right side. The padlocks are looked at in step 3, where the first key shows them. The small padlock of a locked dial is drawn as before. One test, `BasebandRecorderNamesItsRecordings`, fails now and then, in 5 of 16 runs: it presses REC again before the recorder has let go of its last input. It is the same on `main`, as this branch changes nothing that `test_modules` is built from, and was left as it is.
 - [x] **2. The offset lock in the engine, and in the session.**
   - `Receiver::SetOffsetLock()` and `HasOffsetLock()`. `TuneSdr()` moves everything that is tuned by as much as the SDR really moved.
   - `SavedReceiver::offsetLock`.
@@ -53,8 +53,15 @@ Design: the canvas page "Offset lock · proposal" and [offset-lock-architecture.
 
   Then, with `gui-test` and the real HackRF: a drag that takes a radio from the FM station on 94.6 MHz to the one on 95.7 MHz in steps of 100 kHz, with both examples of the request.
 
-  *Done:* all tests pass, the earlier ones unchanged. In the app with the HackRF, both examples of the request came out exactly: from 100 to 105 MHz the radio went from 102.8 to 107.8, and from 100.625 MHz a drag of 5 px did nothing, one of 8 px gave 100.725 and 102.9, and going back restored both. The HackRF had no antenna, so the drag between the stations was repeated with the Airspy, which had one: eleven steps from 94.6 to 95.7 MHz and back. In the waterfall every station stays at its frequency, the RDS of 94.6 MHz is there before the drag and again after coming back, and the audio has no silence during it. 95.7 MHz gave no RDS, but neither did it when tuned directly: it has a neighbour of the same strength on 95.6.
-- [ ] **5. Review** of the whole branch by the `reviewer` agent.
+  *Done:* all tests pass, the earlier ones unchanged, except the one from step 1 that fails now and then. In the app with the HackRF, both examples of the request came out exactly: from 100 to 105 MHz the radio went from 102.8 to 107.8, and from 100.625 MHz a drag of 5 px did nothing, one of 8 px gave 100.725 and 102.9, and going back restored both. The HackRF had no antenna, so the drag between the stations was repeated with the Airspy, which had one: eleven steps from 94.6 to 95.7 MHz and back. In the waterfall every station stays at its frequency, the RDS of 94.6 MHz is there before the drag and again after coming back, and the audio has no silence during it. 95.7 MHz gave no RDS, but neither did it when tuned directly: it has a neighbour of the same strength on 95.6.
+- [x] **5. Review** of the whole branch by the `reviewer` agent.
+
+  *Done:* it found no mistake in how the lock moves the frequencies, and the tests caught all 15 mistakes that it put into the code on purpose. It found three things, all fixed:
+  - In a window narrower than about 950 px, the key lay under the bookmark keys and took their clicks. Now what doesn't fit on the left of the top bar is cut off, and can't be clicked there. Checked in the app at 930 and 860 px, and at 1440 px, where nothing changed.
+  - The documents and a test said that the radios are back at their stations after a file. A file that doesn't reach that far takes them into its span, and they stay there when the SDR is back, as before this feature. The documents say so now, and a new test opens a real file. The behaviour is as it was: whether the lock should bring them back is a question for the user.
+  - A line of more than 120 columns.
+
+  All tests pass afterwards, except the one from step 1 that fails now and then.
 
 ## Deviations from the plan
 | Step | The plan said | Done instead | Why |

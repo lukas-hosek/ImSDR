@@ -64,8 +64,8 @@ public:
 	// At the cursor. span is what the source receives now; the trace and the waterfall may still be older. dragGrid is
 	// for dragging the span.
 	[[nodiscard]] SpectrumViewActions Render(ImVec2 size, const gpu::SpectrumRange& span,
-		const std::optional<SpanGrid>& dragGrid, const gpu::SpectrumLine& trace, gpu::Waterfall& waterfall, std::span<const BandMarker> bands,
-		std::span<const BookmarkTag> bookmarks);
+		const std::optional<SpanGrid>& dragGrid, const gpu::SpectrumLine& trace, gpu::Waterfall& waterfall,
+		std::span<const BandMarker> bands, std::span<const BookmarkTag> bookmarks);
 
 	// As of the last frame
 	[[nodiscard]] float WaterfallRows() const { return _waterfallRows; }
