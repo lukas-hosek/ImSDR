@@ -38,7 +38,7 @@ struct SdrReport
 	uint32_t endedRunId = 0;
 	dsp::RunEnd end = dsp::RunEnd::Stopped;
 	base::FixedString<128> error; // why the last run couldn't start or ended by itself
-	base::FixedString<32> firmware; // empty: not known yet
+	base::FixedString<32> firmware; // empty: not known yet, or this kind of device has none
 };
 
 // What to ask of a device whose clock runs so much too fast: it multiplies every frequency, so it gets a lower one
@@ -76,10 +76,11 @@ protected:
 	// Control thread
 	typename Types::Device& Device() { return *_device; } // only while it is open
 	typename Types::Report& NextReport() { return _report; } // the base class sends it
+	double SampleRate() const { return _sampleRate; } // of this run. Also on the device's thread.
 
 	virtual void OnDeviceOpened() {}
 	virtual void OnRunStarting() {} // before the device is opened
-	// Sets everything the first time after OnRunStarting(), then only what has changed: some of it disturbs the samples
+	// Only what has changed, as some of it disturbs the samples. Everything, if the device may not know it yet.
 	virtual SdrResult ApplySettings(const Request& request) = 0;
 	virtual SdrResult StartDevice() = 0;
 	virtual void OnRunStarted() {}

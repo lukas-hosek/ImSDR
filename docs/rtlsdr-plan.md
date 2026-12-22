@@ -2,7 +2,7 @@
 
 Design: the canvas page "RTL-SDR · proposal" and [rtlsdr-architecture.md](rtlsdr-architecture.md). The measurements: [rtl-sdr-investigation.md](rtl-sdr-investigation.md).
 
-**Progress:** 1 of 6 steps done, working on step 2.
+**Progress:** 2 of 6 steps done, working on step 3.
 
 ## Steps
 - [x] **1. The settings and the loss meter,** which need no device.
@@ -15,7 +15,7 @@ Design: the canvas page "RTL-SDR · proposal" and [rtlsdr-architecture.md](rtlsd
   - loss meter, with simulated arrivals at all eight rates: jitter, a clock that is 100 ppm off either way for an hour, and stalls that the transfers cover give no loss. Losses from 1.5 ms to 2 s are right to within 0.1 ms, also two in a row.
 
   *Done:* all tests pass, without warnings. At each rate, the loss meter gave no false alarm in a simulated hour, with a clock 100 ppm off either way. It found every loss, with an error of at most 0.2 ms. That is more than the 0.1 ms above, because the simulated delays on the way are about 0.1 ms, much more than the stick's, and because a clock that is 100 ppm off drifts by 0.1 ms until a loss is certain. So the test allows 0.25 ms. Saving and loading and the lock are tested in step 2, as the source does them.
-- [ ] **2. Receiving above 26.5 MHz.** The range begins there until step 4.
+- [x] **2. Receiving above 26.5 MHz.** The range begins there until step 4.
   - `IRtlSdrLibrary` and `RtlSdrLibrary`: the list of sticks with "#2" for equal serial numbers, the tuners that are refused, the V4, the harmless call that goes first, and the USB thread.
   - `RtlSdrSession` and `RtlSdrSource`: the order of the calls, the first 4 transfers thrown away, the loss meter, and the Bias-T switched off at the end of every run.
   - Shared code: the hardware text from a virtual method, a device that isn't opened when it is plugged in, and the picker's label for "#2". The HackRF and the Airspy behave as before.
@@ -33,6 +33,8 @@ Design: the canvas page "RTL-SDR · proposal" and [rtlsdr-architecture.md](rtlsd
   - the lock; and the USB thread doesn't allocate.
 
   Then, with the real stick and the tool: each rate for 20 s without losses, also with 16× decimation. The process stopped for 1 s in the middle: the gap has the right length. Both filters. The speech and RDS of a real station are checked in step 5, with the app.
+
+  *Done:* all tests pass, without warnings, and those of the RTL-SDR with both sanitizers too. With the real stick on 95.7 MHz, all eight rates ran for 20 s each without a lost sample, partly while the PC was compiling and running the tests. So did 2.4 and 3.2 MS/s with 16× decimation, and the 2.1 MHz filter. With the process stopped for 1 s at 2.4 MS/s, 565 ms were reported as lost: the transfers hold the other 437 ms. What arrived and the gap together were as long as the run, 6.0 s. The first samples come 1.3 s after the start.
 - [ ] **3. Blocks with the right frequency while tuning.**
   - `SdrSession`: a tuning has a time from which it holds. It is the end of the call, unless the kind of device says otherwise.
   - `RtlSdrSession`: 0.7 times the length of the last such call after its start.
@@ -82,6 +84,9 @@ In all steps, the Bias-T of the real stick stays off, and nothing is written to 
 ## Deviations from the plan
 | Step | The plan said | Done instead | Why |
 |---|---|---|---|
+| 2 | A harmless `rtlsdr_set_testmode(dev, 0)` before each group of calls | `rtlsdr_set_agc_mode()` with the value it has, and only after a pause of 0.1 s | The test mode shares a register with the digital AGC, so it would switch the AGC off on HF |
+| 2 | Every run sets everything, as with the other SDRs | Only the first run after opening. The next ones set what has changed | Setting everything takes about 0.4 s, so changing the decimation would interrupt the picture for that long |
+| 2 | Test that nothing counts after the run was told to end | Only `RtlSdrDevice` drops those transfers, so no test with the fake covers it | The session never learns of them |
 
 ## Checks for the user
 - [ ] The Bias-T, with something on the antenna port that needs it. It has to be off again after Stop and after quitting.

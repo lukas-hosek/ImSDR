@@ -1,3 +1,9 @@
 # SPDX-License-Identifier: MIT
 # ImSDR - copyright (c) 2026 Lukas Hosek
-imsdr_add_library(rtlsdr SOURCES RtlSdrLossMeter.cpp RtlSdrSettings.cpp PUBLIC imsdr_sdr)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(RTLSDR REQUIRED IMPORTED_TARGET librtlsdr)
+
+imsdr_add_library(rtlsdr
+	SOURCES RtlSdrLibrary.cpp RtlSdrLossMeter.cpp RtlSdrSession.cpp RtlSdrSettings.cpp RtlSdrSource.cpp
+	PUBLIC imsdr_sdr
+	PRIVATE glaze PkgConfig::RTLSDR)

@@ -158,14 +158,21 @@ void SdrSource<Types>::UpdateStatus()
 	else
 		_status.state = SourceState::Starting;
 
-	_status.device = report.firmware.IsEmpty() ? base::FixedString<96>(Types::kName) :
-		base::FixedString<96>::Format("{} · fw {}", Types::kName, report.firmware.View());
+	_status.device = DescribeDevice();
 	if (_status.state == SourceState::Unavailable)
 		_status.error = base::FixedString<128>::Format("The {} isn't connected", Types::kShortName);
 	else if (_status.state == SourceState::Stopped)
 		_status.error = report.error;
 	else
 		_status.error = {};
+}
+
+template <class Types>
+base::FixedString<96> SdrSource<Types>::DescribeDevice() const
+{
+	const std::string_view firmware = Report().firmware.View();
+	return firmware.empty() ? base::FixedString<96>(Types::kName) :
+		base::FixedString<96>::Format("{} · fw {}", Types::kName, firmware);
 }
 
 template <class Types>

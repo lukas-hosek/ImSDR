@@ -1,9 +1,350 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
-#include "modules/sources/rtlsdr/RtlSdrSettings.hpp"
+#include "modules/sources/rtlsdr/RtlSdrLibrary.hpp"
+#include "modules/sources/rtlsdr/RtlSdrSource.hpp"
+#include "support/AllocationCounter.hpp"
+#include "support/FakeRtlSdr.hpp"
+#include "support/StreamCollector.hpp"
 #include "support/Test.hpp"
+#include "support/TestContext.hpp"
+#include "support/UpdateUntil.hpp"
 
+#include <functional>
+#include <iterator>
+
+// Only what differs from the HackRF: HackRfSourceTest covers what all SDRs share
+
+using namespace std::chrono_literals;
+using dsp::RunEnd;
+using modules::IqStreamKind;
 using modules::RtlSdrSettings;
+using modules::RtlSdrSource;
+using modules::SourceState;
+using test::RtlSdrDesk;
+using test::StreamCollector;
+
+static const std::string kRtlSdrSerial = "00000001";
+constexpr int kRtlSdrBlockSamples = test::FakeRtlSdrDevice::kTransferSamples;
+// The first ones of a run may have gaps, so they are thrown away
+constexpr int kSkippedTransfers = 4;
+
+static void UpdateUntil(RtlSdrSource& source, const std::function<bool()>& isDone)
+{
+	CHECK(test::UpdateUntil(source, isDone));
+}
+
+static void UpdateUntil(RtlSdrSource& source, SourceState state)
+{
+	UpdateUntil(source, [&source, state] { return source.GetStatus().state == state; });
+}
+
+static void CloseAndWait(RtlSdrSource& source)
+{
+	source.Close();
+	UpdateUntil(source, [&source] { return source.IsClosed(); });
+}
+
+// A stick that is plugged in, and the thread that works with it
+struct RtlSdrTester
+{
+	// Until the source has made as many calls as these, and checks that they were the same
+	void Expect(RtlSdrSource& source, const std::vector<std::string>& calls)
+	{
+		std::vector<std::string> made;
+		UpdateUntil(source, [&]
+		{
+			std::ranges::copy(desk.TakeCalls(), std::back_inserter(made));
+			return made.size() >= calls.size();
+		});
+		CHECK(made == calls);
+	}
+
+	void Change(RtlSdrSource& source, const std::function<void(RtlSdrSettings&)>& edit,
+		const std::vector<std::string>& calls)
+	{
+		RtlSdrSettings settings = source.Settings();
+		edit(settings);
+		source.SetSettings(settings);
+		Expect(source, calls);
+	}
+
+	RtlSdrDesk desk{{kRtlSdrSerial}};
+	modules::RtlSdrControl control{std::make_unique<test::FakeRtlSdrLibrary>(desk), 20ms};
+};
+
+static std::vector<std::byte> SentBytes(int firstTransfer, int count)
+{
+	std::vector<std::byte> bytes;
+	for (int i = 0; i < count; ++i)
+	{
+		const std::vector<uint8_t> samples = test::FakeRtlSdrDevice::Transfer(firstTransfer + i);
+		std::ranges::copy(std::as_bytes(std::span(samples)), std::back_inserter(bytes));
+	}
+	return bytes;
+}
+
+TEST(RtlSdrProviderTellsEqualSticksApart)
+{
+	RtlSdrDesk desk({"00000001", "00000001 #2", "7"});
+	modules::RtlSdrProvider provider(std::make_unique<test::FakeRtlSdrLibrary>(desk));
+	const std::vector<modules::SourceDevice> devices = provider.Devices();
+	CHECK_EQUAL(devices.size(), 3u);
+	CHECK_EQUAL(devices[0].label, "RTL-SDR · 0001");
+	CHECK_EQUAL(devices[1].id, "00000001 #2");
+	CHECK_EQUAL(devices[1].label, "RTL-SDR · 0001 #2");
+	CHECK_EQUAL(devices[2].label, "RTL-SDR · 7");
+	CHECK_EQUAL(provider.Name(), "RTL-SDR");
+	test::TestContext app;
+	CHECK_EQUAL(provider.Create(app.context, "00000001 #2")->TypeId(), "rtlsdr");
+
+	using Serials = std::vector<std::string>;
+	CHECK((modules::DistinctRtlSdrSerialNumbers({"00000001", "77", "00000001", "", "00000001", "77"}) ==
+		Serials{"00000001", "77", "00000001 #2", "", "00000001 #3", "77 #2"}));
+	CHECK(modules::DistinctRtlSdrSerialNumbers({}).empty());
+}
+
+TEST(RtlSdrTunersOtherThanTheKnownOnesAreRefused)
+{
+	const auto known = modules::IdentifyRtlSdrTuner("R820T", "Realtek", "RTL2838UHIDIR");
+	CHECK(known.has_value() && known->name == "R820T" && !known->hasUpconverter);
+	const auto blogV4 = modules::IdentifyRtlSdrTuner("R828D", "RTLSDRBlog", "Blog V4");
+	CHECK(blogV4.has_value() && blogV4->name == "R828D" && blogV4->hasUpconverter);
+	CHECK_EQUAL(modules::IdentifyRtlSdrTuner("R828D", "Realtek", "RTL2838UHIDIR").error(),
+		"This RTL-SDR has a tuner that ImSDR doesn't support: R828D");
+	CHECK_EQUAL(modules::IdentifyRtlSdrTuner("", "Realtek", "RTL2838UHIDIR").error(),
+		"This RTL-SDR has a tuner that ImSDR doesn't know");
+
+	RtlSdrTester tester;
+	tester.desk.chip = "E4000";
+	RtlSdrSource source(tester.control, kRtlSdrSerial);
+	source.Start();
+	UpdateUntil(source, SourceState::Stopped);
+	CHECK_EQUAL(source.GetStatus().error.View(), "This RTL-SDR has a tuner that ImSDR doesn't support: E4000");
+	CHECK_EQUAL(tester.desk.openCount, 0);
+	CloseAndWait(source);
+}
+
+TEST(RtlSdrDeliversWhatItReceives)
+{
+	RtlSdrTester tester;
+	tester.desk.countAllocations = test::AllocationCount;
+	RtlSdrSource source(tester.control, kRtlSdrSerial);
+	// Nobody asks it anything before the first start
+	CHECK_EQUAL(source.GetStatus().device.View(), "RTL-SDR");
+	StreamCollector record(source.RecordStream());
+	source.Start();
+	UpdateUntil(source, SourceState::Running);
+	CHECK_EQUAL(source.GetStatus().device.View(), "RTL-SDR · R820T tuner");
+	CHECK(tester.desk.TakeCalls() == std::vector<std::string>({"open " + kRtlSdrSerial, "frequency 100000000",
+		"rate 2400000", "filter 2430000", "gain 207", "bias-t off", "start"}));
+	UpdateUntil(source, [&record] { return record.TotalSamples() >= 20 * kRtlSdrBlockSamples; });
+	source.Stop();
+	UpdateUntil(source, SourceState::Stopped);
+	CHECK(tester.desk.TakeCalls() == std::vector<std::string>({"stop", "bias-t off"}));
+	CHECK_EQUAL(tester.desk.openCount, 0);
+	CHECK_EQUAL(source.GetStatus().device.View(), "RTL-SDR · R820T tuner");
+	CloseAndWait(source);
+	record.Close();
+
+	const StreamCollector::Run run = record.Runs()[0];
+	CHECK(run.stream.format == dsp::SampleFormat::Cu8);
+	CHECK_EQUAL(run.stream.sampleRate, 2.4e6);
+	CHECK_EQUAL(run.stream.effectiveBits, 8.0f);
+	CHECK_EQUAL(run.lostSamples, 0u);
+	CHECK(run.bytes == SentBytes(kSkippedTransfers, static_cast<int>(run.blocks.size())));
+	for (size_t i = 0; i < run.blocks.size(); ++i)
+	{
+		CHECK_EQUAL(run.blocks[i].firstSample, i * kRtlSdrBlockSamples);
+		CHECK_EQUAL(run.blocks[i].centerFrequency, 100e6);
+		CHECK(!run.blocks[i].samplesLost && !run.blocks[i].mirrored && !run.blocks[i].retuned);
+	}
+	CHECK_EQUAL(source.GetStatus().hardwareGaps, 0u);
+	CHECK_EQUAL(tester.desk.allocationCount, 0u);
+}
+
+TEST(RtlSdrSendsOnlyWhatIsNew)
+{
+	RtlSdrTester tester;
+	RtlSdrSource source(tester.control, kRtlSdrSerial);
+	StreamCollector record(source.RecordStream());
+	source.Start();
+	UpdateUntil(source, SourceState::Running);
+	tester.desk.TakeCalls();
+	tester.Change(source, [](RtlSdrSettings& settings) { settings.gain = 402; }, {"gain 402"});
+	tester.Change(source, [](RtlSdrSettings& settings) { settings.filterWidth = 2.1e6; }, {"filter 1700000"});
+	tester.Change(source, [](RtlSdrSettings& settings) { settings.ppm = 10; }, {"frequency 99999000"});
+	CHECK_EQUAL(source.CenterFrequency(), 100e6);
+	tester.Change(source, [](RtlSdrSettings& settings) { settings.dcBlock = false; }, {});
+	tester.Change(source, [](RtlSdrSettings& settings) { settings.biasTee = true; }, {"bias-t on"});
+	source.Tune(200e6, {});
+	tester.Expect(source, {"frequency 199998000"});
+	UpdateUntil(source, [&record] { return !record.Runs().empty(); });
+	CHECK_EQUAL(record.Runs().size(), 1u);
+
+	// The device stays open between two runs, and what it knows is still true. Except for the Bias-T, which every run
+	// switches off at its end.
+	tester.Change(source, [](RtlSdrSettings& settings) { settings.decimation = 4; },
+		{"stop", "bias-t off", "bias-t on", "start"});
+	CHECK_EQUAL(source.SampleRate(), 600e3);
+	tester.Change(source, [](RtlSdrSettings& settings) { settings.sampleRate = 0.96e6; },
+		{"stop", "bias-t off", "rate 960000", "bias-t on", "start"});
+	UpdateUntil(source, [&record] { return record.Runs().size() == 3 && !record.Runs().back().blocks.empty(); });
+	source.Stop();
+	tester.Expect(source, {"stop", "bias-t off"});
+	UpdateUntil(source, SourceState::Stopped);
+
+	// A device that was closed forgets everything
+	source.Start();
+	tester.Expect(source, {"open " + kRtlSdrSerial, "frequency 199998000", "rate 960000", "filter 1700000", "gain 402",
+		"bias-t on", "start"});
+	CloseAndWait(source);
+	record.Close();
+	const std::vector<StreamCollector::Run> runs = record.Runs();
+	CHECK_EQUAL(runs.size(), 4u);
+	for (size_t i = 0; i < runs.size(); ++i)
+		CHECK(runs[i].ends == std::vector<RunEnd>({i < 2 ? RunEnd::Restarting : RunEnd::Stopped}));
+	CHECK(runs[1].stream.format == dsp::SampleFormat::Cf32);
+	CHECK_EQUAL(runs[2].stream.sampleRate, 240e3);
+}
+
+TEST(RtlSdrSwitchesItsBiasTeeOffAfterAFailure)
+{
+	for (const char* const failing : {"frequency", "rate", "filter", "gain", "start"})
+	{
+		RtlSdrTester tester;
+		RtlSdrSource source(tester.control, kRtlSdrSerial);
+		source.SetSettings({.biasTee = true});
+		tester.desk.FailAt(failing);
+		source.Start();
+		UpdateUntil(source, SourceState::Stopped);
+		CHECK_EQUAL(source.GetStatus().error.View(), std::string(failing) + " failed");
+		CHECK_EQUAL(tester.desk.TakeCalls().back(), "bias-t off");
+		CHECK_EQUAL(tester.desk.openCount, 0);
+
+		// It works again after that, and may fail later
+		tester.desk.FailAt("");
+		source.Start();
+		UpdateUntil(source, SourceState::Running);
+		CHECK(source.GetStatus().error.IsEmpty());
+		CHECK_EQUAL(tester.desk.TakeCalls().size(), 7u);
+		tester.desk.FailAt("gain");
+		source.SetSettings({.gain = 0, .biasTee = true});
+		tester.Expect(source, {"gain 0", "stop", "bias-t off"});
+		UpdateUntil(source, SourceState::Stopped);
+		CHECK_EQUAL(source.GetStatus().error.View(), "gain failed");
+		CloseAndWait(source);
+	}
+}
+
+TEST(RtlSdrLeavesAGapForWhatWasLost)
+{
+	RtlSdrTester tester;
+	RtlSdrSource source(tester.control, kRtlSdrSerial);
+	source.SetSettings({.sampleRate = 0.96e6}); // the fewest transfers until a loss is certain
+	StreamCollector record(source.RecordStream());
+	source.Start();
+	UpdateUntil(source, [&record] { return record.TotalSamples() >= 100 * kRtlSdrBlockSamples; });
+	tester.desk.transfersToLose = 3;
+	UpdateUntil(source, [&source] { return source.GetStatus().hardwareGaps == 1; });
+	CHECK_NEAR(source.GetStatus().longestHardwareGap, 3 * kRtlSdrBlockSamples / 0.96e6, 1e-6);
+	tester.desk.transfersToLose = 2;
+	UpdateUntil(source, [&source] { return source.GetStatus().hardwareGaps == 2; });
+	CHECK_NEAR(source.GetStatus().longestHardwareGap, 3 * kRtlSdrBlockSamples / 0.96e6, 1e-6);
+	const uint64_t enough = record.TotalSamples() + 5 * kRtlSdrBlockSamples;
+	UpdateUntil(source, [&record, enough] { return record.TotalSamples() >= enough; });
+	CHECK_EQUAL(record.Runs()[0].lostSamples, 5u * kRtlSdrBlockSamples);
+
+	// The next run counts from zero
+	source.Stop();
+	UpdateUntil(source, SourceState::Stopped);
+	source.Start();
+	UpdateUntil(source, SourceState::Running);
+	CHECK_EQUAL(source.GetStatus().hardwareGaps, 0u);
+	CHECK_EQUAL(source.GetStatus().longestHardwareGap, 0.0);
+	CloseAndWait(source);
+	record.Close();
+}
+
+TEST(RtlSdrIsOpenOnlyWhileItReceives)
+{
+	RtlSdrTester tester;
+	RtlSdrSource source(tester.control, kRtlSdrSerial);
+	tester.desk.Unplug(kRtlSdrSerial);
+	UpdateUntil(source, SourceState::Unavailable);
+	CHECK_EQUAL(source.GetStatus().error.View(), "The RTL-SDR isn't connected");
+	tester.desk.Plug(kRtlSdrSerial);
+	UpdateUntil(source, SourceState::Stopped);
+	const std::chrono::steady_clock::time_point later = std::chrono::steady_clock::now() + 200ms;
+	UpdateUntil(source, [later] { return std::chrono::steady_clock::now() >= later; });
+	CHECK(tester.desk.TakeCalls().empty());
+
+	source.Start();
+	UpdateUntil(source, SourceState::Running);
+	tester.desk.Unplug(kRtlSdrSerial);
+	UpdateUntil(source, SourceState::Unavailable);
+	CHECK_EQUAL(source.Report().error.View(), "The RTL-SDR was unplugged");
+	CHECK_EQUAL(tester.desk.openCount, 0);
+	CloseAndWait(source);
+}
+
+TEST(LockedRtlSdrKeepsItsStream)
+{
+	RtlSdrTester tester;
+	RtlSdrSource source(tester.control, kRtlSdrSerial);
+	source.SetLock("Baseband");
+	const RtlSdrSettings wanted = {.gain = 402, .biasTee = true, .dcBlock = false, .sampleRate = 3.2e6,
+		.filterWidth = 2.1e6, .decimation = 8, .ppm = 5};
+	source.SetSettings(wanted);
+	source.Tune(200e6, {});
+	CHECK((source.Settings() == RtlSdrSettings{.gain = 402, .biasTee = true, .dcBlock = false}));
+	CHECK_EQUAL(source.CenterFrequency(), 100e6);
+	source.SetLock("");
+	source.SetSettings(wanted);
+	CHECK(source.Settings() == wanted);
+	CloseAndWait(source);
+}
+
+TEST(RtlSdrStaysWithinItsTuner)
+{
+	RtlSdrTester tester;
+	RtlSdrSource source(tester.control, kRtlSdrSerial);
+	CHECK_EQUAL(source.GetTunableRange().lowest, 25.3e6);
+	CHECK_EQUAL(source.GetTunableRange().highest, 1767.2e6);
+	source.Tune(1e6, {});
+	CHECK_EQUAL(source.CenterFrequency(), 26.5e6);
+	source.Tune(5e9, {});
+	CHECK_EQUAL(source.CenterFrequency(), 1766e6);
+	CloseAndWait(source);
+}
+
+TEST(RtlSdrStateSurvivesSaving)
+{
+	RtlSdrTester tester;
+	RtlSdrSource source(tester.control, kRtlSdrSerial);
+	RtlSdrSettings settings = {.gain = 87, .biasTee = true, .dcBlock = false, .sampleRate = 1.2e6,
+		.filterWidth = 2.1e6, .decimation = 2, .ppm = 1.5};
+	source.SetSettings(settings);
+	RtlSdrSource copy(tester.control, kRtlSdrSerial);
+	CHECK(copy.LoadState(source.SaveState(), modules::StateUse::Session).has_value());
+	// The Bias-T is never saved, and what a file says about it is ignored
+	settings.biasTee = false;
+	CHECK(copy.Settings() == settings);
+	CHECK(copy.LoadState("{\"biasTee\": true, \"gain\": 200}", modules::StateUse::Session).has_value());
+	CHECK((copy.Settings() == RtlSdrSettings{.gain = 197}));
+	CHECK(!copy.LoadState("{\"gain\": \"loud\"}", modules::StateUse::Session).has_value());
+	CloseAndWait(source);
+	CloseAndWait(copy);
+}
+
+TEST(RtlSdrDescribesItsSettings)
+{
+	RtlSdrTester tester;
+	RtlSdrSource source(tester.control, kRtlSdrSerial);
+	CHECK_EQUAL(source.DescribeHardware(IqStreamKind::Dsp), "RTL-SDR, Gain 20.7 dB, DC block");
+	source.SetSettings({.gain = 480, .biasTee = true, .dcBlock = false});
+	CHECK_EQUAL(source.DescribeHardware(IqStreamKind::Dsp), "RTL-SDR, Gain 48.0 dB, Bias-T");
+	CloseAndWait(source);
+}
 
 TEST(RtlSdrSettingsStayWithinTheHardware)
 {

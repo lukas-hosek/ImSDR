@@ -59,6 +59,7 @@ protected:
 
 	SourcePipeline& Pipeline() { return _pipeline; }
 	typename Types::Session& Session() { return *_session; }
+	const typename Types::Session& Session() const { return *_session; }
 
 	// With every value at one of those that the hardware has
 	virtual typename Types::Settings Limit(const typename Types::Settings& settings) const = 0;
@@ -66,6 +67,7 @@ protected:
 	virtual void KeepLocked(typename Types::Settings& next, const typename Types::Settings& last) const = 0;
 	virtual void OnSettingsChanged() {}
 	virtual dsp::StreamInfo RawStreamInfo() const = 0; // as the session delivers it
+	virtual base::FixedString<96> DescribeDevice() const; // "HackRF One · fw 2026.01.1"
 	virtual std::string DescribeSettings(IqStreamKind stream) const = 0; // "LNA 24 dB, VGA 30 dB"
 	virtual dsp::SignalLevel TakeAdcLevel() { return _pipeline.TakeRawLevel(); }
 

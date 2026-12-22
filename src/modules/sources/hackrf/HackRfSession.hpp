@@ -36,6 +36,7 @@ struct HackRfTypes
 	static constexpr std::string_view kTypeId = "hackrf";
 	static constexpr std::string_view kName = "HackRF One";
 	static constexpr std::string_view kShortName = "HackRF"; // in messages
+	static constexpr bool kHasFirmware = true;
 	static constexpr FrequencyRange kTunerRange = {1e6, 6e9}; // Hz
 };
 

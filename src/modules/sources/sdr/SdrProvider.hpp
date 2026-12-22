@@ -28,7 +28,9 @@ public:
 		std::vector<SourceDevice> devices;
 		for (const auto& [serial, name] : _control.Devices())
 		{
-			const size_t shownFrom = serial.size() - std::min(serial.size(), kShownSerialDigits);
+			// Behind a space is what tells devices with the same serial number apart: "00000001 #2"
+			const size_t digitCount = std::min(serial.find(' '), serial.size());
+			const size_t shownFrom = digitCount - std::min(digitCount, kShownSerialDigits);
 			devices.push_back({.id = serial, .label = std::format("{} · {}", name, serial.substr(shownFrom))});
 		}
 		return devices;

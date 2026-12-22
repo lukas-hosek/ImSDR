@@ -36,6 +36,7 @@ public:
 class IHackRfDevice : public ISdrDevice
 {
 public:
+	virtual std::expected<std::string, std::string> ReadFirmwareVersion() = 0;
 	virtual std::expected<bool, std::string> HasExternalClock() = 0; // then the device uses it by itself
 	virtual std::expected<HackRfLosses, std::string> ReadLosses() = 0;
 

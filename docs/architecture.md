@@ -4,7 +4,7 @@ The engineering side of the ImSDR design. It began with the notes on the [design
 
 ## Modules
 
-- **IQ sources**: HackRF, Airspy R2 and the baseband player; RTL-SDR and other Airspys later. Exactly one is active, and its settings fill the SDR window.
+- **IQ sources**: HackRF, Airspy R2, RTL-SDR and the baseband player; other Airspys later. Exactly one is active, and its settings fill the SDR window.
 - **Demodulators**: zero or more instances, added and removed at runtime. Radio first (WFM, NFM, AM, USB, LSB, CW); LRPT, HRPT and LRIT/HRIT later. Each provides a window body, a settings popover, its band for the spectrum, a warning for its header and its row in the status bar's tooltip.
 - **Baseband recorder**: records the full span, or a slice that is tuned like a demodulator.
 
@@ -90,6 +90,7 @@ Main thread: UI, spectrum FFT, drawing
 |---|---|---|
 | USB (libhackrf's own) | Copies the transfer into a block and queues it, nothing else | Realtime |
 | USB (libairspy's own) | The same, but makes IQ of the real samples on the way. libairspy takes them from USB in another thread, which has normal priority and more buffers of its own | Realtime |
+| USB (`RtlSdrLibrary`'s, for librtlsdr) | Copies the transfer into a block and queues it, and looks for lost samples | Realtime |
 | Player, instead of the USB thread | Reads the file, and delivers the blocks at the rate at which they were received | Raised |
 | Envelope, for a file being played | Reads short pieces spread over the whole file once, for the level along it in the transport bar | Normal |
 | Front-end | Conversion, level, DC block, decimation, IQ balancer; publishes the DSP stream | Raised |
@@ -109,7 +110,7 @@ Main thread: UI, spectrum FFT, drawing
 - The HackRF begins to sample before the first USB transfer is ready, so at high rates there is always a gap in that transfer. It is thrown away and its gaps aren't counted.
 - The HackRF switches to an external clock by itself when there is one. This can be shown, but not chosen.
 - PPM says how much too fast the HackRF's clock runs. Both the frequency and the sample rate are corrected for it.
-- The control calls of libhackrf and libairspy block, and are forbidden inside their callbacks. That is why they have a thread of their own.
+- The control calls of libhackrf, libairspy and librtlsdr block, and are forbidden inside their callbacks. That is why they have a thread of their own.
 - **The Airspy R2** has a 12-bit converter for real samples, which libairspy delivers as int16. Its own conversion to IQ leaves images of up to −28 dB near the edges of the span, so ImSDR does that itself, see [Real samples](#real-samples). Everything that was found out about the device is in [airspy-investigation.md](airspy-investigation.md).
   - **The tuner's filter** keeps out what lies below the span. The converter would fold it in at the lower edge: a station 0.2 MHz below the span would appear 0.2 MHz inside. The span is mirrored in front of the converter, so the filter's width counts from the upper edge, and a narrower one weakens the lower end of the span. The user can choose a width between half the rate and the whole rate, or leave it to Auto, which rather weakens that end than lets in images:
 
@@ -143,6 +144,26 @@ Main thread: UI, spectrum FFT, drawing
     | 2.5 MS/s | +1.246 MHz, at the edge: −80 dB | About 30, at most −84 dB |
   - In one place, bursts of about 8000 samples arrived as garbage at 12, 10 and 6 MS/s, and libairspy reported nothing. Probably that was interference on the USB cable, which ran close to the computer. In another place there were none.
   - libairspy detaches the kernel's own driver for the device (`airspy`, `/dev/swradio0`) when it opens it, so that driver needs no blacklisting.
+- **The RTL-SDR** sends 8-bit unsigned IQ, which the front-end, the recorder and SigMF take as it is. All that was measured on an RTL-SDR Blog V3 is in [rtl-sdr-investigation.md](rtl-sdr-investigation.md).
+  - **Rates:** whole fractions of the chip's clock of 28.8 MHz. The clean span is where a signal is at most 5 dB weaker than in the centre, and signals from outside are at least 20 dB down:
+
+    | Rate, MS/s | 0.96 | 1.2 | 1.44 | 1.6 | 1.92 | 2.4 | 2.88 | 3.2 |
+    |---|---|---|---|---|---|---|---|---|
+    | Clean span, MHz | 0.8 | 1.0 | 1.2 | 1.3 | 1.6 | 2.0 | 2.4 | 2.4 |
+    | What the USB transfers hold, ms | 1092 | 874 | 728 | 655 | 546 | 437 | 364 | 328 |
+
+    3.2 MS/s shows no more than 2.88, but people look for it. For a narrow span, decimating 2.4 MS/s is better than a lower rate: the edges are cleaner, and averaging the 8-bit samples gives about 3 dB more dynamic range with each halving.
+  - **The tuner's filter** lets through 2.1 or 2.8 MHz, whatever the rate and the decimation. The first keeps out everything from outside the span at 2.4 MS/s, but only ±0.9 MHz stay usable. The library counts differently and has to be asked for 1.7 and 2.43 MHz (`RtlSdrFilterRequest()`). It is always set: by itself, the library would take 6 MHz at the two highest rates.
+  - **The range** is 26.5 to 1766 MHz. Below about 26 MHz, the tuner receives 64 times the frequency it is asked for, and nothing says so.
+  - `rtlsdr_read_async()` blocks, so every run has a thread of its own for it. 64 transfers of 32 KiB wait for the samples.
+  - The first 4 transfers of a run are thrown away, as samples may be missing in them. So is what still arrives while the transfers are cancelled at the end.
+  - **Lost samples** aren't reported by the chip. `RtlSdrLossMeter` finds them by the clock, on the USB thread. It counts how late the data is against its rate. Delays on the way only add to that, so the lowest value in a window of 0.25 s is steady to a few microseconds. Once three windows in a row are more than 1 ms later than before, that much was lost. The sample count then goes on by as many, so everyone sees a gap of the true length, but about 0.75 s after the place where it belongs. A loss of less than 1 ms goes unnoticed.
+  - PPM corrects only its frequency, like that of the Airspy R2.
+  - After a pause of 0.4 s, the first call to the device usually fails, and some functions of librtlsdr don't say so. That of the Bias-T would even write something undefined to the chip's pins. So a call that changes nothing goes first after every pause. librtlsdr then writes "failed with -9" to stderr, which means nothing.
+  - The Bias-T would stay on, so it is switched off whenever receiving ends. Nothing is ever written to the device's EEPROM.
+  - **Tuners:** only the R820T, which includes the R820T2, and the R828D of the RTL-SDR Blog V4. The V4 was never tried: what ImSDR does with it comes from librtlsdr's source. Another tuner ends the run with an error that names it, as its gains, filters and frequencies differ.
+  - Most sticks have the serial number 00000001. The second one with the same number becomes "00000001 #2", also for its saved settings. If two such sticks are swapped, so are their settings.
+  - The device isn't opened when it is plugged in, as there is no firmware version to read. It would take a second, and take the device from the kernel's TV driver. So the tuner's name is only known after the first start. The TV driver needs no blacklisting.
 - A heavy decoder may use more threads internally. Demodulated symbols are small, so it can buffer many seconds of them.
 - The spectrum FFT runs on the main thread for now. Its code knows nothing about frames, so that it can move to its own thread later.
 
@@ -283,7 +304,7 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 ## Status bar
 
 - **Buffer**: the fullest queue or disk buffer, not counting the spectrum.
-- **Dropped**: how many times the HackRF, a demodulator or the recorder lost samples. It counts gaps, not samples, because the HackRF's firmware reports only how many gaps there were and the longest one. This needs USB API 1.06 or newer. Of the Airspy only those are known that libairspy's queue had no room for. Blocks skipped by the spectrum don't count.
+- **Dropped**: how many times the HackRF, the RTL-SDR, a demodulator or the recorder lost samples. It counts gaps, not samples, because the HackRF's firmware reports only how many gaps there were and the longest one. This needs USB API 1.06 or newer. Of the Airspy only those are known that libairspy's queue had no room for. Blocks skipped by the spectrum don't count.
 - A gap counts only where it happened. Samples lost in the raw queue in front of the front-end are missing for every radio, but count once, for the SDR.
 - Once a gap was counted, both readouts are in the warning colour until the source starts again. That is the theme's `warn`, such as amber in Navy and orange in hax0r.
 - While either is hovered, a tooltip breaks both down per module (plate P on the canvas): how full its queue is, and its gaps as "1 gap, 210 ms" or "2 gaps, longest 1.6 ms", the only length that the HackRF tells. A row's percentage and meter have the warning colour while its queue is full, its gaps once it has any. The SDR's row shows the raw queue in front of the front-end, with the gaps of the hardware counted in. Below a rule, in muted text, the spectrum's queue and how many blocks it skipped.

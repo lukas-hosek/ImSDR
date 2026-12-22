@@ -48,8 +48,11 @@ bool SdrSession<Types>::Work()
 		_isReleased.notify_all();
 		return false;
 	}
-	if (!_device)
-		ReadFirmware();
+	if constexpr (Types::kHasFirmware)
+	{
+		if (!_device)
+			ReadFirmware();
+	}
 	return true;
 }
 
@@ -90,8 +93,11 @@ SdrResult SdrSession<Types>::Open()
 	if (!device)
 		return std::unexpected(device.error());
 	_device = std::move(*device);
-	if (_report.firmware.IsEmpty())
-		_report.firmware = std::string_view(_device->ReadFirmwareVersion().value_or(""));
+	if constexpr (Types::kHasFirmware)
+	{
+		if (_report.firmware.IsEmpty())
+			_report.firmware = std::string_view(_device->ReadFirmwareVersion().value_or(""));
+	}
 	OnDeviceOpened();
 	return {};
 }

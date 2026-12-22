@@ -28,7 +28,6 @@ class ISdrDevice
 public:
 	virtual ~ISdrDevice() = default;
 
-	virtual std::expected<std::string, std::string> ReadFirmwareVersion() = 0;
 	virtual void Stop() = 0; // no samples arrive any more once it returns
 	virtual bool IsStreaming() = 0; // false if it has failed or was unplugged
 };

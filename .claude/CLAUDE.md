@@ -89,8 +89,8 @@ Everything that isn't a large feature: fixes and small changes, without a branch
 - One C++ test program per library in `src/`, and `panels` for the panels of all modules, with `TEST` and `CHECK` from `tests/support/Test.hpp`. `test_<library> <text>` runs only the tests whose names contain the text
 - DSP routines have no scalar C++ version. Their reference is numpy code in `tests/reference/`, compared with the C++ output through `imsdr_dsp_tool` (fixture `run_dsp`). Add every new routine to `imsdr_benchmark`
 - Compute shaders are tested the same way with `imsdr_gpu_tool` (fixture `run_gpu`), on the real GPU and on `llvmpipe`, with Vulkan's validation
-- In `tests/support/`: `AllocationCounter.hpp` checks that a processing thread doesn't allocate; `ImGuiTester.hpp` clicks, drags and types in ImGui without a window, also to test imgui-bevel's controls, which have no tests of their own; `FakeHackRf.hpp` and `FakeAirspy.hpp` stand in for the devices
-- With the real devices, `imsdr_hackrf_tool <seconds>` and `imsdr_airspy_tool <seconds>` report every lost sample. Never switch on a Bias-T unless the user says so: it puts voltage on the antenna port. Real signals here: FM stations in stereo with RDS on 94.6 and 95.7 MHz, in mono on 92.6 and 96.6 MHz. With 88.2 MHz in the span, they can overload the Airspy R2 even at its default level of 10: use 8
+- In `tests/support/`: `AllocationCounter.hpp` checks that a processing thread doesn't allocate; `ImGuiTester.hpp` clicks, drags and types in ImGui without a window, also to test imgui-bevel's controls, which have no tests of their own; `FakeHackRf.hpp`, `FakeAirspy.hpp` and `FakeRtlSdr.hpp` stand in for the devices
+- With the real devices, `imsdr_hackrf_tool <seconds>`, `imsdr_airspy_tool <seconds>` and `imsdr_rtlsdr_tool <seconds>` report every lost sample. Never switch on a Bias-T unless the user says so: it puts voltage on the antenna port. Real signals here: FM stations in stereo with RDS on 94.6 and 95.7 MHz, in mono on 92.6 and 96.6 MHz. With 88.2 MHz in the span, they can overload the Airspy R2 even at its default level of 10: use 8
 - `tests/signals/` writes SigMF files with known signals, `band.py` one of every kind. `test_recording.py` kills recordings and fills their disk, and checks the files; `IMSDR_LARGE_TESTS=1` adds one of 4.4 GB
 - Check every UI change with the `gui-test` skill, and keep its SKILL.md up to date with the app. It needs the window's title to be exactly `ImSDR`, and the app to honour `XDG_CONFIG_HOME`
 
@@ -104,7 +104,7 @@ Everything that isn't a large feature: fixes and small changes, without a branch
 - C++23 as GCC 13.3 has it: no `<print>` (use `std::format`), `<generator>`, `ranges::to` or deducing `this`. CMake 3.28
 - Vulkan draws and computes, with our own FFT in a compute shader. The SIMD code is our own too, not a library's. Minimum CPU: AVX2 and FMA
 - Glaze for JSON: include it only in .cpp files, as it compiles slowly, and read with `error_on_unknown_keys = false`. Its version is pinned, as new major versions may drop GCC 13
-- Dependencies are git submodules in `src/third-party/`, pinned to a release tag, rather than system packages. The exceptions: libhackrf, libairspy and libusb come from the system, and imgui-bevel is a subtree
+- Dependencies are git submodules in `src/third-party/`, pinned to a release tag, rather than system packages. The exceptions: libhackrf, libairspy, librtlsdr and libusb come from the system, and imgui-bevel is a subtree
 
 ## Source structure
 ```
@@ -119,7 +119,7 @@ src/
   io/           SigMF reading and writing, WAV
   modules/      interfaces and shared classes: IModule, IIqSource, IDemodulator, ITunable, IRecordable, module registry, processing thread
     panels/     IModulePanel, the panel registry, and rows and texts that several panels have
-    sources/    sdr/ (what every SDR needs), hackrf/, airspy/, player/ (a source but not an SDR)
+    sources/    sdr/ (what every SDR needs), hackrf/, airspy/, rtlsdr/, player/ (a source but not an SDR)
     demods/     radio/
     recorder/
   engine/       Receiver: active source, demodulators, converter, span rules, bookmarks

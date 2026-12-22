@@ -31,6 +31,7 @@ struct AirspyTypes
 	static constexpr std::string_view kTypeId = "airspy";
 	static constexpr std::string_view kName = "Airspy R2";
 	static constexpr std::string_view kShortName = "Airspy"; // in messages
+	static constexpr bool kHasFirmware = true;
 	// Officially up to 1750 MHz, but the tuner still locks at 1800
 	static constexpr FrequencyRange kTunerRange = {24e6, 1800e6}; // Hz
 };

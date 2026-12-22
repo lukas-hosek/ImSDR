@@ -27,6 +27,7 @@ public:
 class IAirspyDevice : public ISdrDevice
 {
 public:
+	virtual std::expected<std::string, std::string> ReadFirmwareVersion() = 0;
 	virtual SdrResult SetSampleRate(uint32_t hz) = 0; // of the span. Only while it doesn't receive.
 	virtual SdrResult SetFrequency(uint32_t hz) = 0;
 	virtual SdrResult SetLnaGain(int step) = 0;

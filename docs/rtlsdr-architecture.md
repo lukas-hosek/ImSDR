@@ -88,13 +88,13 @@ Today the session marks blocks with a new frequency once the call has returned. 
 - A drag retunes about ten times a second, as fast as the library allows.
 
 ### Calls that fail or lie
-- Before each group of calls, `RtlSdrLibrary` makes a harmless one that may fail: `rtlsdr_set_testmode(dev, 0)`. It takes the error that comes after a pause. This matters most for the Bias-T, whose function would otherwise write garbage to the pins and report success.
+- Before each group of calls, `RtlSdrLibrary` makes a harmless one that may fail: `rtlsdr_set_agc_mode()` with the value that it already has. (`rtlsdr_set_testmode(dev, 0)` would switch the digital AGC off, as it writes to the same register.) It takes the error that comes after a pause. This matters most for the Bias-T, whose function would otherwise write garbage to the pins and report success.
 - The library reports a frequency without a lock only on stderr. ImSDR never asks for one, as its range ends before that.
 
 ## Devices
 
 - **Tuners:** the R820T and R820T2, which the library can't tell apart, and the V4.
-- **The V4** is an R828D tuner whose USB strings are "RTLSDRBlog" and "Blog V4". librtlsdr itself goes by these strings, so ImSDR does too. `HasUpconverter()` is the only thing that the rest of the code asks. Everything else is taken from the V3: gain steps, filters, rates, range. It stays marked as untested in `docs/features.md`.
+- **The V4** is an R828D tuner whose USB strings are "RTLSDRBlog" and "Blog V4". librtlsdr itself goes by these strings, so ImSDR does too. `hasUpconverter` is the only thing that the rest of the code asks. Everything else is taken from the V3: gain steps, filters, rates, range. It stays marked as untested in `docs/features.md`.
 - **Any other tuner** ends the run with "This RTL-SDR has a tuner that ImSDR doesn't support: E4000". That includes other sticks with an R828D, and the V4L, whose R828S librtlsdr 2.0.1 doesn't know. What to look at when adding one is in [Other sticks](rtl-sdr-investigation.md#other-sticks).
 - **Serial numbers** are mostly 00000001. If two sticks have the same one, the later one in the list becomes "00000001 #2", also for its saved settings. Swapping two such sticks swaps their settings.
 - **Nothing is opened when a stick is plugged in,** unlike with the Airspy: there is no firmware version to read, and it would take a second and take the stick from the kernel's TV driver.
@@ -108,8 +108,7 @@ New in `modules/sources/rtlsdr/`, in two libraries as with the Airspy: `imsdr_rt
 class IRtlSdrDevice : public ISdrDevice
 {
 public:
-	virtual std::string TunerName() const = 0; // "R820T"
-	virtual bool HasUpconverter() const = 0; // receives HF with the tuner, so without direct sampling
+	virtual const RtlSdrTuner& Tuner() const = 0; // its name, "R820T", and hasUpconverter: it receives HF too, so without direct sampling
 	virtual SdrResult SetSampleRate(uint32_t hz) = 0; // only while it doesn't receive
 	virtual SdrResult SetFilter(uint32_t hz) = 0; // what the library is asked for, not the real width
 	virtual SdrResult SetDirectSampling(bool isOn) = 0; // with the digital AGC. Only while it doesn't receive. Resets the gain.
