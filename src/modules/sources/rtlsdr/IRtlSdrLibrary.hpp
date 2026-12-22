@@ -39,6 +39,9 @@ public:
 	virtual void WakeUp() = 0;
 	virtual SdrResult SetFrequency(uint32_t hz) = 0;
 	virtual SdrResult SetSampleRate(uint32_t hz) = 0; // only while it doesn't receive
+	// Past the tuner, with the automatic gain of the converter. Only while it doesn't receive. The tuner forgets its gain
+	// and its filter when it is needed again.
+	virtual SdrResult SetDirectSampling(bool isOn) = 0;
 	virtual SdrResult SetFilter(uint32_t hz) = 0; // see RtlSdrFilterRequest(). Tunes again.
 	virtual SdrResult SetGain(int tenthsOfDb) = 0;
 	virtual SdrResult SetBiasTee(bool isOn) = 0; // stays on until it is switched off, also after closing

@@ -15,6 +15,9 @@
 namespace modules
 {
 
+// The input of the converter to which the HF antenna is connected
+constexpr int kRtlSdrHfInput = 2;
+
 // 0.3 to 1.1 s, depending on the sample rate
 constexpr uint32_t kRtlSdrTransferCount = 64;
 constexpr uint32_t kRtlSdrTransferBytes = 2 * kRtlSdrTransferSamples;
@@ -77,7 +80,7 @@ public:
 		// One that changes nothing takes the error. Some functions don't report it, and that of the Bias-T would even
 		// write something undefined to the chip.
 		if (std::chrono::steady_clock::now() - _lastCall > kRtlSdrWakePause)
-			static_cast<void>(rtlsdr_set_agc_mode(_device, 0));
+			static_cast<void>(rtlsdr_set_agc_mode(_device, _isDirectSampling ? 1 : 0));
 		_lastCall = std::chrono::steady_clock::now();
 	}
 
@@ -89,6 +92,18 @@ public:
 	SdrResult SetSampleRate(uint32_t hz) override
 	{
 		return Call("Could not set the sample rate", [this, hz] { return rtlsdr_set_sample_rate(_device, hz); });
+	}
+
+	SdrResult SetDirectSampling(bool isOn) override
+	{
+		constexpr const char* kAction = "Could not switch direct sampling";
+		return Call(kAction, [this, isOn] { return rtlsdr_set_direct_sampling(_device, isOn ? kRtlSdrHfInput : 0); })
+			.and_then([this, isOn]
+			{
+				_isDirectSampling = isOn;
+				// Without it, the samples would have only two different values. For the tuner's signal it is no use.
+				return Call(kAction, [this, isOn] { return rtlsdr_set_agc_mode(_device, isOn ? 1 : 0); });
+			});
 	}
 
 	SdrResult SetFilter(uint32_t hz) override
@@ -157,6 +172,7 @@ private:
 
 	rtlsdr_dev_t* _device;
 	const RtlSdrTuner _tuner;
+	bool _isDirectSampling = false;
 	std::chrono::steady_clock::time_point _lastCall;
 	IRtlSdrReceiver* _receiver = nullptr;
 	std::atomic<bool> _isStopping = false;

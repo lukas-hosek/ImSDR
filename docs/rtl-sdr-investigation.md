@@ -1,6 +1,6 @@
 # The RTL-SDR: how it behaves
 
-What we found out about the RTL-SDR and librtlsdr before building ImSDR's support for it. How ImSDR will use it is in [rtlsdr-architecture.md](rtlsdr-architecture.md).
+What we found out about the RTL-SDR and librtlsdr for ImSDR's support of it. How ImSDR uses it is in [architecture.md](architecture.md).
 
 **What this is based on**
 - **One stick, an RTL-SDR Blog V3.** It has an RTL2832U (converter and USB), an R820T2 tuner, which the library calls "R820T", and a 28.8 MHz crystal. HF goes past the tuner into the Q input of the converter. Other sticks may behave differently, above all the V4 and V4L: see [Other sticks](#other-sticks).
@@ -12,7 +12,7 @@ Offsets are from the centre of the span, and levels are relative to full scale (
 
 ## Overview
 
-| Quirk | Planned for ImSDR |
+| Quirk | What ImSDR does |
 |---|---|
 | [3.2 MS/s works, but shows no more than 2.88](#usable-span) | Offered all the same |
 | [The lower rates let in more from outside than decimating on the PC](#usable-span) | Offered from 0.96 MS/s |
@@ -186,8 +186,9 @@ The R820T has 29 steps, in dB: 0, 0.9, 1.4, 2.7, 3.7, 7.7, 8.7, 12.5, 14.4, 15.7
 | Digital AGC | 9 ms |
 | Stop receiving | 44 ms |
 | Direct sampling on, off | About 210 ms, 570 ms |
+| Tune with direct sampling | 27 ms |
 
-- **A new frequency** is in the samples 60 ms after the call begins, and has settled after 68 ms, but the call returns only after 95. That was the same with transfers of 16 and 256 KiB.
+- **A new frequency** is in the samples 60 ms after the call begins, and has settled after 68 ms, but the call returns only after 95. That was the same with transfers of 16 and 256 KiB. With direct sampling it arrives after about 8 ms, and the call returns after 27.
 - Transfers of 32 KiB arrive every 6.8 ms at 2.4 MS/s.
 
 ## Traps in librtlsdr
@@ -216,6 +217,5 @@ What to measure first on another stick: the lowest and highest frequency at whic
 ## Still open
 
 - A hub, a slower PC, and a run of hours
-- When a new frequency arrives with direct sampling: it was only measured with the tuner
 - Whether weak signals come in right above 26.5 MHz: only noise and local interference were seen there
 - HF with an antenna made for it, and how strong the mirror images are then

@@ -30,6 +30,11 @@ void RtlSdrSource::KeepLocked(RtlSdrSettings& next, const RtlSdrSettings& last) 
 	next.filterWidth = last.filterWidth;
 }
 
+bool RtlSdrSource::NeedsNewRun(double oldTunerHz, double newTunerHz) const
+{
+	return IsDirectSamplingAt(oldTunerHz) != IsDirectSamplingAt(newTunerHz);
+}
+
 void RtlSdrSource::OnSettingsChanged()
 {
 	Pipeline().SetCorrections(Corrections());
@@ -55,7 +60,9 @@ base::FixedString<96> RtlSdrSource::DescribeDevice() const
 std::string RtlSdrSource::DescribeSettings(IqStreamKind stream) const
 {
 	const RtlSdrSettings& settings = Settings();
-	return std::format("Gain {:.1f} dB{}{}", settings.gain / 10.0, settings.biasTee ? ", Bias-T" : "",
+	const std::string gain = IsDirectSampling() ? "direct sampling, automatic gain" :
+		std::format("gain {:.1f} dB", settings.gain / 10.0);
+	return std::format("{}{}{}", gain, settings.biasTee ? ", Bias-T" : "",
 		Corrections().Describe(stream, settings.decimation));
 }
 

@@ -57,6 +57,7 @@ protected:
 	// The control has to outlive the source
 	SdrSource(typename Types::Control& control, std::string serialNumber);
 
+	double TunerFrequency() const { return _request.tunerFrequency; }
 	SourcePipeline& Pipeline() { return _pipeline; }
 	typename Types::Session& Session() { return *_session; }
 	const typename Types::Session& Session() const { return *_session; }
@@ -65,6 +66,8 @@ protected:
 	virtual typename Types::Settings Limit(const typename Types::Settings& settings) const = 0;
 	// Those that interrupt the samples or change what they mean, besides the sample rate, the decimation and the PPM
 	virtual void KeepLocked(typename Types::Settings& next, const typename Types::Settings& last) const = 0;
+	// Whether the device can't go from one frequency to the other while it receives
+	virtual bool NeedsNewRun(double oldTunerHz, double newTunerHz) const;
 	virtual void OnSettingsChanged() {}
 	virtual dsp::StreamInfo RawStreamInfo() const = 0; // as the session delivers it
 	virtual base::FixedString<96> DescribeDevice() const; // "HackRF One · fw 2026.01.1"
@@ -73,6 +76,7 @@ protected:
 
 private:
 	void BeginRun();
+	void SendWithNewRun();
 	void RequestEnd(dsp::RunEnd end);
 	void HandleRunEnd();
 	void UpdateStatus();
@@ -83,7 +87,7 @@ private:
 	SourceStatus _status;
 	dsp::SignalLevel _adcLevel;
 	typename Types::Session::Request _request;
-	bool _isRestarting = false; // the run ends only to begin again with another rate
+	bool _isRestarting = false; // the run ends only to begin again with something that can't change during one
 	bool _isClosing = false;
 
 	SourcePipeline _pipeline;

@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "modules/ProcessingThread.hpp"
+#include "modules/demods/radio/RadioModule.hpp"
 #include "modules/sources/rtlsdr/RtlSdrLibrary.hpp"
 #include "modules/sources/rtlsdr/RtlSdrSource.hpp"
 #include "support/AllocationCounter.hpp"
 #include "support/FakeRtlSdr.hpp"
 #include "support/StreamCollector.hpp"
+#include "support/TemporaryFolder.hpp"
 #include "support/Test.hpp"
 #include "support/TestContext.hpp"
 #include "support/UpdateUntil.hpp"
 
+#include <filesystem>
 #include <functional>
 #include <iterator>
 
@@ -266,6 +269,184 @@ TEST(RtlSdrMarksBlocksWithTheFrequencyTheyWereReceivedAt)
 	CHECK(checker.wrongCount < 4 * 20);
 }
 
+TEST(RtlSdrReceivesHfPastItsTuner)
+{
+	RtlSdrTester tester;
+	RtlSdrSource source(tester.control, kRtlSdrSerial);
+	StreamCollector record(source.RecordStream());
+	const auto waitForRun = [&](size_t count)
+	{
+		UpdateUntil(source, [&] { return record.Runs().size() == count && !record.Runs().back().blocks.empty(); });
+	};
+	source.Start();
+	waitForRun(1);
+	tester.desk.TakeCalls();
+
+	source.Tune(7e6, {});
+	CHECK(source.IsDirectSampling());
+	tester.Expect(source, {"stop", "bias-t off", "direct-sampling on", "frequency 7000000", "start"});
+	waitForRun(2);
+	// The tuner isn't there to take them, but gets the latest ones when it is
+	tester.Change(source, [](RtlSdrSettings& settings) { settings.gain = 402; }, {});
+	tester.Change(source, [](RtlSdrSettings& settings) { settings.filterWidth = 2.1e6; }, {});
+	source.Tune(26.4e6, {});
+	tester.Expect(source, {"frequency 26400000"});
+	tester.Change(source, [](RtlSdrSettings& settings) { settings.sampleRate = 3.2e6; },
+		{"stop", "bias-t off", "rate 3200000", "start"});
+	waitForRun(3);
+
+	source.Tune(26.5e6, {});
+	CHECK(!source.IsDirectSampling());
+	tester.Expect(source, {"stop", "bias-t off", "frequency 26500000", "direct-sampling off", "filter 1700000",
+		"gain 402", "start"});
+	waitForRun(4);
+	source.Tune(100e6, {});
+	tester.Expect(source, {"frequency 100000000"});
+	source.Stop();
+	UpdateUntil(source, SourceState::Stopped);
+	tester.desk.TakeCalls();
+
+	// From the start
+	source.Tune(1e6, {});
+	source.Start();
+	waitForRun(5);
+	CHECK(tester.desk.TakeCalls() == std::vector<std::string>({"open " + kRtlSdrSerial, "direct-sampling on",
+		"frequency 1000000", "rate 3200000", "bias-t off", "start"}));
+	CloseAndWait(source);
+	record.Close();
+	const std::vector<StreamCollector::Run> runs = record.Runs();
+	const double firstFrequencies[] = {100e6, 7e6, 26.4e6, 26.5e6, 1e6};
+	for (size_t i = 0; i < runs.size(); ++i)
+	{
+		CHECK_EQUAL(runs[i].blocks[0].centerFrequency, firstFrequencies[i]);
+		CHECK(runs[i].ends == std::vector<RunEnd>({i < 3 ? RunEnd::Restarting : RunEnd::Stopped}));
+	}
+}
+
+TEST(RtlSdrEndsUpWhereItWasTunedLast)
+{
+	RtlSdrTester tester;
+	RtlSdrSource source(tester.control, kRtlSdrSerial);
+	StreamCollector record(source.RecordStream());
+	const auto waitUntilAt = [&](double frequency)
+	{
+		UpdateUntil(source, [&]
+		{
+			const std::vector<StreamCollector::Run> runs = record.Runs();
+			return !runs.empty() && !runs.back().blocks.empty() && runs.back().ends.empty() &&
+				runs.back().blocks.back().centerFrequency == frequency;
+		});
+		CHECK(source.GetStatus().state == SourceState::Running);
+	};
+	// While it starts
+	source.Start();
+	source.Tune(7e6, {});
+	waitUntilAt(7e6);
+	// Again and again, while it restarts
+	for (int i = 0; i < 40; ++i)
+	{
+		source.Tune(i % 3 == 0 ? 90e6 : 8e6 + i, {});
+		std::this_thread::sleep_for(std::chrono::milliseconds(i % 5));
+		source.Update();
+	}
+	source.Tune(9e6, {});
+	waitUntilAt(9e6);
+	source.Tune(91e6, {});
+	source.Tune(10e6, {});
+	source.Tune(92e6, {});
+	waitUntilAt(92e6);
+	const std::vector<std::string> calls = tester.desk.TakeCalls();
+	CHECK_EQUAL(std::ranges::count(calls, "open " + kRtlSdrSerial), 1);
+
+	// A stop is final, also while it restarts
+	source.Tune(7e6, {});
+	source.Stop();
+	UpdateUntil(source, SourceState::Stopped);
+	CloseAndWait(source);
+	record.Close();
+}
+
+TEST(RtlSdrLeavesHfWithoutEndingARadiosRecording)
+{
+	const test::TemporaryFolder folder;
+	RtlSdrTester tester;
+	RtlSdrSource source(tester.control, kRtlSdrSerial);
+	test::TestContext app;
+	modules::RadioModule radio(app.context, 1);
+	radio.SetRecordingFolder(folder.Path());
+	radio.SetInput(&source.DspStream());
+	radio.SetCenter(100e6, {});
+	radio.SetRecording(true);
+	source.Start();
+	const auto fileSize = [&folder]
+	{
+		uintmax_t size = 0;
+		for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(folder.Path()))
+			size += entry.file_size();
+		return size;
+	};
+	const auto waitForMore = [&]
+	{
+		const uintmax_t enough = fileSize() + 40'000;
+		UpdateUntil(source, [&]
+		{
+			radio.Update();
+			return fileSize() > enough;
+		});
+		CHECK(radio.GetRecordingStatus().state == modules::RecordingStatus::State::Recording);
+	};
+	waitForMore();
+	source.Tune(7e6, {});
+	UpdateUntil(source, [&source] { return source.GetStatus().state == SourceState::Running; });
+	waitForMore();
+	source.Tune(100e6, {});
+	waitForMore();
+	CloseAndWait(source);
+	radio.Close();
+	CHECK(test::UpdateUntil(radio, [&radio] { return radio.IsClosed(); }));
+	CHECK_EQUAL(std::ranges::distance(std::filesystem::directory_iterator(folder.Path())), 1);
+}
+
+TEST(RtlSdrGoesByTheFrequencyOfItsTuner)
+{
+	RtlSdrTester tester;
+	RtlSdrSource source(tester.control, kRtlSdrSerial);
+	// An upconverter for HF: 7 MHz arrive at 132 MHz
+	source.Tune(132e6, {.mixing = dsp::Converter::Mixing::SdrMinusLo, .loFrequency = 125e6});
+	CHECK_EQUAL(source.CenterFrequency(), 7e6);
+	CHECK(!source.IsDirectSampling());
+	// And a downconverter, whose signal is on HF
+	source.Tune(10e6, {.mixing = dsp::Converter::Mixing::SdrPlusLo, .loFrequency = 144e6});
+	CHECK_EQUAL(source.CenterFrequency(), 154e6);
+	CHECK(source.IsDirectSampling());
+	source.SetLock("Baseband");
+	source.Tune(100e6, {});
+	CHECK(source.IsDirectSampling());
+	CloseAndWait(source);
+}
+
+TEST(RtlSdrWithAnUpconverterReceivesHfWithItsTuner)
+{
+	RtlSdrTester tester;
+	tester.desk.chip = "R828D";
+	tester.desk.manufacturer = "RTLSDRBlog";
+	tester.desk.product = "Blog V4";
+	RtlSdrSource source(tester.control, kRtlSdrSerial);
+	source.Tune(7e6, {});
+	source.Start();
+	UpdateUntil(source, SourceState::Running);
+	CHECK(!source.IsDirectSampling());
+	CHECK_EQUAL(source.GetStatus().device.View(), "RTL-SDR · R828D tuner");
+	CHECK(tester.desk.TakeCalls() == std::vector<std::string>({"open " + kRtlSdrSerial, "frequency 7000000",
+		"rate 2400000", "filter 2430000", "gain 207", "bias-t off", "start"}));
+	source.Tune(100e6, {});
+	tester.Expect(source, {"frequency 100000000"});
+	source.Tune(8e6, {});
+	tester.Expect(source, {"frequency 8000000"});
+	tester.Change(source, [](RtlSdrSettings& settings) { settings.gain = 402; }, {"gain 402"});
+	CloseAndWait(source);
+}
+
 TEST(RtlSdrSwitchesItsBiasTeeOffAfterAFailure)
 {
 	for (const char* const failing : {"frequency", "rate", "filter", "gain", "start"})
@@ -367,10 +548,10 @@ TEST(RtlSdrStaysWithinItsTuner)
 {
 	RtlSdrTester tester;
 	RtlSdrSource source(tester.control, kRtlSdrSerial);
-	CHECK_EQUAL(source.GetTunableRange().lowest, 25.3e6);
+	CHECK_EQUAL(source.GetTunableRange().lowest, -0.7e6);
 	CHECK_EQUAL(source.GetTunableRange().highest, 1767.2e6);
-	source.Tune(1e6, {});
-	CHECK_EQUAL(source.CenterFrequency(), 26.5e6);
+	source.Tune(0, {});
+	CHECK_EQUAL(source.CenterFrequency(), 0.5e6);
 	source.Tune(5e9, {});
 	CHECK_EQUAL(source.CenterFrequency(), 1766e6);
 	CloseAndWait(source);
@@ -399,9 +580,11 @@ TEST(RtlSdrDescribesItsSettings)
 {
 	RtlSdrTester tester;
 	RtlSdrSource source(tester.control, kRtlSdrSerial);
-	CHECK_EQUAL(source.DescribeHardware(IqStreamKind::Dsp), "RTL-SDR, Gain 20.7 dB, DC block");
+	CHECK_EQUAL(source.DescribeHardware(IqStreamKind::Dsp), "RTL-SDR, gain 20.7 dB, DC block");
 	source.SetSettings({.gain = 480, .biasTee = true, .dcBlock = false});
-	CHECK_EQUAL(source.DescribeHardware(IqStreamKind::Dsp), "RTL-SDR, Gain 48.0 dB, Bias-T");
+	CHECK_EQUAL(source.DescribeHardware(IqStreamKind::Dsp), "RTL-SDR, gain 48.0 dB, Bias-T");
+	source.Tune(7e6, {});
+	CHECK_EQUAL(source.DescribeHardware(IqStreamKind::Dsp), "RTL-SDR, direct sampling, automatic gain, Bias-T");
 	CloseAndWait(source);
 }
 

@@ -20,7 +20,9 @@ class RtlSdrSession;
 
 struct RtlSdrReport : SdrReport
 {
-	base::FixedString<16> tuner; // "R820T". Empty until the device was opened for the first time.
+	// Not known until the device was opened for the first time
+	base::FixedString<16> tuner; // "R820T"
+	bool hasUpconverter = false; // receives HF with the tuner
 };
 
 // What the shared classes have to know about the RTL-SDR
@@ -37,8 +39,7 @@ struct RtlSdrTypes
 	static constexpr std::string_view kName = "RTL-SDR";
 	static constexpr std::string_view kShortName = "RTL-SDR"; // in messages
 	static constexpr bool kHasFirmware = false;
-	// Below, the tuner receives other frequencies than those it is asked for. Above, it soon stops working.
-	static constexpr FrequencyRange kTunerRange = {26.5e6, 1766e6}; // Hz
+	static constexpr FrequencyRange kTunerRange = {0.5e6, 1766e6}; // Hz
 };
 
 constexpr int kRtlSdrTransferSamples = 16'384;
@@ -70,6 +71,7 @@ private:
 	// The settings as the device knows them
 	struct DeviceState
 	{
+		bool isDirectSampling = false;
 		uint32_t frequency = 0;
 		uint32_t sampleRate = 0;
 		uint32_t filter = 0;
@@ -77,12 +79,21 @@ private:
 		bool biasTee = false;
 	};
 
-	static DeviceState DescribeDevice(const Request& request);
-	SdrResult Tune(const Request& request, uint32_t frequency);
+	// Of a call that tunes. The new frequency is in the samples long before it returns.
+	struct TuningTime
+	{
+		std::chrono::duration<double> length; // of the last one
+		double shareUntilTuned;
+	};
+
+	DeviceState DescribeDevice(const Request& request);
+	SdrResult Tune(const Request& request, uint32_t frequency, TuningTime& time);
 
 	// Control thread only
 	std::optional<DeviceState> _deviceState; // none: everything has to be set
-	std::chrono::duration<double> _tuningTime = {}; // of the last call
+	// As measured with an RTL-SDR Blog V3
+	TuningTime _tunerTime = {std::chrono::milliseconds(96), 0.7};
+	TuningTime _directSamplingTime = {std::chrono::milliseconds(27), 0.3};
 
 	std::atomic<uint32_t> _lossCount = 0;
 	std::atomic<double> _longestLoss = 0;

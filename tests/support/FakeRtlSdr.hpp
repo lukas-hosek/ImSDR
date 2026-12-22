@@ -68,6 +68,7 @@ public:
 		_sampleRate = hz;
 		return Set("rate", std::to_string(hz));
 	}
+	modules::SdrResult SetDirectSampling(bool isOn) override { return Set("direct-sampling", isOn ? "on" : "off"); }
 	modules::SdrResult SetFilter(uint32_t hz) override { return Set("filter", std::to_string(hz)); }
 	modules::SdrResult SetGain(int tenthsOfDb) override { return Set("gain", std::to_string(tenthsOfDb)); }
 	modules::SdrResult SetBiasTee(bool isOn) override { return Set("bias-t", isOn ? "on" : "off"); }

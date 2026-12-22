@@ -2,7 +2,7 @@
 
 Design: the canvas page "RTL-SDR · proposal" and [rtlsdr-architecture.md](rtlsdr-architecture.md). The measurements: [rtl-sdr-investigation.md](rtl-sdr-investigation.md).
 
-**Progress:** 3 of 6 steps done, working on step 4.
+**Progress:** 4 of 6 steps done, working on step 5.
 
 ## Steps
 - [x] **1. The settings and the loss meter,** which need no device.
@@ -48,7 +48,7 @@ Design: the canvas page "RTL-SDR · proposal" and [rtlsdr-architecture.md](rtlsd
   Then, with the real stick: 88.2 and 95.7 MHz in turn, ten times a second. The spectrum of each block tells which one it was received at. At most one block per change may be marked wrong.
 
   *Done:* all tests pass, without warnings, and those of the RTL-SDR with both sanitizers too. Without the change, the new test fails. With the real stick, 60 changes each at 0.96 and 2.4 MS/s (ten a second) and at 3.2 MS/s (five and two a second): no change was marked more than one block off, and 31 to 52 of the 60 were exact. At first, some were off by three blocks, as the harmless call after a pause takes 8 to 9 ms. So it now comes before the time is measured.
-- [ ] **4. HF.** The range now begins at 0.5 MHz.
+- [x] **4. HF.** The range now begins at 0.5 MHz.
   - Direct sampling with the digital AGC below 26.5 MHz, except on the V4. After the way back, gain and filter are set again.
   - `SdrSource::Tune()` begins a new run where the kind of device needs one, with the end `Restarting`.
   - First, measure when a new frequency arrives on HF, and use that for the time from step 3.
@@ -64,6 +64,8 @@ Design: the canvas page "RTL-SDR · proposal" and [rtlsdr-architecture.md](rtlsd
   - a radio's recording goes on across 26.5 MHz, in one file.
 
   Then, with the real stick and the tool: crossing 20 times without an error, and nothing lost on HF at 2.4 and 3.2 MS/s. A strong FM station has the same level before and after a visit to HF.
+
+  *Done:* all tests pass, without warnings, and those of the RTL-SDR with both sanitizers too. With the real stick, 20 crossings gave 20 new runs, no error and no loss. It took 0.27 s down and 0.74 s up until samples came, a little longer than planned, as the start of a run is in it. 95.7 MHz had −20.0 dBFS each time, to within 0.1 dB. Stations on 909 and 1188 kHz were at their places. 20 s at 1.2 MHz lost nothing at 2.4 and 3.2 MS/s. On HF, tuning takes 27 ms and the new frequency arrives after 8, so it has a factor of its own (0.3). None of 240 changes there was marked more than one block off.
 - [ ] **5. The window, the popover and the app.**
   - `RtlSdrPanel` in `imsdr_rtlsdr_panel`: the rows and lines of plates RT1 and RT2. `CorrectionKeys` can leave out the IQ balancer, and `SdrDeviceRows` gets the whole text of its last row.
   - `RegisterRtlSdr` in `App.cpp`, after the Airspy.
@@ -88,8 +90,8 @@ In all steps, the Bias-T of the real stick stays off, and nothing is written to 
 |---|---|---|---|
 | 2 | A harmless `rtlsdr_set_testmode(dev, 0)` before each group of calls | `rtlsdr_set_agc_mode()` with the value it has, and only after a pause of 0.15 s | The test mode shares a register with the digital AGC, so it would switch the AGC off on HF |
 | 2 | Every run sets everything, as with the other SDRs | Only the first run after opening. The next ones set what has changed | Setting everything takes about 0.4 s, so changing the decimation would interrupt the picture for that long |
-| 3 | `SdrSession` asks the kind of device for the time | The device's session tells it, with `ExpectTuning()`, right before it tunes | Only it knows when the harmless call is over |
 | 2 | Test that nothing counts after the run was told to end | Only `RtlSdrDevice` drops those transfers, so no test with the fake covers it | The session never learns of them |
+| 3 | `SdrSession` asks the kind of device for the time | The device's session tells it, with `ExpectTuning()`, right before it tunes | Only it knows when the harmless call is over |
 
 ## Checks for the user
 - [ ] The Bias-T, with something on the antenna port that needs it. It has to be off again after Stop and after quitting.

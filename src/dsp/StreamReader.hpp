@@ -31,7 +31,7 @@ struct StreamInfo
 enum class RunEnd
 {
 	Stopped, // the source stopped, failed or was disconnected
-	Restarting // only the sample rate or decimation changes: another run follows
+	Restarting // only something changes that can't during a run, such as the sample rate: another run follows
 };
 
 // What a consumer reads, in this order for every run: Started, any number of Blocks, Ended.

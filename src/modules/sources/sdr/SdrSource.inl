@@ -49,11 +49,8 @@ void SdrSource<Types>::SetSettings(const typename Types::Settings& settings)
 	const bool needsNewRun = next.sampleRate != last.sampleRate || next.decimation != last.decimation;
 	_request.settings = next;
 	OnSettingsChanged();
-	if (needsNewRun && _request.isRunWanted)
-	{
-		_isRestarting = true;
-		RequestEnd(dsp::RunEnd::Restarting);
-	}
+	if (needsNewRun)
+		SendWithNewRun();
 	else
 		Send();
 }
@@ -63,9 +60,20 @@ void SdrSource<Types>::Tune(double tunerHz, const dsp::Converter& converter)
 {
 	if (!_lockHolder.empty())
 		return;
-	_request.tunerFrequency = std::clamp(tunerHz, Types::kTunerRange.lowest, Types::kTunerRange.highest);
+	const double frequency = std::clamp(tunerHz, Types::kTunerRange.lowest, Types::kTunerRange.highest);
+	const bool needsNewRun = NeedsNewRun(_request.tunerFrequency, frequency);
+	_request.tunerFrequency = frequency;
 	_request.converter = converter;
-	Send();
+	if (needsNewRun)
+		SendWithNewRun();
+	else
+		Send();
+}
+
+template <class Types>
+bool SdrSource<Types>::NeedsNewRun(double, double) const
+{
+	return false;
 }
 
 template <class Types>
@@ -92,6 +100,18 @@ void SdrSource<Types>::BeginRun()
 	_request.isRunWanted = true;
 	_request.end = dsp::RunEnd::Stopped;
 	Send();
+}
+
+template <class Types>
+void SdrSource<Types>::SendWithNewRun()
+{
+	if (!_request.isRunWanted)
+	{
+		Send();
+		return;
+	}
+	_isRestarting = true;
+	RequestEnd(dsp::RunEnd::Restarting);
 }
 
 template <class Types>

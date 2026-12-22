@@ -16,13 +16,12 @@ template class SdrSession<RtlSdrTypes>;
 // Samples may be missing in the first 100,000 bytes of a run
 constexpr int kRtlSdrFirstTransfers = 4;
 
-// The new frequency is in the samples 60 to 68 ms after a call begins that takes 96 ms
-constexpr double kRtlSdrTuningShare = 0.7;
-
 void RtlSdrSession::OnDeviceOpened()
 {
 	_deviceState.reset();
-	NextReport().tuner = std::string_view(Device().Tuner().name);
+	const RtlSdrTuner& tuner = Device().Tuner();
+	NextReport().tuner = std::string_view(tuner.name);
+	NextReport().hasUpconverter = tuner.hasUpconverter;
 }
 
 void RtlSdrSession::OnRunStarting()
@@ -37,6 +36,7 @@ RtlSdrSession::DeviceState RtlSdrSession::DescribeDevice(const Request& request)
 {
 	const RtlSdrSettings& settings = request.settings;
 	return {
+		.isDirectSampling = request.tunerFrequency < kRtlSdrLowestTunerFrequency && !Device().Tuner().hasUpconverter,
 		// The device takes a correction of its own, but only in whole ppm
 		.frequency = static_cast<uint32_t>(std::llround(CorrectForClock(request.tunerFrequency, settings.ppm))),
 		.sampleRate = static_cast<uint32_t>(settings.sampleRate),
@@ -53,26 +53,36 @@ SdrResult RtlSdrSession::ApplySettings(const Request& request)
 
 	SdrCalls calls(!_deviceState);
 	IRtlSdrDevice& device = Device();
-	// First, as the rate and the filter tune again, and there is no frequency to tune to in a device just opened
-	calls.MakeIf(next.frequency != last.frequency, [&] { return Tune(request, next.frequency); });
+	// The other calls tune again, so the frequency comes first. But the tuner never gets one that it doesn't have.
+	const bool isLeavingTuner = next.isDirectSampling && !last.isDirectSampling;
+	const bool isReturningToTuner = last.isDirectSampling && !next.isDirectSampling;
+	if (isLeavingTuner)
+		calls.Make([&] { return device.SetDirectSampling(true); });
+	TuningTime& tuningTime = next.isDirectSampling || last.isDirectSampling ? _directSamplingTime : _tunerTime;
+	calls.MakeIf(next.frequency != last.frequency, [&] { return Tune(request, next.frequency, tuningTime); });
+	if (isReturningToTuner)
+		calls.Make([&] { return device.SetDirectSampling(false); });
 	calls.MakeIf(next.sampleRate != last.sampleRate, [&] { return device.SetSampleRate(next.sampleRate); });
-	calls.MakeIf(next.filter != last.filter, [&] { return device.SetFilter(next.filter); });
-	calls.MakeIf(next.gain != last.gain, [&] { return device.SetGain(next.gain); });
+	if (!next.isDirectSampling)
+	{
+		calls.MakeIf(isReturningToTuner || next.filter != last.filter, [&] { return device.SetFilter(next.filter); });
+		calls.MakeIf(isReturningToTuner || next.gain != last.gain, [&] { return device.SetGain(next.gain); });
+	}
 	calls.MakeIf(next.biasTee != last.biasTee, [&] { return device.SetBiasTee(next.biasTee); });
 	if (calls.Result())
 		_deviceState = next;
 	return calls.Result();
 }
 
-SdrResult RtlSdrSession::Tune(const Request& request, uint32_t frequency)
+SdrResult RtlSdrSession::Tune(const Request& request, uint32_t frequency, TuningTime& time)
 {
 	// Or it would count as a part of the call after a pause, and not otherwise
 	Device().WakeUp();
 	const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
 	ExpectTuning(request,
-		begin + std::chrono::duration_cast<std::chrono::steady_clock::duration>(kRtlSdrTuningShare * _tuningTime));
+		begin + std::chrono::duration_cast<std::chrono::steady_clock::duration>(time.shareUntilTuned * time.length));
 	const SdrResult result = Device().SetFrequency(frequency);
-	_tuningTime = std::chrono::steady_clock::now() - begin;
+	time.length = std::chrono::steady_clock::now() - begin;
 	return result;
 }
 

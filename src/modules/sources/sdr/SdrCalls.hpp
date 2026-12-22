@@ -17,7 +17,14 @@ public:
 	template <class Call>
 	void MakeIf(bool hasChanged, const Call& call)
 	{
-		if (_result && (_isFirstTime || hasChanged))
+		if (_isFirstTime || hasChanged)
+			Make(call);
+	}
+
+	template <class Call>
+	void Make(const Call& call)
+	{
+		if (_result)
 			_result = call();
 	}
 

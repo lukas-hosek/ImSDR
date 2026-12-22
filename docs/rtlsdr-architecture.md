@@ -54,7 +54,7 @@ The tuner has three useful widths. ImSDR offers two, and always sets one: by its
 
 - **Below 26.5 MHz, direct sampling** through the Q input, with the digital AGC on. The gain slider is greyed out and reads "auto". The user's gain comes back above 26.5 MHz.
 - 26.5 MHz, and not the usual 24: up to 25.85 MHz with the wider filter, and 26.2 with the narrower one, the tuner would receive another frequency, and nothing would say so.
-- **Crossing 26.5 MHz begins a new run,** with the end `Restarting`, as a new rate does. So radios and their recordings go on. Switching takes 0.2 s downwards and 0.6 s upwards, and what arrives meanwhile belongs to neither frequency. So the picture stands still for that long. While a baseband recording locks the source, its frequency can't change, so no recording is cut.
+- **Crossing 26.5 MHz begins a new run,** with the end `Restarting`, as a new rate does. So radios and their recordings go on. Switching takes 0.3 s downwards and 0.7 s upwards, and what arrives meanwhile belongs to neither frequency. So the picture stands still for that long. While a baseband recording locks the source, its frequency can't change, so no recording is cut.
 - From 14.4 to 26.5 MHz, signals of 2.3 to 14.4 MHz appear mirrored, as strong as at their own place. The window says so in a line. Below 14.4 MHz, the opposite happens with signals of 14.4 to 28.3 MHz, which are mostly weaker.
 - **The V4 needs none of this.** It converts HF up in front of its tuner, and librtlsdr sees to that. So there is no direct sampling, no new run, and gain and filter work everywhere. Until its first start, ImSDR takes it for a V3.
 
@@ -84,7 +84,7 @@ The chip doesn't report them, so `RtlSdrLossMeter` finds them by the clock, on t
 Today the session marks blocks with a new frequency once the call has returned. With this stick, the new frequency arrives 60 ms after the call begins, but it returns only after 95. While the user drags the picture, that would put about a third of the lines at the wrong place.
 
 - So a tuning gets a time from which it holds. The session writes it before the call (`ExpectTuning()`), and `Deliver()` keeps the old one until then.
-- For the RTL-SDR that is the start of the call plus 0.7 times the length of the last such call. For the HackRF and the Airspy it stays the end of the call. On HF, the moment still has to be measured.
+- For the RTL-SDR that is the start of the call plus 0.7 times the length of the last such call. For the HackRF and the Airspy it stays the end of the call. On HF it is 0.3 times: a call takes 27 ms there, and the new frequency arrives after 8.
 - A drag retunes about ten times a second, as fast as the library allows.
 
 ### Calls that fail or lie
