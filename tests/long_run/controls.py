@@ -207,8 +207,8 @@ def radio_y(index):
 
 
 def theme_row(index):
-	"""In the list of the theme key: Navy, Crimson, Frost, Bone, Daylight"""
-	return 1330, 723 + 31 * index
+	"""In the list of the theme key: Navy, Crimson, hax0r, Frost, Bone, Daylight"""
+	return 1330, 692 + 31 * index
 
 
 def amber(picture, area):

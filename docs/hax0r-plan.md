@@ -2,10 +2,10 @@
 
 Design: the canvas page "hax0r theme · proposal" and [hax0r-architecture.md](hax0r-architecture.md).
 
-**Progress:** none of the 4 steps done.
+**Progress:** 1 of 4 steps done, working on step 2.
 
 ## Steps
-- [ ] **1. The theme hax0r in imgui-bevel.**
+- [x] **1. The theme hax0r in imgui-bevel.**
   - `themes::Hax0r` in `Themes.hpp`, registered after Crimson.
   - The library's README and CLAUDE.md, the comment in `ThemeRegistry.hpp`, its `gui-test` skill, and `docs/hax0r.png`, a screenshot of the demo like those of the other themes.
   - `theme_row()` in `tests/long_run`, as the list is one row longer.
@@ -15,6 +15,8 @@ Design: the canvas page "hax0r theme · proposal" and [hax0r-architecture.md](ha
   - the themes come in the order of the design, all dark ones before the light ones.
 
   Then, with `gui-test`: the demo in hax0r with every control, and the app at 1440 × 900 against the plates HaxPicker and HaxMain.
+
+  *Done:* all tests pass and the build has no warnings. The demo was checked with its popover, lists, greyed-out controls and a meter that clips. The app was checked with a recording of known signals: the list of themes, the radio's settings, and the player. The colours in the screenshot are exactly those of the palette. The session keeps the theme. The first row of the theme list is at y = 692, as `theme_row()` has it now.
 - [ ] **2. The waterfall palettes Crimson and hax0r.**
   - Two entries in `WaterfallPalette.cpp`, after Navy.
   - `change_display()` in `tests/long_run`.

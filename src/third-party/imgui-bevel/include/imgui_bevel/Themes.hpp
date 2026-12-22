@@ -4,7 +4,7 @@
 #include "Palette.hpp"
 
 // The shipped colour palettes. The library registers each as a theme (ThemeRegistry.hpp), which is how an app lists
-// and switches them. Navy and Crimson are dark; Frost, Bone and Daylight are light.
+// and switches them. Navy, Crimson and Hax0r are dark; Frost, Bone and Daylight are light.
 namespace bevel::themes
 {
 
@@ -46,6 +46,45 @@ inline constexpr Palette Crimson{
 	.popoverBg = IM_COL32(28, 27, 27, 255),
 	.popoverHighlight = IM_COL32(68, 66, 66, 255),
 	.popoverInnerShadow = IM_COL32(14, 13, 13, 255),
+};
+
+// Near-black surfaces with a barely visible green tint, and a bright green accent. Each neutral has the luma of its
+// Navy counterpart. The warnings are orange, as Navy's amber is too close to the green.
+inline constexpr Palette Hax0r{
+	.text = IM_COL32(230, 237, 232, 255),
+	.valueText = IM_COL32(201, 211, 203, 255),
+	.mutedText = IM_COL32(157, 172, 161, 255),
+
+	.accent = IM_COL32(23, 205, 79, 255),
+	.accentText = IM_COL32(76, 247, 113, 255),
+	.accentTextHover = IM_COL32(172, 255, 189, 255),
+	.grabHighlight = IM_COL32(172, 255, 189, 255),
+	.grabShadow = IM_COL32(0, 110, 41, 255),
+
+	.background = IM_COL32(11, 15, 12, 255),
+	.outline = IM_COL32(5, 7, 5, 255),
+	.etchHighlight = IM_COL32(40, 47, 42, 255),
+
+	.keyFace = IM_COL32(40, 47, 42, 255),
+	.keyFaceHover = IM_COL32(48, 57, 51, 255),
+	.keyFaceHeld = IM_COL32(27, 32, 28, 255),
+	.keyFaceOn = IM_COL32(21, 26, 22, 255),
+	.keyFaceOnHover = IM_COL32(26, 31, 27, 255),
+	.keyHighlight = IM_COL32(74, 83, 76, 255),
+	.keyHighlightHover = IM_COL32(87, 97, 90, 255),
+	.keyShadow = IM_COL32(19, 23, 20, 255),
+	.keyOnHighlight = IM_COL32(46, 55, 49, 255),
+
+	.wellFill = IM_COL32(12, 16, 13, 255),
+	.wellShadow = IM_COL32(0, 0, 0, 255),
+	.wellHighlight = IM_COL32(43, 52, 46, 255),
+	.sliderTick = IM_COL32(77, 86, 79, 255),
+
+	.popoverBg = IM_COL32(24, 29, 25, 255),
+	.popoverHighlight = IM_COL32(61, 70, 63, 255),
+	.popoverInnerShadow = IM_COL32(11, 15, 12, 255),
+
+	.warn = IM_COL32(254, 120, 2, 255),
 };
 
 // Navy's light twin: cool grey surfaces with the blue accent. The surface stays off white so the lit edge has room;

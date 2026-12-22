@@ -22,11 +22,12 @@ bool SameName(std::string_view first, std::string_view second)
 		});
 }
 
-// Registered through RegisterTheme like an app's own themes, so they follow the same rules
+// Registered through RegisterTheme like an app's own themes, so they follow the same rules. The dark ones come first.
 void RegisterBuiltInThemes()
 {
 	RegisterTheme({"Navy", themes::Navy, false});
 	RegisterTheme({"Crimson", themes::Crimson, false});
+	RegisterTheme({"hax0r", themes::Hax0r, false});
 	RegisterTheme({"Frost", themes::Frost, true});
 	RegisterTheme({"Bone", themes::Bone, true});
 	RegisterTheme({"Daylight", themes::Daylight, true});

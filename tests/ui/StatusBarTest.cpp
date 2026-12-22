@@ -8,6 +8,7 @@
 #include "ui/StatusBar.hpp"
 
 #include <imgui_bevel/Style.hpp>
+#include <imgui_bevel/ThemeRegistry.hpp>
 #include <optional>
 #include <set>
 #include <string>
@@ -104,6 +105,15 @@ TEST(StatusBarTakesItsThemeByName)
 	// Such as one that only a newer version has
 	tester.bar->SetTheme("Ultraviolet");
 	CHECK_EQUAL(tester.bar->ThemeName(), "Daylight");
-	tester.bar->SetTheme("Navy");
+	tester.bar->SetTheme("hax0r");
+	CHECK_EQUAL(tester.bar->ThemeName(), "hax0r");
 	CHECK(!bevel::GetStyle().isLight);
+}
+
+TEST(DarkThemesComeFirst)
+{
+	std::string names;
+	for (const bevel::Theme& theme : bevel::Themes())
+		names += theme.name + (theme.isLight ? " (light) " : " ");
+	CHECK_EQUAL(names, "Navy Crimson hax0r Frost (light) Bone (light) Daylight (light) ");
 }

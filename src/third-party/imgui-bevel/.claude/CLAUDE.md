@@ -1,6 +1,6 @@
 # imgui-bevel
 
-Bevelled controls for Dear ImGui, in C++20. They are lit from the top left: keys stand raised and sink when held or latched on, wells (troughs, slider and combo fields, checkboxes) are sunk into the surface, a popover is raised above it, and frames and rules are etched into it. Colour themes switch at runtime: Navy is the default; Crimson (charcoal with a red accent), Frost, Bone and Daylight (light) ship too, and a `ThemePicker` lets the user choose. JetBrains Mono is bundled, so one call gives the designed look. The code is MIT; the bundled fonts are SIL OFL 1.1.
+Bevelled controls for Dear ImGui, in C++20. They are lit from the top left: keys stand raised and sink when held or latched on, wells (troughs, slider and combo fields, checkboxes) are sunk into the surface, a popover is raised above it, and frames and rules are etched into it. Colour themes switch at runtime: Navy is the default; Crimson (charcoal with a red accent), hax0r (near black with a green one), Frost, Bone and Daylight (light) ship too, and a `ThemePicker` lets the user choose. JetBrains Mono is bundled, so one call gives the designed look. The code is MIT; the bundled fonts are SIL OFL 1.1.
 
 It was extracted from wifiscan (github.com/lukas-hosek/wifiscan), which is still its main user.
 
@@ -32,7 +32,7 @@ It was extracted from wifiscan (github.com/lukas-hosek/wifiscan), which is still
 - `include/imgui_bevel/`: the public headers. `src/`: their implementations, and the internal `ScopedFont.hpp`, `ScopedPalette.hpp`, `EmSquare.hpp` and `Padlock.hpp`, the shape that `Bevel::DrawPadlock()` and the padlock icons share
 - `Style.hpp`: `bevel::GetStyle()` (palette, `isLight`, fonts, `cornerRadius`), `DpiScale()`, `ApplyImGuiColors()` and the list-row tint alphas (`kListSelectedAlpha` etc.). It is global, like `ImGui::GetStyle()`. The controls read it every frame, so a change shows on the next frame
 - `Palette.hpp`: `bevel::Palette`, 31 colours in groups: text, accent, surface, keys, wells, popover, and one for warnings. Every field defaults to Navy, so `Palette{}` is Navy and a custom theme names only the fields it changes. Keep each group together: designated initializers follow declaration order
-- `Themes.hpp`: the shipped palettes `bevel::themes::Navy`, `Crimson` (dark), `Frost`, `Bone` and `Daylight` (light). A light palette spells every field. A new shipped theme is one more `constexpr Palette` there, registered in `RegisterBuiltInThemes()` (`src/ThemeRegistry.cpp`)
+- `Themes.hpp`: the shipped palettes `bevel::themes::Navy`, `Crimson` and `Hax0r` (dark), `Frost`, `Bone` and `Daylight` (light). A light palette spells every field. A new shipped theme is one more `constexpr Palette` there, registered in `RegisterBuiltInThemes()` (`src/ThemeRegistry.cpp`)
 - `ThemeRegistry.hpp`: `Theme` (name, palette, `isLight`), `RegisterTheme`, `Themes`, `FindTheme`, `ApplyTheme`. The built-ins are registered through `RegisterTheme` on first use, like an app's own. `isLight` picks the light mappings in `ApplyImGuiColors` and tells apps which background their own colours must suit
 - `DefaultFonts.hpp`: `LoadDefaultFonts()` adds JetBrains Mono Regular, SemiBold and Italic (from `fonts/JetBrainsMono/`) to the font atlas and to `GetStyle().fonts`. They sit in their own object files, so an app that never calls it doesn't link them
 - A font size counts the em square, as in CSS and so in the designs, not the height of a line as in ImGui. `src/EmSquare.cpp` does it for every font that `AddEmbeddedFont()` adds, with `ImFontConfig::ExtraSizeScale` and a font loader that wraps ImGui's for `stb_truetype` to put the baseline where CSS has it. A line is as tall as the size, as in ImGui, so letters reach out of it a little and a control must not derive its layout from how tall they are
@@ -51,7 +51,7 @@ It was extracted from wifiscan (github.com/lukas-hosek/wifiscan), which is still
 - A text key's padding follows the font, 11 px at 15 px: a form's keys are smaller than a toolbar's
 - Sizes in code are px at 1x scale. They are multiplied by `DpiScale()` and rounded to whole pixels, so one-pixel edges stay crisp
 - `demo/main.cpp`: a GLFW + OpenGL3 window with every control (a scroll bar under the wave picks the cycles that are visible, and a take below it shows the scrub bar), a theme picker at the right end of the toolbar, and a theme of its own (Teal) registered to show the API
-- `docs/`: the README screenshots, one per shipped theme: `navy.png`, `crimson.png`, `frost.png`, `bone.png`, `daylight.png`
+- `docs/`: the README screenshots, one per shipped theme: `navy.png`, `crimson.png`, `hax0r.png`, `frost.png`, `bone.png`, `daylight.png`
 
 ## Design system
 - The controls are designed in the claude.ai Design System "imgui-bevel": https://claude.ai/artifact/N2LaX7UvqztMoBiP9RSoWe (slug `aa3fb890-278e-4d7f-968a-ef03dbdc9d97`). It is private to the maintainer

@@ -2,15 +2,15 @@
 
 Bevelled controls for [Dear ImGui](https://github.com/ocornut/imgui), lit from the top left. Keys stand raised and sink when you hold them or latch them on. Sliders, combo boxes and check boxes sit in wells sunk into the surface. A popover is raised above the surface, and panels are framed by an etched groove.
 
-Colour themes switch at runtime. **Navy** is the default; **Crimson** (dark), **Frost**, **Bone** and **Daylight** (light) are included, a `ThemePicker` lets the user choose, and a theme of your own takes a few lines. JetBrains Mono is bundled, so one call gives the designed look.
+Colour themes switch at runtime. **Navy** is the default; **Crimson** and **hax0r** (dark), **Frost**, **Bone** and **Daylight** (light) are included, a `ThemePicker` lets the user choose, and a theme of your own takes a few lines. JetBrains Mono is bundled, so one call gives the designed look.
 
 <img src="docs/navy.png" alt="The demo in the Navy theme, with the settings popover open" width="49%"> <img src="docs/frost.png" alt="The demo in the Frost theme, with the settings popover open" width="49%">
 
 <details>
-<summary>Crimson, Bone and Daylight</summary>
+<summary>Crimson, hax0r, Bone and Daylight</summary>
 
-<img src="docs/crimson.png" alt="The demo in the Crimson theme, with the settings popover open" width="49%"> <img src="docs/bone.png" alt="The demo in the Bone theme, with the settings popover open" width="49%">
-<img src="docs/daylight.png" alt="The demo in the Daylight theme, with the settings popover open" width="49%">
+<img src="docs/crimson.png" alt="The demo in the Crimson theme, with the settings popover open" width="49%"> <img src="docs/hax0r.png" alt="The demo in the hax0r theme, with the settings popover open" width="49%">
+<img src="docs/bone.png" alt="The demo in the Bone theme, with the settings popover open" width="49%"> <img src="docs/daylight.png" alt="The demo in the Daylight theme, with the settings popover open" width="49%">
 
 </details>
 
@@ -218,7 +218,7 @@ Built on its own, the project fetches ImGui 1.92.8 and builds the demo, which ne
 ```bash
 cmake -S . -B build
 cmake --build build -j$(nproc)
-./build/demo/imgui_bevel_demo              # or --theme crimson, frost, bone, daylight, teal
+./build/demo/imgui_bevel_demo              # or --theme crimson, hax0r, frost, bone, daylight, teal
 ```
 
 `-DIMGUI_BEVEL_BUILD_DEMO=OFF` builds only the library, without GLFW.
