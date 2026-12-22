@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "ui/SpectrumNavigation.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace ui
@@ -9,7 +10,17 @@ namespace ui
 
 constexpr double kZoomPerNotch = 1.25;
 
-std::optional<double> SpectrumNavigation::HandleMouse(const ImRect& area, const gpu::SpectrumRange& span)
+std::optional<double> SpanGrid::Nearest(double center) const
+{
+	const double lowest = std::ceil((centers.lowest + offset) / step);
+	const double highest = std::floor((centers.highest + offset) / step);
+	if (lowest > highest)
+		return std::nullopt;
+	return std::clamp(std::round((center + offset) / step), lowest, highest) * step - offset;
+}
+
+std::optional<double> SpectrumNavigation::HandleMouse(
+	const ImRect& area, const gpu::SpectrumRange& span, const std::optional<SpanGrid>& grid)
 {
 	HandleZoom(area, span);
 
@@ -33,7 +44,7 @@ std::optional<double> SpectrumNavigation::HandleMouse(const ImRect& area, const 
 	if (ImGui::GetIO().MouseDelta.x == 0)
 		return std::nullopt;
 	if (_drag->button == ImGuiMouseButton_Right)
-		return DragSpan(area, span);
+		return DragSpan(area, span, grid);
 	DragVisiblePart(area, span);
 	return std::nullopt;
 }
@@ -76,11 +87,17 @@ void SpectrumNavigation::BeginDrag(const ImRect& area, const gpu::SpectrumRange&
 	}
 }
 
-std::optional<double> SpectrumNavigation::DragSpan(const ImRect& area, const gpu::SpectrumRange& span)
+std::optional<double> SpectrumNavigation::DragSpan(
+	const ImRect& area, const gpu::SpectrumRange& span, const std::optional<SpanGrid>& grid)
 {
 	const double hzPerPixel = _zoom.Visible(span).Width() / static_cast<double>(area.GetWidth());
 	_drag->spanCenter -= static_cast<double>(ImGui::GetIO().MouseDelta.x) * hzPerPixel;
-	return RoundForDragging(_drag->spanCenter, hzPerPixel);
+	if (!grid)
+		return RoundForDragging(_drag->spanCenter, hzPerPixel);
+	// Otherwise a click that isn't quite still would already put a band that is off its grid onto it
+	if (!ImGui::IsMouseDragging(ImGuiMouseButton_Right))
+		return std::nullopt;
+	return grid->Nearest(_drag->spanCenter);
 }
 
 void SpectrumNavigation::DragVisiblePart(const ImRect& area, const gpu::SpectrumRange& span)

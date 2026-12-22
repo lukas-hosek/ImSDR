@@ -2,7 +2,7 @@
 
 Design: the canvas page "Offset lock · proposal" and [offset-lock-architecture.md](offset-lock-architecture.md).
 
-**Progress:** 3 of 5 steps done, working on step 4.
+**Progress:** 4 of 5 steps done, working on step 5.
 
 ## Steps
 - [x] **1. Two icons on one key, and the padlocks, in imgui-bevel.**
@@ -42,8 +42,8 @@ Design: the canvas page "Offset lock · proposal" and [offset-lock-architecture.
   Then, with `gui-test` and `design-sync` at 1x, the top bar is compared with LOCK1 and LOCK4.
 
   *Done:* all tests pass. In the app at 1x, the key was looked at off, on, under the mouse, with a file and while Baseband records, next to LOCK1 and LOCK4. Both padlocks are within a pixel of the plates; their shackle got more segments, as its top was pointed. The key is 2 px further left than on LOCK1, because the dial before it is that much narrower: the plates space out the letters of its label, and the app never did. The session keeps the state. The new action of the long run was tried by itself, with the HackRF, also while Baseband records.
-- [ ] **4. A right drag on the grid of the selected module.**
-  - `ui::SpanGrid`, and `SpectrumNavigation` with the 6 px before the first step. `MainView` makes the grid.
+- [x] **4. A right drag on the grid of the selected module.**
+  - `ui::SpanGrid`, and `SpectrumNavigation` with the 6 px before the first step. `OffsetLockKey` makes the grid.
   - `architecture.md`: the drag with the right button.
 
   *Tests:* in `SpectrumNavigationTest`:
@@ -52,11 +52,15 @@ Design: the canvas page "Offset lock · proposal" and [offset-lock-architecture.
   - without a grid, a drag begins with the first pixel, and the tests that are there now pass unchanged.
 
   Then, with `gui-test` and the real HackRF: a drag that takes a radio from the FM station on 94.6 MHz to the one on 95.7 MHz in steps of 100 kHz, with both examples of the request.
+
+  *Done:* all tests pass, the earlier ones unchanged. In the app with the HackRF, both examples of the request came out exactly: from 100 to 105 MHz the radio went from 102.8 to 107.8, and from 100.625 MHz a drag of 5 px did nothing, one of 8 px gave 100.725 and 102.9, and going back restored both. The HackRF had no antenna, so the drag between the stations was repeated with the Airspy, which had one: eleven steps from 94.6 to 95.7 MHz and back. In the waterfall every station stays at its frequency, the RDS of 94.6 MHz is there before the drag and again after coming back, and the audio has no silence during it. 95.7 MHz gave no RDS, but neither did it when tuned directly: it has a neighbour of the same strength on 95.6.
 - [ ] **5. Review** of the whole branch by the `reviewer` agent.
 
 ## Deviations from the plan
 | Step | The plan said | Done instead | Why |
 |---|---|---|---|
+| 4 | A drag between the stations with the HackRF | With the Airspy | The HackRF had no antenna |
+| 4 | `MainView` makes the grid | `OffsetLockKey::DragGrid()` does, and `MainView` passes it on | `MainView` can't be tested without a GPU, so the rule when there is a grid would have had no test |
 
 ## Checks for the user
 - [ ] How the drag with a grid feels, on your own display and with your own mouse: the 6 px before it starts, and the jumps of 100 kHz when zoomed in.

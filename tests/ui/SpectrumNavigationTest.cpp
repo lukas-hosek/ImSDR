@@ -30,6 +30,7 @@ struct SpectrumNavigationTester
 	}
 
 	gpu::SpectrumRange span{.centerFrequency = 100e6, .sampleRate = 8e6};
+	std::optional<SpanGrid> grid;
 	bool isLocked = false;
 	int retunes = 0;
 	int clicks = 0;
@@ -37,7 +38,7 @@ struct SpectrumNavigationTester
 	SpectrumNavigation navigation;
 	test::ImGuiTester gui{[this]
 	{
-		if (const std::optional<double> center = navigation.HandleMouse(kArea, span))
+		if (const std::optional<double> center = navigation.HandleMouse(kArea, span, grid))
 		{
 			++retunes;
 			if (!isLocked)
@@ -185,6 +186,90 @@ TEST(RightButtonTunesAndKeepsTheVisiblePart)
 	tester.gui.Release(ImGuiMouseButton_Right);
 	tester.gui.MoveTo({400, 200});
 	CHECK_EQUAL(tester.retunes, 1);
+}
+
+// The SDR at 100.625 MHz, with a radio at 102.8 MHz on a grid of 100 kHz
+TEST(SpanGridLandsTheBandOnItsSteps)
+{
+	const SpanGrid grid{.offset = 2.175e6, .step = 100e3, .centers = {1e6, 6e9}};
+	CHECK_EQUAL(grid.Nearest(100.625e6).value(), 100.625e6);
+	CHECK_EQUAL(grid.Nearest(100.674e6).value(), 100.625e6);
+	CHECK_EQUAL(grid.Nearest(100.676e6).value(), 100.725e6);
+	CHECK_EQUAL(grid.Nearest(100.8e6).value(), 100.825e6);
+	CHECK_EQUAL(grid.Nearest(100.5e6).value(), 100.525e6);
+	CHECK_EQUAL(grid.Nearest(105e6).value(), 105.025e6);
+
+	// A radio that is off its grid comes onto it
+	const SpanGrid off{.offset = 2.212e6, .step = 100e3, .centers = {1e6, 6e9}};
+	CHECK_EQUAL(off.Nearest(100.625e6).value(), 100.588e6);
+	CHECK_EQUAL(off.Nearest(100.7e6).value(), 100.688e6);
+
+	// Left of the centre, and below 0 Hz
+	const SpanGrid left{.offset = -3.9e6, .step = 25e3, .centers = {1e6, 6e9}};
+	CHECK_EQUAL(left.Nearest(2.51e6).value(), 2.5e6);
+}
+
+TEST(SpanGridEndsWithTheLastStepInTheRange)
+{
+	const SpanGrid grid{.offset = 2.175e6, .step = 100e3, .centers = {96e6, 101e6}};
+	CHECK_EQUAL(grid.Nearest(100.99e6).value(), 100.925e6);
+	CHECK_EQUAL(grid.Nearest(200e6).value(), 100.925e6);
+	CHECK_EQUAL(grid.Nearest(96.01e6).value(), 96.025e6);
+	CHECK_EQUAL(grid.Nearest(-5e6).value(), 96.025e6);
+	// Both ends may be steps themselves
+	const SpanGrid exact{.offset = 2e6, .step = 100e3, .centers = {96e6, 101e6}};
+	CHECK_EQUAL(exact.Nearest(200e6).value(), 101e6);
+	CHECK_EQUAL(exact.Nearest(0).value(), 96e6);
+	// A locked SDR has only one centre
+	const SpanGrid locked{.offset = 2.212e6, .step = 100e3, .centers = {100.625e6, 100.625e6}};
+	CHECK(!locked.Nearest(100.625e6));
+	const SpanGrid between{.offset = 0, .step = 100e3, .centers = {100.61e6, 100.69e6}};
+	CHECK(!between.Nearest(100.65e6));
+}
+
+// A pixel is 10 kHz wide
+TEST(RightButtonDragsInTheStepsOfTheGrid)
+{
+	SpectrumNavigationTester tester;
+	tester.span.centerFrequency = 100.625e6;
+	tester.grid = SpanGrid{.offset = 2.175e6, .step = 100e3, .centers = {1e6, 6e9}};
+	tester.gui.MoveTo({500, 200});
+	tester.gui.Press(ImGuiMouseButton_Right);
+	// Not a drag yet
+	tester.gui.MoveTo({495, 200});
+	tester.gui.MoveTo({505, 200});
+	CHECK_EQUAL(tester.retunes, 0);
+	tester.gui.MoveTo({493, 200});
+	CHECK_EQUAL(tester.span.centerFrequency, 100.725e6);
+	tester.gui.MoveTo({486, 200});
+	CHECK_EQUAL(tester.span.centerFrequency, 100.725e6);
+	tester.gui.MoveTo({484, 200});
+	CHECK_EQUAL(tester.span.centerFrequency, 100.825e6);
+	// Back to where it began, and on to the other side
+	tester.gui.MoveTo({500, 200});
+	CHECK_EQUAL(tester.span.centerFrequency, 100.625e6);
+	tester.gui.MoveTo({520, 200});
+	CHECK_EQUAL(tester.span.centerFrequency, 100.425e6);
+	tester.gui.Release(ImGuiMouseButton_Right);
+
+	// The next one has to go that far again
+	const int retunes = tester.retunes;
+	tester.gui.Press(ImGuiMouseButton_Right);
+	tester.gui.MoveTo({515, 200});
+	CHECK_EQUAL(tester.retunes, retunes);
+	tester.gui.MoveTo({510, 200});
+	CHECK_EQUAL(tester.span.centerFrequency, 100.525e6);
+	tester.gui.Release(ImGuiMouseButton_Right);
+}
+
+TEST(RightButtonDragsFromTheFirstPixelWithoutAGrid)
+{
+	SpectrumNavigationTester tester;
+	tester.gui.MoveTo({500, 200});
+	tester.gui.Press(ImGuiMouseButton_Right);
+	tester.gui.MoveTo({499, 200});
+	CHECK_EQUAL(tester.span.centerFrequency, 100.01e6);
+	tester.gui.Release(ImGuiMouseButton_Right);
 }
 
 TEST(WheelRestsWhileTheMiddleButtonIsDown)

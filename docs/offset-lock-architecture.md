@@ -72,7 +72,7 @@ Each step is a new frequency for the radio, so its RDS starts afresh, and a reco
 struct SpanGrid
 {
 	double offset = 0; // Hz, from the span's centre to the band's
-	double step = 0; // Hz
+	double step = 1; // Hz
 	modules::FrequencyRange centers; // where the span's centre can be
 
 	// The nearest centre to the wanted one that puts the band on its grid. None if no step lies in the range.
@@ -83,7 +83,7 @@ struct SpanGrid
 - `Nearest()` rounds `(center + offset) / step`, and limits it to the steps whose centre lies inside `centers`. So at the end of the SDR's range, the drag stops at the last step instead of taking the radio off its grid.
 - `HandleMouse()` gets a `std::optional<SpanGrid>`. With a grid, `DragSpan()` returns nothing until `ImGui::IsMouseDragging()` says that the mouse has gone 6 px, as `BandOverlay` does for a tag. Then it returns `Nearest()` of the centre that the drag has reached so far, unrounded. So the first step brings a radio that is off its grid onto it, and moving the mouse back to where the drag began restores the first frequency, if the radio was on its grid there.
 - Without a grid, a drag is exactly as today: it begins at once, in steps of 1 kHz or finer.
-- `MainView` makes the grid if the key is on and the selected module has an `AsTunable()`: its `SnapStep()`, its distance from `CenterFrequency()`, and `CenterRange()`. `SpectrumView::Render()` passes it on.
+- `OffsetLockKey::DragGrid()` makes the grid if the key is on and the selected module has an `AsTunable()`: its `SnapStep()`, its distance from `CenterFrequency()`, and `CenterRange()`. `MainView` hands it to `SpectrumView::Render()`, which passes it on.
 
 **Recommended: the snapping stays in the UI**, as it does for a dragged tag, where `BandOverlay` snaps and `Receiver::MoveBand()` only knows the limits. The other way would be a `Receiver::DragSpan()` that knows the selection and the grid. But the UI would still have to know whether there is a grid, because of the 6 px, so the rule would be in two places.
 

@@ -105,8 +105,9 @@ void SpectrumViewSettings::SetLevels(float min, float max)
 	minDb = std::clamp(std::round(min), kLowestLevelDb, maxDb - kMinLevelRangeDb);
 }
 
-SpectrumViewActions SpectrumView::Render(ImVec2 size, const gpu::SpectrumRange& span, const gpu::SpectrumLine& trace,
-	gpu::Waterfall& waterfall, std::span<const BandMarker> bands, std::span<const BookmarkTag> bookmarks)
+SpectrumViewActions SpectrumView::Render(ImVec2 size, const gpu::SpectrumRange& span,
+	const std::optional<SpanGrid>& dragGrid, const gpu::SpectrumLine& trace, gpu::Waterfall& waterfall,
+	std::span<const BandMarker> bands, std::span<const BookmarkTag> bookmarks)
 {
 	const ImVec2 origin = ImFloor(ImGui::GetCursorScreenPos());
 	const ImRect well(origin, origin + ImFloor(size));
@@ -136,7 +137,7 @@ SpectrumViewActions SpectrumView::Render(ImVec2 size, const gpu::SpectrumRange& 
 	const ImRect waterfallArea(area.Min.x, waterfallTop, area.Max.x, area.Max.y);
 
 	// First, so that this frame is already drawn with the new range
-	SpectrumViewActions actions{.sdrCenter = _navigation.HandleMouse(area, span)};
+	SpectrumViewActions actions{.sdrCenter = _navigation.HandleMouse(area, span, dragGrid)};
 	RenderScrollBar(ImRect(area.Min.x, scrollBarTop, area.Max.x, splitterTop), span);
 	const FrequencyAxis axis(_navigation.Visible(span), area.Min.x, area.GetWidth());
 	_ticks = span.sampleRate > 0 ? axis.Ticks(Scaled(kMinTickSpacing)) : std::vector<FrequencyTick>();

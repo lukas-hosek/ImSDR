@@ -72,8 +72,8 @@ void MainView::Render(ImVec2 position, ImVec2 size)
 		_sidebar.Render(mainArea.GetHeight(), viewArea);
 		ImGui::SetCursorScreenPos(spectrumArea.Min);
 		CollectBands();
-		const SpectrumViewActions actions = _spectrumView.Render(
-			spectrumArea.GetSize(), span, _spectrum.Trace(), _spectrum.Waterfall(), _bands, _bookmarks.Tags());
+		const SpectrumViewActions actions = _spectrumView.Render(spectrumArea.GetSize(), span,
+			_offsetLockKey.DragGrid(), _spectrum.Trace(), _spectrum.Waterfall(), _bands, _bookmarks.Tags());
 		if (actions.sdrCenter)
 			_receiver.TuneSdr(*actions.sdrCenter);
 		if (actions.band)

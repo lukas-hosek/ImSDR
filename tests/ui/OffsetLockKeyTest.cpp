@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
+#include "support/FakeDemodulator.hpp"
 #include "support/FakeSource.hpp"
 #include "support/ImGuiTester.hpp"
 #include "support/Test.hpp"
@@ -12,6 +13,8 @@ static const engine::SourceId kPlayer = {std::string(modules::PlayerSource::kTyp
 // The key is in the top left corner
 struct OffsetLockKeyTester
 {
+	OffsetLockKeyTester() { registry.Add(test::FakeDemodulator::Type()); }
+
 	void ClickKey() { gui.Click({20, 20}); }
 	// While the mouse is over the key
 	std::string Tooltip()
@@ -78,4 +81,36 @@ TEST(OffsetLockKeyWorksWhileTheSdrIsLocked)
 	CHECK(tester.receiver.HasOffsetLock());
 	tester.receiver.TuneSdr(105e6);
 	CHECK_EQUAL(tester.receiver.CenterFrequency(), 100e6);
+}
+
+TEST(OffsetLockDragsOnTheGridOfTheSelectedModule)
+{
+	OffsetLockKeyTester tester;
+	engine::Receiver& receiver = tester.receiver;
+	receiver.Recorder().SetSettings({.capture = modules::BasebandCapture::Slice, .sliceWidth = 1'000'000});
+	receiver.TuneSdr(100.625e6);
+	receiver.MoveBand(receiver.Recorder(), 99e6);
+	modules::IDemodulator& demodulator = *receiver.AddDemodulator(test::FakeDemodulator::kTypeId);
+	receiver.MoveBand(*demodulator.AsTunable(), 102.8e6);
+	CHECK(!tester.key.DragGrid());
+
+	receiver.SetOffsetLock(true);
+	const auto check = [&tester](double offset, double step)
+	{
+		const std::optional<ui::SpanGrid> grid = tester.key.DragGrid();
+		CHECK(grid.has_value());
+		CHECK_EQUAL(grid->offset, offset);
+		CHECK_EQUAL(grid->step, step);
+		CHECK_EQUAL(grid->centers.lowest, 1e6);
+		CHECK_EQUAL(grid->centers.highest, 6e9);
+	};
+	check(2.175e6, 1000);
+	receiver.Select(receiver.Recorder());
+	check(-1.625e6, 25e3);
+
+	// What has no band has no grid either
+	receiver.Recorder().SetSettings({.capture = modules::BasebandCapture::Full});
+	CHECK(!tester.key.DragGrid());
+	receiver.Select(receiver.Source());
+	CHECK(!tester.key.DragGrid());
 }

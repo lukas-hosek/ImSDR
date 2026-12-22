@@ -3,8 +3,10 @@
 #pragma once
 
 #include "engine/Receiver.hpp"
+#include "ui/SpectrumNavigation.hpp"
 
 #include <imgui_bevel/KeyGroup.hpp>
+#include <optional>
 
 namespace ui
 {
@@ -17,6 +19,9 @@ public:
 
 	// At the cursor
 	void Render();
+	// While the lock is on, dragging the span lands the selected module on its own grid. None if it has no band: the
+	// source, and the recorder while it takes the whole span.
+	[[nodiscard]] std::optional<SpanGrid> DragGrid() const;
 
 private:
 	engine::Receiver& _receiver;

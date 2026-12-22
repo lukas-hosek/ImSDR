@@ -30,4 +30,16 @@ void OffsetLockKey::Render()
 			: "Lock radios and the slice to the SDR's centre");
 }
 
+std::optional<SpanGrid> OffsetLockKey::DragGrid() const
+{
+	const modules::ITunable* const tunable = _receiver.Selected().AsTunable();
+	if (!_receiver.HasOffsetLock() || tunable == nullptr)
+		return std::nullopt;
+	return SpanGrid{
+		.offset = tunable->GetBand().center - _receiver.CenterFrequency(),
+		.step = tunable->SnapStep(),
+		.centers = _receiver.CenterRange(),
+	};
+}
+
 } // namespace ui
