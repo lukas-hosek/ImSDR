@@ -30,8 +30,8 @@ struct AirspySettings
 {
 	int version = 1;
 	AirspyGainMode gainMode = AirspyGainMode::Sensitive;
-	int gainLevel = 14; // of both presets
-	AirspyGains manualGains = {.lna = 14, .mixer = 9, .vga = 6};
+	int gainLevel = 10; // of both presets
+	AirspyGains manualGains = {.lna = 12, .mixer = 4, .vga = 5};
 	// Only in the manual mode: the tuner sets this stage by itself
 	bool isLnaAutomatic = false;
 	bool isMixerAutomatic = false;

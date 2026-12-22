@@ -29,7 +29,7 @@ int main(int argc, char** argv)
 		return 1;
 	modules::AirspySource source(control, serialNumber);
 	source.SetSettings({
-		.gainLevel = static_cast<int>(tools::NumberOr(argc, argv, 7, 14)),
+		.gainLevel = static_cast<int>(tools::NumberOr(argc, argv, 7, modules::AirspySettings().gainLevel)),
 		.sampleRate = tools::NumberOr(argc, argv, 2, 10e6),
 		.decimation = static_cast<int>(tools::NumberOr(argc, argv, 3, 1)),
 		.usbPacking = tools::NumberOr(argc, argv, 5, 1) != 0,

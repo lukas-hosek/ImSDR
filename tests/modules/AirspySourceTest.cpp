@@ -116,7 +116,7 @@ TEST(AirspyDeliversIq)
 	source.Start();
 	UpdateUntil(source, SourceState::Running);
 	CHECK(tester.desk.TakeCalls() == std::vector<std::string>({"open " + kAirspySerial, "rate 10000000", "packing on",
-		"frequency 100000000", "auto-lna off", "auto-mixer off", "lna 14", "mixer 9", "vga 6", "bias-t off", "start"}));
+		"frequency 100000000", "auto-lna off", "auto-mixer off", "lna 12", "mixer 4", "vga 5", "bias-t off", "start"}));
 	UpdateUntil(source, [&record] { return record.TotalSamples() >= 20 * kAirspyBlockSamples; });
 	source.Stop();
 	UpdateUntil(source, SourceState::Stopped);
@@ -185,7 +185,8 @@ TEST(AirspySetsItsGains)
 	{
 		return [mode](AirspySettings& settings) { modules::SetAirspyGainMode(settings, mode); };
 	};
-	tester.Change(source, [](AirspySettings& settings) { settings.gainLevel = 15; }, {"mixer 10", "vga 7"});
+	tester.Change(source, [](AirspySettings& settings) { settings.gainLevel = 15; },
+		{"lna 14", "mixer 10", "vga 7"});
 	tester.Change(source, setMode(AirspyGainMode::Linear), {"lna 9", "mixer 6", "vga 11"});
 	// Nothing changes until the user moves a slider
 	tester.Change(source, setMode(AirspyGainMode::Manual), {});
@@ -379,9 +380,9 @@ TEST(AirspyDescribesItsGain)
 {
 	AirspyTester tester;
 	AirspySource source(tester.control, kAirspySerial);
-	CHECK_EQUAL(source.DescribeHardware(IqStreamKind::Record), "Airspy R2, Sensitive gain 14");
+	CHECK_EQUAL(source.DescribeHardware(IqStreamKind::Record), "Airspy R2, Sensitive gain 10");
 	source.SetSettings({.gainMode = AirspyGainMode::Manual, .isMixerAutomatic = true, .biasTee = true});
-	CHECK_EQUAL(source.DescribeHardware(IqStreamKind::Dsp), "Airspy R2, LNA 14, mixer auto, VGA 6, Bias-T");
+	CHECK_EQUAL(source.DescribeHardware(IqStreamKind::Dsp), "Airspy R2, LNA 12, mixer auto, VGA 5, Bias-T");
 	CloseAndWait(source);
 }
 
