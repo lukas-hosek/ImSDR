@@ -11,7 +11,7 @@
 namespace modules
 {
 
-// The meter shows this many dB below the converter's highest value
+// The meter shows this many dB below the highest value
 constexpr float kAdcMeterRange = 50.0f;
 
 AdcMeter::AdcMeter(float highestValue, float headroom) : _highestValue(highestValue), _meter(headroom / kAdcMeterRange)
