@@ -26,9 +26,15 @@ It plays SigMF recordings in ci8, cu8, ci16 or cf32, from ImSDR or from other pr
 
 The top bar has the Play key, the source picker and two frequency dials: the centre of the SDR, and the selected radio or slice. The wheel over a digit steps it, a right click sets it and all digits after it to zero, and a click opens a field to type a frequency into. A drag with the right button in the spectrum tunes the SDR too. The converter's key beside the first dial, which has a dot while a converter is in use, opens the presets for up- and down-converters: four that come with the app, Ham It Up, SpyVerter, QO-100 LNB and Ku LNB, and the user's own, saved from an LO set by hand. Every frequency shown is RF at the antenna, and a converter whose LO lies above the RF is turned upright.
 
-![The top bar: Play, the source picker, the SDR's dial, the converter's key and the radio's dial](features/top-bar.png)
+![The top bar: Play, the source picker, the SDR's dial, the converter's key, the radio's dial and the key of the offset lock](features/top-bar.png)
 
 ![The converter's popover, with the QO-100 LNB picked](features/converter.png)
+
+### Offset lock
+
+The padlock key right of the radio's dial locks the radios and the recorder's slice to the centre of the SDR. While it is closed, whatever tunes the SDR moves all of them by as much, so that they keep their distance from it: with the SDR at 100 MHz and a radio at 102.8 MHz, tuning the SDR to 105 MHz takes the radio to 107.8 MHz. A drag with the right button then moves in the steps that the selected radio has in "Snap to". A radio can still be tuned by itself, and keeps its new distance from then on. With a file, whose centre can't move, the key is greyed out.
+
+![The SDR was dragged up by 1.1 MHz with the lock on. In the waterfall the stations stay where they are, and both radios have moved on to the next ones](features/offset-lock.png)
 
 ### Spectrum and waterfall
 
@@ -152,5 +158,6 @@ What no automatic test can tell, and is still to be checked:
 - Unplug the HackRF and the Airspy R2 and plug them in again, each while it receives and while it records
 - Switch on the Bias-T of the Airspy R2, with something on the antenna port that needs it
 - The feel of tuning, dragging, zooming, panning and the wheel over the digits
+- With the offset lock on, the feel of a drag with the right button: the 6 px before it begins, and the jumps of 100 kHz when zoomed in. And whether the audio sounds as expected meanwhile
 - A real converter
 - After `sudo cmake --install build`, ImSDR is in the application menu with its icon, and its window's button in the panel has the same one
