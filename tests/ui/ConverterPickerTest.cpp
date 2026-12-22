@@ -65,8 +65,8 @@ TEST(ConverterIsPickedFromTheList)
 	tester.ClickKey();
 	CHECK(tester.IsOpen());
 	const dsp::Converter expected[] = {{}, {Mixing::SdrMinusLo, 125e6}, {Mixing::SdrMinusLo, 120e6},
-		{Mixing::SdrPlusLo, 9750e6}, {Mixing::SdrPlusLo, 10'600e6}};
-	for (const int row : {1, 2, 3, 4, 0})
+		{Mixing::SdrPlusLo, 1500e6}, {Mixing::SdrPlusLo, 9750e6}, {Mixing::SdrPlusLo, 10'600e6}};
+	for (const int row : {1, 2, 3, 4, 5, 0})
 	{
 		tester.ClickRow(row);
 		CHECK(tester.receiver.Converter() == expected[row]);
@@ -80,21 +80,21 @@ TEST(ConverterIsEnteredByHand)
 	ConverterPickerTester tester;
 	tester.ClickKey();
 	// Without a converter, an LO needs one
-	tester.EnterLo("1278.5", 5);
+	tester.EnterLo("1278.5", 6);
 	CHECK(tester.receiver.Converter() == (dsp::Converter{Mixing::SdrPlusLo, 1278.5e6}));
 	// The list has another row now
-	tester.ClickMixing(2, 6);
+	tester.ClickMixing(2, 7);
 	CHECK(tester.receiver.Converter() == (dsp::Converter{Mixing::LoMinusSdr, 1278.5e6}));
-	tester.ClickMixing(1, 6);
+	tester.ClickMixing(1, 7);
 	CHECK(tester.receiver.Converter() == (dsp::Converter{Mixing::SdrMinusLo, 1278.5e6}));
-	tester.ClickRow(5);
+	tester.ClickRow(6);
 	CHECK(tester.receiver.Converter() == (dsp::Converter{Mixing::SdrMinusLo, 1278.5e6}));
 
 	// Back to one that the list knows, and the row is gone
-	tester.EnterLo("125", 6);
-	tester.ClickMixing(0, 5);
+	tester.EnterLo("125", 7);
+	tester.ClickMixing(0, 6);
 	CHECK(tester.receiver.Converter() == (dsp::Converter{Mixing::SdrPlusLo, 125e6}));
-	tester.EnterLo("-1", 6);
+	tester.EnterLo("-1", 7);
 	CHECK(tester.receiver.Converter() == (dsp::Converter{Mixing::SdrPlusLo, 0}));
 	CHECK_EQUAL(tester.receiver.TunerFrequency(), 100e6);
 }
@@ -105,13 +105,13 @@ TEST(ConverterIsSavedAsAPreset)
 	const engine::ConverterPresets& presets = tester.receiver.ConverterPresets();
 	tester.ClickKey();
 	// There is nothing to save yet, nor with one of the list
-	CHECK(!tester.gui.CanUse(tester.SaveButton(5)));
-	tester.ClickRow(3);
-	CHECK(!tester.gui.CanUse(tester.SaveButton(5)));
+	CHECK(!tester.gui.CanUse(tester.SaveButton(6)));
+	tester.ClickRow(4);
+	CHECK(!tester.gui.CanUse(tester.SaveButton(6)));
 
-	tester.EnterLo("1278.5", 5);
+	tester.EnterLo("1278.5", 6);
 	CHECK(tester.gui.ReadText().contains("Manual unsaved"));
-	tester.ClickSave(6);
+	tester.ClickSave(7);
 	CHECK_EQUAL(presets.Own().size(), 1u);
 	CHECK(tester.gui.ReadText().contains("LO 1278.5 MHz"));
 	CHECK(!tester.gui.ReadText().contains("Manual unsaved"));
@@ -120,25 +120,25 @@ TEST(ConverterIsSavedAsAPreset)
 	CHECK_EQUAL(presets.Own()[0].name, "Dish");
 	CHECK(presets.Own()[0].converter == (dsp::Converter{Mixing::SdrPlusLo, 1278.5e6}));
 	CHECK(tester.gui.ReadText().contains("Dish yours"));
-	CHECK(!tester.gui.CanUse(tester.SaveButton(6)));
+	CHECK(!tester.gui.CanUse(tester.SaveButton(7)));
 
 	// Like the others from now on
 	tester.ClickRow(0);
 	CHECK(tester.receiver.Converter() == dsp::Converter());
-	tester.ClickRow(5);
+	tester.ClickRow(6);
 	CHECK(tester.receiver.Converter() == (dsp::Converter{Mixing::SdrPlusLo, 1278.5e6}));
 
 	// What is typed when the popover closes counts
-	tester.ClickMixing(1, 6);
-	tester.ClickSave(7);
+	tester.ClickMixing(1, 7);
+	tester.ClickSave(8);
 	tester.gui.Type("Second");
 	tester.gui.Click({800, 600});
 	CHECK(!tester.IsOpen());
 	CHECK_EQUAL(presets.Own()[1].name, "Second");
 	// Also if something else closes it, such as a dialog that opens
 	tester.ClickKey();
-	tester.ClickMixing(2, 7);
-	tester.ClickSave(8);
+	tester.ClickMixing(2, 8);
+	tester.ClickSave(9);
 	tester.gui.Type("Third");
 	ImGui::ClosePopupToLevel(0, false);
 	tester.gui.Frame();
@@ -152,11 +152,11 @@ TEST(ConverterPresetIsRenamedAndDeleted)
 	for (const char* const name : {"First", "Second"})
 		tester.receiver.ConverterPresets().Add({name, {Mixing::SdrPlusLo, name == std::string("First") ? 1e9 : 2e9}});
 	tester.ClickKey();
-	tester.ClickRow(6);
+	tester.ClickRow(7);
 	CHECK(tester.receiver.Converter() == (dsp::Converter{Mixing::SdrPlusLo, 2e9}));
 	tester.Wait();
-	tester.ClickRow(5);
-	tester.ClickRow(5);
+	tester.ClickRow(6);
+	tester.ClickRow(6);
 	tester.gui.Type("Renamed");
 	tester.gui.Key(ImGuiKey_Enter);
 	CHECK_EQUAL(presets.Own()[0].name, "Renamed");
@@ -172,15 +172,15 @@ TEST(ConverterPresetIsRenamedAndDeleted)
 	CHECK_EQUAL(tester.gui.FindControls({200, firstRow}, {430, firstRow}).size(), 1u);
 
 	// The converter in use stays, and can be saved again
-	tester.ClickRow(5);
-	tester.ClickCross(5);
+	tester.ClickRow(6);
+	tester.ClickCross(6);
 	CHECK_EQUAL(presets.Own().size(), 1u);
 	CHECK_EQUAL(presets.Own()[0].name, "Second");
 	CHECK(tester.receiver.Converter() == (dsp::Converter{Mixing::SdrPlusLo, 1e9}));
 	CHECK(tester.gui.ReadText().contains("Manual unsaved"));
-	CHECK(tester.gui.CanUse(tester.SaveButton(7)));
+	CHECK(tester.gui.CanUse(tester.SaveButton(8)));
 	// This row has no name that could change, and nothing to delete
-	const float manualRow = ConverterPickerTester::kListTop + 22 * 6.5f;
+	const float manualRow = ConverterPickerTester::kListTop + 22 * 7.5f;
 	CHECK_EQUAL(tester.gui.FindControls({200, manualRow}, {430, manualRow}).size(), 1u);
 }
 
@@ -190,8 +190,8 @@ TEST(ConverterListMarksTheOneInUse)
 	tester.receiver.ConverterPresets().Add({"Own", {Mixing::SdrPlusLo, 1e9}});
 	tester.ClickKey();
 	const ImRect list(0, ConverterPickerTester::kListTop, 1000, 700);
-	const std::pair<dsp::Converter, int> expected[] = {{{}, 0}, {{Mixing::SdrPlusLo, 9750e6}, 3},
-		{{Mixing::SdrPlusLo, 1e9}, 5}, {{Mixing::SdrPlusLo, 2e9}, 6}};
+	const std::pair<dsp::Converter, int> expected[] = {{{}, 0}, {{Mixing::SdrPlusLo, 9750e6}, 4},
+		{{Mixing::SdrPlusLo, 1e9}, 6}, {{Mixing::SdrPlusLo, 2e9}, 7}};
 	for (const auto& [converter, row] : expected)
 	{
 		tester.receiver.SetConverter(converter);
@@ -249,30 +249,30 @@ TEST(ConverterIsGreyedOutWhileTheSdrIsLocked)
 	CHECK(!tester.gui.ReadText().contains("Locked"));
 	tester.receiver.Recorder().SetRecording(true);
 	CHECK(tester.gui.ReadText().contains("Locked while Baseband records"));
-	tester.ClickRow(3);
-	tester.EnterLo("1278.5", 5);
-	tester.ClickMixing(1, 5);
+	tester.ClickRow(4);
+	tester.EnterLo("1278.5", 6);
+	tester.ClickMixing(1, 6);
 	CHECK(tester.receiver.Converter() == dsp::Converter());
 	// Not even a look of one that can be clicked
 	const float row = ConverterPickerTester::kListTop + 11;
 	CHECK(!tester.gui.CanUse({200, row}));
-	const ImVec2 lo(150, ConverterPickerTester::kListTop + 22 * 5 + 45);
+	const ImVec2 lo(150, ConverterPickerTester::kListTop + 22 * 6 + 45);
 	tester.gui.Click(lo);
 	CHECK_EQUAL(ImGui::GetActiveID(), 0u);
-	CHECK(tester.gui.FindControls({90, row + 22 * 5 + 65}, {320, row + 22 * 5 + 65}).empty());
+	CHECK(tester.gui.FindControls({90, row + 22 * 6 + 65}, {320, row + 22 * 6 + 65}).empty());
 
 	tester.receiver.Recorder().SetRecording(false);
 	tester.gui.Click(lo);
 	CHECK(ImGui::GetActiveID() != 0);
 	tester.gui.Key(ImGuiKey_Escape);
-	tester.ClickRow(3);
+	tester.ClickRow(4);
 	CHECK(tester.receiver.Converter() == (dsp::Converter{Mixing::SdrPlusLo, 9750e6}));
 
 	// Nor can one be saved
 	tester.receiver.SetConverter({Mixing::SdrPlusLo, 5e9});
-	CHECK(tester.gui.CanUse(tester.SaveButton(6)));
+	CHECK(tester.gui.CanUse(tester.SaveButton(7)));
 	tester.receiver.Recorder().SetRecording(true);
 	tester.gui.Frame();
-	const float listBottom = ConverterPickerTester::kListTop + 22 * 6 + 5;
+	const float listBottom = ConverterPickerTester::kListTop + 22 * 7 + 5;
 	CHECK(tester.gui.FindControls({360, listBottom}, {360, 500}).empty());
 }

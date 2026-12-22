@@ -28,7 +28,7 @@ It plays SigMF recordings in ci8, cu8, ci16 or cf32, from ImSDR or from other pr
 
 ### Tuning and converters
 
-The top bar has the Play key, the source picker and two frequency dials: the centre of the SDR, and the selected radio or slice. The wheel over a digit steps it, a right click sets it and all digits after it to zero, and a click opens a field to type a frequency into. A drag with the right button in the spectrum tunes the SDR too. The converter's key beside the first dial, which has a dot while a converter is in use, opens the presets for up- and down-converters: four that come with the app, Ham It Up, SpyVerter, QO-100 LNB and Ku LNB, and the user's own, saved from an LO set by hand. Every frequency shown is RF at the antenna, and a converter whose LO lies above the RF is turned upright.
+The top bar has the Play key, the source picker and two frequency dials: the centre of the SDR, and the selected radio or slice. The wheel over a digit steps it, a right click sets it and all digits after it to zero, and a click opens a field to type a frequency into. A drag with the right button in the spectrum tunes the SDR too. The converter's key beside the first dial, which has a dot while a converter is in use, opens the presets for up- and down-converters: five that come with the app, Ham It Up, SpyVerter, Ham It Down, QO-100 LNB and Ku LNB, and the user's own, saved from an LO set by hand. Every frequency shown is RF at the antenna, and a converter whose LO lies above the RF is turned upright.
 
 ![The top bar: Play, the source picker, the SDR's dial, the converter's key, the radio's dial and the key of the offset lock](features/top-bar.png)
 

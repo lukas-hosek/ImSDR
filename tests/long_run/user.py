@@ -558,13 +558,13 @@ class User:
 	def change_converter(self):
 		if self.source != "hackrf":
 			return
-		preset = self._random.choice((0, 0, 0, 1, 2, 3, 4))
+		preset = self._random.choice((0, 0, 0, 1, 2, 3, 4, 5))
 		self._ui.click(*controls.CONVERTER)
 		time.sleep(0.25)
 		self._ui.click(600, 83 + 22 * preset)
 		if self._random.random() < 0.2:
 			time.sleep(0.1)
-			self._ui.click(self._random.choice((660, 738, 816)), 261)
+			self._ui.click(self._random.choice((660, 738, 816)), 283)
 			preset = "manual"
 		self._did("change the converter", f"{preset}")
 		self._ui.close_popovers()

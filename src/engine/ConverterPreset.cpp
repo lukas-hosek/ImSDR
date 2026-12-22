@@ -14,6 +14,7 @@ static std::vector<ConverterPreset> BuiltInConverters()
 		{"No converter", {}},
 		{"Ham It Up", {SdrMinusLo, 125e6}},
 		{"SpyVerter", {SdrMinusLo, 120e6}},
+		{"Ham It Down", {SdrPlusLo, 1500e6}},
 		{"QO-100 LNB", {SdrPlusLo, 9750e6}},
 		{"Ku LNB, high band", {SdrPlusLo, 10'600e6}},
 	};
