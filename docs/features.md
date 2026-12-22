@@ -38,7 +38,7 @@ The padlock key right of the radio's dial locks the radios and the recorder's sl
 
 ### Spectrum and waterfall
 
-They are calculated and drawn by the GPU, with ImSDR's own FFT in a Vulkan compute shader. The wheel zooms around the pointer, down to 50 kHz, and a drag with the middle button or the scroll bar under the frequencies moves the part that is visible. Dragging the ends of the dB axis sets the range of the colours, for both at once. A dashed line marks the centre of the span. The Display popover sets the size, the window and the averaging of the FFT, the line rate, the waterfall's palette and speed, and a cap on the frame rate that saves power.
+They are calculated and drawn by the GPU, with ImSDR's own FFT in a Vulkan compute shader. The wheel zooms around the pointer, down to 50 kHz, and a drag with the middle button or the scroll bar under the frequencies moves the part that is visible. Dragging the ends of the dB axis sets the range of the colours, for both at once. A dashed line marks the centre of the span. The Display popover sets the size, the window and the averaging of the FFT, the line rate, the waterfall's palette and speed, and a cap on the frame rate that saves power. The palettes are Classic, Turbo and Gray, and Navy, Crimson and hax0r, which match the themes of these names.
 
 ![The spectrum and the waterfall with two radios](features/spectrum.png)
 
@@ -80,9 +80,15 @@ The window of the source comes first, then the radios, and the baseband recorder
 
 ### Status bar
 
-Along the bottom: what the source is, its sample rate, how full the fullest queue is (Buffer), how often samples were lost (Dropped), and how much CPU ImSDR needs. Hovering Buffer or Dropped shows a row for each module, and both turn amber once samples were lost, in the row where it happened. The key at the right end picks the theme: Navy, Crimson, Frost, Bone or Daylight.
+Along the bottom: what the source is, its sample rate, how full the fullest queue is (Buffer), how often samples were lost (Dropped), and how much CPU ImSDR needs. Hovering Buffer or Dropped shows a row for each module, and both turn to the warning colour once samples were lost, in the row where it happened. The key at the right end picks the theme.
 
 ![The status bar with the tooltip of Buffer](features/status-bar.png)
+
+### Themes
+
+Three are dark: Navy, which is the default, Crimson with red accents, and hax0r with green ones. Frost, Bone and Daylight are light. The theme doesn't change the waterfall, whose palette is picked in the Display popover.
+
+![The theme hax0r with its own waterfall palette](features/theme-hax0r.png)
 
 ### Session and quitting
 

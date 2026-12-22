@@ -188,6 +188,7 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 - The FFT's results go back to the CPU, where the trace and the waterfall pick them up. `gpu::SpectrumAnalyzer` does all of this and never waits for the GPU.
 - Waterfall speed (1×, 1/2, 1/4, 1/8) merges lines per row and keeps the strongest value.
 - `gpu::Waterfall` keeps the history in 256 MB of the GPU's memory, with 16 bits for each level: 2048 rows of 65,536 bins, or 4096 rows if they are shorter. Every row also keeps the range of frequencies that it was received with. So a retune, zoom, or a change of the levels or the palette just draws the same history again.
+- The palettes Navy, Crimson and hax0r match the themes of these names: they begin with the theme's `wellFill`, so that an empty waterfall looks like the spectrum above it, and get lighter all the way, so that a stronger signal is always brighter. Changing the theme doesn't change the palette.
 - The history and the averages keep their frequencies without the converter's LO. It is added when they are drawn, so a new LO relabels what was received before, too, and the picture doesn't move. The picture starts empty with another source, and when a converter begins or stops to mirror, because the old one would be upside down.
 - The trace and the waterfall show the strongest of the bins that fall into one pixel, so zooming out doesn't lose a narrow signal.
 - `ui::LiveSpectrum` connects all this to the DSP stream. It runs on the main thread once per turn of the main loop, also while the window is minimised.
