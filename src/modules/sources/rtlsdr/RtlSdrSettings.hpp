@@ -33,10 +33,10 @@ constexpr double kRtlSdrLowestTunerFrequency = 26.5e6;
 // Half of the rate at which the converter samples: without the tuner, everything is mirrored there
 constexpr double kRtlSdrFoldingFrequency = 14.4e6;
 
-// The chip takes any rate from 0.9 to 3.2 MS/s. These are all whole rates that divide its clock of 28.8 MHz evenly, and
-// others that SDR programs usually offer.
-constexpr std::array<double, 16> kRtlSdrSampleRates = {0.96e6, 1.024e6, 1.152e6, 1.2e6, 1.44e6, 1.536e6, 1.6e6, 1.792e6,
-	1.8e6, 1.92e6, 2.048e6, 2.16e6, 2.4e6, 2.56e6, 2.88e6, 3.2e6};
+// The chip takes any rate from 0.9 to 3.2 MS/s. But at some that don't divide its clock of 28.8 MHz evenly, signals
+// show up more than once, or samples are lost.
+constexpr std::array<double, 9> kRtlSdrSampleRates = {
+	0.96e6, 1.2e6, 1.44e6, 1.6e6, 1.8e6, 1.92e6, 2.4e6, 2.88e6, 3.2e6};
 // The steps of the R820T, in tenths of a dB. The library takes only these.
 constexpr std::array<int, 29> kRtlSdrGains = {0, 9, 14, 27, 37, 77, 87, 125, 144, 157, 166, 197, 207, 229, 254, 280,
 	297, 328, 338, 364, 372, 386, 402, 421, 434, 439, 445, 480, 496};

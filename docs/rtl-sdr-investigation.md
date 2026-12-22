@@ -15,8 +15,8 @@ Offsets are from the centre of the span, and levels are relative to full scale (
 | Quirk | What ImSDR does |
 |---|---|
 | [3.2 MS/s works, but shows no more than 2.88](#usable-span) | Offered all the same |
-| [At 2.56 MS/s, every signal shows up three more times, 30 to 39 dB weaker](#false-copies) | Offered all the same |
-| [Some odd rates near the top lose samples](#any-rate) | Only fixed rates that were tried |
+| [At 2.56 MS/s, every signal shows up three more times, 30 to 39 dB weaker](#false-copies) | Not offered |
+| [Some odd rates near the top lose samples](#any-rate) | Only rates that divide the chip's clock evenly |
 | [The lower rates let in more from outside than decimating on the PC](#usable-span) | Offered from 0.96 MS/s |
 | [The chip never reports lost samples, but the clock shows them](#finding-losses) | Found by the clock |
 | [Gaps at the start and the end of each run](#rates-and-lost-samples) | Thrown away |
@@ -97,6 +97,8 @@ Two filters shape the span: the chip's own digital one, which depends on the rat
 | 3.2 MS/s | 6 MHz, the library's choice | ±1.22: −5. ±1.34: −10. ±1.44: −15 | At ±1.22 to ±1.44: −17 to −20 |
 | 1.92 MS/s | 2.4 MHz | ±0.81: −1 to −2. ±0.86: −3 to −4 | At ±0.86: −12 to −14. ±0.73: −36 or less |
 | 1.92 MS/s | 2.8 MHz | ±0.81: −2. ±0.86: −3 to −4 | At ±0.86: −13 to −14. ±0.81: −19 to −20. ±0.73: −33 or less |
+| 1.8 MS/s | 2.8 MHz | ±0.76: −2. ±0.81: −3 | At ±0.81: −13. ±0.76: −18 to −19. ±0.68: −32 or less |
+| 1.8 MS/s | 2.1 MHz | ±0.68: 0 to −1. ±0.76: 0 to −2. ±0.81: −1 to −4 | At ±0.81: −16 to −20. ±0.76: −24 or less. ±0.68: −40 or less |
 | 1.6 MS/s | 2.8 MHz | ±0.67: −2. ±0.72: −3 | At ±0.72: −13. ±0.67: −18 to −19. ±0.61 and further in: −31 or less |
 | 1.6 MS/s | 2.1 MHz | ±0.67: −1. ±0.72: −2 to −3 | At ±0.72: −12 to −13. ±0.67: −20. ±0.61: −34 or less. ±0.48: −42 or less |
 | 1.44 MS/s | Both | ±0.60: −1 to −2. ±0.65: −2 to −3 | At ±0.65: −11 to −13. ±0.60: −16 to −18. ±0.55 and further in: −31 or less |

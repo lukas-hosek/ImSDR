@@ -12,6 +12,7 @@
 #include "support/TestContext.hpp"
 #include "support/UpdateUntil.hpp"
 
+#include <cmath>
 #include <filesystem>
 #include <functional>
 #include <iterator>
@@ -681,11 +682,12 @@ TEST(RtlSdrSettingsStayWithinTheHardware)
 	CHECK((limit({.gain = -9999, .sampleRate = -1, .filterWidth = 0, .decimation = 0, .ppm = -1000}) ==
 		RtlSdrSettings{.gain = 0, .sampleRate = 0.96e6, .filterWidth = 2.1e6, .decimation = 1, .ppm = -100}));
 	CHECK((limit({.gain = 200, .sampleRate = 2e6, .filterWidth = 2.3e6, .decimation = 6}) ==
-		RtlSdrSettings{.gain = 197, .sampleRate = 2.048e6, .filterWidth = 2.1e6, .decimation = 4}));
+		RtlSdrSettings{.gain = 197, .sampleRate = 1.92e6, .filterWidth = 2.1e6, .decimation = 4}));
 	for (const double rate : modules::kRtlSdrSampleRates)
 	{
 		CHECK_EQUAL(limit({.sampleRate = rate}).sampleRate, rate);
 		CHECK(rate > 900e3 && rate <= 3.2e6); // The library refuses others
+		CHECK_EQUAL(std::fmod(28.8e6, rate), 0.0);
 	}
 	CHECK(std::ranges::is_sorted(modules::kRtlSdrSampleRates));
 	for (const int gain : modules::kRtlSdrGains)

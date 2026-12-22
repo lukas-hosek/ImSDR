@@ -145,14 +145,12 @@ Main thread: UI, spectrum FFT, drawing
   - In one place, bursts of about 8000 samples arrived as garbage at 12, 10 and 6 MS/s, and libairspy reported nothing. Probably that was interference on the USB cable, which ran close to the computer. In another place there were none.
   - libairspy detaches the kernel's own driver for the device (`airspy`, `/dev/swradio0`) when it opens it, so that driver needs no blacklisting.
 - **The RTL-SDR** sends 8-bit unsigned IQ, which the front-end, the recorder and SigMF take as it is. All that was measured on an RTL-SDR Blog V3 is in [rtl-sdr-investigation.md](rtl-sdr-investigation.md).
-  - **Rates:** the chip takes any from 0.9 to 3.2 MS/s. ImSDR has 16: all whole ones that divide the chip's clock of 28.8 MHz evenly, and those that other programs offer. The clean span is where a signal is at most 5 dB weaker than in the centre, and signals from outside are at least 20 dB down:
+  - **Rates:** only some that divide the chip's clock of 28.8 MHz evenly. The chip takes any from 0.9 to 3.2 MS/s, but others can go wrong: at 2.56, every signal shows up three more times. The clean span is where a signal is at most 5 dB weaker than in the centre, and signals from outside are at least 20 dB down:
 
-    | Rate, MS/s | 0.96 | 1.2 | 1.44 | 1.6 | 1.92 | 2.4 | 2.56 | 2.88 | 3.2 |
+    | Rate, MS/s | 0.96 | 1.2 | 1.44 | 1.6 | 1.8 | 1.92 | 2.4 | 2.88 | 3.2 |
     |---|---|---|---|---|---|---|---|---|---|
-    | Clean span, MHz | 0.8 | 1.0 | 1.2 | 1.3 | 1.6 | 2.0 | 2.2 | 2.4 | 2.4 |
-    | What the USB transfers hold, ms | 1092 | 874 | 728 | 655 | 546 | 437 | 410 | 364 | 328 |
-
-    At 2.56 MS/s, every signal shows up three more times, 30 to 39 dB weaker: the chip's resampler does that, and only at this rate.
+    | Clean span, MHz | 0.8 | 1.0 | 1.2 | 1.3 | 1.5 | 1.6 | 2.0 | 2.4 | 2.4 |
+    | What the USB transfers hold, ms | 1092 | 874 | 728 | 655 | 583 | 546 | 437 | 364 | 328 |
 
     3.2 MS/s shows no more than 2.88, but people look for it. For a narrow span, decimating 2.4 MS/s is better than a lower rate: the edges are cleaner, and averaging the 8-bit samples gives about 3 dB more dynamic range with each halving.
   - **The tuner's filter** lets through 2.1, 2.8 or 6 MHz, whatever the rate and the decimation. The first keeps out everything from outside the span at 2.4 MS/s, but only ±0.9 MHz stay usable. The library counts differently and has to be asked for 1.7 and 2.43 MHz (`RtlSdrFilterRequest()`). 6 MHz is for tests: it shows no more of the span than 2.8, and lets in more from above it. It is always set: by itself, the library would take 6 MHz at the two highest rates.

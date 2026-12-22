@@ -11,7 +11,7 @@ ImSDR receives with RTL-SDR sticks as it does with the HackRF and the Airspy R2:
 | Gain | The tuner's 29 steps from 0 to 49.6 dB | 20.7 dB |
 | Bias-T | On or off, never saved | Off |
 | DC block | On or off | On |
-| Rate | 16 rates from 0.96 to 3.2 MS/s, see [Rates](#rates) | 2.4 |
+| Rate | 0.96, 1.2, 1.44, 1.6, 1.8, 1.92, 2.4, 2.88 or 3.2 MS/s | 2.4 |
 | Decimate | 1, 2, 4, 8 or 16 | 1 |
 | Filter | 2.1, 2.8 or 6 MHz | 2.8 |
 | PPM | −100 to 100, for the frequency only | 0 |
@@ -24,20 +24,16 @@ ImSDR receives with RTL-SDR sticks as it does with the HackRF and the Airspy R2:
 
 ## Rates
 
-| Rates, MS/s | 28.8 MHz divided by | Why |
-|---|---|---|
-| 0.96, 1.152, 1.2, 1.44, 1.6, 1.8, 1.92, 2.4, 2.88, 3.2 | 30, 25, 24, 20, 18, 16, 15, 12, 10, 9 | All whole rates that divide the chip's clock evenly |
-| 1.024, 1.536, 1.792, 2.048, 2.16, 2.56 | 28.125, 18.75, 16.07, 14.0625, 13.33, 11.25 | SDR++ and SoapyRTLSDR offer them too |
-
-| Rate, MS/s | 0.96 | 1.2 | 1.44 | 1.6 | 1.92 | 2.4 | 2.56 | 2.88 | 3.2 |
+| Rate, MS/s | 0.96 | 1.2 | 1.44 | 1.6 | 1.8 | 1.92 | 2.4 | 2.88 | 3.2 |
 |---|---|---|---|---|---|---|---|---|---|
-| Clean span, MHz | 0.8 | 1.0 | 1.2 | 1.3 | 1.6 | 2.0 | 2.2 | 2.4 | 2.4 |
-| USB, MB/s | 1.9 | 2.4 | 2.9 | 3.2 | 3.8 | 4.8 | 5.1 | 5.8 | 6.4 |
-| One transfer of 32 KiB, ms | 17.1 | 13.7 | 11.4 | 10.2 | 8.5 | 6.8 | 6.4 | 5.7 | 5.1 |
-| Reserve of 64 transfers, ms | 1092 | 874 | 728 | 655 | 546 | 437 | 410 | 364 | 328 |
+| 28.8 MHz divided by | 30 | 24 | 20 | 18 | 16 | 15 | 12 | 10 | 9 |
+| Clean span, MHz | 0.8 | 1.0 | 1.2 | 1.3 | 1.5 | 1.6 | 2.0 | 2.4 | 2.4 |
+| USB, MB/s | 1.9 | 2.4 | 2.9 | 3.2 | 3.6 | 3.8 | 4.8 | 5.8 | 6.4 |
+| One transfer of 32 KiB, ms | 17.1 | 13.7 | 11.4 | 10.2 | 9.1 | 8.5 | 6.8 | 5.7 | 5.1 |
+| Reserve of 64 transfers, ms | 1092 | 874 | 728 | 655 | 583 | 546 | 437 | 364 | 328 |
 
-- The clean span is where a signal is at most 5 dB weaker than in the centre, and false signals from outside are at least 20 dB down, with the 2.8 MHz filter. Up to 2.88 MS/s it is about 5/6 of the rate.
-- **At 2.56 MS/s, every signal shows up three more times,** 30 to 39 dB weaker. The chip's resampler does that, and only at this rate.
+- The clean span is where a signal is at most 5 dB weaker than in the centre, and false signals from outside are at least 20 dB down, with the 2.8 MHz filter.
+- **All of them divide the chip's clock evenly.** The chip takes any rate, but others can go wrong: at 2.56 MS/s, every signal shows up three more times, 30 to 39 dB weaker, and an odd rate near the top lost a quarter of its samples.
 - 3.2 MS/s lost nothing in any test. It shows no more than 2.88, because the chip's own filter cuts off there, but people look for it.
 - The rates below 2.4 are for weak PCs and slow USB, and for small recordings with the samples as received. For a narrow span, decimating 2.4 MS/s is better: the edges are cleaner, and each halving gives about 3 dB more dynamic range, as the 8-bit samples are averaged.
 
@@ -157,7 +153,7 @@ Changed in the shared code:
 
 | | Decided | Not taken |
 |---|---|---|
-| Rates | 16, from 0.96 to 3.2 MS/s, on a slider with ticks | Only the eight most useful ones. Any rate, typed in |
+| Rates | Nine, from 0.96 to 3.2 MS/s, on a slider with ticks | Those of other programs that don't divide the clock evenly, such as 2.56. Keys |
 | HF | On by itself below 26.5 MHz | A key |
 | Filter | Keys for 2.1, 2.8 and 6 MHz, the last for tests | No setting, or without 6 MHz |
 | Lost samples | Found by the clock | Not at all |
