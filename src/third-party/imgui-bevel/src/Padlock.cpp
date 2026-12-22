@@ -17,6 +17,8 @@ constexpr float kClosedShackleHeight = 2.2f;
 constexpr float kOpenShackleHeight = 2.75f;
 // How much of the arc the open shackle lacks at its loose end, in radians
 constexpr float kOpenShackleGap = 0.62f;
+// ImGui takes so few for a small arc that its top becomes pointed
+constexpr int kShackleSegments = 16;
 
 } // namespace
 
@@ -32,7 +34,7 @@ void DrawPadlock(ImDrawList* draw, ImVec2 centre, const PadlockScale& scale, boo
 	float end = 2.0f * IM_PI - (isOpen ? kOpenShackleGap : 0.0f);
 	ImVec2 arcCentre((bodyMin.x + bodyMax.x) * 0.5f, bodyMin.y - height * unit);
 	draw->PathLineTo(ImVec2(arcCentre.x - radius, bodyMin.y));
-	draw->PathArcTo(arcCentre, radius, IM_PI, end);
+	draw->PathArcTo(arcCentre, radius, IM_PI, end, kShackleSegments);
 	if (!isOpen)
 		draw->PathLineTo(ImVec2(arcCentre.x + radius, bodyMin.y));
 	draw->PathStroke(color, ImDrawFlags_None, scale.lineWidth);

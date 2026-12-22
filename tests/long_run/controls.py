@@ -18,6 +18,8 @@ PLAY = (22, 21)
 SOURCE_LIST = (158, 21)
 SOURCE_ROWS = {"hackrf": 46, "player": 78} # the Airspy between them isn't used
 CONVERTER = (535, 21)
+OFFSET_LOCK = (834, 21) # behind the second dial, while a radio with a number of one digit is selected
+LOCKED_DIAL_SHIFT = 15 # by the padlock on the SDR's dial, which moves everything behind it
 BOOKMARK_ADD = (1358, 21)
 BOOKMARK_LIST = (1383, 21)
 DISPLAY = (1418, 21)
@@ -170,7 +172,14 @@ class Controls:
 
 	def is_bias_tee_on(self):
 		"""While the window of the HackRF is open: the key's text is blue"""
-		pixels = np.asarray(self.picture().crop((172, 168, 228, 184))).astype(int)
+		return self._has_blue((172, 168, 228, 184))
+
+	def is_offset_lock_on(self, x):
+		"""Its padlock is blue"""
+		return self._has_blue((x - 5, 14, x + 6, 28))
+
+	def _has_blue(self, area):
+		pixels = np.asarray(self.picture().crop(area)).astype(int)
 		return bool((pixels[..., 2] - pixels[..., 0] > 80).any())
 
 

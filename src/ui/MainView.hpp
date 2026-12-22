@@ -7,6 +7,7 @@
 #include "ui/ConverterPicker.hpp"
 #include "ui/DisplayPopover.hpp"
 #include "ui/LiveSpectrum.hpp"
+#include "ui/OffsetLockKey.hpp"
 #include "ui/PanelHost.hpp"
 #include "ui/Sidebar.hpp"
 #include "ui/SourcePicker.hpp"
@@ -71,6 +72,7 @@ private:
 	bevel::FrequencyDial _sdrDial;
 	ConverterPicker _converterPicker;
 	bevel::FrequencyDial _demodulatorDial{"demodulator"};
+	OffsetLockKey _offsetLockKey;
 	SpectrumBookmarks _bookmarks;
 	DisplayPopover _displayPopover;
 	int _refreshesPerFrame = 1;

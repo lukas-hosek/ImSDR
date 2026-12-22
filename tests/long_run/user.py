@@ -55,6 +55,7 @@ class User:
 			(4, self.change_player),
 			(5, self.change_display),
 			(3, self.change_converter),
+			(4, self.press_offset_lock),
 			(4, self.use_bookmarks),
 			(6, self.navigate_spectrum),
 			(2, self.use_rail),
@@ -567,6 +568,18 @@ class User:
 			preset = "manual"
 		self._did("change the converter", f"{preset}")
 		self._ui.close_popovers()
+
+	def press_offset_lock(self):
+		# It is greyed out with a file
+		if self.source != "hackrf" or self._select_radio() is None:
+			return
+		x, y = controls.OFFSET_LOCK
+		if self._is_baseband_recording():
+			x += controls.LOCKED_DIAL_SHIFT
+		was_on = self._ui.is_offset_lock_on(x)
+		self._did("press the offset lock", "off" if was_on else "on")
+		self._ui.click(x, y)
+		self._expect("the offset lock doesn't change", lambda: self._ui.is_offset_lock_on(x) != was_on)
 
 	def use_bookmarks(self):
 		count = self._app.bookmark_count()

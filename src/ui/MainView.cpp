@@ -39,8 +39,8 @@ MainView::MainView(const platform::Window& window, const gpu::Device& device, co
 	: _window(window), _receiver(receiver), _bookmarkStore(bookmarks), _spectrum(spectrum),
 	  _playKey("play", {{"play", bevel::icons::DrawPlay}}),
 	  _sourcePicker(window, registry, receiver), _panelHost(window, _sourcePicker, receiver), _sdrDial("sdr", "SDR"),
-	  _converterPicker(receiver), _bookmarks(receiver, bookmarks), _sidebar(registry, panels, _panelHost, receiver),
-	  _spectrumView(device), _transportBar(receiver, bookmarks)
+	  _converterPicker(receiver), _offsetLockKey(receiver), _bookmarks(receiver, bookmarks),
+	  _sidebar(registry, panels, _panelHost, receiver), _spectrumView(device), _transportBar(receiver, bookmarks)
 {
 }
 
@@ -118,6 +118,8 @@ void MainView::RenderTopBar(const ImRect& mainArea)
 	_converterPicker.Render(mainArea);
 	placeNext(0);
 	RenderDemodulatorDial();
+	placeNext(0);
+	_offsetLockKey.Render();
 	// At the right end
 	const float displayLeft = mainArea.Max.x - _displayPopover.KeyWidth();
 	ImGui::SameLine();

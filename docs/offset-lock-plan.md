@@ -2,7 +2,7 @@
 
 Design: the canvas page "Offset lock · proposal" and [offset-lock-architecture.md](offset-lock-architecture.md).
 
-**Progress:** 2 of 5 steps done, working on step 3.
+**Progress:** 3 of 5 steps done, working on step 4.
 
 ## Steps
 - [x] **1. Two icons on one key, and the padlocks, in imgui-bevel.**
@@ -30,7 +30,7 @@ Design: the canvas page "Offset lock · proposal" and [offset-lock-architecture.
   - the session keeps the state, is off without it, and moves nothing when it is restored.
 
   *Done:* all of these tests pass, and nothing had to change apart from `TuneSdr()`. The tests also check that the span rule finds nothing to correct after a shift, and that an unused slice waits at its distance. All earlier tests pass, except the one from step 1 that fails now and then.
-- [ ] **3. The key in the top bar.**
+- [x] **3. The key in the top bar.**
   - `ui::OffsetLockKey`, right of the second dial, with both tooltips.
   - The `gui-test` skill gets the new layout, and `tests/long_run` an action that presses the key. The long run isn't started.
 
@@ -40,6 +40,8 @@ Design: the canvas page "Offset lock · proposal" and [offset-lock-architecture.
   - it can be pressed while Baseband records.
 
   Then, with `gui-test` and `design-sync` at 1x, the top bar is compared with LOCK1 and LOCK4.
+
+  *Done:* all tests pass. In the app at 1x, the key was looked at off, on, under the mouse, with a file and while Baseband records, next to LOCK1 and LOCK4. Both padlocks are within a pixel of the plates; their shackle got more segments, as its top was pointed. The key is 2 px further left than on LOCK1, because the dial before it is that much narrower: the plates space out the letters of its label, and the app never did. The session keeps the state. The new action of the long run was tried by itself, with the HackRF, also while Baseband records.
 - [ ] **4. A right drag on the grid of the selected module.**
   - `ui::SpanGrid`, and `SpectrumNavigation` with the 6 px before the first step. `MainView` makes the grid.
   - `architecture.md`: the drag with the right button.
