@@ -29,6 +29,7 @@ class SpectrumNavigation final
 {
 public:
 	[[nodiscard]] modules::FrequencyRange Visible(const gpu::SpectrumRange& span) const { return _zoom.Visible(span); }
+	void Show(const modules::Band& band, const gpu::SpectrumRange& span) { _zoom.Show(band, span); }
 
 	// The wheel and the drags that begin anywhere in the area, which is as wide as the visible part. Before everything
 	// else there, so that it is already drawn with the new range, and doesn't take a button while another one drags.

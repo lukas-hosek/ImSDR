@@ -319,6 +319,10 @@ struct Band
 	double center = 0; // Hz, RF
 	double lowEdge = 0;
 	double highEdge = 0;
+
+	// The nearest one to the wanted centre with which the band lies inside the range, or only its centre if it is too
+	// wide. The span rule and the view of the spectrum both place bands with it.
+	double NearestCenter(double wanted, const FrequencyRange& range) const;
 };
 
 enum class BandEdge { Low, High }; // Low is the one at the lower frequency
@@ -330,7 +334,7 @@ public:
 
 	virtual Band GetBand() const = 0;
 	virtual void SetCenter(double hz, const dsp::Converter& converter) = 0; // ignored while CanTune() is false
-	virtual double SnapStep() const = 0; // Hz: the grid for dragging the centre in the spectrum
+	virtual double SnapStep() const = 0; // Hz: the grid for a drag or a click in the spectrum
 	virtual bool CanSetEdges() const = 0; // false for WFM and the slice
 	virtual void SetEdge(BandEdge edge, double offset) = 0; // offset from the centre, limited to what the mode allows
 	virtual std::string ShortLabel() const = 0; // on the spectrum's tag, after the number: "USB"
@@ -1186,7 +1190,7 @@ void RadioPanel::DrawBody()
 - **Frequencies:** owns the SDR's tuner frequency, in whole Hz, and the converter, and calls `Tune()`. A new converter leaves the tuner where it is and changes the RF. With the player, it takes the centre frequency from the source instead, and passes an empty converter to all modules: a file already stores the RF. The converter key is greyed out, and the user's choice comes back with the next SDR.
 - **Offset lock:** `SetOffsetLock()`. While it is on, `TuneSdr()` also calls `SetCenter()` on everything that can be tuned, the slice included, and shifts it by as much as the SDR's centre has moved. `TuneSdr()` is the only place that does, so what calls `Tune()` for another reason, such as another source, a new converter or `LoadState()`, leaves the bands where they are. A file and the SDR lock stop it along with the tuning. It isn't the SDR lock, which keeps the SDR as it is while something records.
 - **Converter presets:** `engine::ConverterPresets` has those that come with ImSDR, which can't be changed, and then the user's own. Picking one only calls `SetConverter()`, and the list marks the one that equals the converter in use. So a preset that is deleted leaves the converter as it is.
-- **Demodulators:** adds them by their `TypeId()` in the middle of the span, gives them the new stream when the source changes, and removes them. `TuneBand()` tunes one of them, and the SDR with it as far as it takes; `MoveBand()`, for dragging in the spectrum, stops at the edge of the span and leaves the SDR where it is. `SetBandEdge()` stops a dragged edge there too, also where the module moves the other edge with it, so that the span rule never has to move the centre during the drag.
+- **Demodulators:** adds them by their `TypeId()` in the middle of the span, gives them the new stream when the source changes, and removes them. `TuneBand()` tunes one of them, and the SDR with it as far as it takes; `TuneBandWithSdr()`, for a click in the spectrum and for bookmarks, moves the SDR by as much as the band while the offset lock is on, and is the same as `TuneBand()` otherwise; `MoveBand()`, for dragging in the spectrum, stops at the edge of the span and leaves the SDR where it is. The first two end with it as well, so it is the one place where a band is tuned itself, and `TakeTunedBand()` tells the UI where that was, for the view to follow. `SetBandEdge()` stops a dragged edge there too, also where the module moves the other edge with it, so that the span rule never has to move the centre during the drag.
 - **Recorder:** owns the one `BasebandRecorder` (`Recorder()`), and gives it the new source when that changes.
 - **Selection:** one module is selected, the active source, a demodulator or the recorder (`Select()`, `IsSelected()`, `Selected()`). A new demodulator is selected. When the selected one is removed, the last one that is left is, or else the source. There is no deselect.
 - **Span rules:** keeps every band inside the span, through `ITunable`.
@@ -1209,7 +1213,7 @@ A band can leave the span in many ways: the SDR is retuned, a panel switches to 
 - **A band that sticks out** is moved inwards until it touches the edge. The SDR stays where it is.
 - **A band wider than the span** can't fit. Only its centre is kept inside the span. A radio is silent, and its header says why; the slice can't be recorded.
 
-Only tuning a demodulator past the edge with its dial, or clicking a bookmark outside the span, retunes the SDR, just enough. The engine tunes both in the same call, so the check finds nothing to correct. With the offset lock, the other bands move along in this call too, and stay inside the span for the same reason.
+Tuning a demodulator past the edge with its dial, a click in the spectrum or a bookmark retunes the SDR, just enough. The engine tunes both in the same call, so the check finds nothing to correct. With the offset lock, the other bands move along in this call too, and stay inside the span for the same reason.
 
 ### Tunable range
 
@@ -1225,7 +1229,7 @@ An `engine::Bookmark` has the `TypeId()` of the demodulator, the whole `Band` in
 
 - **`ProposeBookmark()`** makes one of the selected module: a demodulator, the recorder's slice, or else only the SDR's centre frequency, which is a Baseband bookmark. Its name comes from the module's `ProposeBookmarkName()`. A player without a file has no centre frequency, so there is none of that kind.
 - **`ObstacleTo()`** says why one can't be applied at the moment, as a `BookmarkObstacle`. The UI turns it into text.
-- **`Apply()`** gives a demodulator's bookmark to the one of its type that was selected last, or to a new one, loads the state with `StateUse::Bookmark`, tunes it and selects it. For that, the receiver keeps its demodulators in the order in which they were selected. A slice's goes to the recorder, which switches to Slice. A Baseband bookmark only tunes the SDR.
+- **`Apply()`** gives a demodulator's bookmark to the one of its type that was selected last, or to a new one, loads the state with `StateUse::Bookmark`, tunes it and selects it. With the offset lock on, the SDR moves by as much, except for a band that wasn't in the spectrum before: a new demodulator's, or that of a recorder which was in Full mode. For that, the receiver keeps its demodulators in the order in which they were selected. A slice's goes to the recorder, which switches to Slice. A Baseband bookmark only tunes the SDR.
 
 `engine::BookmarkStore` keeps them, with the places in recordings. The two lists, `ui::SpectrumBookmarks` in the top bar and `ui::PlaceBookmarks` in the transport bar, share their keys and the popover (`ui::BookmarkPopover`). A place is named by the selected module too.
 

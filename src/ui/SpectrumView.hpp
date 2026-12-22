@@ -67,6 +67,9 @@ public:
 		const std::optional<SpanGrid>& dragGrid, const gpu::SpectrumLine& trace, gpu::Waterfall& waterfall,
 		std::span<const BandMarker> bands, std::span<const BookmarkTag> bookmarks);
 
+	// Brings a band into the visible part of the span
+	void Show(const modules::Band& band, const gpu::SpectrumRange& span) { _navigation.Show(band, span); }
+
 	// As of the last frame
 	[[nodiscard]] float WaterfallRows() const { return _waterfallRows; }
 

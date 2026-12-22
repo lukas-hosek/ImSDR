@@ -248,22 +248,34 @@ TEST(SpectrumShowsItsBookmarks)
 	CHECK_EQUAL(test::ImGuiTester::MarkedRow(ImRect(0, listTop, 1000, 700), kBookmarkRowHeight), 0);
 }
 
-// 100 kHz for each pixel, from 50 to 150 MHz, with a band under the tags, as in the spectrum view
+// 100 kHz for each pixel, from 50 to 150 MHz, as in the spectrum view
 struct BookmarkTagsTester
 {
+	// Without the band, which is a control too
+	std::vector<ImVec2> FindTags()
+	{
+		hasBand = false;
+		const std::vector<ImVec2> found = gui.FindControls({0, kTagsY}, {999, kTagsY});
+		hasBand = true;
+		return found;
+	}
+
 	std::vector<BookmarkTag> tags;
 	std::vector<size_t> clicked;
-	bool isBandSelected = false;
+	bool hasBand = true; // under the tags
+	bool hasBandAction = false;
 	ui::BookmarkTags bookmarkTags;
 	ui::BandOverlay overlay;
 	test::ImGuiTester gui{[this]
 	{
 		const ImRect spectrum(0, 0, 1000, 300);
 		const ui::FrequencyAxis axis({50e6, 150e6}, 0, 1000);
-		const std::vector<ui::BandMarker> bands{{.band = {.center = 100e6, .lowEdge = -1e6, .highEdge = 1e6}}};
+		const std::vector<ui::BandMarker> bands{
+			{.band = {.center = 100e6, .lowEdge = -1e6, .highEdge = 1e6}, .isSelected = true}};
 		if (const std::optional<size_t> index = bookmarkTags.HandleClicks(spectrum, axis, tags))
 			clicked.push_back(*index);
-		isBandSelected |= overlay.Render(spectrum, ImRect(0, 320, 1000, 600), axis, bands).has_value();
+		if (hasBand)
+			hasBandAction |= overlay.Render(spectrum, ImRect(0, 320, 1000, 600), axis, bands).has_value();
 		bookmarkTags.Draw(spectrum, axis, tags);
 	}};
 	static constexpr float kTagsY = 285;
@@ -274,7 +286,7 @@ TEST(BookmarkTagsAreClickedBeforeTheBands)
 	BookmarkTagsTester tester;
 	tester.tags = {{.frequency = 70e6, .name = "One"}, {.frequency = 100e6, .name = "Two", .tooltip = "Tip of two"},
 		{.frequency = 130e6, .name = "Off", .tooltip = "Reason", .isEnabled = false}};
-	const std::vector<ImVec2> found = tester.gui.FindControls({0, tester.kTagsY}, {999, tester.kTagsY});
+	const std::vector<ImVec2> found = tester.FindTags();
 	CHECK_EQUAL(found.size(), 3u);
 	CHECK_NEAR(found.at(0).x, 200, 2);
 	CHECK_NEAR(found.at(1).x, 500, 2);
@@ -282,13 +294,13 @@ TEST(BookmarkTagsAreClickedBeforeTheBands)
 	for (const ImVec2 tag : found)
 		tester.gui.Click(tag);
 	CHECK(tester.clicked == std::vector<size_t>({0, 1}));
-	CHECK(!tester.isBandSelected);
+	CHECK(!tester.hasBandAction);
 	CHECK(tester.gui.ReadText().contains("Reason"));
 	tester.gui.MoveTo(found[1]);
 	CHECK(tester.gui.ReadText().contains("Tip of two"));
 	// Beside the tag, the band gets the click
 	tester.gui.Click({500, 200});
-	CHECK(tester.isBandSelected);
+	CHECK(tester.hasBandAction);
 }
 
 TEST(BookmarkTagsStayInsideTheView)
@@ -296,11 +308,11 @@ TEST(BookmarkTagsStayInsideTheView)
 	BookmarkTagsTester tester;
 	tester.tags = {{.frequency = 40e6, .name = "x"}, {.frequency = 51.5e6, .name = "x"},
 		{.frequency = 148.5e6, .name = "x"}, {.frequency = 200e6, .name = "x"}};
-	CHECK(tester.gui.FindControls({0, tester.kTagsY}, {999, tester.kTagsY}).empty());
+	CHECK(tester.FindTags().empty());
 	// Of two in the same place, the one that was added last is on top
 	tester.tags = {{.frequency = 53e6, .name = "x"}, {.frequency = 147e6, .name = "x"},
 		{.frequency = 147.05e6, .name = "x"}};
 	tester.gui.Click({970, tester.kTagsY});
 	CHECK(tester.clicked == std::vector<size_t>({2}));
-	CHECK_EQUAL(tester.gui.FindControls({0, tester.kTagsY}, {500, tester.kTagsY}).size(), 1u);
+	CHECK_NEAR(tester.FindTags().at(0).x, 30, 2);
 }

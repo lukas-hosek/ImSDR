@@ -104,6 +104,27 @@ TEST(VisiblePartMovesWithinTheSpan)
 	CHECK_EQUAL(whole.Visible(kOdd).highest, before.highest);
 }
 
+TEST(VisiblePartMovesJustFarEnoughToShowABand)
+{
+	FrequencyZoom zoom;
+	const auto checkShow = [&zoom](double center, double halfWidth, double expectedLowest)
+	{
+		zoom.Show({.center = center, .lowEdge = -halfWidth, .highEdge = halfWidth}, kSpan);
+		CHECK_NEAR(zoom.Visible(kSpan).lowest, expectedLowest, 1);
+	};
+	// There is nothing to do without a zoom
+	checkShow(101.9e6, 100e3, 94e6);
+	zoom.Magnify(4, 98e6, kSpan);
+	checkShow(98.5e6, 100e3, 97e6);
+	checkShow(99.5e6, 100e3, 97.6e6);
+	checkShow(95e6, 100e3, 94.9e6);
+	checkShow(101.9e6, 100e3, 100e6);
+	// Wider than the visible part: only the centre
+	checkShow(100.1e6, 1.5e6, 100e6);
+	checkShow(97e6, 1.5e6, 97e6);
+	CHECK_NEAR(zoom.Visible(kSpan).Width(), 2e6, 1);
+}
+
 TEST(ZoomMovesAlongWithARetune)
 {
 	FrequencyZoom zoom;

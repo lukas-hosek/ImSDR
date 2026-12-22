@@ -3,7 +3,7 @@
 #pragma once
 
 #include "gpu/SpectrumAnalyzer.hpp"
-#include "modules/IIqSource.hpp"
+#include "modules/Band.hpp"
 
 #include <string>
 #include <vector>
@@ -49,6 +49,8 @@ public:
 	void Magnify(double factor, double frequency, const gpu::SpectrumRange& span);
 	// Shows as much as before, from this frequency on, or as close to it as the span's ends allow
 	void MoveTo(double lowest, const gpu::SpectrumRange& span);
+	// Moves just far enough that the band is visible, or only its centre if the band is too wide
+	void Show(const modules::Band& band, const gpu::SpectrumRange& span);
 
 	static constexpr double kMinWidth = 50'000; // Hz
 

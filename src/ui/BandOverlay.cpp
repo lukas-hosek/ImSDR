@@ -52,45 +52,21 @@ struct BandOverlayColors
 	}
 };
 
+double BandMarker::Snapped(double center) const
+{
+	const double step = std::max(snapStep, 1.0);
+	return std::round(center / step) * step;
+}
+
 std::optional<BandAction> BandOverlay::Render(const ImRect& spectrum, const ImRect& waterfall,
 	const FrequencyAxis& axis, std::span<const BandMarker> markers)
 {
-	ImGuiWindow* const window = ImGui::GetCurrentWindow();
-	const ImGuiID id = window->GetID("bands");
-	if (_dragged && (_dragged->marker >= markers.size() || ImGui::GetActiveID() != id ||
-			!ImGui::IsMouseDown(ImGuiMouseButton_Left)))
-	{
-		if (ImGui::GetActiveID() == id)
-			ImGui::ClearActiveID();
-		_dragged.reset();
-	}
-
-	const bool hasRange = axis.Range().Width() > 0;
-	std::optional<Hit> hovered = _dragged;
-	if (!_dragged && hasRange && ImGui::IsWindowHovered() && !ImGui::IsAnyItemHovered() &&
-		ImGui::GetActiveID() == 0)
-		hovered = HitAt(ImGui::GetIO().MousePos, spectrum, axis, markers);
-
-	std::optional<BandAction> action;
-	if (hovered && !_dragged && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
-	{
-		_dragged = hovered;
-		_draggedFromCenter = markers[hovered->marker].band.center;
-		_draggedFromX = ImGui::GetIO().MousePos.x;
-		ImGui::SetActiveID(id, window);
-		action = BandAction{.kind = BandAction::Kind::Select, .marker = hovered->marker};
-	}
-	else if (_dragged)
-	{
-		ImGui::KeepAliveID(id);
-		action = Drag(axis, markers);
-	}
-
-	if (!hasRange)
-		return action;
-	const bool isOnEdge = hovered && hovered->part != Part::Center;
+	if (axis.Range().Width() <= 0)
+		return std::nullopt;
+	const std::optional<BandAction> action = HandleMouse(spectrum, waterfall, axis, markers);
+	const bool isOnEdge = _hit && _hit->part != Part::Center;
 	if (isOnEdge)
-		DrawEdgeLine(spectrum, axis, markers[hovered->marker], hovered->part);
+		DrawEdgeLine(spectrum, axis, markers[_hit->marker], _hit->part);
 	// The selected one on top
 	for (const bool isSelected : {false, true})
 	{
@@ -101,12 +77,37 @@ std::optional<BandAction> BandOverlay::Render(const ImRect& spectrum, const ImRe
 		}
 	}
 	if (isOnEdge)
+	{
 		ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
-	else if (hovered && markers[hovered->marker].canMove)
+		DrawEdgeTag(spectrum, axis, markers[_hit->marker], _hit->part);
+	}
+	else if (_hit && markers[_hit->marker].canMove)
 		ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-	if (isOnEdge)
-		DrawEdgeTag(spectrum, axis, markers[hovered->marker], hovered->part);
 	return action;
+}
+
+std::optional<BandAction> BandOverlay::HandleMouse(const ImRect& spectrum, const ImRect& waterfall,
+	const FrequencyAxis& axis, std::span<const BandMarker> markers)
+{
+	const ImRect area(spectrum.Min, waterfall.Max);
+	const ImGuiID id = ImGui::GetID("bands");
+	ImGui::ItemAdd(area, id, nullptr, ImGuiItemFlags_NoNav);
+	bool isHovered = false;
+	bool isHeld = false;
+	const bool isClicked = ImGui::ButtonBehavior(area, id, &isHovered, &isHeld);
+	if (_hit && _hit->marker >= markers.size())
+		_hit.reset();
+
+	const ImVec2 mouse = ImGui::GetIO().MousePos;
+	if (isClicked && !_hit && (spectrum.Contains(mouse) || waterfall.Contains(mouse)))
+		return TuneSelected(axis, markers);
+	if (isHeld && !ImGui::IsItemActivated())
+		return _hit ? Drag(axis, markers) : std::nullopt;
+	_hit = isHovered ? HitAt(mouse, spectrum, axis, markers) : std::nullopt;
+	if (!isHeld || !_hit)
+		return std::nullopt;
+	_draggedFromCenter = markers[_hit->marker].band.center;
+	return BandAction{.kind = BandAction::Kind::Select, .marker = _hit->marker};
 }
 
 ImRect BandOverlay::TagRect(const ImRect& spectrum, const FrequencyAxis& axis, const BandMarker& marker)
@@ -159,32 +160,47 @@ std::optional<BandOverlay::Hit> BandOverlay::HitAt(
 	return std::nullopt;
 }
 
-std::optional<BandAction> BandOverlay::Drag(const FrequencyAxis& axis, std::span<const BandMarker> markers)
+std::optional<BandAction> BandOverlay::Drag(
+	const FrequencyAxis& axis, std::span<const BandMarker> markers) const
 {
 	// A click only selects: a band off its grid would jump to it, and a hand that shakes would move it
 	if (!ImGui::IsMouseDragging(ImGuiMouseButton_Left))
 		return std::nullopt;
-	const BandMarker& marker = markers[_dragged->marker];
+	const BandMarker& marker = markers[_hit->marker];
 	const float x = ImGui::GetIO().MousePos.x;
-	if (_dragged->part == Part::Center)
+	if (_hit->part == Part::Center)
 	{
 		if (!marker.canMove)
 			return std::nullopt;
-		const double moved = _draggedFromCenter + axis.FrequencyAt(x) - axis.FrequencyAt(_draggedFromX);
-		const double step = std::max(marker.snapStep, 1.0);
-		const double center = std::round(moved / step) * step;
+		const float fromX = ImGui::GetIO().MouseClickedPos[ImGuiMouseButton_Left].x;
+		const double center = marker.Snapped(_draggedFromCenter + axis.FrequencyAt(x) - axis.FrequencyAt(fromX));
 		if (center == marker.band.center)
 			return std::nullopt;
-		return BandAction{.kind = BandAction::Kind::Move, .marker = _dragged->marker, .center = center};
+		return BandAction{.kind = BandAction::Kind::Move, .marker = _hit->marker, .center = center};
 	}
 
 	const double hzPerPixel = axis.FrequencyAt(x + 1) - axis.FrequencyAt(x);
 	const double offset = RoundForDragging(axis.FrequencyAt(x) - marker.band.center, hzPerPixel);
-	const bool isLow = _dragged->part == Part::LowEdge;
+	const bool isLow = _hit->part == Part::LowEdge;
 	if (offset == (isLow ? marker.band.lowEdge : marker.band.highEdge))
 		return std::nullopt;
-	return BandAction{.kind = BandAction::Kind::SetEdge, .marker = _dragged->marker,
+	return BandAction{.kind = BandAction::Kind::SetEdge, .marker = _hit->marker,
 		.edge = isLow ? modules::BandEdge::Low : modules::BandEdge::High, .offset = offset};
+}
+
+std::optional<BandAction> BandOverlay::TuneSelected(
+	const FrequencyAxis& axis, std::span<const BandMarker> markers)
+{
+	// Not at the end of a drag that missed a tag, nor with the second click of a double click: with the offset lock on,
+	// another signal is under the mouse by then
+	const ImGuiIO& io = ImGui::GetIO();
+	if (ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Left) || io.MouseClickedLastCount[ImGuiMouseButton_Left] > 1)
+		return std::nullopt;
+	const auto selected = std::ranges::find(markers, true, &BandMarker::isSelected);
+	if (selected == markers.end() || !selected->canMove)
+		return std::nullopt;
+	return BandAction{.kind = BandAction::Kind::Tune, .marker = static_cast<size_t>(selected - markers.begin()),
+		.center = selected->Snapped(axis.FrequencyAt(io.MousePos.x))};
 }
 
 void BandOverlay::DrawMarker(

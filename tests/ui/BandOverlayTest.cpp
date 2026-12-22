@@ -4,6 +4,7 @@
 #include "support/Test.hpp"
 #include "ui/BandOverlay.hpp"
 
+#include <utility>
 #include <vector>
 
 namespace ui
@@ -31,6 +32,7 @@ struct BandOverlayTester
 				other.isSelected = &other == &marker;
 			break;
 		case BandAction::Kind::Move:
+		case BandAction::Kind::Tune:
 			marker.band.center = action.center;
 			break;
 		case BandAction::Kind::SetEdge:
@@ -41,7 +43,9 @@ struct BandOverlayTester
 
 	std::vector<BandMarker> markers;
 	std::vector<BandAction> actions;
+	modules::FrequencyRange visible{99.9e6, 100.1e6};
 	bool hasButton = false;
+	bool opensPopup = false;
 	BandOverlay overlay;
 	test::ImGuiTester gui{[this]
 	{
@@ -51,7 +55,15 @@ struct BandOverlayTester
 			ImGui::SetCursorScreenPos({490, 100});
 			ImGui::InvisibleButton("below", {20, 20});
 		}
-		const FrequencyAxis axis({99.9e6, 100.1e6}, 0, 1000);
+		if (std::exchange(opensPopup, false))
+			ImGui::OpenPopup("popup");
+		ImGui::SetNextWindowPos({700, 10});
+		if (ImGui::BeginPopup("popup"))
+		{
+			ImGui::TextUnformatted("popup");
+			ImGui::EndPopup();
+		}
+		const FrequencyAxis axis(visible, 0, 1000);
 		if (const std::optional<BandAction> action =
 				overlay.Render(ImRect(0, 0, 1000, 300), ImRect(0, 320, 1000, 600), axis, markers))
 		{
@@ -75,10 +87,88 @@ TEST(BandsAreSelectedByTheirCenterLineOrTag)
 	tester.gui.Click({530, 15});
 	CHECK_EQUAL(tester.actions.size(), 2u);
 	CHECK(tester.markers[0].isSelected);
-	// Nothing elsewhere, nor in the waterfall
-	tester.gui.Click({650, 200});
-	tester.gui.Click({500, 400});
+}
+
+TEST(ClickBesideTheBandsTunesTheSelectedOne)
+{
+	BandOverlayTester tester;
+	// 100.0304 MHz, on a grid of 1 kHz
+	tester.gui.Click({652, 200});
+	CHECK_EQUAL(tester.actions.size(), 1u);
+	CHECK(!tester.actions.empty() && tester.actions[0].kind == BandAction::Kind::Tune);
+	CHECK_EQUAL(tester.markers[0].band.center, 100.03e6);
+	// In the passband of another one, beside its centre line
+	tester.gui.Click({815, 200});
+	CHECK_EQUAL(tester.markers[0].band.center, 100.063e6);
+	// In the waterfall also on the line of another one, which has a grid of 5 kHz
+	tester.gui.Click({800, 400});
+	CHECK_EQUAL(tester.markers[0].band.center, 100.06e6);
+	tester.markers[0].isSelected = false;
+	tester.markers[1].isSelected = true;
+	tester.gui.Click({609, 400});
+	CHECK_EQUAL(tester.markers[1].band.center, 100.02e6);
+	CHECK_EQUAL(tester.markers[0].band.center, 100.06e6);
+	CHECK_EQUAL(tester.actions.size(), 4u);
+
+	// Between the spectrum and the waterfall, with the other buttons, or where nothing can be tuned
+	tester.gui.Click({300, 310});
+	tester.gui.MoveTo({300, 200});
+	tester.gui.Press(ImGuiMouseButton_Right);
+	tester.gui.Release(ImGuiMouseButton_Right);
+	tester.markers[1].canMove = false;
+	tester.gui.Click({310, 200});
+	tester.markers[1].canMove = true;
+	tester.markers[1].isSelected = false;
+	tester.gui.Click({320, 200});
+	CHECK_EQUAL(tester.actions.size(), 4u);
+}
+
+TEST(OnlyASingleClickTunes)
+{
+	BandOverlayTester tester;
+	tester.gui.MoveTo({650, 400});
+	tester.gui.Press();
+	tester.gui.Frame();
+	CHECK(tester.actions.empty());
+	// A hand that shakes
+	tester.gui.MoveTo({655, 400});
+	tester.gui.Release();
+	CHECK_EQUAL(tester.actions.size(), 1u);
+	CHECK_EQUAL(tester.markers[0].band.center, 100.031e6);
+
+	// The second one of a double click
+	tester.gui.Click({300, 400});
+	tester.gui.Click({300, 400});
 	CHECK_EQUAL(tester.actions.size(), 2u);
+	for (int frame = 0; frame < 30; ++frame)
+		tester.gui.Frame();
+	tester.gui.Click({300, 400});
+	CHECK_EQUAL(tester.actions.size(), 3u);
+
+	// A drag, even if it comes back or ends on a band
+	for (const float farthest : {390.0f, 803.0f})
+	{
+		tester.gui.MoveTo({400, 200});
+		tester.gui.Press();
+		tester.gui.MoveTo({farthest, 200});
+		if (farthest < 400)
+			tester.gui.MoveTo({400, 200});
+		tester.gui.Release();
+	}
+	CHECK_EQUAL(tester.actions.size(), 3u);
+	CHECK(tester.markers[0].isSelected);
+}
+
+TEST(ClickThatClosesAPopupDoesNotTune)
+{
+	BandOverlayTester tester;
+	tester.opensPopup = true;
+	tester.gui.Frame();
+	tester.gui.Frame();
+	tester.gui.Click({300, 400});
+	CHECK(tester.actions.empty());
+	tester.gui.Click({320, 400});
+	CHECK_EQUAL(tester.actions.size(), 1u);
 }
 
 TEST(ClickOnlySelects)
@@ -144,6 +234,23 @@ TEST(BandsAreDraggedOnTheirGrid)
 	CHECK_EQUAL(tester.actions.size(), count);
 	CHECK(tester.markers[0].isSelected);
 	CHECK_EQUAL(tester.markers[1].band.center, 100.06e6);
+}
+
+TEST(DraggedBandRestsWithTheMouseWhileTheViewFollows)
+{
+	BandOverlayTester tester;
+	tester.gui.MoveTo({503, 200});
+	tester.gui.Press();
+	tester.gui.MoveTo({1053, 200});
+	CHECK_EQUAL(tester.markers[0].band.center, 100.11e6);
+	tester.visible = {99.92e6, 100.12e6};
+	const size_t count = tester.actions.size();
+	for (int frame = 0; frame < 5; ++frame)
+		tester.gui.Frame();
+	CHECK_EQUAL(tester.actions.size(), count);
+	tester.gui.MoveTo({1003, 200});
+	CHECK_EQUAL(tester.markers[0].band.center, 100.1e6);
+	tester.gui.Release();
 }
 
 TEST(BandEdgesAreDragged)

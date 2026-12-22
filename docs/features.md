@@ -44,15 +44,19 @@ The top bar has the Play key, the source picker and two frequency dials: the cen
 
 ![The converter's popover, with the QO-100 LNB picked](features/converter.png)
 
+### Click to tune
+
+A left click in the spectrum or the waterfall tunes the selected radio, or the slice, to that frequency, on the grid that it has in "Snap to". The SDR stays where it is, unless the band wouldn't fit into the span there: then the SDR moves just as far as it takes. With the offset lock on, it moves by as much as the band. While the source is selected, a click does nothing.
+
 ### Offset lock
 
-The padlock key right of the radio's dial locks the radios and the recorder's slice to the centre of the SDR. While it is closed, whatever tunes the SDR moves all of them by as much, so that they keep their distance from it: with the SDR at 100 MHz and a radio at 102.8 MHz, tuning the SDR to 105 MHz takes the radio to 107.8 MHz. A drag with the right button then moves in the steps that the selected radio has in "Snap to". A radio can still be tuned by itself, and keeps its new distance from then on. With a file, whose centre can't move, the key is greyed out.
+The padlock key right of the radio's dial locks the radios and the recorder's slice to the centre of the SDR. While it is closed, whatever tunes the SDR moves all of them by as much, so that they keep their distance from it: with the SDR at 100 MHz and a radio at 102.8 MHz, tuning the SDR to 105 MHz takes the radio to 107.8 MHz. A drag with the right button then moves in the steps that the selected radio has in "Snap to". A click in the spectrum and a bookmark take the SDR along too, so the selected radio goes to the signal and stays at its distance. With its own dial, or by its tag in the spectrum, a radio can still be tuned by itself, and keeps its new distance from then on. With a file, whose centre can't move, the key is greyed out.
 
 ![The SDR was dragged up by 1.1 MHz with the lock on. In the waterfall the stations stay where they are, and both radios have moved on to the next ones](features/offset-lock.png)
 
 ### Spectrum and waterfall
 
-They are calculated and drawn by the GPU, with ImSDR's own FFT in a Vulkan compute shader. The wheel zooms around the pointer, down to 50 kHz, and a drag with the middle button or the scroll bar under the frequencies moves the part that is visible. Dragging the ends of the dB axis sets the range of the colours, for both at once. A dashed line marks the centre of the span. The Display popover sets the size, the window and the averaging of the FFT, the line rate, the waterfall's palette and speed, and a cap on the frame rate that saves power. The palettes are Classic, Turbo and Gray, and Navy, Crimson and hax0r, which match the themes of these names.
+They are calculated and drawn by the GPU, with ImSDR's own FFT in a Vulkan compute shader. The wheel zooms around the pointer, down to 50 kHz, and a drag with the middle button or the scroll bar under the frequencies moves the part that is visible. When a radio or the slice is tuned, the visible part follows as far as it takes to show it. Dragging the ends of the dB axis sets the range of the colours, for both at once. A dashed line marks the centre of the span. The Display popover sets the size, the window and the averaging of the FFT, the line rate, the waterfall's palette and speed, and a cap on the frame rate that saves power. The palettes are Classic, Turbo and Gray, and Navy, Crimson and hax0r, which match the themes of these names.
 
 ![The spectrum and the waterfall with two radios](features/spectrum.png)
 
@@ -194,7 +198,7 @@ What no automatic test can tell, and is still to be checked:
 - HF with the RTL-SDR and an antenna made for it: stations below 14.4 MHz, and how much the mirrored ones disturb up to 26.5 MHz
 - Weak signals just above 26.5 MHz with the RTL-SDR, such as CB radio at 27 MHz. The measurements found only noise there
 - The RTL-SDR on a USB hub or a slower PC: Dropped stays at 0
-- The feel of tuning, dragging, zooming, panning and the wheel over the digits
+- The feel of tuning, clicking and dragging in the spectrum, zooming, panning and the wheel over the digits
 - With the offset lock on, the feel of a drag with the right button: the 6 px before it begins, and the jumps of 100 kHz when zoomed in. And whether the audio sounds as expected meanwhile
 - A real converter
 - After `sudo cmake --install build`, ImSDR is in the application menu with its icon, and its window's button in the panel has the same one

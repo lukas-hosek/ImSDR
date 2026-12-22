@@ -17,6 +17,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace engine
@@ -105,8 +106,14 @@ public:
 	modules::FrequencyRange CenterRange(const modules::ITunable& tunable) const;
 	// If the band doesn't fit into the span there, the SDR is tuned just as far as it takes
 	void TuneBand(modules::ITunable& tunable, double centerHz);
+	// For going to a signal, with a click in the spectrum or a bookmark: with the offset lock on, the SDR moves by as
+	// much as the band, to keep the distance between them. Otherwise the same as TuneBand().
+	void TuneBandWithSdr(modules::ITunable& tunable, double centerHz);
 	// For dragging in the spectrum: the SDR stays, and the band stops at the edge of the span
 	void MoveBand(modules::ITunable& tunable, double centerHz);
+	// Where one of these three or a bookmark has put a band since the last call, for the view to follow it. A band that
+	// only moved along with the SDR, or because it had to stay inside the span, doesn't count.
+	std::optional<modules::Band> TakeTunedBand() { return std::exchange(_tunedBand, std::nullopt); }
 	// The edge stops at the edge of the span too, also where the module moves the other edge with it
 	void SetBandEdge(modules::ITunable& tunable, modules::BandEdge edge, double offset);
 
@@ -114,7 +121,8 @@ public:
 	std::optional<Bookmark> ProposeBookmark() const;
 	BookmarkObstacle ObstacleTo(const Bookmark& bookmark) const;
 	// If nothing is in its way. A demodulator's goes to the one of its kind that was selected last, or to a new one. If
-	// the band lies outside of the span, the SDR is tuned just as far as it takes.
+	// the band lies outside of the span, the SDR is tuned just as far as it takes. With the offset lock on, it moves
+	// along with every band that was in the spectrum before.
 	void Apply(const Bookmark& bookmark);
 
 	// For the status bar, since the source started
@@ -158,7 +166,8 @@ private:
 	modules::IDemodulator* FindDemodulator(const modules::IModule& module) const; // null if it isn't one
 	modules::IDemodulator* LastUsedDemodulator(std::string_view typeId) const; // null if there is none
 	void MakeSelected(modules::IModule& module);
-	void ApplyTo(modules::IModule& module, const Bookmark& bookmark);
+	// wasInSpectrum: if not, its band has no distance from the SDR's centre yet that the offset lock could keep
+	void ApplyTo(modules::IModule& module, const Bookmark& bookmark, bool wasInSpectrum);
 	void KeepBandsInsideSpan();
 
 	const modules::ModuleRegistry& _registry;
@@ -184,6 +193,7 @@ private:
 	modules::BasebandRecorder _recorder;
 	modules::IModule* _selected; // never null
 	std::vector<modules::IDemodulator*> _demodulatorsByUse; // the one that was selected last is at the end
+	std::optional<modules::Band> _tunedBand; // until it is taken
 };
 
 } // namespace engine

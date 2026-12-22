@@ -4,6 +4,7 @@
 
 #include "base/FixedString.hpp"
 #include "dsp/BlockStream.hpp"
+#include "modules/Band.hpp"
 #include "modules/IModule.hpp"
 
 #include <cstdint>
@@ -30,14 +31,6 @@ struct SourceStatus
 	double longestHardwareGap = 0; // seconds
 	base::FixedString<96> device; // "HackRF One · fw 2024.02.1"
 	base::FixedString<128> error; // why it stopped or can't start
-};
-
-struct FrequencyRange
-{
-	double lowest = 0; // Hz, RF
-	double highest = 0;
-
-	double Width() const { return highest - lowest; }
 };
 
 // The transport bar under the waterfall

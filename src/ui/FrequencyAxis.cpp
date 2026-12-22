@@ -83,4 +83,10 @@ void FrequencyZoom::MoveTo(double lowest, const gpu::SpectrumRange& span)
 	_offset = std::clamp(lowest + width / 2 - span.centerFrequency, -maxOffset, maxOffset);
 }
 
+void FrequencyZoom::Show(const modules::Band& band, const gpu::SpectrumRange& span)
+{
+	const modules::FrequencyRange visible = Visible(span);
+	MoveTo(visible.lowest + band.center - band.NearestCenter(band.center, visible), span);
+}
+
 } // namespace ui

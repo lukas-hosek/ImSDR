@@ -15,15 +15,6 @@ using modules::SourceState;
 
 static constexpr dsp::Converter kNoConverter;
 
-// The nearest frequency to the wanted one at which the band lies inside the range. If it is too wide for that, only its
-// centre does.
-static double PlaceBand(const modules::Band& band, double center, const modules::FrequencyRange& range)
-{
-	if (band.Width() > range.Width())
-		return std::clamp(center, range.lowest, range.highest);
-	return std::clamp(center, range.lowest - band.lowEdge, range.highest - band.highEdge);
-}
-
 template <class Module>
 static void UpdateClosing(std::vector<std::unique_ptr<Module>>& modules)
 {
@@ -330,26 +321,33 @@ modules::FrequencyRange Receiver::CenterRange(const modules::ITunable& tunable) 
 {
 	const modules::FrequencyRange range = _source->GetTunableRange();
 	const modules::Band band = tunable.GetBand();
-	return {PlaceBand(band, range.lowest, range), PlaceBand(band, range.highest, range)};
+	return {band.NearestCenter(range.lowest, range), band.NearestCenter(range.highest, range)};
 }
 
 void Receiver::TuneBand(modules::ITunable& tunable, double centerHz)
 {
-	if (!HasSpan())
-		return;
-	const modules::Band band = tunable.GetBand();
 	// Where it would have to be if the SDR stayed
-	const double nearest = PlaceBand(band, centerHz, Span());
+	const double nearest = tunable.GetBand().NearestCenter(centerHz, Span());
 	if (nearest != centerHz)
 		TuneSdr(CenterFrequency() + centerHz - nearest);
 	// The SDR may not have got that far
-	tunable.SetCenter(PlaceBand(band, centerHz, Span()), Converter());
+	MoveBand(tunable, centerHz);
+}
+
+void Receiver::TuneBandWithSdr(modules::ITunable& tunable, double centerHz)
+{
+	if (_hasOffsetLock)
+		TuneSdr(CenterFrequency() + centerHz - tunable.GetBand().center);
+	// The rest of the way, where the SDR can't get that far
+	TuneBand(tunable, centerHz);
 }
 
 void Receiver::MoveBand(modules::ITunable& tunable, double centerHz)
 {
-	if (HasSpan())
-		tunable.SetCenter(PlaceBand(tunable.GetBand(), centerHz, Span()), Converter());
+	if (!HasSpan())
+		return;
+	tunable.SetCenter(tunable.GetBand().NearestCenter(centerHz, Span()), Converter());
+	_tunedBand = tunable.GetBand();
 }
 
 void Receiver::SetBandEdge(modules::ITunable& tunable, modules::BandEdge edge, double offset)
@@ -374,7 +372,7 @@ void Receiver::KeepBandsInsideSpan()
 	for (modules::ITunable* const tunable : Tunables())
 	{
 		const modules::Band band = tunable->GetBand();
-		const double center = PlaceBand(band, band.center, Span());
+		const double center = band.NearestCenter(band.center, Span());
 		if (center == band.center)
 			continue;
 		// A slice that isn't used doesn't show, so it would be a surprise at the edge. It waits in the middle.

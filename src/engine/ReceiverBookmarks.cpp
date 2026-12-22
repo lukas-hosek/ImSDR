@@ -80,14 +80,14 @@ void Receiver::Apply(const Bookmark& bookmark)
 		TuneSdr(bookmark.band.center);
 		break;
 	case Bookmark::Kind::Slice:
-		ApplyTo(_recorder, bookmark);
+		ApplyTo(_recorder, bookmark, _recorder.AsTunable() != nullptr);
 		break;
 	case Bookmark::Kind::Demodulator:
 		if (modules::IDemodulator* const used = LastUsedDemodulator(bookmark.demodulatorType))
-			ApplyTo(*used, bookmark);
+			ApplyTo(*used, bookmark, true);
 		else if (modules::IDemodulator* const added = CreateDemodulator(bookmark.demodulatorType, 1))
 		{
-			ApplyTo(*added, bookmark);
+			ApplyTo(*added, bookmark, false);
 			// Now, so that nothing is heard of its default settings
 			added->SetInput(&_source->DspStream());
 		}
@@ -95,13 +95,18 @@ void Receiver::Apply(const Bookmark& bookmark)
 	}
 }
 
-void Receiver::ApplyTo(modules::IModule& module, const Bookmark& bookmark)
+void Receiver::ApplyTo(modules::IModule& module, const Bookmark& bookmark, bool wasInSpectrum)
 {
 	// It can only fail if the file with the bookmarks is damaged. The frequency is still worth something then.
 	static_cast<void>(module.LoadState(bookmark.state, modules::StateUse::Bookmark));
 	// After the state, which says how wide the band is
 	if (modules::ITunable* const tunable = module.AsTunable())
-		TuneBand(*tunable, bookmark.band.center);
+	{
+		if (wasInSpectrum)
+			TuneBandWithSdr(*tunable, bookmark.band.center);
+		else
+			TuneBand(*tunable, bookmark.band.center);
+	}
 	MakeSelected(module);
 }
 

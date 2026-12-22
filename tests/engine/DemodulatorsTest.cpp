@@ -435,6 +435,71 @@ TEST(OffsetLockLetsARadioTuneOnItsOwn)
 	tester.CheckFrequencies(98.9e6, 102.8e6, 95e6, 99.9e6);
 }
 
+TEST(OffsetLockTakesTheSdrAlongToASignal)
+{
+	OffsetLockTester tester;
+	// Also inside the span, and the slice as well as a radio
+	tester.receiver.TuneBandWithSdr(tester.radio, 101.3e6);
+	tester.CheckFrequencies(98.5e6, 101.3e6, 96e6, 99.5e6);
+	tester.receiver.TuneBandWithSdr(tester.receiver.Recorder(), 120e6);
+	tester.CheckFrequencies(119e6, 121.8e6, 116.5e6, 120e6);
+
+	// Without the lock, only as far as it takes
+	tester.receiver.SetOffsetLock(false);
+	tester.receiver.TuneBandWithSdr(tester.radio, 122.5e6);
+	tester.CheckFrequencies(119e6, 122.5e6, 116.5e6, 120e6);
+	tester.receiver.TuneBandWithSdr(tester.radio, 123.4e6);
+	tester.CheckFrequencies(119.5e6, 123.4e6, 116.5e6, 120e6);
+}
+
+TEST(OffsetLockLetsABandGoOnWhereTheSdrStops)
+{
+	OffsetLockTester tester;
+	tester.Sdr().tunerRange = {99e6, 104e6};
+	tester.receiver.TuneBandWithSdr(tester.radio, 107.5e6);
+	tester.CheckFrequencies(104e6, 107.5e6, 101.5e6, 105e6);
+	tester.receiver.TuneBandWithSdr(tester.radio, 120e6);
+	tester.CheckFrequencies(104e6, 107.9e6, 101.5e6, 105e6);
+
+	// The SDR stays while something needs it as it is
+	tester.radio.isRecordable = true;
+	tester.radio.needsSdrLock = true;
+	tester.receiver.TuneBandWithSdr(tester.other, 103e6);
+	tester.CheckFrequencies(104e6, 107.9e6, 103e6, 105e6);
+	tester.receiver.TuneBandWithSdr(tester.other, 90e6);
+	tester.CheckFrequencies(104e6, 107.9e6, 100.1e6, 105e6);
+}
+
+TEST(ViewFollowsOnlyABandThatIsTunedItself)
+{
+	OffsetLockTester tester;
+	engine::Receiver& receiver = tester.receiver;
+	const auto checkTaken = [&receiver](double expectedCenter)
+	{
+		receiver.Update();
+		const std::optional<modules::Band> band = receiver.TakeTunedBand();
+		CHECK(band.has_value());
+		CHECK_EQUAL(band.value_or(modules::Band()).center, expectedCenter);
+		CHECK(!receiver.TakeTunedBand());
+	};
+	receiver.TakeTunedBand();
+	// With the dial, a drag that ends at the edge of the span, and a click, of a radio and the slice
+	receiver.TuneBand(tester.radio, 101e6);
+	checkTaken(101e6);
+	receiver.MoveBand(tester.other, 90e6);
+	checkTaken(96.1e6);
+	receiver.TuneBandWithSdr(receiver.Recorder(), 102e6);
+	checkTaken(102e6);
+
+	// Along with the SDR, inwards from the edge of the span, or new
+	receiver.TuneSdr(110e6);
+	receiver.SetOffsetLock(false);
+	receiver.TuneSdr(120e6);
+	receiver.Update();
+	receiver.AddDemodulator(FakeDemodulator::kTypeId);
+	CHECK(!receiver.TakeTunedBand());
+}
+
 TEST(OffsetLockStopsWhereTheSdrDoes)
 {
 	OffsetLockTester tester;
@@ -516,6 +581,10 @@ TEST(OffsetLockGoesOnFromWhereAFileLeavesTheBands)
 	// It has no centre that could be tuned
 	CHECK(tester.receiver.HasOffsetLock());
 	tester.receiver.TuneSdr(200e6);
+	tester.CheckFrequencies(98e6, 98.4e6, 97.6e6, 98e6);
+	tester.receiver.TuneBandWithSdr(tester.other, 97.8e6);
+	tester.CheckFrequencies(98e6, 98.4e6, 97.8e6, 98e6);
+	tester.receiver.TuneBandWithSdr(tester.other, 90e6);
 	tester.CheckFrequencies(98e6, 98.4e6, 97.6e6, 98e6);
 
 	tester.receiver.SelectSource(kSdr);

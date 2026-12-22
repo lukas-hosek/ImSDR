@@ -26,7 +26,7 @@ struct ModeSettings
 	double lowEdge = 0;
 	double highEdge = 0;
 	std::optional<float> squelch; // dB of the full scale, empty = off
-	double snapHz = 10; // the grid that dragging the radio in the spectrum snaps to, one of kSnapSteps
+	double snapHz = 10; // the grid that a drag or a click in the spectrum snaps to, one of kSnapSteps
 
 	bool operator==(const ModeSettings&) const = default;
 };

@@ -214,13 +214,14 @@ TEST(BookmarkOutsideTheSpanMovesTheSdrJustEnough)
 	CHECK_EQUAL(tester.receiver.CenterFrequency(), 106.1e6);
 }
 
-TEST(BookmarkMovesEverythingOnlyIfItTunesTheSdr)
+TEST(BookmarkTakesEverythingAlongWithTheOffsetLock)
 {
 	BookmarkTester tester;
 	tester.receiver.SetOffsetLock(true);
 	const Bookmark baseband = tester.BookmarkAt(120e6);
 	const FakeDemodulator& waiting = tester.Add(FakeDemodulator::kOtherTypeId);
-	const FakeDemodulator& used = tester.Add();
+	FakeDemodulator& used = tester.Add();
+	tester.receiver.MoveBand(used, 101e6);
 	const auto check = [&](double sdr, double expectedWaiting, double expectedUsed)
 	{
 		tester.receiver.Update();
@@ -228,15 +229,61 @@ TEST(BookmarkMovesEverythingOnlyIfItTunesTheSdr)
 		CHECK_EQUAL(waiting.band.center, expectedWaiting);
 		CHECK_EQUAL(used.band.center, expectedUsed);
 	};
-	// Inside the span, it tunes only its radio
+	// Inside the span and outside
 	tester.receiver.Apply(tester.BookmarkAt(103e6));
-	check(100e6, 100e6, 103e6);
-	// Outside, the SDR moves just enough, and the other radio as far as the SDR
+	check(102e6, 102e6, 103e6);
 	tester.receiver.Apply(tester.BookmarkAt(110e6));
-	check(106.1e6, 106.1e6, 110e6);
-	// That of the SDR takes both along
+	check(109e6, 109e6, 110e6);
+	// That of the SDR takes both along too
 	tester.receiver.Apply(baseband);
-	check(120e6, 120e6, 123.9e6);
+	check(120e6, 120e6, 121e6);
+	// Without the lock, only the radio moves
+	tester.receiver.SetOffsetLock(false);
+	tester.receiver.Apply(tester.BookmarkAt(118e6));
+	check(120e6, 120e6, 118e6);
+}
+
+TEST(OffsetLockLeavesTheSdrToABandThatIsNew)
+{
+	BookmarkTester tester;
+	tester.receiver.SetOffsetLock(true);
+	modules::BasebandRecorder& recorder = tester.receiver.Recorder();
+	recorder.SetSettings({.capture = BasebandCapture::Slice, .sliceWidth = 500'000});
+	tester.receiver.Select(recorder);
+	const Bookmark slice = tester.BookmarkAt(101e6);
+	recorder.SetSettings({.capture = BasebandCapture::Full});
+	FakeDemodulator& removed = tester.Add();
+	const Bookmark bookmark = tester.BookmarkAt(103e6);
+	tester.receiver.RemoveDemodulator(removed);
+
+	tester.receiver.Apply(bookmark);
+	CHECK_EQUAL(tester.receiver.Demodulators().size(), 1u);
+	CHECK_EQUAL(tester.receiver.SelectedDemodulator()->AsTunable()->GetBand().center, 103e6);
+	CHECK_EQUAL(tester.receiver.CenterFrequency(), 100e6);
+	CHECK_EQUAL(tester.receiver.TakeTunedBand().value_or(modules::Band()).center, 103e6);
+	tester.receiver.Apply(slice);
+	CHECK_EQUAL(recorder.GetBand().center, 101e6);
+	CHECK_EQUAL(tester.receiver.CenterFrequency(), 100e6);
+	// Now it is there
+	tester.receiver.Apply(tester.BookmarkAt(105e6));
+	CHECK_EQUAL(recorder.GetBand().center, 105e6);
+	CHECK_EQUAL(tester.receiver.CenterFrequency(), 104e6);
+}
+
+TEST(BookmarkOfAWiderBandMovesTheSdrFurther)
+{
+	BookmarkTester tester;
+	tester.receiver.SetOffsetLock(true);
+	modules::BasebandRecorder& recorder = tester.receiver.Recorder();
+	tester.receiver.Select(recorder);
+	recorder.SetSettings({.capture = BasebandCapture::Slice, .sliceWidth = 4'000'000});
+	const Bookmark wide = tester.BookmarkAt(110e6);
+	recorder.SetSettings({.capture = BasebandCapture::Slice, .sliceWidth = 500'000});
+	tester.receiver.MoveBand(recorder, 103.75e6);
+	// At its old distance of 3.75 MHz it wouldn't fit into the 4 MHz up to the edge
+	tester.receiver.Apply(wide);
+	CHECK_EQUAL(recorder.GetBand().center, 110e6);
+	CHECK_EQUAL(tester.receiver.CenterFrequency(), 108e6);
 }
 
 TEST(BookmarkHasToFitIntoTheRangeOfTheSdr)

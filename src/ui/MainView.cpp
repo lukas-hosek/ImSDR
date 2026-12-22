@@ -55,6 +55,8 @@ void MainView::Render(ImVec2 position, ImVec2 size)
 	{
 		// Before anything can change it, because the trace and the waterfall only follow in the next frame
 		const gpu::SpectrumRange span{_receiver.CenterFrequency(), _receiver.Source().SampleRate()};
+		if (const std::optional<modules::Band> tuned = _receiver.TakeTunedBand())
+			_spectrumView.Show(*tuned, span);
 		const ImVec2 padding = ImGui::GetStyle().WindowPadding;
 		const ImVec2 origin = ImGui::GetCursorScreenPos();
 		const ImVec2 statusBarPosition = position + ImVec2(0, size.y - StatusBar::Height());
@@ -284,6 +286,9 @@ void MainView::ApplyBandAction(const BandAction& action)
 		break;
 	case BandAction::Kind::Move:
 		_receiver.MoveBand(tunable, action.center);
+		break;
+	case BandAction::Kind::Tune:
+		_receiver.TuneBandWithSdr(tunable, action.center);
 		break;
 	case BandAction::Kind::SetEdge:
 		_receiver.SetBandEdge(tunable, action.edge, action.offset);

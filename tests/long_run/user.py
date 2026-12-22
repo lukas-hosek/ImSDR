@@ -39,6 +39,7 @@ class User:
 			(4, self.drag_span),
 			(9, self.turn_radio_dial),
 			(6, self.type_radio_frequency),
+			(6, self.click_in_spectrum),
 			(5, self.drag_in_spectrum),
 			(10, self.add_radio),
 			(6, self.remove_radio),
@@ -304,8 +305,16 @@ class User:
 			self._did("type a radio's frequency",
 				f"number {self.radios[index]}, {self._type_frequency(controls.RADIO_DIAL_OFFSET, megahertz)}")
 
+	def click_in_spectrum(self):
+		"""Tunes a radio, and the SDR with it if the offset lock is on or the radio doesn't fit"""
+		index = self._select_radio()
+		if index is not None:
+			left, top, right, bottom = self._random.choice((controls.SPECTRUM, controls.WATERFALL))
+			self._did("click in the spectrum", f"number {self.radios[index]}")
+			self._ui.click(self._random.uniform(left, right), self._random.uniform(top, bottom))
+
 	def drag_in_spectrum(self):
-		"""Moves a band or one of its edges, selects a radio, or applies a bookmark: whatever is there"""
+		"""Tunes, and moves a band or one of its edges, selects a radio, or applies a bookmark: whatever is there"""
 		left, top, right, bottom = self._random.choice((controls.SPECTRUM, controls.WATERFALL))
 		self._did("drag in the spectrum")
 		x, y = self._random.uniform(left, right), self._random.uniform(top, bottom)
