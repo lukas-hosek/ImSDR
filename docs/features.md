@@ -64,9 +64,13 @@ The HackRF and the player have both, in the row Correct of their window. The RTL
 
 ### Radios
 
-Any number of radios, added with + and removed with ×, receive anywhere in the span and are mixed into one output. The modes are WFM in stereo with RDS, which shows the station's name and text, NFM, AM, USB, LSB and CW. Each mode has its filter widths as keys, and all but WFM any other width too, by dragging the edges of the band in the spectrum. Every mode has a squelch, and AM, USB, LSB and CW an AGC. The cog's popover has what a mode adds: de-emphasis, stereo and RDS in WFM; the tone squelch (CTCSS) and a cut below 300 Hz in NFM; an envelope or synchronous detector in AM; a noise blanker and an automatic notch in AM, USB and LSB, with noise reduction in USB and LSB; the pitch, a peak filter and a noise blanker in CW. Each mode keeps its own settings. A radio's band shows in the spectrum, where its tag drags it along a grid.
+Any number of radios, added with + and removed with ×, receive anywhere in the span and are mixed into one output. The modes are WFM in stereo with RDS, which shows the station's name and text, NFM, AM, USB, LSB and CW. Each mode has its filter widths as keys, and all but WFM any other width too, by dragging the edges of the band in the spectrum. Every mode has a squelch. The cog's popover has what a mode adds: de-emphasis, stereo and RDS in WFM; the tone squelch (CTCSS) and a cut below 300 Hz in NFM; an envelope or synchronous detector in AM; a noise blanker and an automatic notch in AM, USB and LSB, with noise reduction in USB and LSB; the pitch, a peak filter and a noise blanker in CW. Each mode keeps its own settings. A radio's band shows in the spectrum, where its tag drags it along a grid.
 
 ![A WFM radio with RDS, and its settings beside it](features/radio.png)
+
+AM, USB, LSB and CW have an AGC, in the same popover. Its keys Slow and Fast set how long the gain stays down after the signal weakens (Hang, not in AM) and how fast it then rises (Decay), with values that suit the mode, and sliders set any other value. Max gain keeps the noise between signals quieter. Off is a fixed gain instead. CW starts on Fast, the others on Slow.
+
+![A USB radio, and the AGC in its settings](features/radio-agc.png)
 
 ### Recording a radio
 
@@ -115,10 +119,6 @@ At the next start, everything is as it was left: the sources with their settings
 <img src="../data/imsdr.svg" alt="The app icon" width="64">
 
 ## Planned
-
-### AGC in the radio's settings
-
-The AGC row leaves the radio's window, and the cog's popover gets an AGC section in AM, USB, LSB and CW. Off, Slow and Fast become presets of the rows Hang, Decay and Max gain, with Off a fixed gain of 40 dB by default. Hang is new in the DSP, and only in USB, LSB and CW: the gain stays down for that long after the signal weakens. CW starts on Fast. Everything is decided, on the canvas page "AGC in the radio's settings · proposal".
 
 ### Crimson look
 
@@ -178,7 +178,9 @@ A test, not a feature: whether a modest laptop, an Acer Swift 5, records the Hac
 
 What no automatic test can tell, and is still to be checked:
 
-- Listen to each mode on real signals: clicks, AGC pumping, the stereo image, the tails of the squelch
+- Listen to each mode on real signals: clicks, the stereo image, the tails of the squelch
+- The AGC on real signals, Slow and Fast: in SSB the noise stays down between words, in CW between characters, AM broadcasting sounds even while it fades, and nothing pumps
+- Whether 40 dB is a sensible gain for the AGC's Off, and whether the stops of Hang and Decay are the right ones
 - Listen to the noise blanker, the notch and the noise reduction with real interference, and try the tone squelch with a real two-way radio
 - RDS of real stations: the name and text come, also those with accents, and a station that changes its name every few seconds looks right
 - Unplug the HackRF, the Airspy R2 and the RTL-SDR and plug them in again, each while it receives and while it records

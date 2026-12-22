@@ -371,7 +371,7 @@ The chain decides things after each piece of 5 ms: whether the squelch opens and
 
 `dsp::AutomaticGain` brings every signal to half the full scale. It works on pieces of 1 ms:
 
-- The level is the highest peak of the piece. The gain falls at once to the level of a stronger piece. It stays there for the hang, counted from the last piece that was at least as strong as the level, and then rises again with a time constant, the decay. AM has no hang: its level is the carrier, which never pauses.
+- The level is the highest peak of the piece. The gain falls at once to the level of a stronger piece. It stays there for the hang, counted from the last piece that was at least as strong as the level, and then rises again with a time constant, the decay. Weaker pieces don't restart the hang, not even those within a few dB, as they would keep the gain of a steady signal too low after a stronger one. AM has no hang: its level is the carrier, which never pauses.
 - Each of AM, SSB and CW keeps its own hang, decay, highest gain and fixed gain. The keys Slow and Fast are presets of the hang and the decay, which differ by mode (see the table above); a key is lit only while both are its own. AM and SSB start slow, CW fast, for the short gaps between characters.
 - The gain never rises above the highest gain, 20 to 100 dB and 100 dB at first, so that noise alone isn't brought up without end.
 - The audio is delayed by 2 ms, so the gain has already fallen when a strong signal begins. Between the pieces, the gain changes along a line, so it doesn't click.
