@@ -48,6 +48,9 @@ Some receivers have only one analog-to-digital converter. It samples the tuner's
 
 - Multiplying by 1, i, −1, −i, ... shifts the spectrum by a quarter of the rate. This puts the centre at 0 Hz, and the signal comes out upright.
 - A half-band filter then removes the other half of the spectrum, which is the mirror image, and every second sample is left out. After the shift every sample is either real or imaginary. So Q is only delayed, and I needs all of the filter's arithmetic.
+- The filter calculates with 16-bit integers, twice as many at once as with floats. So it takes samples of 12 bits, and the smaller its coefficients are, the finer is their scale. Rounding the result to ci16 costs far more precision than the integers do, and a step of the Airspy's own converter is 16 of those of ci16.
+- `RealToIqConverter` cuts its input into pieces that stay in the L1 cache, and each piece into 8 parts, one for each lane of a vector. `RealToIqFilter` then finds what it adds up in whole vectors, and works on four of them side by side, as the CPU would otherwise wait for every sum.
+- The Airspy R2 sends its samples packed, with 12 bits each. `dsp::UnpackRealSamples()` unpacks a piece and measures its level in one pass, right before it is converted.
 - The conversion leaves no images in the inner 95% of the span: they are 78 dB down or more. Towards the edges the filter ends, and there they appear. What the converter itself has folded into the span before, no filter can remove.
 - A carrier at the full scale of the converter has the amplitude 0.5, so it reads 6 dB lower than one from a converter for IQ. This leaves room for a signal that clips: the filter makes peaks from it that are higher than the converter's range, and limiting I there, but not Q, would give every strong station a mirror image.
 
@@ -90,7 +93,7 @@ Main thread: UI, spectrum FFT, drawing
 | Thread | Work | Priority |
 |---|---|---|
 | USB (libhackrf's own) | Copies the transfer into a block and queues it, nothing else | Realtime |
-| USB (libairspy's own) | The same, but makes IQ of the real samples on the way. libairspy takes them from USB in another thread, which has normal priority and more buffers of its own | Realtime |
+| USB (libairspy's own) | The same, but unpacks the real samples and makes IQ of them on the way. libairspy takes them from USB in another thread, which has normal priority and more buffers of its own | Realtime |
 | USB (`RtlSdrLibrary`'s, for librtlsdr) | Copies the transfer into a block and queues it, and looks for lost samples | Realtime |
 | Player, instead of the USB thread | Reads the file, and delivers the blocks at the rate at which they were received | Raised |
 | Envelope, for a file being played | Reads short pieces spread over the whole file once, for the level along it in the transport bar | Normal |
@@ -105,14 +108,14 @@ Main thread: UI, spectrum FFT, drawing
 1. **Never wait for a consumer.** A push to a full queue fails at once and only that consumer misses the block.
 2. **Each consumer brings its own memory.** Adding one adds its blocks to the pool, so a stuck one can't use up the blocks the others need.
 3. **No locks, allocation or file access** in the USB, front-end and demodulator threads.
-4. **Priorities are a bonus.** If the system refuses them, everything still runs with less margin. Only the USB thread is realtime, because the system kills the whole program if a realtime thread runs for 200 ms without sleeping. The conversion for the Airspy R2 takes 5 % of a core at 10 MS/s, but with the thread sanitizer it is too slow for that rate: such a build gets killed at once, so use it at 2.5 MS/s. On Linux the `rtkit` service grants them, so `platform/` asks it over D-Bus, on a thread that nobody waits for when quitting.
+4. **Priorities are a bonus.** If the system refuses them, everything still runs with less margin. Only the USB thread is realtime, because the system kills the whole program if a realtime thread runs for 200 ms without sleeping. The conversion for the Airspy R2 takes 2 to 3 % of a core at 10 MS/s, but with the thread sanitizer it is too slow for that rate: such a build gets killed at once, so use it at 2.5 MS/s. On Linux the `rtkit` service grants them, so `platform/` asks it over D-Bus, on a thread that nobody waits for when quitting.
 
 - A full-span recording without decimation takes its blocks straight from the USB thread, so it doesn't depend on any DSP but the Airspy's conversion to IQ. Slice and decimated recordings need the front-end, because its output is what they record.
 - The HackRF begins to sample before the first USB transfer is ready, so at high rates there is always a gap in that transfer. It is thrown away and its gaps aren't counted.
 - The HackRF switches to an external clock by itself when there is one. This can be shown, but not chosen.
 - PPM says how much too fast the HackRF's clock runs. Both the frequency and the sample rate are corrected for it.
 - The control calls of libhackrf, libairspy and librtlsdr block, and are forbidden inside their callbacks. That is why they have a thread of their own.
-- **The Airspy R2** has a 12-bit converter for real samples, which libairspy delivers as int16. Its own conversion to IQ leaves images of up to −28 dB near the edges of the span, so ImSDR does that itself, see [Real samples](#real-samples). Everything that was found out about the device is in [airspy-investigation.md](airspy-investigation.md).
+- **The Airspy R2** has a 12-bit converter for real samples. libairspy's own conversion to IQ leaves images of up to −28 dB near the edges of the span, so ImSDR does that itself, see [Real samples](#real-samples). Everything that was found out about the device is in [airspy-investigation.md](airspy-investigation.md).
   - **The tuner's filter** keeps out what lies below the span. The converter would fold it in at the lower edge: a station 0.2 MHz below the span would appear 0.2 MHz inside. The span is mirrored in front of the converter, so the filter's width counts from the upper edge, and a narrower one weakens the lower end of the span. The user can choose a width, from one that reaches down to the centre up to the whole rate, or leave it to Auto, which rather weakens that end than lets in images:
 
     | Rate | Auto | The firmware's own | A station 0.2 MHz below the span, with Auto | Weakened by more than 3 dB, with Auto |
@@ -135,7 +138,7 @@ Main thread: UI, spectrum FFT, drawing
   - libairspy takes a rate that the firmware doesn't list as that of the real samples, so twice the span, unless it converts to IQ itself: then it doubles the number on its own. So the sample type is set before the rate, as soon as the device is open.
   - The first transfer of each run is thrown away. The tuner needs up to 5 ms before there is a signal, and with USB packing, half a millisecond of garbage may come before that.
   - libairspy hands over its transfers through a queue of 8, which are 33 ms at 12 MS/s with USB packing. If that is ever full, it says how many samples were lost. The sample count goes on by as many, so everyone sees a gap of the true length. What gets lost before, in the device or on USB, it can't tell.
-  - USB packing is always on. It sends 12 bits per sample instead of 16, and the samples are the same. At 12 MS/s it is 36 MB/s instead of 48, which doesn't fit through USB 2.0: 7 % of the samples were lost. Firmware older than 1.0.0-rc6 can't do it, and is used without it.
+  - USB packing is always on. It sends 12 bits per sample instead of 16, and the samples are the same. At 12 MS/s it is 36 MB/s instead of 48, which doesn't fit through USB 2.0: 7 % of the samples were lost. ImSDR takes them from libairspy as they are and unpacks them itself, which is about seven times as fast. Firmware older than 1.0.0-rc6 can't pack, and is used without it: then libairspy delivers int16.
   - The two gain presets are tables of libairspy, which ImSDR has copied, so that the manual mode can begin with the values of a preset.
   - The Bias-T would stay on, so it is switched off whenever receiving ends.
   - PPM corrects only its frequency, because it has no sample rates in between.
@@ -191,7 +194,7 @@ Measured on the development PC (Ryzen 9 9950X3D), with a timer in place of a rea
 | One WFM radio at 20 MS/s, from the DSP stream to the audio | 4.2% of a core, of which 3.5% cut out its channel |
 | Cutting a slice of 500 kHz or 8 MHz out of 20 MS/s | 3.1% or 15% of a core |
 | Front-end at 20 MS/s: conversion, level, DC block, shift, decimation | 0.1%, 0.4%, 0.5%, 0.4% and up to 3.7% of a core |
-| Real samples to IQ, and their level, for a span of 10 MHz | 3.2% and 0.2% of a core |
+| Real samples to IQ, and before that unpacking them and their level, for a span of 10 MHz | 2.2% and 0.3% of a core of a much slower PC (Core i7-5820K) |
 | IQ balancer at 20 MS/s without decimation | 3.3% of a core, of which 1.9% for the estimate |
 | Fitting one radio's audio to the clock of the sound card | Less than 0.1% of a core |
 
