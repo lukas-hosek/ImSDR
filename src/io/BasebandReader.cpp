@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "io/BasebandReader.hpp"
 
+#include "base/FixedString.hpp"
 #include "base/Paths.hpp"
 #include "io/SatDumpName.hpp"
 #include "io/TextFile.hpp"
@@ -75,8 +76,13 @@ std::expected<BasebandReader, std::string> BasebandReader::Open(const std::files
 	std::ifstream data(dataPath, std::ios::binary);
 	if (error || !data)
 	{
-		return std::unexpected(!isMetadataPath ? "The file can't be opened." :
-			std::format("The file with its samples, {}, can't be opened.", base::ToUtf8(dataPath.filename())));
+		if (!isMetadataPath)
+			return std::unexpected("The file can't be opened.");
+		// A longer name is cut off, so that the whole text fits into a source's status
+		const std::string name = base::ToUtf8(dataPath.filename());
+		const base::FixedString<80> start(name);
+		return std::unexpected(std::format("The file with its samples, {}{}, can't be opened.", start.View(),
+			start.View().size() < name.size() ? "…" : ""));
 	}
 
 	SigMfMetadata metadata;

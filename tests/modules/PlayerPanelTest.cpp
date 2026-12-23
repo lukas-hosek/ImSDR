@@ -148,6 +148,17 @@ TEST(PlayerPanelEditsTheValuesOfTheFile)
 	CHECK_EQUAL(tester.source.CenterFrequency(), 145.5e6);
 	CHECK(tester.source.Metadata()->format == dsp::SampleFormat::Cu8);
 
+	// A rate that is too low to be typed stays when another value is edited
+	tester.source.OpenFile(folder.Write("250SPS_0Hz.cs16", std::string(4000, '\0')));
+	tester.gui.Click(fields[2]);
+	tester.gui.Type("0.0172");
+	tester.gui.Key(ImGuiKey_Enter);
+	CHECK((tester.source.Settings().editedValues == modules::FileValues{dsp::SampleFormat::Ci16, 250, 17.2e3}));
+	tester.gui.Click(fields[1]);
+	tester.gui.Type("0.0001");
+	tester.gui.Key(ImGuiKey_Enter);
+	CHECK_EQUAL(tester.source.SampleRate(), 1e3);
+
 	const std::vector<ImVec2> buttons = tester.gui.FindControls({310, 0}, {310, 200});
 	CHECK(tester.host.askedForFile == nullptr);
 	tester.gui.Click(buttons.back());

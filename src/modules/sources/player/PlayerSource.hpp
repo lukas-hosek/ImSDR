@@ -46,9 +46,6 @@ class PlayerSource final : public IIqSource, public IFileSource, public ITranspo
 public:
 	static constexpr std::string_view kTypeId = "player";
 	static constexpr int kMaxDecimation = 16;
-	// For a sample rate given by the user
-	static constexpr double kMinSampleRate = 1e3;
-	static constexpr double kMaxSampleRate = 100e6;
 
 	PlayerSource();
 

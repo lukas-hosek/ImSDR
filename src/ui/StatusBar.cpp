@@ -33,6 +33,9 @@ static float CentredTop(const ImRect& bar, float height)
 static void AppendText(ImVec2& position, ImU32 color, const std::string& text)
 {
 	ImGui::GetWindowDrawList()->AddText(position, color, text.c_str());
+	// For the tests, which read the logged text: a draw list doesn't log its own
+	if (ImGui::GetCurrentContext()->LogEnabled)
+		ImGui::LogRenderedText(&position, text.c_str());
 	position.x += ImGui::CalcTextSize(text.c_str()).x;
 }
 

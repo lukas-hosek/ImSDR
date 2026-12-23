@@ -124,7 +124,7 @@ std::string DescribeHighSampleRate(double sampleRate)
 
 bool IsPossibleSampleRate(double sampleRate)
 {
-	return sampleRate >= 1;
+	return sampleRate >= kLowestSampleRate;
 }
 
 bool IsPossibleFrequency(double frequency)

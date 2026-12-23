@@ -2,7 +2,7 @@
 
 Design: the canvas page "SatDump recordings · planned" and [satdump-baseband-reader-architecture.md](satdump-baseband-reader-architecture.md).
 
-**Progress:** 5 of 6 steps done, working on step 6.
+**Progress:** all 6 steps done. Next is the handover.
 
 ## Steps
 - [x] **1. The reader.** `SigMfReader` becomes `BasebandReader`, which also opens raw files and finds the state of a file: metadata, file name or guess. With it come `ParseSatDumpName()`, the parser of dates in a file of its own, and `SigMfError`, which tells damaged metadata from metadata that ImSDR can't play. The player already opens SatDump's files after this step, still with the old texts.
@@ -20,7 +20,15 @@ Design: the canvas page "SatDump recordings · planned" and [satdump-baseband-re
 - [x] **5. The whole app.** With the recording in `test-recordings/`, and with links to it under other names.
   *Tests:* with the `gui-test` skill at 1x scale, against the plates `PlayerRawFiles` and `OpenRefused`: a file in each state, an edit of all three values while it plays, and a refused file while another one plays. A radio tuned below 0 Hz in a file at 0 MHz. pytest with `imsdr_record_tool`: a copy of a raw file in its native format has the same bytes, with the right metadata. All tests, also with both sanitizers.
   *Done:* the app matches the two plates in every state, also with a narrow sidebar, and `--vulkan-validation` is silent. The plates need two corrections at the wrap-up: the app's dialogs have 3 px less padding than `OpenRefused`, and `PlayerRawFiles` has old labels for Decimate. A radio below 0 Hz works. All tests pass in the normal build and with ThreadSanitizer. With AddressSanitizer all pass but one, `test_slice_holds_the_same_signals` at 10 MS/s: slicing takes three times as long as the samples there, so the recorder loses some. `main` does the same. `ParseSatDumpName()` no longer uses `std::regex`, which gave false warnings with AddressSanitizer.
-- [ ] **6. Review** of the whole branch by the `reviewer` agent.
+- [x] **6. Review** of the whole branch by the `reviewer` agent.
+  *Done:* it found five points, all of them right and all fixed:
+  - A bug: editing any value raised a file's rate to 1 kS/s if it was lower, as the three values are now edited together. The player takes every rate that the reader takes, from 1 S/s, and only typing begins at 1 kS/s.
+  - A small bug: with a very long file name, "can't be opened" was cut off in the status bar and the player's window. The name is cut off instead, after 80 bytes.
+  - Step 3 names a test of the errors in the status bar that wasn't written. `StatusBarShowsErrorsInPlaceOfTheDevice` is that test. For it, the status bar logs its text.
+  - `interfaces.md` didn't say that settings without edited values read the file again.
+  - One line of a test was longer than 120 columns.
+
+  All tests pass again in the normal build, and those of the changed libraries with both sanitizers. The reviewer couldn't read the canvas and didn't start the app, so those checks are only the ones of step 5.
 
 Each step also brings `architecture.md`, `interfaces.md` and the `gui-test` skill up to date with what it changes.
 

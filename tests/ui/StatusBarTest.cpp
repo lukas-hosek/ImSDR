@@ -46,12 +46,13 @@ struct StatusBarTester
 	test::TestContext app;
 	engine::Receiver receiver{registry, app.context, kStatusBarSdr};
 	dsp::QueueHealth spectrum{.fill = 0.35f, .gaps = 14};
+	std::string error;
 	std::optional<ui::StatusBar> bar;
 	test::ImGuiTester gui{[this]
 	{
 		receiver.Update();
 		if (bar)
-			bar->Render({0, kStatusBarTop}, 1000, receiver, spectrum, "", ImRect(8, 8, 992, 640));
+			bar->Render({0, kStatusBarTop}, 1000, receiver, spectrum, error, ImRect(8, 8, 992, 640));
 	}};
 };
 
@@ -93,6 +94,28 @@ TEST(StatusBarTooltipHasARowPerModule)
 	CHECK(tester.IsTooltipShown({amber.Min.x + 3, StatusBarTester::Middle()}));
 	const std::string text = tester.gui.ReadText();
 	CHECK(text.contains("Fake 50 % 1 gap, 210 ms\nRadio 1 0 % 0\nRadio 2 0 % 0\nBaseband 0 % 0\nSpectrum"));
+}
+
+TEST(StatusBarShowsErrorsInPlaceOfTheDevice)
+{
+	StatusBarTester tester;
+	tester.Fake().status.device = "Fake device";
+	CHECK(tester.gui.ReadText().contains("Fake device"));
+
+	tester.Fake().status.error = "The metadata file is damaged";
+	std::string text = tester.gui.ReadText();
+	CHECK(text.contains("The metadata file is damaged"));
+	CHECK(!text.contains("Fake device"));
+
+	// The app's own come first
+	tester.error = "The session can't be read";
+	text = tester.gui.ReadText();
+	CHECK(text.contains("The session can't be read"));
+	CHECK(!text.contains("The metadata file is damaged"));
+
+	tester.error.clear();
+	tester.Fake().status.error = {};
+	CHECK(tester.gui.ReadText().contains("Fake device"));
 }
 
 TEST(StatusBarTakesItsThemeByName)

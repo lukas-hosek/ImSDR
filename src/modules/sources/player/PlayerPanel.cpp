@@ -21,6 +21,8 @@ namespace modules
 constexpr std::array kPlayedFormats = {
 	dsp::SampleFormat::Ci8, dsp::SampleFormat::Cu8, dsp::SampleFormat::Ci16, dsp::SampleFormat::Cf32};
 constexpr const char* kGuessText = "Values are guesses";
+// In MS/s, for a rate that is typed. The file's own can be lower.
+constexpr double kLowestTypedRate = 1e-3;
 
 // At 1x scale, between the file's name and what it holds
 constexpr float kFileNameGap = 3.0f;
@@ -123,7 +125,7 @@ void PlayerPanel::DrawSettings()
 	{
 		const bevel::GreyedOut greyedOut(!CanEditValues());
 		double rate = values.sampleRate / 1e6;
-		if (_rateField.Render(rate, PlayerSource::kMinSampleRate / 1e6, PlayerSource::kMaxSampleRate / 1e6))
+		if (_rateField.Render(rate, kLowestTypedRate, io::kHighestSampleRate / 1e6))
 			values.sampleRate = rate * 1e6;
 	}
 	bevel::Form::Row("Centre", kSettingsControlColumn);
