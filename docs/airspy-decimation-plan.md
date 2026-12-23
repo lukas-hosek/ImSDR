@@ -2,11 +2,12 @@
 
 Design: [airspy-decimation-architecture.md](airspy-decimation-architecture.md). There is no page on the canvas, as no control is added.
 
-**Progress:** 0 of 6 steps done.
+**Progress:** 1 of 6 steps done, working on step 2.
 
 ## Steps
-- [ ] **1. The lowest frequency.** The Airspy's range begins at 26.7 MHz at every rate, instead of 24. This also fixes that the tuner doesn't lock at 2.5 MS/s below 25.5 MHz.
+- [x] **1. The lowest frequency.** The Airspy's range begins at 26.7 MHz at every rate, instead of 24. This also fixes that the tuner doesn't lock at 2.5 MS/s below 25.5 MHz.
   *Tests:* `AirspySourceTest`: the range with and without decimation, and tuning below it.
+  *Done:* the range is the same at all 20 combinations of rate and decimation. All tests pass.
 - [ ] **2. A carrier for the fake Airspy.** It delivers real samples with a carrier at a given RF, as the real one would for its frequency, rate and clock error. Nothing in the app changes yet, so the test shows that the fake is right before step 4 relies on it.
   *Tests:* the carrier appears in the DSP stream at the right frequency and level at every rate and decimation, with PPM, and through a converter that mirrors.
 - [ ] **3. A shift in the front-end.** `SourcePipeline::BeginRun()` and `FrontEndProcessor::PrepareRun()` get the kept centre, and the front-end shifts by it before it decimates. No source uses it yet.

@@ -35,8 +35,10 @@ struct AirspyTypes
 	static constexpr bool kHasUniqueSerialNumbers = true;
 	// The voltage stays on the antenna port after a run, and even after ImSDR has quit, unless it is switched off
 	static constexpr bool kKeepsBiasTee = true;
-	// Officially up to 1750 MHz, but the tuner still locks at 1800
-	static constexpr FrequencyRange kTunerRange = {24e6, 1800e6}; // Hz
+	// The tuner's oscillator is above the centre, at 2.5 MS/s with 16x by only 0.98 MHz, and reaches down to 27.66 MHz.
+	// Below that, the tuner receives something else without saying so. Officially it goes up to 1750 MHz, but it still
+	// locks at 1800.
+	static constexpr FrequencyRange kTunerRange = {26.7e6, 1800e6}; // Hz
 };
 
 // No transfer of libairspy has more IQ samples. With USB packing, which only very old firmware can't do, they are a

@@ -23,7 +23,7 @@ What we found out about the Airspy R2, its firmware and libairspy while building
 | [Losses in the device aren't reported](#lost-samples) | **Can't be detected** |
 | [Lines of its own in the spectrum](#lines-of-its-own) | Left as they are |
 | [The Bias-T stays on after the program ends](#bias-t) | Switched off after every run |
-| [Below 26.4 MHz, the tuner leaves its range at 2.5 MS/s](#lowest-frequency) | **Not handled** |
+| [Below a limit that depends on the rate, the tuner doesn't lock](#lowest-frequency) | The range begins at 26.7 MHz |
 | [An Airspy Mini looks like an R2](#the-airspy-mini) | **Not handled** |
 
 ## How it samples
@@ -220,7 +220,7 @@ A signal that moves by twice the step when the centre is moved is an image. Its 
 ## Tuning
 
 - **Range:** officially 24 to 1750 MHz, and only 1700 on the product page. At 10 MS/s this tuner reported a lock up to 1825 MHz and lost it from 1830.
-  **In ImSDR:** 24 to 1800 MHz for the centre. Signals above 1750 MHz weren't checked on air.
+  **In ImSDR:** 26.7 to 1800 MHz for the centre. Signals above 1750 MHz weren't checked on air.
 - **Retuning during a run** takes 3 ms and loses nothing. Changing the gain preset takes 15 ms, and loses nothing either. Neither says which sample is the first with the new setting.
   **In ImSDR:** the first block that arrives after the change gets the new frequency. Up to one transfer may be marked wrongly: 4.1 ms at 12 MS/s, 20 ms at 2.5 MS/s.
 - **Steps:** the tuner rounds the frequency to steps of 12 Hz at 100 MHz, and up to 190 Hz above 885 MHz (source). So it can be off by half of that, up to 95 Hz.
@@ -241,7 +241,9 @@ The tuner's oscillator is specified in the firmware for 1.77 to 3.9 GHz, divided
 
 Below that, the released firmware sets the oscillator outside of its range, and it may or may not lock. The unreleased one stays on the old frequency. Neither reports an error.
 
-**Not handled in ImSDR:** it tunes from 24 MHz at every rate, so at 2.5 and 6 MS/s, the dial may show a frequency that the tuner isn't on. To be checked on the device. If so, the lower limit has to depend on the rate.
+This device locked down to an oscillator of 26.75 MHz, and not at 26.5. So at 2.5 MS/s it doesn't lock below a centre of 25.5 MHz, and at 6 MS/s it still does at 24. Bit 6 of the tuner's register 2 tells whether it is locked: `airspy_r820t_read()`.
+
+**In ImSDR:** the centre can be tuned from 26.7 MHz on, at every rate and decimation. With decimation, the Airspy is to be tuned lower than the dial, see [airspy-decimation-architecture.md](airspy-decimation-architecture.md). At 2.5 MS/s with 16×, the oscillator is then only 0.98 MHz above it, at 27.68 MHz.
 
 ## Starting and stopping
 
@@ -318,7 +320,6 @@ It has the same USB ID and the same firmware project, but other tables (source):
 
 ## Still open
 
-- Whether the tuner locks between 24 and 26.4 MHz at 2.5 MS/s, and between 24 and 24.7 MHz at 6 MS/s, see [Lowest frequency](#lowest-frequency)
 - Whether signals between 1750 and 1800 MHz appear at the right frequency
 - A long run at 12 MS/s, and the other [checks by hand](features.md#checks-by-hand)
 - A [narrower filter with decimation](features.md#narrower-filter-for-the-airspy-r2-with-decimation), by tuning lower and shifting back in software

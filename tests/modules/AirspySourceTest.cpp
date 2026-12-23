@@ -485,12 +485,21 @@ TEST(AirspyStaysWithinItsTuner)
 {
 	AirspyTester tester;
 	AirspySource source(tester.control, kAirspySerial);
-	CHECK_EQUAL(source.GetTunableRange().lowest, 19e6);
+	CHECK_EQUAL(source.GetTunableRange().lowest, 21.7e6);
 	CHECK_EQUAL(source.GetTunableRange().highest, 1805e6);
-	source.Tune(1e6, {});
-	CHECK_EQUAL(source.CenterFrequency(), 24e6);
-	source.Tune(5e9, {});
-	CHECK_EQUAL(source.CenterFrequency(), 1800e6);
+	// The same centres at every rate and decimation
+	for (const double rate : modules::kAirspySampleRates)
+	{
+		for (int decimation = 1; decimation <= modules::kAirspyMaxDecimation; decimation *= 2)
+		{
+			source.SetSettings({.sampleRate = rate, .decimation = decimation});
+			source.Tune(1e6, {});
+			CHECK_EQUAL(source.CenterFrequency(), 26.7e6);
+			CHECK_EQUAL(source.GetTunableRange().lowest, 26.7e6 - rate / decimation / 2);
+			source.Tune(5e9, {});
+			CHECK_EQUAL(source.CenterFrequency(), 1800e6);
+		}
+	}
 	CloseAndWait(source);
 }
 

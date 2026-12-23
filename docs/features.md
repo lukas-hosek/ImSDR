@@ -12,7 +12,7 @@ The HackRF's window in the sidebar has its gains, LNA and VGA, the Preamp and th
 
 ### Airspy R2
 
-It receives from 24 to 1800 MHz, at 12, 10, 6 or 2.5 MS/s. Its gain is one of two presets, Sensitive or Linear, with one slider for the level, or set by hand for each stage of the tuner, where the LNA and the mixer can also set themselves. The window has the Bias-T, decimation and the converter's level too, and the cog's popover the serial number and the PPM correction. For 12 and 6 MS/s, the Airspy needs firmware 1.0.0-rc7 or newer; with an older one, the window's header says so.
+It receives from 26.7 to 1800 MHz, at 12, 10, 6 or 2.5 MS/s. Its gain is one of two presets, Sensitive or Linear, with one slider for the level, or set by hand for each stage of the tuner, where the LNA and the mixer can also set themselves. The window has the Bias-T, decimation and the converter's level too, and the cog's popover the serial number and the PPM correction. For 12 and 6 MS/s, the Airspy needs firmware 1.0.0-rc7 or newer; with an older one, the window's header says so.
 
 What lies just below the span would appear in it as a mirror image, so the tuner's filter has to keep it out. With Auto, ImSDR picks its width by the rate and the decimation, and rather weakens the lower end of the span than show images there. The slider sets it by hand, from half the span to all of it.
 
@@ -156,7 +156,6 @@ The tuner's filter always lets through the upper end of the span, and decimation
 
 - **Why 0.9 MHz:** a second filter weakens the uppermost 0.4 MHz, which is also why the real samples can't simply be decimated before they become IQ. More distance also keeps away the stations just above the span, which the tuner's mixer folds in. With 1 MHz, 12 MS/s with 4× and 6 MS/s with 2× would need a filter between 4.1 and 5.8 MHz, and the tuner has none.
 - **2.5 MS/s gains nothing:** it already has the tuner's narrowest filter with decimation.
-- **The range begins at 26.7 MHz** instead of 24, at every rate and decimation. The tuner's oscillator doesn't go low enough for less, and at 2.5 MS/s it already doesn't reach the lowest frequencies of the dial.
 - **The Airspy's own lines:** from 4× on, the strongest ones, at the centre and 1 or 2 MHz beside it, would no longer be in what is kept.
 
 Designed in [airspy-decimation-architecture.md](airspy-decimation-architecture.md), with the measurements of a prototype, and planned in [airspy-decimation-plan.md](airspy-decimation-plan.md). With a strong station just above what is kept, the noise floor was 9 dB lower at the same gain. With the strong stations inside it, it was only 1 to 3 dB.
