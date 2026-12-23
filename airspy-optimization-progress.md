@@ -27,7 +27,7 @@ Live baseline: the thread needs **14.3 % of a core**, or 446 million cycles a se
 
 ## Optimizations
 
-Measured with [tests/prototypes/airspy](tests/prototypes/airspy): pinned to one core, 16 changing buffers of the real size, the variants take turns for 40 rounds, and the median counts. Runs differ by less than 1 %. "% of a core" is for the Airspy's 20 million samples a second.
+Measured with prototypes that are only in the git history now, in `tests/prototypes/airspy` of commit d5d393e: pinned to one core, 16 changing buffers of the real size, the variants take turns for 40 rounds, and the median counts. Runs differ by less than 1 %. "% of a core" is for the Airspy's 20 million samples a second.
 
 ### Hotspot 1: real samples to IQ, first round
 
