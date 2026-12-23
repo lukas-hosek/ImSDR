@@ -3,6 +3,7 @@
 #include "support/ImGuiTester.hpp"
 #include "support/Test.hpp"
 
+#include <cmath>
 #include <imgui_bevel/Paragraph.hpp>
 
 // JetBrains Mono, in em squares, which is what a font size counts in CSS and so on the design's plates
@@ -81,6 +82,47 @@ TEST(ParagraphHasTheLineHeightOfTheDesign)
 	};
 	tester.gui.Frame();
 	CHECK(tester.gui.ReadText().contains("one two three"));
+}
+
+// How many letters the longest line has, and how many lines there are, in a width for so many letters
+static ImVec2 ParagraphInLetters(const char* text, float width)
+{
+	const ImVec2 letter(TextSizeTester::Advance(ImGui::GetFontSize()), bevel::ParagraphSize("0").y);
+	const ImVec2 size = bevel::ParagraphSize(text, (width + 0.5f) * letter.x);
+	return {std::round(size.x / letter.x), std::round(size.y / letter.y)};
+}
+
+TEST(LongWordsBreakAfterAnUnderscore)
+{
+	TextSizeTester tester;
+	tester.measure = []
+	{
+		const auto check = [](const char* text, float width, float longestLine, float lineCount)
+		{
+			const ImVec2 size = ParagraphInLetters(text, width);
+			CHECK_EQUAL(size.x, longestLine);
+			CHECK_EQUAL(size.y, lineCount);
+		};
+		// The sidebar as it is at first and at its narrowest, and one where only the date fits
+		constexpr const char* kFileName = "2026-04-18_08-42-10_6000000SPS_1701300000Hz.cs8";
+		for (const float width : {42.0f, 36.0f, 31.0f})
+			check(kFileName, width, 31, 2);
+		check(kFileName, 30, 27, 2);
+		check(kFileName, 47, 47, 1);
+		check(kFileName, 16, 16, 4);
+
+		// Only words that are too long, and only if they have one
+		check("aaa_bbb ccc", 7, 7, 2);
+		check("aaa_bbb ccc", 9, 7, 2);
+		check("aaa bbb_ccc", 9, 7, 2);
+		check("aaaaaaaaaa", 6, 6, 2);
+		check("aaa bbbbb_ccccc ddd", 8, 6, 4);
+		check("___", 1, 1, 3);
+	};
+	tester.gui.Frame();
+	// As a whole, for those that read or copy it
+	tester.measure = [] { bevel::Paragraph("aaa_bbb", 40); };
+	CHECK(tester.gui.ReadText().contains("aaa_bbb"));
 }
 
 TEST(TooltipHasTheSameSizeEverywhere)

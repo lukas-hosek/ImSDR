@@ -2,7 +2,7 @@
 
 Design: the canvas page "SatDump recordings · planned" and [satdump-baseband-reader-architecture.md](satdump-baseband-reader-architecture.md).
 
-**Progress:** 3 of 6 steps done, working on step 4.
+**Progress:** 4 of 6 steps done, working on step 5.
 
 ## Steps
 - [x] **1. The reader.** `SigMfReader` becomes `BasebandReader`, which also opens raw files and finds the state of a file: metadata, file name or guess. With it come `ParseSatDumpName()`, the parser of dates in a file of its own, and `SigMfError`, which tells damaged metadata from metadata that ImSDR can't play. The player already opens SatDump's files after this step, still with the old texts.
@@ -14,8 +14,9 @@ Design: the canvas page "SatDump recordings · planned" and [satdump-baseband-re
 - [x] **3. Refused files.** `ISourceProvider::CheckFile()`, `Receiver::OpenFile()` that checks before it touches the source and returns the reason, and the dialog, for the file dialog and the command line. The file dialog lists all files that can be opened, as "Baseband recordings".
   *Tests:* `ReceiverTest`: after a refused file, the source still runs, a recording goes on, and the file from before is still open. A new `OpenRefusedDialogTest`: the name and the reason, only OK closes it, and the next refused file opens it again. `StatusBarTest`: the errors that the status bar shows stay as they are.
   *Done:* all tests pass. In the app, a file refused on the command line left the last session's file as it was, with its edits, and one refused while a recording played left it playing. The file dialog gets all ten extensions. The long run got two actions, a refused file and an edited rate, and a raw file to play; it wasn't started.
-- [ ] **4. Long names.** In imgui-bevel, `Paragraph` breaks a word that is longer than the line after its last underscore that fits.
+- [x] **4. Long names.** In imgui-bevel, `Paragraph` breaks a word that is longer than the line after its last underscore that fits.
   *Tests:* the lines of SatDump's name at the width of the sidebar and at its narrowest, a long word without an underscore, and that text which fits looks as before.
+  *Done:* all tests pass. In the app, SatDump's name has the two lines of the plate at the usual width of the sidebar and at its narrowest.
 - [ ] **5. The whole app.** With the recording in `test-recordings/`, and with links to it under other names.
   *Tests:* with the `gui-test` skill at 1x scale, against the plates `PlayerRawFiles` and `OpenRefused`: a file in each state, an edit of all three values while it plays, and a refused file while another one plays. A radio tuned below 0 Hz in a file at 0 MHz. pytest with `imsdr_record_tool`: a copy of a raw file in its native format has the same bytes, with the right metadata. All tests, also with both sanitizers.
 - [ ] **6. Review** of the whole branch by the `reviewer` agent.
