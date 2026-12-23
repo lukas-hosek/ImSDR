@@ -52,6 +52,7 @@ class User:
 			(5, self.change_gains),
 			(5, self.change_rate),
 			(6, self.switch_source),
+			(2, self.open_refused_file),
 			(6, self.use_transport),
 			(4, self.change_player),
 			(5, self.change_display),
@@ -202,6 +203,19 @@ class User:
 		if self._random.random() < 0.8 and not self._is_running():
 			self._ui.click(*controls.PLAY)
 			self._expect_start()
+
+	def open_refused_file(self):
+		"""Nothing may change, whatever the source is and does"""
+		self._did("open a file that can't be played")
+		self._app.answer_dialog("file", "/refused.ziq")
+		self._pick_source("player")
+		time.sleep(1)
+		self._ui.click(*controls.REFUSED_OK)
+		time.sleep(0.2)
+		# With the dialog still open, the picture would be as dark as the dial of a file
+		if self._ui.has_file() != (self.source == "player"):
+			self._journal.problem("no effect", "a refused file changed the source, or its dialog is still open",
+				self._ui.picture())
 
 	def _pick_source(self, kind):
 		self._ui.click(*controls.SOURCE_LIST)
@@ -532,13 +546,19 @@ class User:
 	def change_player(self):
 		if self.source != "player" or not self._set_open(controls.SOURCE_Y, True):
 			return
-		what = self._random.choice(("DC block", "IQ balancer", "decimation", "decimation", "loop"))
+		what = self._random.choice(("DC block", "IQ balancer", "decimation", "decimation", "loop", "rate"))
 		self._did("change the player", what)
 		y = controls.SOURCE_Y
 		if what == "decimation":
 			self._ui.click(self._random.choice(controls.DECIMATION_X), y + 100)
 		elif what == "loop":
 			self._ui.click(111, y + 129)
+		elif what == "rate":
+			self._ui.click(controls.PLAYER_SETTINGS_X, y)
+			time.sleep(0.2)
+			self._ui.click(*controls.PLAYER_RATE)
+			self._ui.type(self._random.choice(("2", "2.4", "5")))
+			self._ui.close_popovers()
 		else:
 			self._ui.click(143 if what == "DC block" else 231, y + 70)
 		self._set_open(controls.SOURCE_Y, False)

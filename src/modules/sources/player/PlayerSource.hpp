@@ -158,6 +158,7 @@ public:
 	std::string_view TypeId() const override { return PlayerSource::kTypeId; }
 	std::string_view Name() const override { return "Baseband player"; }
 	bool PlaysFiles() const override { return true; }
+	std::expected<void, std::string> CheckFile(const std::filesystem::path& file) const override;
 	std::vector<SourceDevice> Devices() const override { return {{.id = "", .label = "Baseband player"}}; }
 	std::unique_ptr<IIqSource> Create(ModuleContext&, std::string_view) override;
 };

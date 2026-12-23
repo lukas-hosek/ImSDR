@@ -3,6 +3,7 @@
 #include "ui/SourcePicker.hpp"
 
 #include "base/Paths.hpp"
+#include "io/BasebandReader.hpp"
 
 #include <algorithm>
 #include <format>
@@ -15,9 +16,10 @@ namespace ui
 // At 1x scale
 constexpr float kPickerWidth = 230.0f;
 
-SourcePicker::SourcePicker(
-	const platform::Window& window, const modules::ModuleRegistry& registry, engine::Receiver& receiver)
-	: _registry(registry), _receiver(receiver), _fileDialog(window, "SigMF recordings", "sigmf-meta;sigmf-data")
+SourcePicker::SourcePicker(const platform::Window& window, const modules::ModuleRegistry& registry,
+	engine::Receiver& receiver, OpenRefusedDialog& refusedDialog)
+	: _registry(registry), _receiver(receiver), _refusedDialog(refusedDialog),
+	  _fileDialog(window, "Baseband recordings", io::BasebandReader::Extensions())
 {
 }
 
@@ -106,10 +108,13 @@ void SourcePicker::TakePickedFile()
 	const std::optional<std::expected<std::filesystem::path, std::string>> file = _fileDialog.TakeResult();
 	if (!file)
 		return;
-	if (*file)
-		_receiver.OpenFile(_dialogSource, **file);
-	else
+	if (!*file)
+	{
 		_error = file->error();
+		return;
+	}
+	if (std::expected<void, std::string> opened = _receiver.OpenFile(_dialogSource, **file); !opened)
+		_refusedDialog.Show(**file, std::move(opened.error()));
 }
 
 } // namespace ui

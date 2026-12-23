@@ -102,8 +102,12 @@ void App::RestoreSession(const Options& options)
 	if (!_session.receiver.empty())
 		std::ranges::move(_receiver.LoadState(_session.receiver), std::back_inserter(problems));
 	if (!options.file.empty())
+	{
 		// Absolute, because the file dialog and the next session use it too
-		_receiver.OpenFile(kPlayer, std::filesystem::absolute(options.file));
+		const std::filesystem::path file = std::filesystem::absolute(options.file);
+		if (const std::expected<void, std::string> opened = _receiver.OpenFile(kPlayer, file); !opened)
+			_mainView.ShowRefusedFile(file, opened.error());
+	}
 	// At the first start, or when nothing is left of the session. After the file, so that it starts in the middle of
 	// its span.
 	const bool hasSession = !_session.receiver.empty() && problems.empty();

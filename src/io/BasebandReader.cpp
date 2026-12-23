@@ -45,6 +45,17 @@ static std::expected<SigMfMetadata, SigMfError> ReadMetadataFile(
 		.and_then([guessedFormat](const std::string& json) { return ParseSigMfMetadata(json, guessedFormat); });
 }
 
+std::string BasebandReader::Extensions()
+{
+	std::string extensions;
+	for (const BasebandFileType& type : kBasebandFileTypes)
+	{
+		extensions += extensions.empty() ? "" : ";";
+		extensions += type.extension.substr(1);
+	}
+	return extensions;
+}
+
 std::expected<BasebandReader, std::string> BasebandReader::Open(const std::filesystem::path& path)
 {
 	const std::string extension = base::ToUtf8(path.extension());

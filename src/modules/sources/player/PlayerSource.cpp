@@ -478,6 +478,11 @@ dsp::BlockInfo PlayerSource::DescribeBlock(uint64_t position, bool hasJumped) co
 	return info;
 }
 
+std::expected<void, std::string> PlayerProvider::CheckFile(const std::filesystem::path& file) const
+{
+	return io::BasebandReader::Open(file).transform([](const io::BasebandReader&) {});
+}
+
 std::unique_ptr<IIqSource> PlayerProvider::Create(ModuleContext&, std::string_view)
 {
 	return std::make_unique<PlayerSource>();

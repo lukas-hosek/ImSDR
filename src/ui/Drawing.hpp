@@ -12,6 +12,9 @@ namespace ui
 
 // Of the top bar's keys and dials, and the keys of the folded sidebar
 constexpr float kToolbarFontSize = 15.0f;
+// Of a dialog, and between its heading, its rules and what is between them, at 1x scale
+constexpr float kDialogWidth = 432.0f;
+constexpr float kDialogPartGap = 12.0f;
 
 // A size in px at 1x scale, for the current scale, in whole pixels
 [[nodiscard]] float Scaled(float size);

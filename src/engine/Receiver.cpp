@@ -100,16 +100,22 @@ void Receiver::SelectSource(const SourceId& id)
 		tunable->SetCenter(tunable->GetBand().center, Converter());
 }
 
-void Receiver::OpenFile(const SourceId& id, const std::filesystem::path& file)
+std::expected<void, std::string> Receiver::OpenFile(const SourceId& id, const std::filesystem::path& file)
 {
+	if (const modules::ISourceProvider* const provider = FindProvider(id))
+	{
+		if (std::expected<void, std::string> playable = provider->CheckFile(file); !playable)
+			return playable;
+	}
 	SelectSource(id);
 	modules::IFileSource* const player = _source->AsFileSource();
 	if (player == nullptr || id != _sourceId || _isClosing)
-		return;
+		return {};
 	// Like another source, another file ends a recording, and so its lock
 	Stop();
 	UpdateLock();
 	player->OpenFile(file);
+	return {};
 }
 
 void Receiver::Start()
