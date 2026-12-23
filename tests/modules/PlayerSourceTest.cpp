@@ -266,9 +266,11 @@ TEST(PlayerReadsTheFileAsTheUserSays)
 	UpdateUntil(player, [&record] { return record.TotalSamples() > 1000; });
 	player.Stop();
 	UpdateUntil(player, [&player] { return IsStopped(player); });
-	settings.editedValues->sampleRate = 1;
+	settings.editedValues->sampleRate = 0;
 	player.SetSettings(settings);
-	CHECK_EQUAL(player.SampleRate(), PlayerSource::kMinSampleRate);
+	CHECK_EQUAL(player.SampleRate(), io::kLowestSampleRate);
+	settings.editedValues->sampleRate = 1e3;
+	player.SetSettings(settings);
 	// A larger kind of sample makes the file shorter than where it stood
 	player.Seek(50);
 	settings.editedValues->format = dsp::SampleFormat::Cf32;
@@ -604,6 +606,9 @@ TEST(AnotherFileStopsTheFirst)
 	CHECK(player.GetStatus().state == SourceState::Unavailable);
 	CHECK_EQUAL(player.GetStatus().error.View(),
 		"The file with its samples, missing.sigmf-data, can't be opened.");
+	player.SetSettings({.file = first.Path() / (std::string(100, 'n') + ".sigmf-meta")});
+	CHECK_EQUAL(player.GetStatus().error.View(),
+		"The file with its samples, " + std::string(80, 'n') + "…, can't be opened.");
 	CHECK(player.Transport() == nullptr);
 	player.Start();
 	CHECK(player.GetStatus().state == SourceState::Unavailable);

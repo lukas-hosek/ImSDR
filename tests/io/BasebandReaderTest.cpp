@@ -252,7 +252,10 @@ TEST(UnsupportedMetadataIsRefusedForEveryFile)
 	{
 		const auto metaPath = folder.Write(name + ".sigmf-meta", json);
 		for (const char* const extension : {".sigmf-data", ".cs8"})
-			CHECK(OpenError(folder.Write(name + extension, "01234567")).starts_with("Its samples are of type ci32_le."));
+		{
+			const auto dataPath = folder.Write(name + extension, "01234567");
+			CHECK(OpenError(dataPath).starts_with("Its samples are of type ci32_le."));
+		}
 		CHECK(OpenError(metaPath).starts_with("Its samples are of type ci32_le."));
 	}
 }

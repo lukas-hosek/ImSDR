@@ -55,7 +55,8 @@ struct SigMfError
 std::expected<SigMfMetadata, SigMfError> ParseSigMfMetadata(
 	std::string_view json, dsp::SampleFormat guessedFormat = SigMfMetadata().format);
 
-// Those above aren't played
+// Those below count as missing, and those above aren't played
+constexpr double kLowestSampleRate = 1;
 constexpr double kHighestSampleRate = 100e6;
 std::string DescribeHighSampleRate(double sampleRate); // for the user
 

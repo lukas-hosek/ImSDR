@@ -57,7 +57,10 @@ void PlayerSource::SetSettings(const PlayerSettings& settings)
 	PlayerSettings next = settings;
 	next.decimation = LimitDecimation(next.decimation, kMaxDecimation);
 	if (next.editedValues)
-		next.editedValues->sampleRate = std::clamp(next.editedValues->sampleRate, kMinSampleRate, kMaxSampleRate);
+	{
+		double& sampleRate = next.editedValues->sampleRate;
+		sampleRate = std::clamp(sampleRate, io::kLowestSampleRate, io::kHighestSampleRate);
+	}
 	if (!_lockHolder.empty())
 	{
 		next.file = _settings.file;
