@@ -344,7 +344,7 @@ TEST(ReceiverOpensFiles)
 	const std::filesystem::path file = test::WriteRecording(folder, "a");
 	ReceiverTester tester;
 	Receiver receiver(tester.registry, tester.app.context, kFirst);
-	receiver.OpenFile(kPlayer, file);
+	CHECK(receiver.OpenFile(kPlayer, file).has_value());
 	CHECK(receiver.ActiveSource() == kPlayer);
 	CHECK(receiver.Source().AsFileSource()->File() == file);
 	CHECK(receiver.Source().GetStatus().state == SourceState::Stopped);
@@ -370,8 +370,49 @@ TEST(ReceiverOpensFiles)
 	receiver.SelectSource(kPlayer);
 	CHECK(receiver.Source().AsFileSource()->File() == file);
 	receiver.Close();
-	receiver.OpenFile(kPlayer, "other");
+	receiver.OpenFile(kPlayer, test::WriteRecording(folder, "b"));
 	CHECK(receiver.Source().AsFileSource()->File() == file);
+}
+
+TEST(RefusedFileChangesNothing)
+{
+	using State = modules::RecordingStatus::State;
+	const test::TemporaryFolder folder;
+	const std::filesystem::path refused = folder.Write("a.ziq", "0123");
+	const std::filesystem::path missing = folder.Path() / "missing.cs8";
+	RecordingReceiverTester tester;
+	Receiver receiver(tester.registry, tester.app.context, kFirst);
+	const modules::BasebandRecorder& recorder = receiver.Recorder();
+	const auto checkRefused = [&]
+	{
+		const std::expected<void, std::string> opened = receiver.OpenFile(kPlayer, refused);
+		CHECK(!opened);
+		CHECK(opened.error().starts_with("ImSDR doesn't play .ziq files."));
+		CHECK_EQUAL(receiver.OpenFile(kPlayer, missing).error(), "The file can't be opened.");
+		receiver.Update();
+	};
+
+	// Not the SDR, which goes on receiving
+	const modules::IIqSource* const sdr = &receiver.Source();
+	receiver.Start();
+	CHECK(receiver.IsRunning());
+	checkRefused();
+	CHECK(&receiver.Source() == sdr);
+	CHECK(receiver.IsRunning());
+
+	// And neither a file that is being played nor what is recorded from it
+	const std::filesystem::path file = test::WriteRecording(folder, "a");
+	CHECK(receiver.OpenFile(kPlayer, file).has_value());
+	receiver.Recorder().SetRecording(true);
+	receiver.Start();
+	CHECK(test::UpdateUntil(receiver, [&] { return recorder.GetRecordingStatus().state == State::Recording; }));
+	checkRefused();
+	CHECK(receiver.Source().AsFileSource()->File() == file);
+	CHECK(receiver.IsRunning());
+	const uint64_t bytes = recorder.GetRecordingStatus().bytes;
+	CHECK(test::UpdateUntil(receiver, [&] { return recorder.GetRecordingStatus().bytes > bytes; }));
+	CHECK(recorder.GetRecordingStatus().state == State::Recording);
+	CHECK_EQUAL(tester.disk->finishCount, 0);
 }
 
 using Mixing = dsp::Converter::Mixing;
@@ -676,7 +717,7 @@ TEST(ReceiverKeepsTheTuningForTheNextSdr)
 
 	// Without a file there is nothing to tune either
 	receiver.SelectSource(kPlayer);
-	receiver.OpenFile(kPlayer, "");
+	receiver.Source().AsFileSource()->OpenFile("");
 	CHECK(!receiver.CanTune());
 }
 
@@ -685,7 +726,7 @@ TEST(ReceiverSurvivesQuickChanges)
 {
 	const test::TemporaryFolder folder;
 	const std::filesystem::path files[] = {
-		test::WriteRecording(folder, "a"), test::WriteRecording(folder, "b"), "missing"};
+		test::WriteRecording(folder, "a"), test::WriteRecording(folder, "b"), "refused"};
 	ReceiverTester tester;
 	std::mt19937 random(1);
 	for (int round = 0; round < 40; ++round)
@@ -718,6 +759,9 @@ TEST(ReceiverSurvivesQuickChanges)
 				break;
 			case 4:
 				receiver.OpenFile(kPlayer, files[random() % 3]);
+				// One that vanishes after it was checked
+				if (receiver.Source().AsFileSource() != nullptr && random() % 4 == 0)
+					receiver.Source().AsFileSource()->OpenFile("missing");
 				break;
 			case 5:
 				std::this_thread::sleep_for(std::chrono::microseconds(random() % 5000));

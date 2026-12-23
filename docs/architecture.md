@@ -328,7 +328,8 @@ The player opens SigMF recordings and raw files, which have only samples of IQ. 
 | No device at startup | The source picker starts on the baseband player |
 | Dropped samples | The status bar's readouts turn to the warning colour, see "Status bar" |
 | Disk full | Recording stops and REC is released. The key keeps the warning colour until it is pressed again, and the header says so |
-| File fails to open | The player shows the reason in place of the file name |
+| File can't be played | A dialog says why, and nothing changes: the source from before goes on, also if it is receiving or being recorded |
+| File of the last session can't be played | The player shows the reason under the file's name, without a dialog, as the file may be on a disk that isn't there today |
 | SigMF file with more than one centre frequency | The player uses the first one for the whole file. Our own recordings have one, unless the SDR was retuned right before REC |
 
 ## Status bar

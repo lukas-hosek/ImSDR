@@ -15,6 +15,7 @@
 #include <imgui_bevel/Splitter.hpp>
 #include <imgui_bevel/Style.hpp>
 #include <optional>
+#include <utility>
 
 namespace ui
 {
@@ -38,8 +39,8 @@ MainView::MainView(const platform::Window& window, const gpu::Device& device, co
 	LiveSpectrum& spectrum)
 	: _window(window), _receiver(receiver), _bookmarkStore(bookmarks), _spectrum(spectrum),
 	  _playKey("play", {{"play", bevel::icons::DrawPlay}}),
-	  _sourcePicker(window, registry, receiver), _panelHost(window, _sourcePicker, receiver), _sdrDial("sdr", "SDR"),
-	  _converterPicker(receiver), _offsetLockKey(receiver), _bookmarks(receiver, bookmarks),
+	  _sourcePicker(window, registry, receiver, _openRefusedDialog), _panelHost(window, _sourcePicker, receiver),
+	  _sdrDial("sdr", "SDR"), _converterPicker(receiver), _offsetLockKey(receiver), _bookmarks(receiver, bookmarks),
 	  _sidebar(registry, panels, _panelHost, receiver), _spectrumView(device), _transportBar(receiver, bookmarks)
 {
 }
@@ -89,6 +90,9 @@ void MainView::Render(ImVec2 position, ImVec2 size)
 		}
 		_statusBar.Render(
 			statusBarPosition, size.x, _receiver, _spectrum.Reader()->Health(), Error(), mainArea);
+		// It would take the clicks from the dialog about the recordings that are being finished
+		if (!_receiver.IsClosing())
+			_openRefusedDialog.Render(ImRect(position, position + size));
 	}
 	ImGui::End();
 }
@@ -215,6 +219,11 @@ void MainView::SetDisplaySettings(const DisplaySettings& settings)
 	_spectrum.SetSettings(settings.spectrum);
 	_spectrumView.settings.palette = settings.palette;
 	_refreshesPerFrame = settings.refreshesPerFrame;
+}
+
+void MainView::ShowRefusedFile(const std::filesystem::path& file, std::string reason)
+{
+	_openRefusedDialog.Show(file, std::move(reason));
 }
 
 ViewState MainView::GetState() const

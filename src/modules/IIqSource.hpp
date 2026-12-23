@@ -8,8 +8,11 @@
 #include "modules/IModule.hpp"
 
 #include <cstdint>
+#include <expected>
+#include <filesystem>
 #include <memory>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace modules
@@ -113,6 +116,8 @@ public:
 	virtual std::string_view TypeId() const = 0;
 	virtual std::string_view Name() const = 0;
 	virtual bool PlaysFiles() const { return false; } // then its sources have AsFileSource(), and the user picks a file
+	// Why its sources can't play the file, for the user, without opening it in one of them
+	virtual std::expected<void, std::string> CheckFile(const std::filesystem::path&) const { return {}; }
 	virtual std::vector<SourceDevice> Devices() const = 0; // the last known list, refreshed in the background
 	virtual std::unique_ptr<IIqSource> Create(ModuleContext& context, std::string_view deviceId) = 0;
 };

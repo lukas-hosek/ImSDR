@@ -17,6 +17,8 @@ namespace io
 class BasebandReader final
 {
 public:
+	// Those of the files that Open() takes, without dots: "sigmf-meta;sigmf-data;cs8"
+	static std::string Extensions();
 	// Takes the path of the samples or of the metadata. The error is a short text for the user.
 	static std::expected<BasebandReader, std::string> Open(const std::filesystem::path& path);
 

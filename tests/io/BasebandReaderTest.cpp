@@ -221,6 +221,7 @@ TEST(EitherFileOpensTheRecording)
 
 TEST(FilesThatAreRefused)
 {
+	CHECK_EQUAL(io::BasebandReader::Extensions(), "sigmf-meta;sigmf-data;cs8;cu8;cs16;cf32;s8;u8;s16;f32");
 	const test::TemporaryFolder folder;
 	CHECK_EQUAL(OpenError(folder.Write("a.ziq", "0123")),
 		"ImSDR doesn't play .ziq files. It plays SigMF, and raw IQ as .cs8, .cu8, .cs16 or .cf32.");

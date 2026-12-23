@@ -19,12 +19,10 @@ namespace ui
 using RecordingState = modules::RecordingStatus::State;
 
 // At 1x scale, from the plate Quitting
-constexpr float kQuitDialogWidth = 432.0f;
 constexpr float kQuitLabelWidth = 82.0f;
 constexpr float kQuitNameGap = 10.0f;
 constexpr float kQuitMeterGap = 6.0f;
 constexpr float kQuitMeterHeight = 10.0f;
-constexpr float kQuitPartGap = 12.0f;
 
 // Seconds. Most files are written by then, and the dialog would only flash up.
 constexpr double kQuitPatience = 0.3;
@@ -41,7 +39,7 @@ static std::string DescribeProgress(const engine::FinishingRecording& recording)
 	return recording.status.state == RecordingState::Failed ? std::string(recording.status.error.View()) : "done";
 }
 
-QuitDialog::QuitDialog() : _dialog("finishing recordings", kQuitDialogWidth) {}
+QuitDialog::QuitDialog() : _dialog("finishing recordings", kDialogWidth) {}
 
 bool QuitDialog::Render(const ImRect& area, std::span<const engine::FinishingRecording> recordings)
 {
@@ -57,7 +55,7 @@ bool QuitDialog::Render(const ImRect& area, std::span<const engine::FinishingRec
 	if (!_dialog.BeginDialog(area))
 		return false;
 
-	ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, Scaled(kQuitPartGap));
+	ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, Scaled(kDialogPartGap));
 	bevel::Form::Section("FINISHING RECORDINGS");
 	for (size_t i = 0; i < recordings.size(); ++i)
 		RenderRecording(recordings[i], _mostWaiting[i]);

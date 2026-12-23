@@ -4,6 +4,7 @@
 
 #include "engine/Receiver.hpp"
 #include "platform/OpenFileDialog.hpp"
+#include "ui/OpenRefusedDialog.hpp"
 
 #include <imgui_bevel/ComboBox.hpp>
 #include <optional>
@@ -18,7 +19,9 @@ namespace ui
 class SourcePicker final
 {
 public:
-	SourcePicker(const platform::Window& window, const modules::ModuleRegistry& registry, engine::Receiver& receiver);
+	// The dialog shows why a file that the user picked can't be played
+	SourcePicker(const platform::Window& window, const modules::ModuleRegistry& registry, engine::Receiver& receiver,
+		OpenRefusedDialog& refusedDialog);
 
 	// At the cursor
 	void Render();
@@ -44,6 +47,7 @@ private:
 
 	const modules::ModuleRegistry& _registry;
 	engine::Receiver& _receiver;
+	OpenRefusedDialog& _refusedDialog;
 
 	bevel::ComboBox _list{"source"};
 	// The rows of the list

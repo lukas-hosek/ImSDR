@@ -620,6 +620,7 @@ public:
 ```
 
 - `Open()` begins with metadata that is all guesses, apart from the format of a raw file's extension. A metadata file that can be read replaces it, and `ParseSigMfMetadata()` keeps the guesses where that says nothing. If it is still a guess then, the name of a raw file gives all three values, through `ParseSatDumpName()`. The rules are in architecture.md, under "Files that are played".
+- The file dialog lists the files whose extensions `Extensions()` has.
 - `SigMfError::isUnsupported` tells metadata that names something that ImSDR can't play, which refuses the file, from a file that is damaged.
 
 ### Audio output
@@ -777,6 +778,8 @@ public:
 	virtual std::string_view TypeId() const = 0;
 	virtual std::string_view Name() const = 0;
 	virtual bool PlaysFiles() const { return false; } // then its sources have AsFileSource(), and the user picks a file
+	// Why its sources can't play the file, for the user, without opening it in one of them
+	virtual std::expected<void, std::string> CheckFile(const std::filesystem::path& file) const { return {}; }
 	virtual std::vector<SourceDevice> Devices() const = 0; // the last known list, refreshed in the background
 	virtual std::unique_ptr<IIqSource> Create(ModuleContext& context, std::string_view deviceId) = 0;
 };
@@ -802,7 +805,7 @@ public:
 - An SDR's `AdcLevel()` is for the meter in its window, the row `AdcMeter`: the level at the device's converter, before the corrections and the decimation. The front-end measures every block, and the source fetches the result in `Update()`, with the highest peak since the last frame, so that the meter shows even the shortest clipping. The meter ends where the signal clips: at the converter's highest value for the HackRF and the RTL-SDR, and at −3.6 dB of the full scale for the Airspy R2, whose signal clips before the converter. A dashed mark shows how far the peaks should reach at most: 6 dB below the end for the HackRF and the RTL-SDR, and 10 dB for the Airspy R2, which strong stations overload even earlier.
 - Whether the HackRF uses an external clock is asked every time the device is opened, so it is known as soon as the device is plugged in.
 - "Reset" in the popover of an SDR puts all settings of this device back to their defaults, also those in its window. It leaves the frequency alone, which belongs to the engine.
-- Choosing a source that plays files opens the file dialog first, also when that source is already active. The source only changes once a file is picked. Opening the file that is already open reads it again. Another file stops the source like another source does, so it also ends a recording.
+- Choosing a source that plays files opens the file dialog first, also when that source is already active. The source only changes once a file is picked, and only if it can be played: `Receiver::OpenFile()` asks the provider's `CheckFile()` before it touches anything, and returns why if it can't. `ui::OpenRefusedDialog` tells the user, for a file from the file dialog and for one on the command line. A file that breaks between the check and the opening is an error of the player's status. Opening the file that is already open reads it again. Another file stops the source like another source does, so it also ends a recording.
 - The user can edit the sample format, rate and centre frequency of a file in the player's popover. The first edit puts all three, `FileValues`, into the settings, and `BasebandReader::Reinterpret()` puts them in place of the file's own, with the origin `Edited`. Opening a file forgets them, also when it is the same file again, and nothing else brings the file's own values back. An edit restarts the run where it was, like a change of decimation.
 - `Metadata()` tells the panel what is played and what gave it. As long as the values are guesses, `Warning()` says so in the header. What was wrong with a metadata file is the status's error until the next `Start()`.
 - A file without samples, also one that an edit makes too short, can't be played: `Start()` refuses it, and the status says "The recording is empty".

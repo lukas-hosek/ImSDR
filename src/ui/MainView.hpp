@@ -8,6 +8,7 @@
 #include "ui/DisplayPopover.hpp"
 #include "ui/LiveSpectrum.hpp"
 #include "ui/OffsetLockKey.hpp"
+#include "ui/OpenRefusedDialog.hpp"
 #include "ui/PanelHost.hpp"
 #include "ui/Sidebar.hpp"
 #include "ui/SourcePicker.hpp"
@@ -17,6 +18,7 @@
 #include "ui/TransportBar.hpp"
 #include "ui/ViewState.hpp"
 
+#include <filesystem>
 #include <imgui.h>
 #include <imgui_bevel/FrequencyDial.hpp>
 #include <imgui_bevel/KeyGroup.hpp>
@@ -39,6 +41,9 @@ public:
 	void Render(ImVec2 position, ImVec2 size);
 	// How many of the display's refreshes each frame waits, as the user set it
 	[[nodiscard]] int RefreshesPerFrame() const { return _refreshesPerFrame; }
+
+	// Tells the user why a file wasn't opened
+	void ShowRefusedFile(const std::filesystem::path& file, std::string reason);
 
 	// What the session keeps. Set it when the receiver has its modules, as the sidebar has a window for each.
 	[[nodiscard]] ViewState GetState() const;
@@ -67,6 +72,7 @@ private:
 	const engine::BookmarkStore& _bookmarkStore;
 	LiveSpectrum& _spectrum;
 	bevel::KeyGroup _playKey;
+	OpenRefusedDialog _openRefusedDialog;
 	SourcePicker _sourcePicker;
 	PanelHost _panelHost;
 	bevel::FrequencyDial _sdrDial;

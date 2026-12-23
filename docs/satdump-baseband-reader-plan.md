@@ -2,7 +2,7 @@
 
 Design: the canvas page "SatDump recordings · planned" and [satdump-baseband-reader-architecture.md](satdump-baseband-reader-architecture.md).
 
-**Progress:** 2 of 6 steps done, working on step 3.
+**Progress:** 3 of 6 steps done, working on step 4.
 
 ## Steps
 - [x] **1. The reader.** `SigMfReader` becomes `BasebandReader`, which also opens raw files and finds the state of a file: metadata, file name or guess. With it come `ParseSatDumpName()`, the parser of dates in a file of its own, and `SigMfError`, which tells damaged metadata from metadata that ImSDR can't play. The player already opens SatDump's files after this step, still with the old texts.
@@ -11,8 +11,9 @@ Design: the canvas page "SatDump recordings · planned" and [satdump-baseband-re
 - [x] **2. The player.** One set of edited values in place of the three corrections, and only one `Metadata()`, with the state Edited after an edit. The warning "Values are guesses" in the header, the texts of the states in the popover, the list of just four formats, and what is wrong with a metadata file in the status bar.
   *Tests:* `PlayerSourceTest`: rate, centre and time of the blocks of a raw file, an edit while it plays and while it is stopped, opening the file again, and the lock. `PlayerPanelTest`: the warning in the state Guess only, how it goes with the first edit, the texts of the four states, and the list. `SessionTest`: an edited file comes back edited.
   *Done:* all tests pass. In the app, the recording from `test-recordings/` under another name began with the warning, and 6 MS/s and 1701.3 MHz, typed while it played, gave the same picture as the right name. Settings without edited values, such as a session's, read the file again. Without a file, the popover says "No file" and the list is empty. The segments of a file that begin behind its end are no longer dropped, as an edit of the format and back would have lost them.
-- [ ] **3. Refused files.** `ISourceProvider::CheckFile()`, `Receiver::OpenFile()` that checks before it touches the source and returns the reason, and the dialog, for the file dialog and the command line. The file dialog lists all files that can be opened, as "Baseband recordings".
+- [x] **3. Refused files.** `ISourceProvider::CheckFile()`, `Receiver::OpenFile()` that checks before it touches the source and returns the reason, and the dialog, for the file dialog and the command line. The file dialog lists all files that can be opened, as "Baseband recordings".
   *Tests:* `ReceiverTest`: after a refused file, the source still runs, a recording goes on, and the file from before is still open. A new `OpenRefusedDialogTest`: the name and the reason, only OK closes it, and the next refused file opens it again. `StatusBarTest`: the errors that the status bar shows stay as they are.
+  *Done:* all tests pass. In the app, a file refused on the command line left the last session's file as it was, with its edits, and one refused while a recording played left it playing. The file dialog gets all ten extensions. The long run got two actions, a refused file and an edited rate, and a raw file to play; it wasn't started.
 - [ ] **4. Long names.** In imgui-bevel, `Paragraph` breaks a word that is longer than the line after its last underscore that fits.
   *Tests:* the lines of SatDump's name at the width of the sidebar and at its narrowest, a long word without an underscore, and that text which fits looks as before.
 - [ ] **5. The whole app.** With the recording in `test-recordings/`, and with links to it under other names.

@@ -43,6 +43,8 @@ Use `--native` only for what the nested display can't show, and tell the user be
 - **The desktop:** what its window manager and its file dialogs do, and the icon.
 - **A window larger than 1600 × 1000**, such as 1440 × 900 at 2x scale.
 
+A file that ImSDR can't play, such as `x.ziq`, opens a dialog in the middle of the window that says why, and only its OK key closes it. This also goes for one on the command line of `start`.
+
 In the nested display, SDL runs the program `zenity` for a file dialog, so that it doesn't open on the user's screen. Put a script of that name first in the `PATH` to answer it: it prints the path, or ends with 1 to cancel. `tests/long_run/app.py` does it.
 
 `tests/long_run` uses the app like this for hours, at random. Its `controls.py` has the positions of all controls at 1440 × 900.

@@ -238,7 +238,7 @@ class LongRun:
 
 
 def write_files(folder):
-	"""Recordings to play: a band with one signal of every kind, in each sample format"""
+	"""Recordings to play: a band with one signal of every kind, in each sample format, and once without metadata"""
 	from ..signals import band
 
 	paths = []
@@ -246,7 +246,10 @@ def write_files(folder):
 		path = folder / "files" / f"band_{data_type}"
 		path.parent.mkdir(exist_ok=True)
 		paths.append(Path(band.write(path, data_type, seconds)))
-	return paths
+	# Short enough for one line in the player's window
+	raw = folder / "files" / f"band_{band.SAMPLE_RATE}SPS_{band.CENTER_FREQUENCY}Hz.cs8"
+	raw.hardlink_to(paths[0].with_suffix(".sigmf-data"))
+	return [*paths, raw]
 
 
 def stop_on_signal(number, frame):

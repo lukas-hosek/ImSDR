@@ -53,8 +53,9 @@ public:
 
 	// The new source doesn't start by itself. Every device keeps its settings while another one is active.
 	void SelectSource(const SourceId& id);
-	// Makes a source that plays files the active one, and gives it this file
-	void OpenFile(const SourceId& id, const std::filesystem::path& file);
+	// Makes a source that plays files the active one, and gives it this file. If it can't play the file, nothing
+	// changes, and the error tells the user why.
+	std::expected<void, std::string> OpenFile(const SourceId& id, const std::filesystem::path& file);
 	const SourceId& ActiveSource() const { return _sourceId; }
 	modules::IIqSource& Source() { return *_source; }
 	const modules::IIqSource& Source() const { return *_source; }

@@ -66,6 +66,9 @@ SETTINGS_PITCH = 28
 RADIOS_WITH_FIXED_SETTINGS = 5
 
 DECIMATION_X = (122, 156, 191, 226, 264)
+PLAYER_SETTINGS_X = 320
+PLAYER_RATE = (550, 146) # in the settings popover, while the player's window is unfolded
+REFUSED_OK = (904, 503) # in the dialog about a file that can't be played, with a reason of two lines
 
 SPECTRUM = (400, 70, 1400, 270)
 WATERFALL = (400, 360, 1400, 780)
