@@ -164,6 +164,19 @@ Decimation keeps only a part of the span. The filter always lets through what is
 | 6 MS/s | 0, 5.8 | 0.6, 4.1 | 1.35, 2.5 | 1.725, 2.1 | 1.913, 2.1 |
 | 2.5 MS/s | 0, 2.3 | 0, 2.1 | 0.038, 2.1 | 0.194, 2.1 | 0.272, 2.1 |
 
+What it gains depends on where the strong stations are. The noise floor at 10 MS/s, in dBFS of the converter in 5 kHz, compared with keeping the middle of the span and the filter that this needs. In brackets, the highest value at the converter, which clips at 0.66:
+
+| Sensitive | 85.5 MHz, 4×: middle | Tuned lower | 100.2 MHz, 4×: middle | Tuned lower | 94.5 MHz, 2×: middle | Tuned lower |
+|---|---|---|---|---|---|---|
+| 8 | −92.6 (0.35) | −93.1 (0.01) | −93.9 (0.07) | −94.3 (0.03) | −93.3 (0.16) | −93.5 (0.14) |
+| 10 | −78.1 (0.65) | **−88.3** (0.01) | −88.0 (0.18) | −89.0 (0.08) | −86.3 (0.47) | −87.0 (0.35) |
+| 11 | −73.7 (0.66) | **−84.2** (0.02) | −83.1 (0.30) | −84.1 (0.12) | −79.3 (0.65) | −80.2 (0.56) |
+| 12 | −67.2 (0.66) | −66.6 (0.21) | −73.5 (0.42) | −75.8 (0.18) | −67.7 (0.65) | −70.4 (0.65) |
+
+- **With a strong station just above what is kept,** here 88.2 MHz, the floor is 10 dB lower, until the station overloads the stages in front of the filter too: from level 12 on, or 13 on another day.
+- **With the strong stations inside what is kept,** no filter can help, and it is 1 to 3 dB.
+- The carrier of a station was at the same place at every rate and decimation, within 110 Hz. The tuner's steps and the programme make as much.
+
 ### Setting the filter
 
 libairspy has no call for the filter, but `airspy_r820t_write()` writes any register of the tuner. For a step from 0 to 63:
@@ -256,7 +269,7 @@ Below that, the released firmware sets the oscillator outside of its range, and 
 
 This device locked down to an oscillator of 26.75 MHz, and not at 26.5. So at 2.5 MS/s it doesn't lock below a centre of 25.5 MHz, and at 6 MS/s it still does at 24. Bit 6 of the tuner's register 2 tells whether it is locked: `airspy_r820t_read()`.
 
-**In ImSDR:** the centre can be tuned from 26.7 MHz on, at every rate and decimation. With decimation, the device is [tuned lower](#the-filter-with-decimation) than that, and its oscillator is nearer to the centre: at 2.5 MS/s with 16×, it is only 0.98 MHz above it, at 27.68 MHz.
+**In ImSDR:** the centre can be tuned from 26.7 MHz on, at every rate and decimation. With decimation, the device is [tuned lower](#the-filter-with-decimation) than that, and its oscillator is nearer to the centre: at 2.5 MS/s with 16×, it is only 0.98 MHz above it, at 27.68 MHz. At a centre of 26.7 MHz, this device locked at every rate and decimation.
 
 ## Starting and stopping
 

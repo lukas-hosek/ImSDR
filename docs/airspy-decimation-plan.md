@@ -2,7 +2,7 @@
 
 Design: [airspy-decimation-architecture.md](airspy-decimation-architecture.md). There is no page on the canvas, as no control is added.
 
-**Progress:** 4 of 6 steps done, working on step 5.
+**Progress:** 5 of 6 steps done, working on step 6.
 
 ## Steps
 - [x] **1. The lowest frequency.** The Airspy's range begins at 26.7 MHz at every rate, instead of 24. This also fixes that the tuner doesn't lock at 2.5 MS/s below 25.5 MHz.
@@ -17,8 +17,10 @@ Design: [airspy-decimation-architecture.md](airspy-decimation-architecture.md). 
 - [x] **4. The Airspy tuned lower.** `AirspyKeptCenter()`, the frequency that the device gets, the automatic filter and the range of the slider.
   *Tests:* `AirspySourceTest`: the numbers at every rate and decimation, the oscillator's lowest frequency, and the calls at the start, after tuning and with PPM. The carrier of step 2 still appears at the same place. `AirspyPanelTest`: the filter with decimation, automatic and by hand. The tests of the other SDRs, the player and the recorder pass unchanged.
   *Done:* the kept centre, the filter and the slider's range are as designed at all 20 combinations of rate and decimation, and the oscillator never gets below 27.66 MHz. The carrier is still at its place in all 60 cases. Four deliberate mistakes made that test fail: the wrong direction in the front-end or in the session, no regard for a converter that mirrors, and PPM applied to the shift too. All tests pass, and the C++ ones also with ThreadSanitizer and AddressSanitizer.
-- [ ] **5. With the device.** Without the Bias-T, and one program at a time.
+- [x] **5. With the device.** Without the Bias-T, and one program at a time.
   *Tests:* `imsdr_airspy_tool` at 12, 10 and 6 MS/s with 2× to 16×, and at 2.5 MS/s with 16×: no lost samples. The same stations at the same frequencies as before, and the noise floor against the prototype's. The tuner locks at 26.7 MHz at every rate and decimation. The app with the `gui-test` skill: the Filter row with decimation, automatic and by hand, and a recording of the full span with 4× that the player shows at the right frequency. The results go into `airspy-investigation.md`.
+  *Done:* no lost samples in 18 runs of 2 to 5 s: at 12, 10 and 6 MS/s with 1× to 16×, at 2.5 MS/s with 1× and 16×, and at 10 MS/s with 4× while retuning ten times a second. The same strong stations as without decimation, and the carrier of 95.7 MHz at the same place at all 20 combinations, within 110 Hz. The tuner locked at 26.7 MHz at all 20, five times out of five. With 88.2 MHz just above what is kept, the noise floor was 10 dB lower at levels 10 and 11, where the prototype had 1.5 and 9 dB: the station was stronger this time. It overloaded the front stages from level 12 on, where the prototype still gained 9 dB. Elsewhere it was 0.2 to 3 dB lower, as with the prototype.
+  In the app at 10 MS/s with 4×, the stations stay at their frequencies, and the radio gets the RDS of 95.7 MHz. Filter shows 3.5 MHz with Auto, and goes down to 2.2 MHz by hand. A recording of the full span has 2.5 MS/s at 95.6 MHz in its file, and the player shows its stations at the right frequencies.
 - [ ] **6. Review** of the whole branch by the `reviewer` agent.
 
 ## Deviations from the plan
