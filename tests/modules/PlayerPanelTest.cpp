@@ -109,7 +109,7 @@ TEST(PlayerPanelSwitchesTheCorrections)
 	tester.source.Close();
 }
 
-TEST(PlayerPanelCorrectsWhatTheFileSays)
+TEST(PlayerPanelEditsTheValuesOfTheFile)
 {
 	const test::TemporaryFolder folder;
 	PlayerPanelTester tester;
@@ -117,10 +117,11 @@ TEST(PlayerPanelCorrectsWhatTheFileSays)
 	// The format, the rate and the centre
 	const std::vector<ImVec2> fields = tester.gui.FindControls({200, 0}, {200, 200});
 	CHECK_EQUAL(fields.size(), 3u);
-	// Without a file there is nothing to correct
+	// Without a file there is nothing to edit
+	CHECK(tester.gui.ReadText().contains("No file"));
 	tester.gui.Click(fields[1]);
 	tester.gui.Type("1");
-	CHECK(tester.source.Settings().overrides.IsEmpty());
+	CHECK(!tester.source.Settings().editedValues);
 
 	tester.source.OpenFile(WriteBand(folder));
 	const std::string text = tester.gui.ReadText();
@@ -129,9 +130,14 @@ TEST(PlayerPanelCorrectsWhatTheFileSays)
 	CHECK(text.contains("Read from .sigmf-meta"));
 	tester.gui.Click(fields[0]);
 	const std::vector<ImVec2> rows = tester.gui.FindControls({200, fields[0].y + 14}, {200, fields[0].y + 140});
-	CHECK_EQUAL(rows.size(), 5u);
+	CHECK_EQUAL(rows.size(), 4u);
+	// The one that it has already is no edit
 	tester.gui.Click(rows[2]);
-	CHECK(tester.source.Settings().overrides.format == dsp::SampleFormat::Cu8);
+	CHECK(!tester.source.Settings().editedValues);
+	tester.gui.Click(fields[0]);
+	tester.gui.Click(rows[1]);
+	CHECK((tester.source.Settings().editedValues == modules::FileValues{dsp::SampleFormat::Cu8, 2.4e6, 98.7e6}));
+	CHECK(tester.gui.ReadText().contains("Changed here"));
 	tester.gui.Click(fields[1]);
 	tester.gui.Type("1.2");
 	tester.gui.Key(ImGuiKey_Enter);
@@ -140,18 +146,38 @@ TEST(PlayerPanelCorrectsWhatTheFileSays)
 	tester.gui.Type("145.5");
 	tester.gui.Key(ImGuiKey_Enter);
 	CHECK_EQUAL(tester.source.CenterFrequency(), 145.5e6);
-	CHECK(tester.gui.ReadText().contains("Changed here"));
-
-	// The file's own format again
-	tester.gui.Click(fields[0]);
-	tester.gui.Click(rows[0]);
-	CHECK(!tester.source.Settings().overrides.format);
-	CHECK_EQUAL(tester.source.SampleRate(), 1.2e6);
+	CHECK(tester.source.Metadata()->format == dsp::SampleFormat::Cu8);
 
 	const std::vector<ImVec2> buttons = tester.gui.FindControls({310, 0}, {310, 200});
 	CHECK(tester.host.askedForFile == nullptr);
 	tester.gui.Click(buttons.back());
 	CHECK(tester.host.askedForFile == &tester.source);
+	tester.source.Close();
+}
+
+TEST(PlayerPanelWarnsOfGuesses)
+{
+	const test::TemporaryFolder folder;
+	const std::string samples(4000, '\0');
+	PlayerPanelTester tester;
+	tester.isSettings = true;
+	const std::vector<ImVec2> fields = tester.gui.FindControls({200, 0}, {200, 200});
+	CHECK_EQUAL(tester.panel.Warning(), "");
+
+	tester.source.OpenFile(folder.Write("2026-04-18_08-42-10_6000000SPS_1701300000Hz.cs8", samples));
+	CHECK_EQUAL(tester.panel.Warning(), "");
+	CHECK(tester.gui.ReadText().contains("Read from the file's name"));
+	tester.source.OpenFile(folder.Write("pass.cs8", samples));
+	CHECK_EQUAL(tester.panel.Warning(), "Values are guesses");
+	CHECK(tester.gui.ReadText().contains("Values are guesses"));
+
+	// It goes with the first edit, and comes back with the file
+	tester.gui.Click(fields[1]);
+	tester.gui.Type("6");
+	CHECK_EQUAL(tester.panel.Warning(), "");
+	CHECK(tester.gui.ReadText().contains("Changed here"));
+	tester.source.OpenFile(folder.Path() / "pass.cs8");
+	CHECK_EQUAL(tester.panel.Warning(), "Values are guesses");
 	tester.source.Close();
 }
 

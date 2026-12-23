@@ -56,16 +56,17 @@ void PlayerSource::SetSettings(const PlayerSettings& settings)
 {
 	PlayerSettings next = settings;
 	next.decimation = LimitDecimation(next.decimation, kMaxDecimation);
-	if (next.overrides.sampleRate)
-		next.overrides.sampleRate = std::clamp(*next.overrides.sampleRate, kMinSampleRate, kMaxSampleRate);
+	if (next.editedValues)
+		next.editedValues->sampleRate = std::clamp(next.editedValues->sampleRate, kMinSampleRate, kMaxSampleRate);
 	if (!_lockHolder.empty())
 	{
 		next.file = _settings.file;
-		next.overrides = _settings.overrides;
+		next.editedValues = _settings.editedValues;
 		next.decimation = _settings.decimation;
 	}
-	const bool isNewFile = next.file != _settings.file;
-	const bool isNewReading = next.overrides != _settings.overrides || next.decimation != _settings.decimation;
+	// Without the edited values, the file has to be read for its own
+	const bool isNewFile = next.file != _settings.file || (_settings.editedValues && !next.editedValues);
+	const bool isNewReading = next.editedValues != _settings.editedValues || next.decimation != _settings.decimation;
 	_settings = next;
 	_control.loop = _settings.loop;
 	SendControl();
@@ -82,7 +83,7 @@ void PlayerSource::SetSettings(const PlayerSettings& settings)
 	}
 	// While stopping, Update applies them once the run has ended
 	else if (isNewReading && _status.state == SourceState::Stopped)
-		ApplyOverrides();
+		ApplyEdits();
 }
 
 void PlayerSource::OpenFile(const std::filesystem::path& file)
@@ -91,7 +92,7 @@ void PlayerSource::OpenFile(const std::filesystem::path& file)
 		return;
 	// Also if it is the same file again: it may have changed on the disk, or couldn't be read before
 	_settings.file = file;
-	_settings.overrides = {};
+	_settings.editedValues.reset();
 	_settings.corrections = {};
 	ChangeFile();
 }
@@ -121,17 +122,17 @@ void PlayerSource::ReadFile()
 		return;
 	}
 	_reader = std::move(*reader);
-	_fileMetadata = _reader->Metadata();
 	_status.state = SourceState::Stopped;
-	_status.device = std::string_view(DescribeFile(_fileMetadata));
-	ApplyOverrides();
+	_status.device = std::string_view(DescribeFile(_reader->Metadata()));
+	_status.error = std::string_view(_reader->MetadataProblem());
+	ApplyEdits();
 	ApplyCorrections();
 }
 
 bool PlayerSource::CanBalance() const
 {
-	return !_reader || (!IqCorrections::IsBalanced(_fileMetadata.description) &&
-		!_fileMetadata.description.contains(kSliceDescription));
+	return !_reader || (!IqCorrections::IsBalanced(_reader->Metadata().description) &&
+		!_reader->Metadata().description.contains(kSliceDescription));
 }
 
 void PlayerSource::ApplyCorrections()
@@ -141,18 +142,27 @@ void PlayerSource::ApplyCorrections()
 	_pipeline.SetCorrections(_settings.corrections);
 }
 
-void PlayerSource::ApplyOverrides()
+FileValues PlayerSource::Values() const
 {
-	const FileOverrides& overrides = _settings.overrides;
-	io::SigMfMetadata metadata = _fileMetadata;
-	metadata.format = overrides.format.value_or(metadata.format);
-	metadata.sampleRate = overrides.sampleRate.value_or(metadata.sampleRate);
-	if (overrides.centerFrequency)
+	if (_settings.editedValues)
+		return *_settings.editedValues;
+	if (!_reader)
+		return {};
+	return {_reader->Metadata().format, _reader->Metadata().sampleRate, CenterFrequency()};
+}
+
+void PlayerSource::ApplyEdits()
+{
+	if (const std::optional<FileValues>& values = _settings.editedValues)
 	{
+		io::SigMfMetadata metadata = _reader->Metadata();
+		metadata.origin = io::MetadataOrigin::Edited;
+		metadata.format = values->format;
+		metadata.sampleRate = values->sampleRate;
 		for (io::SigMfCapture& capture : metadata.captures)
-			capture.frequency = *overrides.centerFrequency;
+			capture.frequency = values->centerFrequency;
+		_reader->Reinterpret(std::move(metadata));
 	}
-	_reader->Reinterpret(std::move(metadata));
 	_stoppedPosition = std::min(_stoppedPosition, _reader->SampleCount());
 	// All decimations divide it, so that every block gives a whole number of samples
 	const int samples = static_cast<int>(_reader->Metadata().sampleRate * kBlockSeconds);
@@ -165,7 +175,7 @@ void PlayerSource::Start()
 	if (_status.state != SourceState::Stopped || _isClosing)
 		return;
 	_status.error = {};
-	// Possible where the overrides give a tiny file a larger kind of sample
+	// Possible where the edited values give a tiny file a larger kind of sample
 	if (_reader->SampleCount() == 0)
 	{
 		_status.error = "The recording is empty";
@@ -237,7 +247,7 @@ void PlayerSource::Update()
 		if (_progress.Get().hasFailed)
 			_status.error = "The file can't be read";
 		// Those that came while the thread was reading
-		ApplyOverrides();
+		ApplyEdits();
 		if (_isRestarting && !_progress.Get().hasFailed && _stoppedPosition < _reader->SampleCount())
 			BeginRun();
 		else

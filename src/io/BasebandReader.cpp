@@ -118,10 +118,6 @@ void BasebandReader::Reinterpret(SigMfMetadata metadata)
 	// A recording that was cut off can end in the middle of a sample
 	const uint64_t usedSize = _dataSize - std::min(_dataSize, _metadata.trailingBytes);
 	_sampleCount = usedSize / static_cast<uint64_t>(dsp::BytesPerSample(_metadata.format));
-	// The first one stays, as it gives the frequency of the whole file
-	const uint64_t sampleCount = std::max<uint64_t>(_sampleCount, 1);
-	std::erase_if(_metadata.captures,
-		[sampleCount](const SigMfCapture& capture) { return capture.firstSample >= sampleCount; });
 }
 
 bool BasebandReader::Read(uint64_t firstSample, std::span<std::byte> destination)
