@@ -130,6 +130,10 @@ At the next start, everything is as it was left: the sources with their settings
 
 Borrowed from Tracker UI v2: its colours on imgui-bevel's bevels, Space Grotesk with Geist Mono for figures, choices as flat pills of which only the active one is raised, and a colour of its own for each radio and the slice. The canvas page "Crimson look · planned" has three variants, which can be mixed: A, slate pills and a small colour mark, closest to the tracker; B, each window in its own colour; C, crimson pills and tinted headers. Still open: which variant or mix, which fonts, whether it replaces imgui-bevel's Crimson or becomes a theme beside it, whether the pills change in every theme, as wifiscan uses them too, and the colour keys in the light themes.
 
+### SatDump recordings
+
+The baseband player opens raw recordings without a `.sigmf-meta` file. SatDump writes the sample rate, the frequency and the time into the name of a file, and the format of its samples is its extension. What neither the metadata nor the name tells is a guess, which the window of the player says, and which the user corrects in its popover. The design is on the canvas page "SatDump recordings · planned" and in [satdump-baseband-reader-architecture.md](satdump-baseband-reader-architecture.md).
+
 ### Tone squelch in the radio's window
 
 In NFM, the Squelch row gets a list for the tone right of its slider, "CTCSS Off" or a tone such as "CTCSS 107.2", and the row leaves the popover. The list is as wide as its widest item, so imgui-bevel's `ComboBox` has to learn to tell that width. Decided; the plates aren't drawn yet. [More](https://github.com/lukas-hosek/ImSDR/blob/6ac78b4/docs/continuation-work.md#tone-squelch-in-the-radios-window).
