@@ -59,7 +59,7 @@ sudo apt install gdb vulkan-validationlayers mesa-vulkan-drivers python3-venv de
 ```sh
 git clone --recurse-submodules https://github.com/lukas-hosek/ImSDR.git
 cd ImSDR
-cmake -S . -B build
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --target imsdr -j$(nproc)
 ```
 
