@@ -198,6 +198,8 @@ Measured on the development PC (Ryzen 9 9950X3D), with a timer in place of a rea
 | IQ balancer at 20 MS/s without decimation | 3.3% of a core, of which 1.9% for the estimate |
 | Fitting one radio's audio to the clock of the sound card | Less than 0.1% of a core |
 
+A thread that sleeps most of the time can take more CPU time than its work needs, as a core begins with a slow clock after each sleep. On the Core i7-5820K, the Airspy's USB thread takes 4.8 % of a core at 10 MS/s, but 2.9 % if something else keeps the core awake. So compare cycles, too, when optimizing.
+
 ## IQ blocks
 
 - Blocks are reference-counted, shared by all consumers, and never changed after they are published. They come from a pool allocated in advance.

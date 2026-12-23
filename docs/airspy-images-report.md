@@ -53,7 +53,7 @@ Apart from that, the conversion is right. Where nothing is limited, its mirror i
 
 ### The fix
 
-Give the result half the amplitude, in [RealToIqConverter.cpp:38](../src/dsp/RealToIqConverter.cpp#L38):
+Give the result half the amplitude. In `RealToIqConverter.cpp`, as it was then:
 
 ```diff
 -	static constexpr std::array<float, base::Float8::kSize> kSigns = {1, 1, -1, -1, 1, 1, -1, -1};
