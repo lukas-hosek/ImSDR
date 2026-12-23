@@ -2,7 +2,7 @@
 
 The goal: less CPU time in the realtime thread `airspy usb`, with the same samples coming out of it.
 
-**Now:** finished, apart from the last checks. The thread needs a third to a quarter of the CPU time that it did, and nothing gets lost. See the [summary](#summary).
+**Now:** finished. The thread needs a third to a quarter of the CPU time that it did, and nothing gets lost. See the [summary](#summary).
 
 ## Test bed
 
@@ -126,7 +126,8 @@ Where the time goes now: 75 % conversion to IQ, 13 % unpacking and level, 12 % k
 - **The filter:** compared with the exact result in numpy, before rounding. The error is less than 0.75 steps of 65,536 at most, and less than 0.3 rms, where rounding alone makes 0.5 and 0.29. Q is exact.
 - **Unpacking:** bit for bit the same as libairspy's, and the level is the same.
 - **Real reception:** ten runs, old and new in turns. The noise floor in each 1 MHz of the span and the stations are the same within the changes from run to run, about 0.1 dB for the noise.
-- **Tests:** the whole suite passes, 12 C++ programs and 586 Python tests. One was skipped, as it writes 4.4 GB. The changed parts also pass with the address sanitizer.
+- **Tests:** the whole suite passes, 12 C++ programs and 586 Python tests. One was skipped, as it writes 4.4 GB. The changed parts also pass with the address and the thread sanitizer.
+- **Every rate:** 8 s each at 12, 10, 6 and 2.5 MS/s, and 10 MS/s with decimation and five retunes a second, without a lost sample.
 - One of the new tests failed now and then under load, because it looked at the level too early. It waits for it now, and passed 96 of 96 runs under load.
 
 ## Log
@@ -140,6 +141,7 @@ Where the time goes now: 75 % conversion to IQ, 13 % unpacking and level, 12 % k
 - Closed the gap between `src/` and the prototype: the filter is a class of its own, with one compiler option. It is now 3 % faster than the prototype was.
 - Live: 14.2 to 15.3 % of a core became 4.7 to 4.8 %. Found that the CPU's sleep hides a part of the gain.
 - Brought `docs/` up to date.
+- Last checks: the thread sanitizer, and the real Airspy at every rate. Nothing found.
 
 ## Summary
 
