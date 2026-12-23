@@ -174,4 +174,4 @@ public:
 - The guesses are 1 MS/s and 0 MHz. Both look like guesses, and 1 MS/s is light on the CPU.
 - Corrections are forgotten when the file is opened again, as today. Renaming the file to `…_6000000SPS_1701300000Hz.cs16` keeps them.
 
-**A span around 0 MHz** was tried in the app with a SigMF file without a frequency. It plays normally, and the axis goes below zero. What a radio's dial shows when the radio is tuned below 0 Hz is still to be checked during the implementation.
+**A span around 0 MHz** was tried in the app with a SigMF file without a frequency. It plays normally, and the axis goes below zero. A radio tuned below 0 Hz works too: its dial shows a minus sign, and the wheel, typing and bookmarks take negative frequencies.

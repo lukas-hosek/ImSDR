@@ -6,7 +6,7 @@ A software-defined radio receiver for Linux, written in C++23 with [Dear ImGui](
 
 ## Features
 
-- **Sources:** the HackRF, the Airspy R2 and RTL-SDR sticks with all their settings, also through an up- or down-converter. Or baseband recordings in the [SigMF](https://sigmf.org) format, with a bar to scrub through them
+- **Sources:** the HackRF, the Airspy R2 and RTL-SDR sticks with all their settings, also through an up- or down-converter. Or baseband recordings, in the [SigMF](https://sigmf.org) format or raw as [SatDump](https://github.com/SatDump/SatDump) writes them, with a bar to scrub through them
 - **Spectrum and waterfall**, calculated and drawn by the GPU
 - **Radios:** WFM in stereo with the station name and radio text from RDS, NFM, AM, USB, LSB and CW. They have a squelch, tone squelch (CTCSS), automatic gain, a noise blanker, an automatic notch, noise reduction and a peak filter for CW. Several can receive at once, anywhere in the span
 - **Recording:** the audio of each radio as WAV, if you like only while its squelch is open. And the baseband as SigMF: the whole span, or a slice cut out of it

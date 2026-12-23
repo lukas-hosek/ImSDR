@@ -10,7 +10,7 @@
 // "end <state> <bytes> <lost samples> <error>".
 //
 // What the player plays, with the baseband recorder:
-// imsdr_record_tool copy file=<.sigmf-meta> folder=<path> format=native|ci16|cf32 decimation=<n>
+// imsdr_record_tool copy file=<recording> folder=<path> format=native|ci16|cf32 decimation=<n>
 //     slice=<Hz, its width, or 0 for the whole span> center=<Hz, of the slice>
 #include "base/Paths.hpp"
 #include "modules/RecordingWriter.hpp"

@@ -179,6 +179,22 @@ def test_copy_is_identical(tmp_path, data_type):
 	assert capture["core:datetime"] == "2025-10-26T00:30:00.250000Z"
 
 
+@pytest.mark.parametrize("data_type, extension", [
+	("ci8", "cs8"), ("cu8", "cu8"), ("ci16_le", "cs16"), ("cf32_le", "f32")])
+def test_copy_of_a_raw_file_is_identical(tmp_path, data_type, extension):
+	"""The name of the file, as SatDump writes it, becomes metadata that every program reads"""
+	samples = write_source(tmp_path, data_type).with_suffix(".sigmf-data")
+	source = samples.rename(tmp_path / f"2026-04-18_08-42-10-250_1000000SPS_433920000Hz.{extension}")
+	metadata, data = copy_through_player(source, tmp_path / "out")
+	assert data == source.read_bytes()
+	assert metadata["global"]["core:datatype"] == data_type
+	assert metadata["global"]["core:sample_rate"] == 1_000_000
+	assert source.name in metadata["global"]["core:description"]
+	capture, = metadata["captures"]
+	assert capture["core:sample_start"] == 0 and capture["core:frequency"] == 433.92e6
+	assert capture["core:datetime"] == "2026-04-18T08:42:10.250000Z"
+
+
 @pytest.mark.parametrize("data_type", ["ci8", "cu8"])
 def test_copy_in_another_format(tmp_path, data_type):
 	source = write_source(tmp_path, data_type)
