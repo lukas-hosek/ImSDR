@@ -5,7 +5,7 @@
 #include "base/Thread.hpp"
 #include "dsp/SampleConversion.hpp"
 #include "dsp/SignalLevel.hpp"
-#include "io/SigMfReader.hpp"
+#include "io/BasebandReader.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -47,7 +47,7 @@ std::span<const float> FileEnvelope::Levels() const
 void FileEnvelope::Run(std::stop_token stop, const std::filesystem::path& file, dsp::SampleFormat format)
 {
 	base::SetUpCurrentThread("envelope", base::ThreadPriority::Normal);
-	std::expected<io::SigMfReader, std::string> reader = io::SigMfReader::Open(file);
+	std::expected<io::BasebandReader, std::string> reader = io::BasebandReader::Open(file);
 	if (!reader)
 		return;
 	io::SigMfMetadata metadata = reader->Metadata();

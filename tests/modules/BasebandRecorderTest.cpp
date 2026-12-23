@@ -2,7 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "dsp/BlockPool.hpp"
 #include "dsp/SampleConversion.hpp"
-#include "io/SigMfReader.hpp"
+#include "io/BasebandReader.hpp"
 #include "modules/recorder/BasebandRecorder.hpp"
 #include "support/AllocationCounter.hpp"
 #include "support/FakeRecordingDisk.hpp"
@@ -581,7 +581,7 @@ TEST(BasebandRecorderWritesASigMfFile)
 	const std::vector<std::filesystem::path> files = tester.Files();
 	CHECK_EQUAL(files.size(), 1u);
 	CHECK_EQUAL(files.at(0).filename(), "ci8_100 MHz_1M.sigmf-meta");
-	auto reader = io::SigMfReader::Open(files.at(0));
+	auto reader = io::BasebandReader::Open(files.at(0));
 	CHECK(reader.has_value());
 	const io::SigMfMetadata& metadata = reader->Metadata();
 	CHECK(metadata.format == dsp::SampleFormat::Ci8);
@@ -642,7 +642,7 @@ TEST(BasebandRecorderKeepsTheFirstBlocks)
 	tester.source.EndRecordRun();
 	CHECK(UpdateRecorderUntilState(recorder, RecordingState::Off));
 	CHECK_EQUAL(recorder.Health().gaps, 0u);
-	const auto reader = io::SigMfReader::Open(tester.Files().at(0));
+	const auto reader = io::BasebandReader::Open(tester.Files().at(0));
 	CHECK_EQUAL(reader->SampleCount(), 6u * kBlockSamples);
 	CHECK_EQUAL(reader->Metadata().captures.size(), 1u);
 	CHECK(reader->Metadata().captures[0].globalIndex.value_or(0) == 0u);
@@ -665,7 +665,7 @@ TEST(BasebandRecorderFinishesWhenTheSourceChanges)
 	const std::vector<std::filesystem::path> files = tester.Files();
 	CHECK_EQUAL(files.size(), 1u);
 	// The blocks that were still queued came too
-	CHECK_EQUAL(io::SigMfReader::Open(files.at(0))->SampleCount(), 10'000u);
+	CHECK_EQUAL(io::BasebandReader::Open(files.at(0))->SampleCount(), 10'000u);
 
 	// Nothing has begun yet, so there is nothing to finish
 	test::FakeSource other{"2", tester.instances};
@@ -774,7 +774,7 @@ static void CheckRecordedSlice(bool isChosenWhileArmed)
 		}));
 	tester.source.dspProducer.EndRun();
 	CHECK(UpdateRecorderUntilState(recorder, RecordingState::Off));
-	const auto reader = io::SigMfReader::Open(tester.Files().at(0));
+	const auto reader = io::BasebandReader::Open(tester.Files().at(0));
 	CHECK_EQUAL(reader->Metadata().sampleRate, 500e3);
 	CHECK_EQUAL(reader->Metadata().captures.at(0).frequency, 100.2e6);
 	CHECK_EQUAL(reader->Metadata().description, "Fake radio, DSP stream; cut out of a span of 1 MHz");
@@ -942,7 +942,7 @@ TEST(BasebandRecorderTakesNothingOnceItIsClosed)
 		CHECK(tester.source.IsRecordStreamIdle());
 		CHECK_EQUAL(tester.Files().size(), isRecording ? 1u : 0u);
 		if (isRecording)
-			CHECK_EQUAL(io::SigMfReader::Open(tester.Files().at(0))->SampleCount(), 5000u);
+			CHECK_EQUAL(io::BasebandReader::Open(tester.Files().at(0))->SampleCount(), 5000u);
 	}
 }
 

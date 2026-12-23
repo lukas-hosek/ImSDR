@@ -30,7 +30,7 @@ imsdr_add_test(audio
 	SOURCES audio/MixerInputTest.cpp audio/MixerTest.cpp audio/SdlAudioOutTest.cpp
 	LIBRARIES imsdr_audio imsdr_sdl_audio SDL3::SDL3-static)
 imsdr_add_test(io
-	SOURCES io/DiskSpaceTest.cpp io/RecordingFileTest.cpp io/SigMfReaderTest.cpp io/TextFileTest.cpp
+	SOURCES io/DiskSpaceTest.cpp io/RecordingFileTest.cpp io/BasebandReaderTest.cpp io/TextFileTest.cpp
 	LIBRARIES imsdr_io)
 imsdr_add_test(modules
 	SOURCES modules/AirspySourceTest.cpp modules/BasebandRecorderTest.cpp modules/FileEnvelopeTest.cpp

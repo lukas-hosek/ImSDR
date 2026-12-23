@@ -114,7 +114,7 @@ void PlayerSource::ReadFile()
 	_status = {.state = SourceState::Unavailable, .device = kNoFile};
 	if (_settings.file.empty())
 		return;
-	std::expected<io::SigMfReader, std::string> reader = io::SigMfReader::Open(_settings.file);
+	std::expected<io::BasebandReader, std::string> reader = io::BasebandReader::Open(_settings.file);
 	if (!reader)
 	{
 		_status.error = std::string_view(reader.error());

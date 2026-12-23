@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
-#include "io/SigMfReader.hpp"
+#include "io/BasebandReader.hpp"
 #include "io/WavWriter.hpp"
 #include "modules/RecordingWriter.hpp"
 #include "support/AllocationCounter.hpp"
@@ -81,7 +81,7 @@ TEST(RecordingWriterWritesSamplesAndSegments)
 	CHECK_EQUAL(status.lostSamples, 0u);
 	CHECK(status.error.IsEmpty());
 
-	auto reader = io::SigMfReader::Open(folder.Path() / "Recordings" / "Radio 1_AM_100 MHz_ci16.sigmf-meta");
+	auto reader = io::BasebandReader::Open(folder.Path() / "Recordings" / "Radio 1_AM_100 MHz_ci16.sigmf-meta");
 	CHECK(reader.has_value());
 	CHECK_EQUAL(reader->Metadata().description, "Test");
 	CHECK_EQUAL(reader->Metadata().captures.size(), 2u);
