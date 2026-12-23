@@ -1,0 +1,10 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Builds a prototype against the libraries of a build, and runs it: run.sh <build folder> <Conversion|Unpacking> [rounds]
+set -e
+here=$(dirname "$0")
+program=$(mktemp)
+g++ -std=c++23 -O3 -DNDEBUG -mavx2 -mfma -I"$here/../../../src" "$here/$2.cpp" "$1/src/dsp/libimsdr_dsp.a" \
+	"$1/src/base/libimsdr_base.a" -lfftw3f -o "$program"
+"$program" $3
+rm "$program"

@@ -2,7 +2,7 @@
 
 The goal: less CPU time in the realtime thread `airspy usb`, with the same samples coming out of it.
 
-**Now:** building a harness that measures the variants for hotspot 1.
+**Now:** hotspot 1. A first round of 6 strategies is measured. Tuning the best ones.
 
 ## Test bed
 
@@ -27,9 +27,25 @@ Live baseline: the thread needs **14.3 % of a core**, or 446 million cycles a se
 
 ## Optimizations
 
-None measured yet.
+Measured with [tests/prototypes/airspy](tests/prototypes/airspy): pinned to one core, 16 changing buffers of the real size, the variants take turns for 40 rounds, and the median counts. Runs differ by less than 1 %. "% of a core" is for the Airspy's 20 million samples a second.
+
+### Hotspot 1: real samples to IQ, first round
+
+| Variant | Cycles per sample | % of a core | Faster | Output |
+|---|---|---|---|---|
+| **A** Baseline | 16.80 | 9.37 | 1.00x | – |
+| **B** 2 vectors of results side by side | 11.58 | 6.46 | 1.45x | identical |
+| **B** 4 vectors | 9.22 | 5.14 | 1.82x | identical |
+| **B** 8 vectors | 9.08 | 5.07 | 1.85x | identical |
+| **B** 12 vectors | 8.96 | 5.01 | 1.87x | identical |
+| **C** B with 8 vectors, in chunks that fit into the L1 cache | 8.35 | 4.66 | 2.01x | identical |
+| **D** C, with each chunk cut into 8 lanes, so that all loads are aligned | 6.57 | 3.66 | 2.56x | identical |
+| **E** 16-bit integers instead of floats, two coefficients at once | 5.33 | 2.98 | 3.15x | ±1 of 65,536 in places |
+| **F** E with the lanes of D | 4.36 | 2.43 | 3.85x | ±1 of 65,536 in places |
+| **G** Filtering through spectra, with FFTW | 5.76 | 3.23 | 2.92x | ±1 of 65,536 in places |
 
 ## Log
 
 - Branch `airspy-optim` created. In the app, with three AM radios, the thread took 13.0 % of a core (`top`, 10 s).
 - Profiled the thread with the real device.
+- Hotspot 1: wrote the harness and 6 strategies. All give the right output: floats bit for bit, the others within the rounding of the last bit, where one step of the Airspy's own converter is 16.
