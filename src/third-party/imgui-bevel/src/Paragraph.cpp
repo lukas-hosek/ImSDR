@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstring>
 #include <imgui_internal.h>
+#include <string_view>
 
 namespace bevel
 {
@@ -14,6 +15,18 @@ namespace
 {
 
 float LineHeight() { return std::round(ImGui::GetFontSize() * GetStyle().fonts.lineHeight); }
+
+bool IsBlank(char character) { return character == ' ' || character == '\t'; }
+
+// ImGui cuts a word that is longer than the line anywhere. The name of a file is easier to read if the line ends after
+// an underscore. lineEnd is where ImGui ends it, before the end of the text.
+const char* BreakAfterUnderscore(const char* line, const char* lineEnd)
+{
+	if (IsBlank(*lineEnd) || std::any_of(line, lineEnd, IsBlank))
+		return lineEnd;
+	const size_t underscore = std::string_view(line, lineEnd).rfind('_');
+	return underscore == std::string_view::npos ? lineEnd : line + underscore + 1;
+}
 
 // Calls visit with the start and the end of each line
 template <typename Visitor> void VisitLines(const char* text, float width, Visitor visit)
@@ -26,6 +39,8 @@ template <typename Visitor> void VisitLines(const char* text, float width, Visit
 		const char* lineEnd = breakAt;
 		if (width > 0.0f)
 			lineEnd = ImGui::GetFont()->CalcWordWrapPosition(ImGui::GetFontSize(), line, breakAt, width);
+		if (lineEnd != breakAt)
+			lineEnd = BreakAfterUnderscore(line, lineEnd);
 		visit(line, lineEnd);
 		if (lineEnd == breakAt)
 		{
