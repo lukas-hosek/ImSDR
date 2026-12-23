@@ -3,7 +3,7 @@
 #pragma once
 
 #include "base/TripleBuffer.hpp"
-#include "io/SigMfReader.hpp"
+#include "io/BasebandReader.hpp"
 #include "modules/IIqSource.hpp"
 #include "modules/SourcePipeline.hpp"
 #include "modules/sources/player/FileEnvelope.hpp"
@@ -139,7 +139,7 @@ private:
 	Control _control; // the main thread's copy
 
 	// While a run is going, only the playing thread reads the samples. The rest of it changes only between runs.
-	std::optional<io::SigMfReader> _reader;
+	std::optional<io::BasebandReader> _reader;
 	io::SigMfMetadata _fileMetadata; // as the file says
 	int _blockSamples = 0;
 	base::TripleBuffer<Control> _controlToThread;

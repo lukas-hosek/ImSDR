@@ -49,7 +49,7 @@ A file is a guess as soon as one value is, but what is known is still used: from
 | `.wav`, `.ziq`, `.cs32` and anything else | refused | refused, with a dialog |
 | No samples, or a file that can't be read | refused | refused, with a dialog |
 
-A rate of zero or less, or a frequency that is no number or above 1 THz, counts as missing, in the metadata and in the name.
+A rate below 1 S/s, or a frequency that is no number or above 1 THz, counts as missing, in the metadata and in the name.
 
 Metadata that names something ImSDR can't play doesn't fall back to the name or a guess: the samples would be played as something that they are not.
 
@@ -67,7 +67,9 @@ A dialog says why, on the plate `OpenRefused`: the name of the file, the reason,
 | Headers between the samples | "It has headers between its samples, which ImSDR can't skip." |
 | A rate above 100 MS/s | "Its sample rate of 250 MS/s is too high. ImSDR plays up to 100 MS/s." |
 | Another kind of file | "ImSDR doesn't play .ziq files. It plays SigMF, and raw IQ as .cs8, .cu8, .cs16 or .cf32." |
+| Another kind of file, without an extension | "The name of the file has no extension. ImSDR plays SigMF, and raw IQ as .cs8, .cu8, .cs16 or .cf32." |
 | No file with the samples | "The file with its samples, band 7.sigmf-data, can't be opened." |
+| The file itself can't be opened | "The file can't be opened." |
 | No samples | "It has no samples." |
 
 - It comes for a file from the file dialog and for one on the command line, where the source is then the one of the session.
@@ -120,7 +122,8 @@ struct SigMfError
 	bool isUnsupported = false; // the metadata is fine, but ImSDR can't play such samples
 };
 
-std::expected<SigMfMetadata, SigMfError> ParseSigMfMetadata(std::string_view json);
+std::expected<SigMfMetadata, SigMfError> ParseSigMfMetadata(
+	std::string_view json, dsp::SampleFormat guessedFormat = SigMfMetadata().format);
 
 // What SatDump writes into the name of a recording
 struct SatDumpName
@@ -144,7 +147,7 @@ public:
 ```
 
 - **`ParseSigMfMetadata()`** leaves the guesses where the file says nothing, and sets the state to `Metadata` only if it found all three values.
-- **`Open()`** begins with metadata that is all guesses, and a metadata file that can be read replaces it. If the state is still `Guess`, it tries the name, which then gives all three values. If that fails too, only the format is taken from the extension, unless the metadata had one. No code has to remember which value is from where.
+- **`Open()`** begins with metadata that is all guesses, and a metadata file that can be read replaces it. If the state is still `Guess`, it tries the name, which then gives all three values. The guess for the format is that of the extension, so it stays if the name fails too. No code has to remember which value is from where.
 - **`FileValues`**, a format, a rate and a centre, replace `FileOverrides`, which has an optional for each. `PlayerSettings` holds them as `std::optional<FileValues> editedValues`. The panel changes one of the values that are played, and hands over all three.
 - **The player** puts them into the metadata of its reader and sets the state to `Edited`. So the panel only looks at that metadata, for the values, the warning and the text. `FileMetadata()` and `PlayedMetadata()` become one `Metadata()`, and the player's copy of what the file said, `_fileMetadata`, goes.
 - **The session** keeps the path and the edited values, so an edited file comes back edited. Opening it again with the file dialog forgets them, as today.

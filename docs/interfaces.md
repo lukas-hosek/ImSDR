@@ -584,6 +584,44 @@ std::string ExpandRecordingName(std::string_view pattern, const RecordingNameFie
 - `io::GetDiskSpace()` tells how much room a folder has, also one that doesn't exist yet.
 - The name's fields, which are filled in for every module by the same code: `{date}` and `{time}` are those of the first sample in UTC, as in "2026-12-13" and "08-30-15 UTC", without colons because Windows and FAT disks don't allow them; `{freq}` is the RF centre in MHz, with only the decimals that it needs, as in "1703 MHz" or "446.00625 MHz"; `{rate}` the sample rate with "k" or "M", as in "8M". A radio also has `{label}` and `{mode}`, as in "WFM", and the baseband recorder `{format}`, as in "ci8". Anything else stays as written, also a field that the module doesn't have. An empty pattern stands for the module's default. Characters that a file name can't have on Linux or Windows become "_", and dots and spaces at the end are dropped.
 
+The files that the player plays:
+
+```cpp
+namespace io
+{
+
+// What gave the format, the sample rate and the frequency of a recording. It is a guess as soon as one of them is.
+enum class MetadataOrigin { Metadata, FileName, Guess, Edited };
+
+struct SigMfMetadata
+{
+	MetadataOrigin origin = MetadataOrigin::Guess; // the defaults are the guesses
+	dsp::SampleFormat format = dsp::SampleFormat::Ci16;
+	double sampleRate = 1e6; // Hz
+	std::string description;
+	std::string hardware;
+	uint64_t trailingBytes; // after the last sample in the data file
+	std::vector<SigMfCapture> captures; // at least one
+};
+
+class BasebandReader final
+{
+public:
+	// Takes the path of the samples or of the metadata. The error is a short text for the user.
+	static std::expected<BasebandReader, std::string> Open(const std::filesystem::path& path);
+	const SigMfMetadata& Metadata() const;
+	const std::string& MetadataProblem() const; // why the metadata file couldn't be used, empty if it could
+	uint64_t SampleCount() const;
+	void Reinterpret(SigMfMetadata metadata); // reads the same bytes as if the metadata said this
+	bool Read(uint64_t firstSample, std::span<std::byte> destination);
+};
+
+}
+```
+
+- `Open()` begins with metadata that is all guesses, apart from the format of a raw file's extension. A metadata file that can be read replaces it, and `ParseSigMfMetadata()` keeps the guesses where that says nothing. If it is still a guess then, the name of a raw file gives all three values, through `ParseSatDumpName()`. The rules are in architecture.md, under "Files that are played".
+- `SigMfError::isUnsupported` tells metadata that names something that ImSDR can't play, which refuses the file, from a file that is damaged.
+
 ### Audio output
 
 ```cpp
@@ -1270,7 +1308,7 @@ When the source stops or is unplugged, the run ends. Open recordings are finishe
 | `base/` | `TripleBuffer`, `Snapshot`, `SpscQueue`, `FixedString`, `Ref`, `RefCounted`, `SetUpCurrentThread()` |
 | `dsp/` | `Block`, `BlockPool`, `StreamReader`, `BlockStream`, `Converter`, front-end |
 | `audio/` | `Mixer`, `MixerInput`, `IAudioOut`, `SdlAudioOut` |
-| `io/` | The file formats: SigMF reading and writing, WAV and RF64 writing, recording names; later FLAC |
+| `io/` | The file formats: reading SigMF and raw IQ, writing SigMF, WAV and RF64, recording names; later FLAC |
 | `modules/` | The interfaces, `ModuleRegistry`, `ProcessingThread`, `LevelRelay`, `SourcePipeline`, `RecordingWriter`, `RecordingSwitch` and `RecordingFollower` |
 | `modules/panels/` | `IModulePanel`, `IPanelHost`, `PanelRegistry`, `SampleRateSlider`, `DecimationKeys`, `AutomaticSlider`, `FilterSlider`, `CorrectionKeys`, `AdcMeter`, `SdrDeviceRows`, `RecordingRows`, the texts of a recording and of an SDR, `ToMeter()` |
 | `platform/` | The window, the file and folder dialog, the home, config and default recording folders (`Folders.hpp`), threads, the memory allocator |

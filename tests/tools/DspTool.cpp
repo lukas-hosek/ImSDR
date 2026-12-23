@@ -28,7 +28,7 @@
 #include "dsp/StereoDecoder.hpp"
 #include "dsp/ToneSquelch.hpp"
 #include "dsp/WfmDemodulator.hpp"
-#include "io/SigMfReader.hpp"
+#include "io/BasebandReader.hpp"
 #include "modules/demods/radio/RadioChain.hpp"
 #include "modules/demods/radio/RadioSettingsJson.hpp"
 #include "tools/Tool.hpp"
@@ -492,10 +492,10 @@ static void Measure(const Arguments& arguments)
 	});
 }
 
-// The raw samples of a SigMF recording. Reads its file and not stdin.
-static void ReadSigMf(const Arguments& arguments)
+// The raw samples of a recording. Reads its file and not stdin.
+static void ReadRecording(const Arguments& arguments)
 {
-	auto reader = io::SigMfReader::Open(arguments.Text("path"));
+	auto reader = io::BasebandReader::Open(arguments.Text("path"));
 	if (!reader)
 		throw std::runtime_error(reader.error());
 	const uint64_t blockSamples = static_cast<uint64_t>(arguments.Integer("block"));
@@ -534,7 +534,7 @@ static const Routines kRoutines = {
 	{"measure_level", Measure<Complex>},
 	{"measure_real_level", Measure<int16_t>},
 	{"peak_filter", FilterPeak},
-	{"read_sigmf", ReadSigMf},
+	{"read_recording", ReadRecording},
 	{"real_to_iq", ConvertRealToIq},
 	{"receive", Receive},
 	{"receive_rds", ReceiveRds},

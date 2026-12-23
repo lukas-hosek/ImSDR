@@ -24,21 +24,46 @@ struct SigMfCapture
 	std::optional<uint64_t> globalIndex; // of the first sample in the original signal, so a jump in it shows a gap
 };
 
-// The part of a SigMF recording's metadata that ImSDR uses
+// What gave the format, the sample rate and the frequency of a recording. It is a guess as soon as one of them is.
+enum class MetadataOrigin
+{
+	Metadata, // its .sigmf-meta file
+	FileName,
+	Guess,
+	Edited, // by the user
+};
+
+// The part of a SigMF recording's metadata that ImSDR uses. The defaults are the guesses where nothing says more.
 struct SigMfMetadata
 {
-	dsp::SampleFormat format = dsp::SampleFormat::Cf32;
-	double sampleRate = 0; // Hz
+	MetadataOrigin origin = MetadataOrigin::Guess;
+	dsp::SampleFormat format = dsp::SampleFormat::Ci16;
+	double sampleRate = 1e6; // Hz
 	std::string description;
 	std::string hardware;
 	uint64_t trailingBytes = 0; // after the last sample in the data file
-	std::vector<SigMfCapture> captures; // in the order of their samples
+	std::vector<SigMfCapture> captures = std::vector<SigMfCapture>(1); // in the order of their samples
 };
 
-// The error is a short text for the user
-std::expected<SigMfMetadata, std::string> ParseSigMfMetadata(std::string_view json);
+struct SigMfError
+{
+	std::string text; // short, for the user
+	bool isUnsupported = false; // nothing is wrong with the metadata, but ImSDR can't play such samples
+};
 
-// Only with standard fields. ParseSigMfMetadata() reads it back the same, except for trailingBytes.
+// What it doesn't say is a guess, for the format the given one
+std::expected<SigMfMetadata, SigMfError> ParseSigMfMetadata(
+	std::string_view json, dsp::SampleFormat guessedFormat = SigMfMetadata().format);
+
+// Those above aren't played
+constexpr double kHighestSampleRate = 100e6;
+std::string DescribeHighSampleRate(double sampleRate); // for the user
+
+// Whether a file can mean such a value. False if it isn't a number.
+bool IsPossibleSampleRate(double sampleRate);
+bool IsPossibleFrequency(double frequency);
+
+// Only with standard fields. ParseSigMfMetadata() reads it back the same, except for origin and trailingBytes.
 std::string FormatSigMfMetadata(const SigMfMetadata& metadata);
 
 } // namespace io

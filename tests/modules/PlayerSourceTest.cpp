@@ -512,7 +512,8 @@ TEST(AnotherFileStopsTheFirst)
 
 	player.SetSettings({.file = first.Path() / "missing.sigmf-meta"});
 	CHECK(player.GetStatus().state == SourceState::Unavailable);
-	CHECK_EQUAL(player.GetStatus().error.View(), "The metadata file can't be opened");
+	CHECK_EQUAL(player.GetStatus().error.View(),
+		"The file with its samples, missing.sigmf-data, can't be opened.");
 	CHECK(player.Transport() == nullptr);
 	player.Start();
 	CHECK(player.GetStatus().state == SourceState::Unavailable);

@@ -2,11 +2,12 @@
 
 Design: the canvas page "SatDump recordings · planned" and [satdump-baseband-reader-architecture.md](satdump-baseband-reader-architecture.md).
 
-**Progress:** 0 of 6 steps done.
+**Progress:** 1 of 6 steps done, working on step 2.
 
 ## Steps
-- [ ] **1. The reader.** `SigMfReader` becomes `BasebandReader`, which also opens raw files and finds the state of a file: metadata, file name or guess. With it come `ParseSatDumpName()`, the parser of dates in a file of its own, and `SigMfError`, which tells damaged metadata from metadata that ImSDR can't play. The player already opens SatDump's files after this step, still with the old texts.
+- [x] **1. The reader.** `SigMfReader` becomes `BasebandReader`, which also opens raw files and finds the state of a file: metadata, file name or guess. With it come `ParseSatDumpName()`, the parser of dates in a file of its own, and `SigMfError`, which tells damaged metadata from metadata that ImSDR can't play. The player already opens SatDump's files after this step, still with the old texts.
   *Tests:* `test_io`: names of SatDump with and without milliseconds, with text around them, cut off, with numbers that are zero, too large or overflow, and with impossible dates. Every row of the architecture file's table of files, metadata beside a raw file, complete and not, and the text of every reason for refusing one. pytest with `imsdr_dsp_tool`: a file with SatDump's name gives the same samples as the same data in SigMF, in all four formats and with both spellings of the extension.
+  *Done:* all of these tests pass, and so do all others. Two reasons for refusing a file were added to the architecture file: a name without an extension, and a file that can't be opened itself. A rate below 1 S/s counts as missing, not only one of zero.
 - [ ] **2. The player.** One set of edited values in place of the three corrections, and only one `Metadata()`, with the state Edited after an edit. The warning "Values are guesses" in the header, the texts of the states in the popover, the list of just four formats, and what is wrong with a metadata file in the status bar.
   *Tests:* `PlayerSourceTest`: rate, centre and time of the blocks of a raw file, an edit while it plays and while it is stopped, opening the file again, and the lock. `PlayerPanelTest`: the warning in the state Guess only, how it goes with the first edit, the texts of the four states, and the list. `SessionTest`: an edited file comes back edited.
 - [ ] **3. Refused files.** `ISourceProvider::CheckFile()`, `Receiver::OpenFile()` that checks before it touches the source and returns the reason, and the dialog, for the file dialog and the command line. The file dialog lists all files that can be opened, as "Baseband recordings".

@@ -304,6 +304,21 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 - Every recording is upright. With a mirroring converter, the recorder swaps I and Q of raw samples as it writes them.
 - Removing a module, stopping or quitting always flushes, writes the header or trailer, and closes the file.
 
+## Files that are played
+
+The player opens SigMF recordings and raw files, which have only samples of IQ. It has to know the format, the sample rate and the centre frequency. The first of these that has all three gives the file its state:
+
+| State | Has the values if |
+|---|---|
+| **Metadata** | The `.sigmf-meta` file with the name of the recording says all three. It is looked for beside a raw file too: `pass.sigmf-meta` for `pass.cs8` |
+| **File name** | It is a raw file whose name has `<rate>SPS_<frequency>Hz` somewhere, as SatDump writes it: `2026-04-18_08-42-10_6000000SPS_1701300000Hz.cs8`. The extension is the format of the samples, and the time, in UTC, is taken if it stands right before the rate. SatDump can add milliseconds to it |
+| **Guess** | Always. What the metadata says is kept, and the format of a raw file is that of its extension. The rest is ci16, 1 MS/s and 0 MHz |
+
+- Raw files are `.cs8`, `.cu8`, `.cs16` and `.cf32`, or `.s8`, `.u8`, `.s16` and `.f32`, as SatDump named them before version 1.2.
+- SigMF requires neither a sample rate nor a frequency, so a good metadata file can lack either. A rate below 1 S/s, or a frequency above 1 THz, counts as missing.
+- A metadata file that is damaged, or is missing beside a `.sigmf-data` file, is no reason to refuse a recording.
+- Metadata that names something that ImSDR can't play is one, as the samples would be played as what they are not: real samples, another type than ci8, cu8, ci16_le and cf32_le, several channels, headers between the samples, or a rate above 100 MS/s.
+
 ## Failures
 
 | Event | Behaviour |

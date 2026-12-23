@@ -2,7 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "io/RecordingFile.hpp"
 #include "io/RecordingName.hpp"
-#include "io/SigMfReader.hpp"
+#include "io/BasebandReader.hpp"
 #include "io/WavWriter.hpp"
 #include "support/Ci16Samples.hpp"
 #include "support/TemporaryFolder.hpp"
@@ -188,7 +188,7 @@ TEST(SigMfRecordingReadsBackTheSame)
 	CHECK((*file)->Finish().has_value());
 	CHECK(!std::filesystem::exists(folder.Path() / "Test.sigmf-meta.part"));
 
-	auto reader = io::SigMfReader::Open(folder.Path() / "Test.sigmf-meta");
+	auto reader = io::BasebandReader::Open(folder.Path() / "Test.sigmf-meta");
 	CHECK(reader.has_value());
 	const io::SigMfMetadata& metadata = reader->Metadata();
 	CHECK(metadata.format == dsp::SampleFormat::Ci16);

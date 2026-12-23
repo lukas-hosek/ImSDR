@@ -2,6 +2,8 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "io/SigMfMetadata.hpp"
 
+#include "io/DateTime.hpp"
+
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -12,11 +14,6 @@
 
 namespace io
 {
-
-// What a damaged file may say must neither exhaust the memory nor the precision of a double
-constexpr double kLowestSampleRate = 1;
-constexpr double kHighestSampleRate = 100e6;
-constexpr double kHighestFrequency = 1e12;
 
 // As in the file. What is missing there keeps these defaults, and what ImSDR doesn't use isn't listed.
 struct SigMfGlobalJson
@@ -97,25 +94,15 @@ static std::optional<dsp::SampleFormat> ParseDataType(std::string_view dataType)
 	return found->format;
 }
 
-// ISO 8601 as SigMF prescribes it: "2026-01-31T12:34:56.123456Z", with any number of decimals.
-// std::chrono::parse() doesn't exist in GCC 13.
-static std::optional<std::chrono::system_clock::time_point> ParseDateTime(std::string_view text)
+// ISO 8601 as SigMF prescribes it: "2026-01-31T12:34:56.123456Z", with any number of decimals
+static std::optional<std::chrono::system_clock::time_point> ParseSigMfTime(std::string_view text)
 {
 	constexpr std::string_view kPattern = "0000-00-00T00:00:00";
 	if (text.size() < kPattern.size() + 1 || text.back() != 'Z')
 		return std::nullopt;
-	for (size_t i = 0; i < kPattern.size(); ++i)
-	{
-		const bool isDigit = text[i] >= '0' && text[i] <= '9';
-		if (kPattern[i] == '0' ? !isDigit : text[i] != kPattern[i])
-			return std::nullopt;
-	}
-	const auto number = [text](size_t position, size_t length)
-	{
-		int value = 0;
-		std::from_chars(text.data() + position, text.data() + position + length, value);
-		return value;
-	};
+	const std::optional<std::chrono::sys_seconds> time = ParseDateTime(text.substr(0, kPattern.size()), kPattern);
+	if (!time)
+		return std::nullopt;
 
 	double fraction = 0;
 	const std::string_view decimals = text.substr(kPattern.size(), text.size() - kPattern.size() - 1);
@@ -126,66 +113,88 @@ static std::optional<std::chrono::system_clock::time_point> ParseDateTime(std::s
 		if (decimals[0] != '.' || result.ec != std::errc() || result.ptr != decimals.data() + decimals.size())
 			return std::nullopt;
 	}
-
-	using namespace std::chrono;
-	const year_month_day date(year(number(0, 4)), month(number(5, 2)), day(number(8, 2)));
-	// system_clock can't hold years that are far away
-	if (!date.ok() || date.year() < 1900y || date.year() > 2200y)
-		return std::nullopt;
-	if (number(11, 2) > 23 || number(14, 2) > 59 || number(17, 2) > 60)
-		return std::nullopt;
-	return sys_days(date) + hours(number(11, 2)) + minutes(number(14, 2)) + seconds(number(17, 2))
-		+ round<system_clock::duration>(duration<double>(fraction));
+	return *time + std::chrono::round<std::chrono::system_clock::duration>(std::chrono::duration<double>(fraction));
 }
 
-std::expected<SigMfMetadata, std::string> ParseSigMfMetadata(std::string_view json)
+std::string DescribeHighSampleRate(double sampleRate)
+{
+	return std::format("Its sample rate of {:g} MS/s is too high. ImSDR plays up to {:g} MS/s.", sampleRate / 1e6,
+		kHighestSampleRate / 1e6);
+}
+
+bool IsPossibleSampleRate(double sampleRate)
+{
+	return sampleRate >= 1;
+}
+
+bool IsPossibleFrequency(double frequency)
+{
+	// A double is exact enough up to there
+	return std::abs(frequency) <= 1e12;
+}
+
+// Why ImSDR can't play the samples, for the user. Empty if it can.
+static std::string DescribeObstacle(const SigMfJson& file)
+{
+	const std::string& dataType = file.global.dataType;
+	if (!dataType.empty() && !ParseDataType(dataType))
+	{
+		// Cut off, as a damaged file can have a text of any length. All types that SigMF has are shorter.
+		constexpr std::string_view kRealSamples =
+			"It has real samples ({:.12}), without I and Q. ImSDR only plays IQ.";
+		constexpr std::string_view kOtherType =
+			"Its samples are of type {:.12}. ImSDR plays ci8, cu8, ci16_le and cf32_le.";
+		return dataType[0] == 'r' ? std::format(kRealSamples, dataType) : std::format(kOtherType, dataType);
+	}
+	if (file.global.channelCount.value_or(1) != 1)
+		return std::format("It has {} channels. ImSDR plays recordings with one.", *file.global.channelCount);
+	if (std::ranges::any_of(file.captures,
+		[](const SigMfCaptureJson& capture) { return capture.headerBytes.value_or(0) != 0; }))
+		return "It has headers between its samples, which ImSDR can't skip.";
+	if (file.global.sampleRate.value_or(0) > kHighestSampleRate)
+		return DescribeHighSampleRate(*file.global.sampleRate);
+	return {};
+}
+
+std::expected<SigMfMetadata, SigMfError> ParseSigMfMetadata(std::string_view json, dsp::SampleFormat guessedFormat)
 {
 	SigMfJson file;
 	constexpr glz::opts kOptions = {.null_terminated = false, .error_on_unknown_keys = false};
 	if (const glz::error_ctx error = glz::read<kOptions>(file, json))
-		return std::unexpected("The metadata file is damaged");
+		return std::unexpected(SigMfError{.text = "The metadata file is damaged"});
+	if (std::string obstacle = DescribeObstacle(file); !obstacle.empty())
+		return std::unexpected(SigMfError{.text = std::move(obstacle), .isUnsupported = true});
 
 	SigMfMetadata metadata;
 	const std::optional<dsp::SampleFormat> format = ParseDataType(file.global.dataType);
-	if (!format)
-	{
-		if (file.global.dataType.empty())
-			return std::unexpected("The metadata doesn't say what type the samples have");
-		return std::unexpected(std::format("Samples of type {} aren't supported", file.global.dataType));
-	}
-	metadata.format = *format;
-
-	metadata.sampleRate = file.global.sampleRate.value_or(0);
-	if (!std::isfinite(metadata.sampleRate) || metadata.sampleRate <= 0)
-		return std::unexpected("The metadata has no sample rate");
-	if (metadata.sampleRate < kLowestSampleRate || metadata.sampleRate > kHighestSampleRate)
-		return std::unexpected(std::format("A sample rate of {} isn't supported", metadata.sampleRate));
-	if (file.global.channelCount.value_or(1) != 1)
-		return std::unexpected("Recordings with several channels aren't supported");
+	metadata.format = format.value_or(guessedFormat);
+	const bool hasSampleRate = IsPossibleSampleRate(file.global.sampleRate.value_or(0));
+	if (hasSampleRate)
+		metadata.sampleRate = *file.global.sampleRate;
 	metadata.trailingBytes = file.global.trailingBytes.value_or(0);
 	metadata.description = file.global.description.value_or("");
 	metadata.hardware = file.global.hardware.value_or("");
+	if (file.captures.empty())
+		return metadata;
 
+	std::ranges::stable_sort(file.captures, {}, &SigMfCaptureJson::sampleStart);
+	metadata.captures.clear();
 	for (const SigMfCaptureJson& capture : file.captures)
 	{
-		if (capture.headerBytes.value_or(0) != 0)
-			return std::unexpected("Recordings with headers between the samples aren't supported");
-		// Also if it isn't a number
-		if (!(std::abs(capture.frequency.value_or(0)) <= kHighestFrequency))
-			return std::unexpected("The metadata has an impossible frequency");
+		const double frequency = capture.frequency.value_or(0);
 		metadata.captures.push_back({
 			.firstSample = capture.sampleStart,
-			.frequency = capture.frequency.value_or(0),
-			.time = capture.dateTime ? ParseDateTime(*capture.dateTime) : std::nullopt,
+			.frequency = IsPossibleFrequency(frequency) ? frequency : 0,
+			.time = capture.dateTime ? ParseSigMfTime(*capture.dateTime) : std::nullopt,
 			.globalIndex = capture.globalIndex,
 		});
 	}
-	std::ranges::stable_sort(metadata.captures, {}, &SigMfCapture::firstSample);
-	if (metadata.captures.empty())
-		metadata.captures.emplace_back();
-	else if (metadata.captures[0].firstSample != 0)
-		// The samples before it have no description. The same frequency is the best guess.
+	// The samples before the first one have no description. The same frequency is the best guess.
+	if (metadata.captures[0].firstSample != 0)
 		metadata.captures.insert(metadata.captures.begin(), {.frequency = metadata.captures[0].frequency});
+	const std::optional<double>& frequency = file.captures[0].frequency;
+	if (format && hasSampleRate && frequency && IsPossibleFrequency(*frequency))
+		metadata.origin = MetadataOrigin::Metadata;
 	return metadata;
 }
 
