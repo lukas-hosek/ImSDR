@@ -154,6 +154,7 @@ TEST(AirspyThatCannotPackDeliversTheSame)
 	StreamCollector record(source.RecordStream());
 	source.Start();
 	UpdateUntil(source, [&record] { return record.TotalSamples() >= 5 * kAirspyBlockSamples; });
+	UpdateUntil(source, [&source] { return source.AdcLevel().peak > 0; });
 	CHECK_EQUAL(source.AdcLevel().peak, 0.5f);
 	source.Stop();
 	UpdateUntil(source, SourceState::Stopped);

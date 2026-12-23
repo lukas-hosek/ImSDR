@@ -6,6 +6,7 @@
 
 #define AIRSPY_NO_MAIN
 #include "Conversion.cpp"
+#include "dsp/SampleConversion.hpp"
 #include "dsp/SignalLevel.hpp"
 
 using Packed = std::span<const std::byte>;
@@ -211,6 +212,7 @@ struct FinalConverter
 int main(int argc, char** argv)
 {
 	const int rounds = argc > 1 ? std::atoi(argv[1]) : 40;
+	const std::string wanted = argc > 2 ? argv[2] : "";
 	const size_t size = harness::kTransferSamples;
 
 	// Packed as the firmware does it, from random samples in a range that uses all 12 bits
@@ -254,6 +256,7 @@ int main(int argc, char** argv)
 		return level.Result(count, 2048);
 	};
 	volatile float sink = 0;
+	dsp::RealToIqConverter project;
 
 	// Correctness
 	library(0);
@@ -311,12 +314,14 @@ int main(int argc, char** argv)
 		{"H  AVX2, in one pass", [&](int i) { unpack(bytes(i), words.Data(), size); }},
 		{"I  H with the level", [&](int i) { sink = unpackWithLevel(bytes(i), words.Data(), size).power; }},
 	};
-	harness::Compare(stages, rounds);
+	if (wanted.empty())
+		harness::Compare(stages, rounds);
 	std::vector<harness::Variant> levels = {
 		{"level: baseline", [&](int) { sink = dsp::MeasureLevel(words.Span()).power; }},
 		{"J  level with integers", [&](int) { sink = MeasureInteger(words.Span()).power; }},
 	};
-	harness::Compare(levels, rounds);
+	if (wanted.empty())
+		harness::Compare(levels, rounds);
 	std::vector<harness::Variant> pipelines = {
 		{"whole thread: baseline", [&](int i) { library(i); sink = dsp::MeasureLevel(words.Span()).power; before.Process(words.Span(), output(i)); }},
 		{"K1 F6", [&](int i) { library(i); sink = dsp::MeasureLevel(words.Span()).power; six.Process(words.Span(), output(i)); }},
@@ -334,7 +339,18 @@ int main(int argc, char** argv)
 			}
 		}},
 		{"K6 F6 unpacks by itself, no level at all", [&](int i) { finalPacked.Process(bytes(i), size, output(i)); }},
+		{"   K5 as it is in src/ now", [&](int i)
+		{
+			for (size_t start = 0; start < size; start += project.kPieceSamples)
+			{
+				const std::span<int16_t> piece = chunk.Span().first(project.kPieceSamples);
+				sink = dsp::UnpackRealSamples({bytes(i) + start / 2 * 3, piece.size() / 2 * 3}, piece).power;
+				project.Process(piece, output(i) + start);
+			}
+		}},
 		{"K7 F6 unpacks and measures the level", [&](int i) { finalAll.Process(bytes(i), size, output(i)); sink = finalAll.level.Result(size, 2048).power; }},
 	};
+	std::erase_if(pipelines, [&](const harness::Variant& variant)
+		{ return &variant != &pipelines.front() && !variant.name.contains(wanted); });
 	harness::Compare(pipelines, rounds);
 }

@@ -3,6 +3,7 @@
 #pragma once
 
 #include "base/AlignedBuffer.hpp"
+#include "dsp/RealToIqFilter.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -37,11 +38,10 @@ public:
 	void Reset();
 
 private:
-	void PrepareCoefficients();
 	void ProcessPiece(const int16_t* before, const int16_t* input, size_t length, int16_t* output);
 	void ProcessRest(std::span<const int16_t> input, int16_t* output);
 
-	base::AlignedBuffer<int16_t> _factors; // the filter's coefficients as integers, in the order of their use
+	RealToIqFilter _filter;
 	base::AlignedBuffer<int16_t> _history; // the end of the input before
 	base::AlignedBuffer<int16_t> _lanes; // what the filter reads, see ProcessPiece()
 	base::AlignedBuffer<int16_t> _rest; // the end of an input that is too short for a piece, with the history

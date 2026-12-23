@@ -47,7 +47,7 @@ public:
 	{
 		std::minstd_rand random(static_cast<uint32_t>(number + 1));
 		std::vector<int16_t> samples(kTransferSamples);
-		std::ranges::generate(samples, [&random] 
+		std::ranges::generate(samples, [&random]
 		{
 			return static_cast<int16_t>((static_cast<int>(random() % (2 * kPeak)) - kPeak) / 16 * 16);
 		});
