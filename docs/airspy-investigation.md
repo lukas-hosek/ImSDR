@@ -173,8 +173,9 @@ What it gains depends on where the strong stations are. The noise floor at 10 MS
 | 11 | −73.7 (0.66) | **−84.2** (0.02) | −83.1 (0.30) | −84.1 (0.12) | −79.3 (0.65) | −80.2 (0.56) |
 | 12 | −67.2 (0.66) | −66.6 (0.21) | −73.5 (0.42) | −75.8 (0.18) | −67.7 (0.65) | −70.4 (0.65) |
 
-- **With a strong station just above what is kept,** here 88.2 MHz, the floor is 10 dB lower, until the station overloads the stages in front of the filter too: from level 12 on, or 13 on another day.
-- **With the strong stations inside what is kept,** no filter can help, and it is 1 to 3 dB.
+- **With a strong station above what is kept,** here 88.2 MHz, 1.45 MHz above it, the floor is 10 dB lower, until the station overloads the stages in front of the filter too: from level 12 on, or 13 on another day.
+- **With the strong stations inside what is kept,** no filter can help, and it is at most 3 dB.
+- **With one up to about 0.5 MHz above what is kept,** nothing is gained either: it is still far enough below the upper edge to pass both filters. It helps to move the centre so that the station is further away.
 - The carrier of a station was at the same place at every rate and decimation, within 110 Hz. The tuner's steps and the programme make as much.
 
 ### Setting the filter

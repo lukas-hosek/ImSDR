@@ -189,6 +189,13 @@ static FoundCarrier FindCarrier(const StreamCollector::Run& run, double rf)
 	constexpr size_t kSettling = 128; // until the filters are full
 	constexpr size_t kHalf = 256;
 	std::vector<std::complex<float>> samples(kSettling + 2 * kHalf);
+	// Only these need to be complete: on a busy computer, the front-end may lose a later block
+	size_t received = 0;
+	for (size_t i = 0; received < samples.size(); ++i)
+	{
+		CHECK_EQUAL(run.blocks[i].firstSample, received);
+		received += static_cast<size_t>(run.blockLengths[i]);
+	}
 	std::memcpy(samples.data(), run.bytes.data(), samples.size() * sizeof(samples[0]));
 	const double turnsPerSample = (rf - run.blocks[0].centerFrequency) / run.stream.sampleRate;
 	const auto average = [&](size_t first)
@@ -246,7 +253,6 @@ TEST(AirspyShowsACarrierWhereItIs)
 				dsp.Close();
 
 				const StreamCollector::Run run = dsp.Runs()[0];
-				CHECK_EQUAL(run.lostSamples, 0u);
 				CHECK_EQUAL(run.stream.sampleRate, rate / decimation);
 				CHECK_EQUAL(run.blocks[0].centerFrequency, center);
 				// The rate can't be corrected for the clock, so the distance from the centre keeps its error

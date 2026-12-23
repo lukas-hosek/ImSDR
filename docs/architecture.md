@@ -94,7 +94,7 @@ Main thread: UI, spectrum FFT, drawing
 | USB (`RtlSdrLibrary`'s, for librtlsdr) | Copies the transfer into a block and queues it, and looks for lost samples | Realtime |
 | Player, instead of the USB thread | Reads the file, and delivers the blocks at the rate at which they were received | Raised |
 | Envelope, for a file being played | Reads short pieces spread over the whole file once, for the level along it in the transport bar | Normal |
-| Front-end | Conversion, level, DC block, decimation, IQ balancer; publishes the DSP stream | Raised |
+| Front-end | Conversion, level, DC block, shift, decimation, IQ balancer; publishes the DSP stream | Raised |
 | One per demodulator | Its whole chain, up to the audio queue | Raised |
 | Recorder | Slice extraction and format conversion | Raised |
 | Disk, one per radio and one for the recorder | Opens, writes and closes the files | Normal |
@@ -123,7 +123,7 @@ Main thread: UI, spectrum FFT, drawing
     | 2.5 MS/s | 2.3 MHz | 2.1 MHz | −40 dB | The lowest 0.2 MHz |
 
     With decimation, Auto takes the narrowest filter that reaches 0.1 MHz further down than what is kept of the span.
-    - **With decimation, the device is tuned lower than the centre that is shown** (`AirspyKeptCenter()`), so that the filter can be as narrow as possible, and strong stations next to what is kept don't overload the converter. What is kept then ends 0.9 MHz below the upper edge of the device's span, and the front-end shifts it to the centre. Where it doesn't fit there, without decimation and at 2.5 MS/s with 2×, it stays in the middle. At 10 MS/s with 4×, the device is tuned 2.85 MHz lower, and Auto takes 3.5 MHz.
+    - **With decimation, the device is tuned lower than the centre that is shown** (`AirspyKeptCenter()`), so that the filter can be as narrow as possible. Strong stations below what is kept, or more than about 0.5 MHz above it, then don't overload the converter. Those in between reach it at full strength. What is kept then ends 0.9 MHz below the upper edge of the device's span, and the front-end shifts it to the centre. Where it doesn't fit there, without decimation and at 2.5 MS/s with 2×, it stays in the middle. At 10 MS/s with 4×, the device is tuned 2.85 MHz lower, and Auto takes 3.5 MHz.
     - Closer to the edge, stations from above the span would appear in what is kept: the mixer folds them in, and they are only weak enough from 0.7 MHz on.
     - The distance is a part of the sample rate, so the clock's error is in it already. PPM corrects the frequency before the distance is subtracted.
     - The centre can be tuned from 26.7 MHz on, the same at every rate and decimation: at 2.5 MS/s with 16×, the tuner's oscillator is then at the lowest frequency that it can reach.
