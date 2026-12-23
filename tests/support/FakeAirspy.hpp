@@ -25,6 +25,7 @@ public:
 	// Hz at the tuner's input. Unless it is 0, the device receives a carrier there instead of noise, with half of the
 	// converter's full scale.
 	std::atomic<double> carrier = 0;
+	bool canPack = true; // its firmware can send 12 bits per sample
 	std::atomic<double> ppm = 0; // how much too fast its clock runs
 	// If there is one, it counts what the app allocates while it takes a transfer, except for the first one of a run
 	uint64_t (*countAllocations)() = nullptr;
@@ -41,14 +42,30 @@ public:
 	FakeAirspyDevice(AirspyDesk& desk, std::string serialNumber) : FakeSdrDevice(desk, std::move(serialNumber)) {}
 	~FakeAirspyDevice() override { Stop(); }
 
-	// Noise that is the same in every run. The first sample is the highest one.
+	// Noise that is the same in every run, with 12 bits. The first sample is the highest one.
 	static std::vector<int16_t> Transfer(int number)
 	{
 		std::minstd_rand random(static_cast<uint32_t>(number + 1));
 		std::vector<int16_t> samples(kTransferSamples);
-		std::ranges::generate(samples, [&random] { return static_cast<int16_t>(random() % (2 * kPeak) - kPeak); });
+		std::ranges::generate(samples, [&random] 
+		{
+			return static_cast<int16_t>((static_cast<int>(random() % (2 * kPeak)) - kPeak) / 16 * 16);
+		});
 		samples[0] = kPeak;
 		return samples;
+	}
+
+	// As the device does it: the upper 12 bits of each sample, the highest first, in 32-bit words
+	static std::vector<std::byte> Pack(const std::vector<int16_t>& samples)
+	{
+		std::vector<std::byte> bytes(samples.size() / 2 * 3);
+		for (size_t bit = 0; bit < 12 * samples.size(); ++bit)
+		{
+			const int value = samples[bit / 12] / 16 + 2048;
+			if (value >> (11 - bit % 12) & 1)
+				bytes[bit / 8 ^ 3] |= std::byte{0x80} >> bit % 8;
+		}
+		return bytes;
 	}
 
 	std::expected<std::string, std::string> ReadFirmwareVersion() override { return _desk.firmware; }
@@ -80,9 +97,14 @@ public:
 			const int newlyLost = _desk.transfersToLose.exchange(0);
 			lostCount += newlyLost;
 			const std::vector<int16_t> samples = _desk.carrier > 0 ? CarrierTransfer() : Transfer(number + lostCount);
+			const std::vector<std::byte> packed = Pack(samples);
 			const bool isCounting = number > 0 && _desk.countAllocations != nullptr;
 			const uint64_t before = isCounting ? _desk.countAllocations() : 0;
-			receiver.Receive(samples, static_cast<uint64_t>(newlyLost) * kTransferSamples);
+			const uint64_t lostSamples = static_cast<uint64_t>(newlyLost) * kTransferSamples;
+			if (_desk.canPack)
+				receiver.ReceivePacked(packed, lostSamples);
+			else
+				receiver.Receive(samples, lostSamples);
 			_desk.allocationCount += isCounting ? _desk.countAllocations() - before : 0;
 		});
 	}
@@ -102,7 +124,8 @@ private:
 		std::vector<int16_t> samples(kTransferSamples);
 		for (int16_t& sample : samples)
 		{
-			sample = static_cast<int16_t>(std::lround(kPeak * std::cos(2 * std::numbers::pi * _carrierPhase)));
+			const double value = kPeak * std::cos(2 * std::numbers::pi * _carrierPhase);
+			sample = static_cast<int16_t>(16 * std::lround(value / 16));
 			_carrierPhase = std::remainder(_carrierPhase + turnsPerSample, 1.0);
 		}
 		return samples;

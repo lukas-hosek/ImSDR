@@ -3,6 +3,7 @@
 #include "modules/sources/airspy/AirspySession.hpp"
 
 #include "base/Thread.hpp"
+#include "dsp/SampleConversion.hpp"
 #include "modules/sources/sdr/SdrCalls.hpp"
 #include "modules/sources/sdr/SdrSession.inl"
 
@@ -93,6 +94,24 @@ SdrResult AirspySession::StartDevice()
 
 void AirspySession::Receive(std::span<const int16_t> samples, uint64_t lostSamples)
 {
+	TakeTransfer(samples.size(), lostSamples, [samples](size_t start, std::span<int16_t> piece)
+	{
+		std::ranges::copy(samples.subspan(start, piece.size()), piece.begin());
+		return dsp::MeasureLevel(piece);
+	});
+}
+
+void AirspySession::ReceivePacked(std::span<const std::byte> bytes, uint64_t lostSamples)
+{
+	TakeTransfer(bytes.size() / 3 * 2, lostSamples, [bytes](size_t start, std::span<int16_t> piece)
+	{
+		return dsp::UnpackRealSamples(bytes.subspan(start / 2 * 3, piece.size() / 2 * 3), piece);
+	});
+}
+
+template <class Fill>
+void AirspySession::TakeTransfer(size_t sampleCount, uint64_t lostSamples, const Fill& fill)
+{
 	if (_isFirstTransfer)
 	{
 		// Every run has a thread of its own
@@ -108,16 +127,33 @@ void AirspySession::Receive(std::span<const int16_t> samples, uint64_t lostSampl
 		SkipSamples(lostSamples / 2);
 		_converter.Reset(); // so that no result mixes the signals from before and after
 	}
-	samples = samples.first(std::min(samples.size() / dsp::RealToIqConverter::kInputStep *
-		dsp::RealToIqConverter::kInputStep, size_t{2} * kAirspyTransferSamples));
-	_adcLevel.Report(dsp::MeasureLevel(samples));
-	const bool isDelivered = Deliver(dsp::SampleFormat::Ci16, static_cast<int>(samples.size() / 2),
-		[this, samples](std::span<std::byte> block)
+	constexpr size_t kInputStep = dsp::RealToIqConverter::kInputStep;
+	sampleCount = std::min(sampleCount / kInputStep * kInputStep, size_t{2} * kAirspyTransferSamples);
+	dsp::SignalLevel level;
+	// In pieces, so that the samples stay in the L1 cache between the steps
+	const auto forEachPiece = [&](const auto& process)
+	{
+		for (size_t start = 0; start < sampleCount; start += _piece.Size())
 		{
-			_converter.Process(samples, reinterpret_cast<int16_t*>(block.data()));
+			const std::span<int16_t> piece = _piece.Span().first(std::min(_piece.Size(), sampleCount - start));
+			const dsp::SignalLevel pieceLevel = fill(start, piece);
+			level.power += pieceLevel.power * static_cast<float>(piece.size()) / static_cast<float>(sampleCount);
+			level.peak = std::max(level.peak, pieceLevel.peak);
+			process(start, piece);
+		}
+	};
+	const bool isDelivered = Deliver(dsp::SampleFormat::Ci16, static_cast<int>(sampleCount / 2),
+		[&](std::span<std::byte> block)
+		{
+			int16_t* const components = reinterpret_cast<int16_t*>(block.data());
+			forEachPiece([&](size_t start, std::span<const int16_t> piece)
+			{
+				_converter.Process(piece, components + start);
+			});
 		});
 	if (!isDelivered)
-		_converter.Skip(samples);
+		forEachPiece([&](size_t, std::span<const int16_t> piece) { _converter.Skip(piece); });
+	_adcLevel.Report(level);
 }
 
 } // namespace modules

@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #pragma once
 
+#include "base/AlignedBuffer.hpp"
 #include "dsp/RealToIqConverter.hpp"
 #include "modules/IIqSource.hpp"
 #include "modules/LevelRelay.hpp"
@@ -60,6 +61,7 @@ public:
 
 	// libairspy's thread. It isn't the one that takes the data from USB: that has a few buffers of its own.
 	void Receive(std::span<const int16_t> samples, uint64_t lostSamples) override;
+	void ReceivePacked(std::span<const std::byte> bytes, uint64_t lostSamples) override;
 
 protected:
 	void OnRunStarting() override;
@@ -81,13 +83,18 @@ private:
 
 	static DeviceState DescribeDevice(const Request& request);
 
+	// fill(start, piece) writes the samples from start on into the piece, and returns their level
+	template <class Fill>
+	void TakeTransfer(size_t sampleCount, uint64_t lostSamples, const Fill& fill);
+
 	// Control thread only
 	std::optional<DeviceState> _deviceState; // none: everything has to be set
 
 	LevelRelay _adcLevel; // from libairspy's thread to the main thread
 
 	// libairspy's thread only, or the control thread while nothing is received
-	dsp::RealToIqConverter _converter{2 * kAirspyTransferSamples};
+	dsp::RealToIqConverter _converter;
+	base::AlignedBuffer<int16_t> _piece{dsp::RealToIqConverter::kPieceSamples}; // of a transfer
 	bool _isFirstTransfer = false;
 };
 

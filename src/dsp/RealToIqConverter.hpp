@@ -4,9 +4,9 @@
 
 #include "base/AlignedBuffer.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <span>
-#include <vector>
 
 namespace dsp
 {
@@ -19,10 +19,14 @@ class RealToIqConverter final
 public:
 	// Every input has a multiple of this length
 	static constexpr size_t kInputStep = 16;
+	// So many are processed at once, and stay in the L1 cache. Fastest are inputs with a multiple of this length.
+	static constexpr size_t kPieceSamples = 12'288;
+	// Of 16, so the lowest 4 don't count. More wouldn't fit into the filter's integers.
+	static constexpr int kInputBits = 12;
 	// Of the span, around the centre: here, mirror images are suppressed by at least 78 dB
 	static constexpr double kCleanShare = 0.95;
 
-	explicit RealToIqConverter(int maxInputSamples);
+	RealToIqConverter();
 
 	// output gets as many numbers as input: I and Q of half as many samples. A carrier has half the amplitude there
 	// that it has in the input. This leaves room for clipped signals, whose I goes far beyond the input's peaks:
@@ -33,15 +37,15 @@ public:
 	void Reset();
 
 private:
-	void Split(std::span<const int16_t> input);
-	void DropUsed(size_t count);
+	void PrepareCoefficients();
+	void ProcessPiece(const int16_t* before, const int16_t* input, size_t length, int16_t* output);
+	void ProcessRest(std::span<const int16_t> input, int16_t* output);
 
-	// Those of a half-band filter at the distance 1, 3, 5, ... from the middle one, relative to it
-	std::vector<float> _coefficients;
-	// The even and the odd samples, after they were shifted by a quarter of their rate. This makes the even ones real
-	// and the odd ones imaginary. The first parts are left over from the call before.
-	base::AlignedBuffer<float> _even;
-	base::AlignedBuffer<float> _odd;
+	base::AlignedBuffer<int16_t> _factors; // the filter's coefficients as integers, in the order of their use
+	base::AlignedBuffer<int16_t> _history; // the end of the input before
+	base::AlignedBuffer<int16_t> _lanes; // what the filter reads, see ProcessPiece()
+	base::AlignedBuffer<int16_t> _rest; // the end of an input that is too short for a piece, with the history
+	base::AlignedBuffer<int16_t> _restOutput;
 };
 
 } // namespace dsp

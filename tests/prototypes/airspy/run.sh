@@ -4,7 +4,8 @@
 set -e
 here=$(dirname "$0")
 program=$(mktemp)
-g++ -std=c++23 -O3 -fno-predictive-commoning -DNDEBUG -mavx2 -mfma -I"$here/../../../src" "$here/$2.cpp" "$1/src/dsp/libimsdr_dsp.a" \
+gcc -O2 -c "$here/Libairspy.c" -o "$program.o"
+g++ -std=c++23 -O3 -fno-predictive-commoning -DNDEBUG -mavx2 -mfma -I"$here/../../../src" "$here/$2.cpp" "$program.o" "$1/src/dsp/libimsdr_dsp.a" \
 	"$1/src/base/libimsdr_base.a" -lfftw3f -o "$program"
 "$program" $3 "$4"
-rm "$program"
+rm "$program" "$program.o"

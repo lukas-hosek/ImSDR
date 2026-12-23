@@ -9,8 +9,10 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <utility>
 
 using base::Float8;
+using base::Shorts16;
 
 constexpr std::array<float, 8> kCounting = {1, 2, 3, 4, 5, 6, 7, 8};
 
@@ -169,6 +171,90 @@ TEST(WhatIsNoNumberIsDropped)
 	const std::array<float, 8> values = {1, -1, 10, -10, 11, -kInfinity, kInfinity, std::nanf("")};
 	CHECK((ToArray(DropBeyond(Float8::Load(values.data()), Float8(10))) ==
 		std::array<float, 8>{1, -1, 10, -10, 0, 0, 0, 0}));
+}
+
+static std::array<int16_t, 16> ToArray(Shorts16 value)
+{
+	std::array<int16_t, 16> result;
+	value.Store(result.data());
+	return result;
+}
+
+static Shorts16 CountFrom(int first)
+{
+	std::array<int16_t, 16> values;
+	for (int i = 0; i < 16; ++i)
+		values[i] = static_cast<int16_t>(first + i);
+	return Shorts16::Load(values.data());
+}
+
+TEST(PackedNumbersOf12BitsAreUnpacked)
+{
+	// Of 16 numbers, one has a single bit
+	for (size_t bit = 0; bit < 16 * 12; ++bit)
+	{
+		std::array<std::byte, Shorts16::kPacked12Bytes> bytes = {};
+		bytes[bit / 8 ^ 3] = std::byte{0x80} >> bit % 8;
+		std::array<int16_t, 16> expected = {};
+		expected[bit / 12] = static_cast<int16_t>(0x800 >> bit % 12);
+		CHECK(ToArray(Shorts16::LoadPacked12(bytes.data())) == expected);
+	}
+}
+
+TEST(ShortsAreCalculated)
+{
+	const Shorts16 values = CountFrom(-8);
+	CHECK(ToArray(values + Shorts16(8)) == ToArray(CountFrom(0)));
+	CHECK(ToArray(values - Shorts16(8)) == ToArray(CountFrom(-16)));
+	CHECK(ToArray(CountFrom(32760) + Shorts16(8))[0] == -32768);
+	CHECK(ToArray(values.ShiftUp(4))[0] == -128);
+	CHECK(ToArray(values.ShiftDown(1))[1] == -4);
+	CHECK(ToArray(Abs(values))[0] == 8);
+	CHECK(ToArray(Max(values, Shorts16(0)))[0] == 0);
+	CHECK(ToArray(Max(values, Shorts16(0)))[15] == 7);
+	CHECK(ToArray(CountFrom(1).WithSigns(values))[0] == -1);
+	CHECK(ToArray(CountFrom(1).WithSigns(values))[15] == 16);
+	CHECK_EQUAL(values.HighestElement(), 7);
+	CHECK_EQUAL(Shorts16(-3).HighestElement(), -3);
+}
+
+TEST(PairsAreMultipliedAndAddedUp)
+{
+	const std::array<int16_t, 2> pair = {2, -3};
+	const base::Ints8 sums = MultiplyAddPairs(CountFrom(0), Shorts16::RepeatPair(pair.data()));
+	// Pair i has 2 * 2i - 3 * (2i + 1)
+	CHECK_EQUAL(sums.Sum(), -2 * 28 - 8 * 3);
+	CHECK_EQUAL((sums + base::Ints8(3)).ShiftDown(1).Sum(), -28);
+	CHECK_EQUAL(base::Ints8(-2'000'000'000).Sum(), -16'000'000'000);
+}
+
+TEST(PairsAreJoined)
+{
+	const std::array<int16_t, 16> first = ToArray(JoinFirst(CountFrom(0), CountFrom(100)));
+	CHECK((std::array{first[0], first[1], first[14], first[15]} == std::array<int16_t, 4>{0, 100, 14, 114}));
+	for (const auto& [value, limited] : {std::pair{40'000, 32'767}, {-40'000, -32'768}, {-5, -5}})
+	{
+		const std::array<int16_t, 16> second = ToArray(JoinSecond(base::Ints8(value), CountFrom(0)));
+		CHECK((std::array{second[0], second[1], second[14], second[15]} ==
+			std::array{static_cast<int16_t>(limited), int16_t{1}, static_cast<int16_t>(limited), int16_t{15}}));
+	}
+}
+
+TEST(PairsAreTransposed)
+{
+	std::array<Shorts16, 8> rows;
+	for (int row = 0; row < 8; ++row)
+		rows[row] = CountFrom(16 * row);
+	TransposePairs(rows);
+	for (int row = 0; row < 8; ++row)
+	{
+		const std::array<int16_t, 16> values = ToArray(rows[row]);
+		for (int column = 0; column < 8; ++column)
+		{
+			CHECK_EQUAL(values[2 * column], 16 * column + 2 * row);
+			CHECK_EQUAL(values[2 * column + 1], 16 * column + 2 * row + 1);
+		}
+	}
 }
 
 TEST(DecibelsConvertBothWays)

@@ -27,11 +27,11 @@ class AirspyDevice final : public IAirspyDevice
 public:
 	explicit AirspyDevice(airspy_device* device) : _device(device)
 	{
-		// libairspy's own conversion to IQ leaves mirror images near the edges of the span. The type also decides what
-		// SetSampleRate() has to ask for.
-		airspy_set_sample_type(_device, AIRSPY_SAMPLE_INT16_REAL);
 		// 12 bits per sample instead of 16. Very old firmware can't do it, but the samples are the same without it.
-		airspy_set_packing(_device, 1);
+		const bool isPacking = airspy_set_packing(_device, 1) == AIRSPY_SUCCESS;
+		// libairspy's own conversion to IQ leaves mirror images near the edges of the span, and its unpacking takes
+		// several times as long as ours. The type also decides what SetSampleRate() has to ask for.
+		airspy_set_sample_type(_device, isPacking ? AIRSPY_SAMPLE_RAW : AIRSPY_SAMPLE_INT16_REAL);
 	}
 	~AirspyDevice() override { airspy_close(_device); }
 	AirspyDevice(const AirspyDevice&) = delete;
@@ -111,8 +111,12 @@ private:
 	static int OnTransfer(airspy_transfer* transfer)
 	{
 		IAirspyReceiver& receiver = *static_cast<IAirspyReceiver*>(transfer->ctx);
-		receiver.Receive({static_cast<const int16_t*>(transfer->samples), static_cast<size_t>(transfer->sample_count)},
-			transfer->dropped_samples);
+		const size_t count = static_cast<size_t>(transfer->sample_count);
+		if (transfer->sample_type == AIRSPY_SAMPLE_RAW)
+			receiver.ReceivePacked({static_cast<const std::byte*>(transfer->samples), count / 2 * 3},
+				transfer->dropped_samples);
+		else
+			receiver.Receive({static_cast<const int16_t*>(transfer->samples), count}, transfer->dropped_samples);
 		return 0;
 	}
 

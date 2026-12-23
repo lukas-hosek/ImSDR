@@ -2,10 +2,12 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <complex>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <numbers>
 #include <utility>
 
@@ -203,6 +205,173 @@ inline void FlushTinyNumbersToZero()
 {
 	_MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON);
 	_MM_SET_DENORMALS_ZERO_MODE(_MM_DENORMALS_ZERO_ON);
+}
+
+// Eight 32-bit integers
+class Ints8 final
+{
+public:
+	static constexpr size_t kSize = 8;
+
+	Ints8() : _value(_mm256_setzero_si256()) {}
+	explicit Ints8(int32_t everywhere) : _value(_mm256_set1_epi32(everywhere)) {}
+	explicit Ints8(__m256i value) : _value(value) {}
+
+	__m256i Value() const { return _value; }
+
+	friend Ints8 operator+(Ints8 a, Ints8 b) { return Ints8(_mm256_add_epi32(a._value, b._value)); }
+	Ints8& operator+=(Ints8 other) { return *this = *this + other; }
+
+	// Divides by a power of two, and rounds down
+	Ints8 ShiftDown(int bits) const { return Ints8(_mm256_srai_epi32(_value, bits)); }
+
+	int64_t Sum() const
+	{
+		const __m256i four = _mm256_add_epi64(_mm256_cvtepi32_epi64(_mm256_castsi256_si128(_value)),
+			_mm256_cvtepi32_epi64(_mm256_extracti128_si256(_value, 1)));
+		const __m128i two = _mm_add_epi64(_mm256_castsi256_si128(four), _mm256_extracti128_si256(four, 1));
+		return _mm_cvtsi128_si64(_mm_add_epi64(two, _mm_unpackhi_epi64(two, two)));
+	}
+
+private:
+	__m256i _value;
+};
+
+// Sixteen 16-bit integers, or eight pairs of them
+class Shorts16 final
+{
+public:
+	static constexpr size_t kSize = 16;
+	static constexpr size_t kPairs = kSize / 2;
+
+	Shorts16() : _value(_mm256_setzero_si256()) {}
+	explicit Shorts16(int16_t everywhere) : _value(_mm256_set1_epi16(everywhere)) {}
+	explicit Shorts16(__m256i value) : _value(value) {}
+
+	// No alignment needed
+	static Shorts16 Load(const int16_t* source)
+	{
+		return Shorts16(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(source)));
+	}
+
+	// The same pair eight times
+	static Shorts16 RepeatPair(const int16_t* source)
+	{
+		int32_t pair;
+		std::memcpy(&pair, source, sizeof(pair));
+		return Shorts16(_mm256_set1_epi32(pair));
+	}
+
+	// 16 numbers without a sign that have 12 bits each, from kPacked12Bytes. They are a stream of bits, the highest one
+	// first, in 32-bit words whose lowest byte comes first.
+	static constexpr size_t kPacked12Bytes = 24;
+	static Shorts16 LoadPacked12(const std::byte* source)
+	{
+		// Each half gets 16 bytes and needs 12: the lower one its first, the upper one its last
+		const __m256i bytes =
+			_mm256_inserti128_si256(_mm256_castsi128_si256(LoadHalf(source)), LoadHalf(source + 8), 1);
+		alignas(32) static constexpr std::array<uint8_t, 2 * kSize> kPlaces = []
+		{
+			std::array<uint8_t, 2 * kSize> places;
+			for (size_t i = 0; i < kSize; ++i)
+			{
+				const size_t firstByte = 12 * (i % 8) / 8; // in the stream, the one with the number's highest bits
+				const size_t start = i < 8 ? 0 : 4;
+				places[2 * i] = static_cast<uint8_t>(start + ((firstByte + 1) ^ 3));
+				places[2 * i + 1] = static_cast<uint8_t>(start + (firstByte ^ 3));
+			}
+			return places;
+		}();
+		const __m256i both =
+			_mm256_shuffle_epi8(bytes, _mm256_load_si256(reinterpret_cast<const __m256i*>(kPlaces.data())));
+		// Now those at even places are in the upper 12 of their 16 bits, and the others in the lower 12
+		const __m256i aligned = _mm256_blend_epi16(both, _mm256_srli_epi16(both, 4), 0b01010101);
+		return Shorts16(_mm256_and_si256(aligned, _mm256_set1_epi16(0xfff)));
+	}
+
+	void Store(int16_t* destination) const
+	{
+		_mm256_storeu_si256(reinterpret_cast<__m256i*>(destination), _value);
+	}
+
+	__m256i Value() const { return _value; }
+
+	// What doesn't fit into 16 bits loses its upper ones
+	friend Shorts16 operator+(Shorts16 a, Shorts16 b) { return Shorts16(_mm256_add_epi16(a._value, b._value)); }
+	friend Shorts16 operator-(Shorts16 a, Shorts16 b) { return Shorts16(_mm256_sub_epi16(a._value, b._value)); }
+	Shorts16 ShiftUp(int bits) const { return Shorts16(_mm256_slli_epi16(_value, bits)); }
+	// Divides by a power of two, and rounds down
+	Shorts16 ShiftDown(int bits) const { return Shorts16(_mm256_srai_epi16(_value, bits)); }
+	// Changes the sign of the elements where the one of signs is negative
+	Shorts16 WithSigns(Shorts16 signs) const { return Shorts16(_mm256_sign_epi16(_value, signs._value)); }
+
+	// Of each pair of elements the higher one
+	friend Shorts16 Max(Shorts16 a, Shorts16 b) { return Shorts16(_mm256_max_epi16(a._value, b._value)); }
+	// Without the sign. The lowest value stays as it is, as its opposite doesn't fit.
+	friend Shorts16 Abs(Shorts16 value) { return Shorts16(_mm256_abs_epi16(value._value)); }
+
+	int16_t HighestElement() const
+	{
+		alignas(32) std::array<int16_t, kSize> elements;
+		_mm256_store_si256(reinterpret_cast<__m256i*>(elements.data()), _value);
+		return *std::max_element(elements.begin(), elements.end());
+	}
+
+private:
+	static __m128i LoadHalf(const std::byte* source)
+	{
+		return _mm_loadu_si128(reinterpret_cast<const __m128i*>(source));
+	}
+
+	__m256i _value;
+};
+
+// Multiplies element by element, and adds up the two products of each pair
+inline Ints8 MultiplyAddPairs(Shorts16 a, Shorts16 b)
+{
+	return Ints8(_mm256_madd_epi16(a.Value(), b.Value()));
+}
+
+// New pairs from the first numbers of those in a and in b
+inline Shorts16 JoinFirst(Shorts16 a, Shorts16 b)
+{
+	return Shorts16(_mm256_blend_epi16(a.Value(), _mm256_slli_epi32(b.Value(), 16), 0b10101010));
+}
+
+// New pairs from numbers of 32 bits, which get the highest or lowest value if they don't fit into 16, and the second
+// numbers of the pairs in b
+inline Shorts16 JoinSecond(Ints8 a, Shorts16 b)
+{
+	const __m256i limited =
+		_mm256_max_epi32(_mm256_min_epi32(a.Value(), _mm256_set1_epi32(32767)), _mm256_set1_epi32(-32768));
+	return Shorts16(_mm256_blend_epi16(limited, b.Value(), 0b10101010));
+}
+
+// Exchanges rows and columns of 8 x 8 pairs
+inline void TransposePairs(std::array<Shorts16, 8>& rows)
+{
+	const auto low32 = [](__m256i a, __m256i b) { return _mm256_unpacklo_epi32(a, b); };
+	const auto high32 = [](__m256i a, __m256i b) { return _mm256_unpackhi_epi32(a, b); };
+	const auto low64 = [](__m256i a, __m256i b) { return _mm256_unpacklo_epi64(a, b); };
+	const auto high64 = [](__m256i a, __m256i b) { return _mm256_unpackhi_epi64(a, b); };
+	const __m256i a0 = low32(rows[0].Value(), rows[1].Value());
+	const __m256i a1 = high32(rows[0].Value(), rows[1].Value());
+	const __m256i a2 = low32(rows[2].Value(), rows[3].Value());
+	const __m256i a3 = high32(rows[2].Value(), rows[3].Value());
+	const __m256i a4 = low32(rows[4].Value(), rows[5].Value());
+	const __m256i a5 = high32(rows[4].Value(), rows[5].Value());
+	const __m256i a6 = low32(rows[6].Value(), rows[7].Value());
+	const __m256i a7 = high32(rows[6].Value(), rows[7].Value());
+	// Each half of the next vectors has a half of a column
+	const auto setColumns = [&rows](size_t i, __m256i upper, __m256i lower)
+	{
+		rows[i] = Shorts16(_mm256_permute2x128_si256(upper, lower, 0x20));
+		rows[i + 4] = Shorts16(_mm256_permute2x128_si256(upper, lower, 0x31));
+	};
+	setColumns(0, low64(a0, a2), low64(a4, a6));
+	setColumns(1, high64(a0, a2), high64(a4, a6));
+	setColumns(2, low64(a1, a3), low64(a5, a7));
+	setColumns(3, high64(a1, a3), high64(a5, a7));
 }
 
 // 32 bytes that are moved as they are, such as samples in the format of a receiver

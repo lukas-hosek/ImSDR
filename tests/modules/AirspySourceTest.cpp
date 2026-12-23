@@ -83,7 +83,7 @@ constexpr int kFirstTransfer = 1;
 // The IQ samples that have to come out, if these transfers arrive one after the other
 static std::vector<std::byte> ConvertTransfers(int first, int count)
 {
-	dsp::RealToIqConverter converter(test::FakeAirspyDevice::kTransferSamples);
+	dsp::RealToIqConverter converter;
 	std::vector<int16_t> components(static_cast<size_t>(count) * test::FakeAirspyDevice::kTransferSamples);
 	for (int i = 0; i < count; ++i)
 	{
@@ -142,6 +142,25 @@ TEST(AirspyDeliversIq)
 		CHECK(!run.blocks[i].samplesLost && !run.blocks[i].mirrored && !run.blocks[i].retuned);
 	}
 	// Nothing may hold up the thread that brings the samples
+	CHECK_EQUAL(tester.desk.allocationCount, 0u);
+}
+
+TEST(AirspyThatCannotPackDeliversTheSame)
+{
+	AirspyTester tester;
+	tester.desk.canPack = false;
+	tester.desk.countAllocations = test::AllocationCount;
+	AirspySource source(tester.control, kAirspySerial);
+	StreamCollector record(source.RecordStream());
+	source.Start();
+	UpdateUntil(source, [&record] { return record.TotalSamples() >= 5 * kAirspyBlockSamples; });
+	CHECK_EQUAL(source.AdcLevel().peak, 0.5f);
+	source.Stop();
+	UpdateUntil(source, SourceState::Stopped);
+	CloseAndWait(source);
+	record.Close();
+	const StreamCollector::Run run = record.Runs()[0];
+	CHECK(run.bytes == ConvertTransfers(kFirstTransfer, static_cast<int>(run.blocks.size())));
 	CHECK_EQUAL(tester.desk.allocationCount, 0u);
 }
 
@@ -259,7 +278,7 @@ TEST(AirspyShowsACarrierWhereItIs)
 				const FoundCarrier found = FindCarrier(run, center + offset / (1 + ppm * 1e-6));
 				CHECK_NEAR(found.amplitude, 0.25, 0.001);
 				CHECK_NEAR(found.offset, 0, 1); // the device is tuned in steps of 1 Hz
-				CHECK(found.rest < 1e-7);
+				CHECK(found.rest < 3e-7); // the converter's 12 bits alone make 1.6e-7
 			}
 		}
 	}

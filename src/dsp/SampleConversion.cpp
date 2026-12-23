@@ -90,6 +90,35 @@ void ConvertToCi16(std::span<const std::complex<float>> samples, float fullScale
 	std::copy_n(lastComponents.begin(), 2 * rest, components.begin() + static_cast<std::ptrdiff_t>(2 * i));
 }
 
+SignalLevel UnpackRealSamples(std::span<const std::byte> bytes, std::span<int16_t> samples)
+{
+	using base::Shorts16;
+	assert(samples.size() % Shorts16::kSize == 0 && 2 * bytes.size() == 3 * samples.size());
+	constexpr int16_t kFullScale = 2048;
+	// So many that the sum of their squares fits into 32 bits
+	constexpr size_t kPieceLength = 2048;
+	const Shorts16 middle(kFullScale); // the samples have no sign
+	int64_t power = 0;
+	Shorts16 peaks;
+	for (size_t start = 0; start < samples.size(); start += kPieceLength)
+	{
+		const size_t end = std::min(start + kPieceLength, samples.size());
+		base::Ints8 powers;
+		for (size_t i = start; i < end; i += Shorts16::kSize)
+		{
+			const Shorts16 values = Shorts16::LoadPacked12(&bytes[i / 2 * 3]) - middle;
+			powers += MultiplyAddPairs(values, values);
+			peaks = Max(peaks, Abs(values));
+			values.ShiftUp(4).Store(&samples[i]);
+		}
+		power += powers.Sum();
+	}
+	// A real carrier has only half the power of a complex one
+	const double average = samples.empty() ? 0 : 2 * static_cast<double>(power) / static_cast<double>(samples.size());
+	return {.power = static_cast<float>(average / (double{kFullScale} * kFullScale)),
+		.peak = static_cast<float>(peaks.HighestElement()) / kFullScale};
+}
+
 template <size_t FieldBytes>
 static void SwapFields(std::span<const std::byte> bytes, std::span<std::byte> swapped)
 {

@@ -89,10 +89,23 @@ static void SwapIq(const Arguments& arguments)
 	});
 }
 
+// The samples of all blocks, whose length is in bytes, and then the power and the peak of the last one
+static void UnpackReal(const Arguments& arguments)
+{
+	dsp::SignalLevel level;
+	ForEachBlock<std::byte>(arguments, [&](std::span<const std::byte> bytes)
+	{
+		std::vector<int16_t> samples(bytes.size() / 3 * 2);
+		level = dsp::UnpackRealSamples(bytes, samples);
+		WriteBlock<int16_t>(samples);
+	});
+	WriteBlock<float>(std::array{level.power, level.peak});
+}
+
 // Leaves out the block with the number skipped, if there is one
 static void ConvertRealToIq(const Arguments& arguments)
 {
-	dsp::RealToIqConverter converter(arguments.Integer("block"));
+	dsp::RealToIqConverter converter;
 	const int skipped = arguments.Integer("skipped");
 	int number = 0;
 	ForEachBlock<int16_t>(arguments, [&](std::span<const int16_t> samples)
@@ -536,6 +549,7 @@ static const Routines kRoutines = {
 	{"peak_filter", FilterPeak},
 	{"read_recording", ReadRecording},
 	{"real_to_iq", ConvertRealToIq},
+	{"unpack_real", UnpackReal},
 	{"receive", Receive},
 	{"receive_rds", ReceiveRds},
 	{"resample", Resample},

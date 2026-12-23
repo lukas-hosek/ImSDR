@@ -103,7 +103,12 @@ static void MeasureRealSamples()
 	for (int16_t& sample : samples.Span())
 		sample = static_cast<int16_t>(random());
 	base::AlignedBuffer<int16_t> components(kBlockSamples);
-	dsp::RealToIqConverter converter(kBlockSamples);
+	dsp::RealToIqConverter converter;
+	base::AlignedBuffer<std::byte> packed(kBlockSamples / 2 * 3);
+	for (std::byte& value : packed.Span())
+		value = static_cast<std::byte>(random());
+	Measure("real samples unpacked, and level", kSampleRate, kBlockSamples,
+		[&] { dsp::UnpackRealSamples(packed.Span(), samples.Span()); });
 	Measure("real samples to IQ", kSampleRate, kBlockSamples,
 		[&] { converter.Process(samples.Span(), components.Data()); });
 	Measure("level of real samples", kSampleRate, kBlockSamples, [&] { dsp::MeasureLevel(samples.Span()); });

@@ -1368,7 +1368,7 @@ struct FourierFilter final : Baseline
 
 struct Project final : Converter // what is in src/ now
 {
-	explicit Project(size_t maxInput) : converter(static_cast<int>(maxInput)) {}
+	explicit Project(size_t) {}
 	void Process(Input input, int16_t* output) override { converter.Process(input, output); }
 	dsp::RealToIqConverter converter;
 };
@@ -1417,6 +1417,7 @@ static void Check(const char* name, Converter& converter, Converter& baseline, d
 		std::sqrt(power / static_cast<double>(checked)));
 }
 
+#ifndef AIRSPY_NO_MAIN
 int main(int argc, char** argv)
 {
 	const int rounds = argc > 1 ? std::atoi(argv[1]) : 40;
@@ -1524,3 +1525,4 @@ int main(int argc, char** argv)
 	}
 	harness::Compare(variants, rounds);
 }
+#endif

@@ -4,6 +4,7 @@
 
 #include "modules/sources/sdr/ISdrLibrary.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -21,6 +22,8 @@ public:
 	// The samples of the device's only converter, at twice the rate of the span. So many were lost before them, because
 	// earlier calls took too long.
 	virtual void Receive(std::span<const int16_t> samples, uint64_t lostSamples) = 0;
+	// The same, as they come from USB, with 12 bits each: for dsp::UnpackRealSamples()
+	virtual void ReceivePacked(std::span<const std::byte> bytes, uint64_t lostSamples) = 0;
 };
 
 // An open Airspy R2, until it is destroyed

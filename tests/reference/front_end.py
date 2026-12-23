@@ -63,12 +63,24 @@ def halfband(passband, stopband_db=DESIGN_STOPBAND_DB):
 	return coefficients[1:-1]
 
 
-def real_to_iq(samples):
-	"""ci16 at half the rate, from real int16 samples. A carrier has half its amplitude: the rest is in its mirror
-	image, which is filtered out"""
+def real_to_iq_exact(samples):
+	"""IQ at half the rate, from real int16 samples, before it is rounded. A carrier has half its amplitude: the rest is
+	in its mirror image, which is filtered out"""
 	shifted = samples * np.array([1, 1j, -1, -1j])[np.arange(len(samples)) % 4]
-	filtered = np.convolve(shifted, halfband(0.95 / 4))[:len(samples):2]
-	return to_ci16(filtered.astype(np.complex64), 1)
+	return np.convolve(shifted, halfband(0.95 / 4))[:len(samples):2]
+
+
+def real_to_iq(samples):
+	"""The same as ci16"""
+	return to_ci16(real_to_iq_exact(samples).astype(np.complex64), 1)
+
+
+def pack_real(samples):
+	"""The upper 12 bits of real int16 samples as the Airspy sends them, without a sign: a stream of bits, the highest
+	one first, in 32-bit words whose lowest byte comes first"""
+	values = samples.astype(int) // 16 + 2048
+	bits = values[:, None] >> np.arange(11, -1, -1) & 1
+	return np.packbits(bits.astype(np.uint8)).view(">u4").astype("<u4").view(np.uint8)
 
 
 def cascade_coefficients(factor):

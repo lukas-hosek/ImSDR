@@ -134,12 +134,20 @@ def test_strong_signal_outside_is_gone(run_dsp):
 		assert db(result[200:]).max() < -78
 
 
-REAL_BLOCKS = [131_072, 98_304, 4096, 16]
+# Whole pieces of the converter, some that are left over, and those that are too short for one
+REAL_BLOCKS = [131_072, 98_304, 4096, 1808, 1792, 1776, 240, 16]
 
 
 def real_noise(count, deviation, seed=1):
 	values = np.random.default_rng(seed).normal(0, deviation, count)
 	return np.clip(np.rint(values), -32768, 32767).astype(np.int16)
+
+
+def to_12_bits(values):
+	"""What a converter with 12 bits makes of the values, as int16. The noise that is added makes its error noise too,
+	instead of weak carriers"""
+	dither = np.random.default_rng(2).uniform(-0.5, 0.5, (2, len(values))).sum(axis=0)
+	return (np.clip(np.rint(values / 16 + dither), -2048, 2047) * 16).astype(np.int16)
 
 
 def real_tone(frequency, count, amplitude=32767):
@@ -154,19 +162,45 @@ def to_complex(components):
 @pytest.mark.parametrize("block", REAL_BLOCKS)
 @pytest.mark.parametrize("deviation", [3000, 30_000], ids=["normal", "too strong"])
 def test_real_samples_become_iq(run_dsp, block, deviation):
-	samples = real_noise(200_000, deviation)
+	samples = to_12_bits(real_noise(200_000, deviation))
 	result = run_dsp("real_to_iq", samples, np.int16, block=block, skipped=-1)
-	expected = front_end.real_to_iq(samples)
 	assert len(result) == len(samples)
-	difference = np.abs(result.astype(int) - expected)
-	# Where a value is in the middle between two integers, the precision of a float decides
-	assert difference.max() <= 1 and np.count_nonzero(difference) < len(result) / 1000
-	assert (np.abs(expected.astype(int)).max() >= 32767) == (deviation == 30_000)
+	exact = front_end.real_to_iq_exact(samples)
+	error = result[::2] - np.clip(exact.real, -32768, 32767)
+	# Rounding alone has 0.5 and 0.289. The coefficients have 16 bits, so results near the middle may go the other way.
+	assert np.abs(error).max() < 0.75 and np.sqrt(np.mean(error ** 2)) < 0.3
+	assert np.array_equal(result[1::2], exact.imag)
+	assert (np.abs(exact.real).max() > 32768) == (deviation == 30_000)
+
+
+def test_lowest_bits_of_real_samples_do_not_count(run_dsp):
+	samples = to_12_bits(real_noise(4096, 3000))
+	noisy = samples + np.random.default_rng(3).integers(0, 16, len(samples), np.int16)
+	assert np.array_equal(run_dsp("real_to_iq", samples, np.int16, block=4096, skipped=-1),
+		run_dsp("real_to_iq", noisy, np.int16, block=4096, skipped=-1))
+
+
+@pytest.mark.parametrize("block", [147_456, 18_432, 24])
+def test_packed_real_samples(run_dsp, block):
+	"""block is in bytes. The last one has all the samples when there is only one"""
+	samples = np.concatenate([to_12_bits(real_noise(98_304 - 32, 12_000)), np.repeat([-32768, 32752], 16)])
+	samples = samples.astype(np.int16)
+	result = run_dsp("unpack_real", front_end.pack_real(samples), np.uint8, block=block).tobytes()
+	assert np.array_equal(np.frombuffer(result[:-8], np.int16), samples)
+	expected = front_end.real_signal_level(samples[-block // 3 * 2:])
+	assert np.allclose(np.frombuffer(result[-8:], np.float32), expected, rtol=1e-6)
+
+
+@pytest.mark.parametrize("value", [-2048, 2047])
+def test_level_of_packed_samples_at_the_limit(run_dsp, value):
+	samples = np.full(8192, 16 * value, np.int16)
+	result = run_dsp("unpack_real", front_end.pack_real(samples), np.uint8, block=12_288).tobytes()
+	assert np.allclose(np.frombuffer(result[-8:], np.float32), [2 * (value / 2048) ** 2, abs(value) / 2048], rtol=1e-6)
 
 
 def test_real_samples_that_nobody_takes(run_dsp):
 	"""What comes after a block without a result is the same as if it had had one"""
-	samples = real_noise(40_960, 3000)
+	samples = to_12_bits(real_noise(40_960, 3000))
 	everything = run_dsp("real_to_iq", samples, np.int16, block=4096, skipped=-1)
 	result = run_dsp("real_to_iq", samples, np.int16, block=4096, skipped=3)
 	assert np.array_equal(result, np.concatenate([everything[:3 * 4096], everything[4 * 4096:]]))
@@ -177,12 +211,12 @@ def test_real_carrier_becomes_upright_and_has_no_image(run_dsp, place):
 	"""The tuner delivers the spectrum mirrored, around a quarter of the rate: what was received above the centre is
 	below it. place is where it was received, as a part of the new rate"""
 	count = 10_000
-	samples = real_tone(0.25 - place / 2, 2 * count + 4000)
+	samples = to_12_bits(real_tone(0.25 - place / 2, 2 * count + 4000, 32_000))
 	samples = samples[:len(samples) // 16 * 16]
 	iq = to_complex(run_dsp("real_to_iq", samples, np.int16, block=4096, skipped=-1))[1000:1000 + count]
 	spectrum = np.fft.fft(iq) / count
 	carrier = round(place * count) % count
-	assert db(spectrum[carrier]) == pytest.approx(-6.02, abs=0.01)
+	assert db(spectrum[carrier]) == pytest.approx(db(16_000 / 32768), abs=0.01)
 	spectrum[carrier] = 0
 	assert db(spectrum).max() < -6.02 - 78
 
@@ -229,7 +263,7 @@ def keep_around(run_dsp, samples, rate, factor, center):
 
 @pytest.mark.parametrize("rate, factor, center", KEPT_PARTS)
 def test_part_near_the_upper_edge(run_dsp, rate, factor, center):
-	samples = real_noise(400_000, 3000)
+	samples = to_12_bits(real_noise(400_000, 3000))
 	result = keep_around(run_dsp, samples, rate, factor, center)
 	expected = front_end.decimate_around(to_complex(front_end.real_to_iq(samples)), rate, factor, center)
 	assert len(result) == len(expected) == 200_000 // factor
@@ -243,17 +277,22 @@ def test_carriers_around_the_part_near_the_upper_edge(run_dsp, rate, factor, cen
 
 	def receive(offset):
 		"""A carrier at this distance from the centre of the span, as the tuner delivers it"""
-		return keep_around(run_dsp, real_tone(0.25 - offset / rate / 2, 400_000), rate, factor, center)[1000:]
+		samples = to_12_bits(real_tone(0.25 - offset / rate / 2, 400_000, 32_000))
+		return keep_around(run_dsp, samples, rate, factor, center)[1000:]
+
+	def strongest_line(samples):
+		"""In dB. The noise of 12 bits is stronger than the limit if it is taken together."""
+		return db(np.fft.fft(samples * np.hanning(len(samples)))).max() - db(len(samples) / 2)
 
 	for place in (-0.45, -0.2, 0.45):
 		result = receive(center + place * kept_rate)
 		expected = front_end.shift(np.ones(len(result)), 1, place)
 		carrier = np.mean(result * expected.conj())
-		assert db(carrier) == pytest.approx(-6.02, abs=0.02)
-		assert db(np.sqrt(np.mean(np.abs(result - carrier * expected) ** 2) / np.abs(carrier) ** 2)) < -78
+		assert db(carrier) == pytest.approx(db(16_000 / 32768), abs=0.02)
+		assert strongest_line(result - carrier * expected) < db(carrier) - 78
 	# Up to where they would be folded onto the inner 90%, and the other end of the span
 	for offset in (center - 0.55 * kept_rate, center + 0.55 * kept_rate, -0.4 * rate):
-		assert db(np.sqrt(np.mean(np.abs(receive(offset)) ** 2))) < -6.02 - 78
+		assert strongest_line(receive(offset)) < -6.02 - 78
 
 
 @pytest.mark.parametrize("value", [32767, -32768])

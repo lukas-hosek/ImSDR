@@ -2,7 +2,7 @@
 
 The goal: less CPU time in the realtime thread `airspy usb`, with the same samples coming out of it.
 
-**Now:** hotspots 2 to 4, the unpacking and the level. Hotspot 1 has its winner, F6, which still has to go into `src/`.
+**Now:** K5 is in `src/` and right, but its filter is still 20 % slower than the prototype. Looking for the reason.
 
 ## Test bed
 
@@ -17,9 +17,9 @@ Live baseline: the thread needs **14.3 % of a core**, or 446 million cycles a se
 | # | Hotspot | Share of the thread | Of a core | State |
 |---|---|---|---|---|
 | 1 | `RealToIqConverter::Process`: real samples to IQ | 82.6 % | 11.8 % | measured: 4.2x faster |
-| 2 | libairspy: unpacks 12-bit samples, with scalar code | 7.9 % | 1.13 % | working on it |
-| 3 | libairspy: makes them signed 16-bit samples, a second pass | 3.1 % | 0.44 % | working on it |
-| 4 | `MeasureLevel`: level at the device's converter, a third pass | 2.9 % | 0.42 % | working on it |
+| 2 | libairspy: unpacks 12-bit samples, with scalar code | 7.9 % | 1.13 % | measured: 7x faster, together with 3 and 4 |
+| 3 | libairspy: makes them signed 16-bit samples, a second pass | 3.1 % | 0.44 % | measured, see 2 |
+| 4 | `MeasureLevel`: level at the device's converter, a third pass | 2.9 % | 0.42 % | measured, see 2 |
 | – | Kernel: waking up, context switches | 2.9 % | 0.41 % | can't be avoided: 203 transfers a second |
 | – | Everything else: block pool, queues, timestamps | 0.6 % | 0.08 % | not worth it |
 
@@ -59,9 +59,38 @@ The best strategies, D and F, tuned step by step. The numbers are the best ones 
 
 **The precision of F6:** where its output differs from the baseline, it is by one step of 65,536. Compared with the exact result before rounding, the error is 0.2871 steps rms instead of 0.2870 at normal levels, and 0.2939 instead of 0.2896 with the converter at its limit. One step of the Airspy's own converter is 16.
 
+### Hotspots 2 to 4: unpacking and level
+
+libairspy can also hand over the bytes as they come from USB, so that ImSDR can unpack them itself. This needs no change to libairspy.
+
+| Variant | Cycles per sample | % of a core | Faster | Output |
+|---|---|---|---|---|
+| libairspy: unpacks, then converts, in two passes | 3.21 | 1.79 | 1.00x | – |
+| **H** AVX2, 16 samples at once, in one pass | 0.43 | 0.24 | 7.6x | identical |
+| **I** H, and measures the level on the way | 0.48 | 0.27 | 6.7x | identical |
+| Level: baseline | 0.62 | 0.34 | 1.00x | – |
+| **J** Level with integers, as a pass of its own | 0.50 | 0.28 | 1.23x | more exact in the 7th digit |
+
+### The whole thread, from USB to IQ
+
+| Variant | Cycles per sample | % of a core | Faster |
+|---|---|---|---|
+| Baseline | 20.74 | 11.60 | 1.00x |
+| **K1** F6 | 7.92 | 4.41 | 2.62x |
+| **K2** F6 + J | 7.80 | 4.35 | 2.66x |
+| **K3** F6 + H + J | 5.06 | 2.82 | 4.10x |
+| **K8** K3 in pieces that fit into the L1 cache | 4.91 | 2.74 | 4.22x |
+| **K4** F6 + I | 4.61 | 2.57 | 4.50x |
+| **K5** K4 in pieces that fit into the L1 cache | **4.49** | **2.50** | **4.62x** |
+| **K7** One loop that does everything | 4.40 | 2.45 | 4.72x |
+
+**The choice is K5.** K7 is 2 % faster, but would merge three routines that can be tested and understood on their own.
+
 ## Log
 
 - Branch `airspy-optim` created. In the app, with three AM radios, the thread took 13.0 % of a core (`top`, 10 s).
 - Profiled the thread with the real device.
 - Hotspot 1: wrote the harness and 6 strategies. All give the right output: floats bit for bit, the others within the rounding of the last bit, where one step of the Airspy's own converter is 16.
 - Hotspot 1: tuned the two best strategies with the CPU's counters. Settled on F6: 9.4 % of a core becomes 2.2 %.
+- Hotspots 2 to 4: unpacking with AVX2 and measuring the level on the way makes them 7 times faster. Chose K5 for the whole thread.
+- Wrote K5 into `src/`: new vector types in `base/Simd.hpp`, `dsp::UnpackRealSamples()`, a new `RealToIqConverter`, and `AirspySession` takes packed samples. The tests compare it with the exact result in numpy. They found a write before the start of a buffer, which is fixed.
