@@ -2,14 +2,15 @@
 
 Design: [airspy-decimation-architecture.md](airspy-decimation-architecture.md). There is no page on the canvas, as no control is added.
 
-**Progress:** 1 of 6 steps done, working on step 2.
+**Progress:** 2 of 6 steps done, working on step 3.
 
 ## Steps
 - [x] **1. The lowest frequency.** The Airspy's range begins at 26.7 MHz at every rate, instead of 24. This also fixes that the tuner doesn't lock at 2.5 MS/s below 25.5 MHz.
   *Tests:* `AirspySourceTest`: the range with and without decimation, and tuning below it.
   *Done:* the range is the same at all 20 combinations of rate and decimation. All tests pass.
-- [ ] **2. A carrier for the fake Airspy.** It delivers real samples with a carrier at a given RF, as the real one would for its frequency, rate and clock error. Nothing in the app changes yet, so the test shows that the fake is right before step 4 relies on it.
+- [x] **2. A carrier for the fake Airspy.** It delivers real samples with a carrier at a given RF, as the real one would for its frequency, rate and clock error. Nothing in the app changes yet, so the test shows that the fake is right before step 4 relies on it.
   *Tests:* the carrier appears in the DSP stream at the right frequency and level at every rate and decimation, with PPM, and through a converter that mirrors.
+  *Done:* at all 20 combinations of rate and decimation, the carrier was within 1 Hz of its place, with the right level and nothing else above −70 dB: in the plain case, with a clock error of 100 ppm, and through a converter that mirrors. All tests pass.
 - [ ] **3. A shift in the front-end.** `SourcePipeline::BeginRun()` and `FrontEndProcessor::PrepareRun()` get the kept centre, and the front-end shifts by it before it decimates. No source uses it yet.
   *Tests:* `FrontEndProcessorTest`: the shift in both directions, mirrored samples, blocks of odd lengths, a retune, and no allocation. `test_front_end.py`: the C++ routines in the order of the chain against the prototype's numpy code. A line in `imsdr_benchmark`.
 - [ ] **4. The Airspy tuned lower.** `AirspyKeptCenter()`, the frequency that the device gets, the automatic filter and the range of the slider.

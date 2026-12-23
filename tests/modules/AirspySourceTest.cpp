@@ -11,8 +11,11 @@
 #include "support/UpdateUntil.hpp"
 
 #include <cmath>
+#include <complex>
+#include <cstring>
 #include <functional>
 #include <iterator>
+#include <numbers>
 
 // Only what differs from the HackRF: HackRfSourceTest covers what all SDRs share
 
@@ -171,6 +174,90 @@ TEST(AirspyLeavesAGapForWhatLibairspyLost)
 	std::vector<std::byte> expected = ConvertTransfers(kFirstTransfer, beforeGap);
 	std::ranges::copy(ConvertTransfers(kFirstTransfer + beforeGap + 3, afterGap), std::back_inserter(expected));
 	CHECK(run.bytes == expected);
+}
+
+// What is left of a carrier in the DSP stream, if it is where it is expected
+struct FoundCarrier
+{
+	double amplitude; // about 0 if it is elsewhere
+	double offset; // Hz, how far it is from there
+	double rest; // the power of everything else, as a part of the carrier's
+};
+
+static FoundCarrier FindCarrier(const StreamCollector::Run& run, double rf)
+{
+	constexpr size_t kSettling = 128; // until the filters are full
+	constexpr size_t kHalf = 256;
+	std::vector<std::complex<float>> samples(kSettling + 2 * kHalf);
+	std::memcpy(samples.data(), run.bytes.data(), samples.size() * sizeof(samples[0]));
+	const double turnsPerSample = (rf - run.blocks[0].centerFrequency) / run.stream.sampleRate;
+	const auto average = [&](size_t first)
+	{
+		std::complex<double> sum;
+		for (size_t i = first; i < first + kHalf; ++i)
+			sum += std::complex<double>(samples[i]) *
+				std::polar(1.0, -2 * std::numbers::pi * turnsPerSample * static_cast<double>(i));
+		return sum / static_cast<double>(kHalf);
+	};
+	const std::complex<double> first = average(kSettling);
+	const std::complex<double> second = average(kSettling + kHalf);
+	double power = 0;
+	for (size_t i = kSettling; i < samples.size(); ++i)
+		power += std::norm(samples[i]) / (2.0 * kHalf);
+	const double carrierPower = (std::norm(first) + std::norm(second)) / 2;
+	return {.amplitude = std::abs(first),
+		.offset = std::arg(second * std::conj(first)) / (2 * std::numbers::pi * kHalf) * run.stream.sampleRate,
+		.rest = power / carrierPower - 1};
+}
+
+// From the antenna to the DSP stream, so that nothing on the way moves or mirrors a signal
+TEST(AirspyShowsACarrierWhereItIs)
+{
+	struct Case
+	{
+		dsp::Converter converter;
+		double center;
+		double place; // of the carrier, from the centre, as a part of the span
+		double ppm;
+	};
+	const Case cases[] = {
+		{{}, 100e6, 0.3, 0},
+		{{}, 1000e6, -0.4, 100},
+		{{dsp::Converter::Mixing::LoMinusSdr, 1000e6}, 400e6, 0.3, -100},
+	};
+	AirspyTester tester;
+	AirspySource source(tester.control, kAirspySerial);
+	for (const double rate : modules::kAirspySampleRates)
+	{
+		for (int decimation = 1; decimation <= modules::kAirspyMaxDecimation; decimation *= 2)
+		{
+			for (const auto& [converter, center, place, ppm] : cases)
+			{
+				const double offset = place * rate / decimation;
+				tester.desk.carrier = converter.ToTuner(center + offset);
+				tester.desk.ppm = ppm;
+				source.SetSettings({.sampleRate = rate, .decimation = decimation, .ppm = ppm});
+				source.Tune(converter.ToTuner(center), converter);
+				StreamCollector dsp(source.DspStream());
+				source.Start();
+				UpdateUntil(source, [&dsp] { return dsp.TotalSamples() >= 640; });
+				source.Stop();
+				UpdateUntil(source, SourceState::Stopped);
+				dsp.Close();
+
+				const StreamCollector::Run run = dsp.Runs()[0];
+				CHECK_EQUAL(run.lostSamples, 0u);
+				CHECK_EQUAL(run.stream.sampleRate, rate / decimation);
+				CHECK_EQUAL(run.blocks[0].centerFrequency, center);
+				// The rate can't be corrected for the clock, so the distance from the centre keeps its error
+				const FoundCarrier found = FindCarrier(run, center + offset / (1 + ppm * 1e-6));
+				CHECK_NEAR(found.amplitude, 0.25, 0.001);
+				CHECK_NEAR(found.offset, 0, 1); // the device is tuned in steps of 1 Hz
+				CHECK(found.rest < 1e-7);
+			}
+		}
+	}
+	CloseAndWait(source);
 }
 
 TEST(AirspySetsItsGains)
