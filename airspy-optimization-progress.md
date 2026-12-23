@@ -2,7 +2,7 @@
 
 The goal: less CPU time in the realtime thread `airspy usb`, with the same samples coming out of it.
 
-**Now:** hotspot 1. A first round of 6 strategies is measured. Tuning the best ones.
+**Now:** hotspots 2 to 4, the unpacking and the level. Hotspot 1 has its winner, F6, which still has to go into `src/`.
 
 ## Test bed
 
@@ -16,10 +16,10 @@ Live baseline: the thread needs **14.3 % of a core**, or 446 million cycles a se
 
 | # | Hotspot | Share of the thread | Of a core | State |
 |---|---|---|---|---|
-| 1 | `RealToIqConverter::Process`: real samples to IQ | 82.6 % | 11.8 % | working on it |
-| 2 | libairspy: unpacks 12-bit samples, with scalar code | 7.9 % | 1.13 % | |
-| 3 | libairspy: makes them signed 16-bit samples, a second pass | 3.1 % | 0.44 % | |
-| 4 | `MeasureLevel`: level at the device's converter, a third pass | 2.9 % | 0.42 % | |
+| 1 | `RealToIqConverter::Process`: real samples to IQ | 82.6 % | 11.8 % | measured: 4.2x faster |
+| 2 | libairspy: unpacks 12-bit samples, with scalar code | 7.9 % | 1.13 % | working on it |
+| 3 | libairspy: makes them signed 16-bit samples, a second pass | 3.1 % | 0.44 % | working on it |
+| 4 | `MeasureLevel`: level at the device's converter, a third pass | 2.9 % | 0.42 % | working on it |
 | – | Kernel: waking up, context switches | 2.9 % | 0.41 % | can't be avoided: 203 transfers a second |
 | – | Everything else: block pool, queues, timestamps | 0.6 % | 0.08 % | not worth it |
 
@@ -44,8 +44,24 @@ Measured with [tests/prototypes/airspy](tests/prototypes/airspy): pinned to one 
 | **F** E with the lanes of D | 4.36 | 2.43 | 3.85x | ±1 of 65,536 in places |
 | **G** Filtering through spectra, with FFTW | 5.76 | 3.23 | 2.92x | ±1 of 65,536 in places |
 
+### Hotspot 1: real samples to IQ, second round
+
+The best strategies, D and F, tuned step by step. The numbers are the best ones of several sizes.
+
+| Variant | Cycles per sample | % of a core | Faster | What it showed |
+|---|---|---|---|---|
+| **D2** D without inner loops, fewer passes | 5.34 | 2.98 | 3.15x | The best with bit-identical output |
+| **F2** One register per result, no inner loops | 5.57 | 3.11 | 3.07x | Slower: the code is too long for the CPU's cache of decoded instructions |
+| **F3** Compact loops | 4.90 | 2.74 | 3.49x | Still slow: 28 % of the time goes into preparing the samples |
+| **F4** One loop for everything, instead of a pass for each step | 4.03 | 2.25 | 4.26x | |
+| **F5** Coefficients from a table | 4.31 | 2.40 | 3.97x | Found that GCC's "predictive commoning" uses up the registers: 6.13 with it |
+| **F6** Four coefficients in each pass of the loop | **3.99** | **2.23** | **4.22x** | **The winner**: as fast as F4, with less code, and with 4 vectors it hardly depends on the compiler's options |
+
+**The precision of F6:** where its output differs from the baseline, it is by one step of 65,536. Compared with the exact result before rounding, the error is 0.2871 steps rms instead of 0.2870 at normal levels, and 0.2939 instead of 0.2896 with the converter at its limit. One step of the Airspy's own converter is 16.
+
 ## Log
 
 - Branch `airspy-optim` created. In the app, with three AM radios, the thread took 13.0 % of a core (`top`, 10 s).
 - Profiled the thread with the real device.
 - Hotspot 1: wrote the harness and 6 strategies. All give the right output: floats bit for bit, the others within the rounding of the last bit, where one step of the Airspy's own converter is 16.
+- Hotspot 1: tuned the two best strategies with the CPU's counters. Settled on F6: 9.4 % of a core becomes 2.2 %.
