@@ -369,6 +369,7 @@ TEST(NamesOfSatDump)
 	check("1SPS_0Hz", 1, 0, {});
 	check("250000000SPS_1000000000000Hz", 250e6, 1e12, {});
 	check("xSPS_6000000SPS_1701300000Hz", 6e6, 1701.3e6, {});
+	check("2SPS_4_2026-04-18_08-42-10_6000000SPS_1701300000Hz", 6e6, 1701.3e6, kSatDumpTime);
 	// Only right before the rate, and only a time that exists
 	check("2026-04-18_08-42-10_metop_6000000SPS_1701300000Hz", 6e6, 1701.3e6, {});
 	check("2026-04-18_6000000SPS_1701300000Hz", 6e6, 1701.3e6, {});

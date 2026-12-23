@@ -2,7 +2,7 @@
 
 Design: the canvas page "SatDump recordings · planned" and [satdump-baseband-reader-architecture.md](satdump-baseband-reader-architecture.md).
 
-**Progress:** 4 of 6 steps done, working on step 5.
+**Progress:** 5 of 6 steps done, working on step 6.
 
 ## Steps
 - [x] **1. The reader.** `SigMfReader` becomes `BasebandReader`, which also opens raw files and finds the state of a file: metadata, file name or guess. With it come `ParseSatDumpName()`, the parser of dates in a file of its own, and `SigMfError`, which tells damaged metadata from metadata that ImSDR can't play. The player already opens SatDump's files after this step, still with the old texts.
@@ -17,8 +17,9 @@ Design: the canvas page "SatDump recordings · planned" and [satdump-baseband-re
 - [x] **4. Long names.** In imgui-bevel, `Paragraph` breaks a word that is longer than the line after its last underscore that fits.
   *Tests:* the lines of SatDump's name at the width of the sidebar and at its narrowest, a long word without an underscore, and that text which fits looks as before.
   *Done:* all tests pass. In the app, SatDump's name has the two lines of the plate at the usual width of the sidebar and at its narrowest.
-- [ ] **5. The whole app.** With the recording in `test-recordings/`, and with links to it under other names.
+- [x] **5. The whole app.** With the recording in `test-recordings/`, and with links to it under other names.
   *Tests:* with the `gui-test` skill at 1x scale, against the plates `PlayerRawFiles` and `OpenRefused`: a file in each state, an edit of all three values while it plays, and a refused file while another one plays. A radio tuned below 0 Hz in a file at 0 MHz. pytest with `imsdr_record_tool`: a copy of a raw file in its native format has the same bytes, with the right metadata. All tests, also with both sanitizers.
+  *Done:* the app matches the two plates in every state, also with a narrow sidebar, and `--vulkan-validation` is silent. The plates need two corrections at the wrap-up: the app's dialogs have 3 px less padding than `OpenRefused`, and `PlayerRawFiles` has old labels for Decimate. A radio below 0 Hz works. All tests pass in the normal build and with ThreadSanitizer. With AddressSanitizer all pass but one, `test_slice_holds_the_same_signals` at 10 MS/s: slicing takes three times as long as the samples there, so the recorder loses some. `main` does the same. `ParseSatDumpName()` no longer uses `std::regex`, which gave false warnings with AddressSanitizer.
 - [ ] **6. Review** of the whole branch by the `reviewer` agent.
 
 Each step also brings `architecture.md`, `interfaces.md` and the `gui-test` skill up to date with what it changes.
