@@ -126,7 +126,7 @@ void AirspyPanel::DrawSampleRate(AirspySettings& settings)
 void AirspyPanel::DrawFilter(AirspySettings& settings)
 {
 	const double width = AirspyFilterWidth(settings);
-	_filterSlider.Render(settings.filterWidth, width, AirspyFilterWidths(settings.sampleRate),
+	_filterSlider.Render(settings.filterWidth, width, AirspyFilterWidths(settings),
 		std::format("{:.1f} MHz", width / 1e6), "Chosen by the rate and the decimation", IsLocked());
 }
 

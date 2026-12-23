@@ -39,8 +39,11 @@ constexpr std::array<double, 52> kAirspyFilterWidths = {
 	7.1e6, 7.3e6, 7.4e6, 7.5e6, 7.7e6, 7.9e6, 8.0e6, 8.2e6, 8.4e6, 8.6e6, 8.8e6, 9.0e6, 9.2e6, 9.4e6, 9.7e6, 9.9e6,
 	10.2e6, 10.5e6, 10.8e6, 11.1e6};
 
-// How much wider the automatic filter is than what the decimation leaves of the span
+// How much further the automatic filter reaches than what the decimation keeps
 constexpr double kAirspyFilterMargin = 100e3;
+// What the decimation keeps ends this far below the upper edge of the span. Signals above the edge appear below it as
+// images, which are weak enough from 0.7 MHz on. With 1 MHz, some spans would need a filter that the tuner lacks.
+constexpr double kAirspyUpperGap = 900e3;
 
 constexpr std::string_view kAirspyCandidate = "1.0.0-rc";
 
@@ -95,11 +98,19 @@ bool AirspyFirmwareHasRate(std::string_view firmware, double sampleRate)
 	return AirspyCandidateNumber(firmware) >= AirspyCandidateNumber(kAirspyFirmwareWithAllRates);
 }
 
-std::span<const double> AirspyFilterWidths(double sampleRate)
+double AirspyKeptCenter(const AirspySettings& settings)
+{
+	// Without decimation, and where the gap doesn't fit, the kept part stays in the middle
+	const double halfSpan = settings.sampleRate / 2;
+	return std::max(0.0, halfSpan - kAirspyUpperGap - halfSpan / settings.decimation);
+}
+
+std::span<const double> AirspyFilterWidths(const AirspySettings& settings)
 {
 	// A narrower one would cut off the centre, and a wider one lets in even more that doesn't belong into the span
-	const auto first = std::ranges::lower_bound(kAirspyFilterWidths, sampleRate / 2);
-	return {first, std::ranges::upper_bound(kAirspyFilterWidths, sampleRate)};
+	const double center = settings.sampleRate / 2 - AirspyKeptCenter(settings);
+	const auto first = std::ranges::lower_bound(kAirspyFilterWidths, center);
+	return {first, std::ranges::upper_bound(kAirspyFilterWidths, settings.sampleRate)};
 }
 
 // Without decimation. What lies below the span appears in it as an image, so that end is rather too weak than wrong.
@@ -114,12 +125,14 @@ static double AirspyAutomaticFilterWidth(double sampleRate)
 
 double AirspyFilterWidth(const AirspySettings& settings)
 {
-	const std::span<const double> widths = AirspyFilterWidths(settings.sampleRate);
+	const std::span<const double> widths = AirspyFilterWidths(settings);
 	if (settings.filterWidth > 0)
 		return NearestValue(widths, settings.filterWidth);
 	const double automatic = AirspyAutomaticFilterWidth(settings.sampleRate);
-	// Decimation keeps the middle of the span. Strong signals below that then don't have to reach the converter.
-	const double needed = settings.sampleRate / 2 * (1 + 1.0 / settings.decimation) + kAirspyFilterMargin;
+	// Strong signals below what the decimation keeps don't have to reach the converter
+	const double halfSpan = settings.sampleRate / 2;
+	const double needed =
+		halfSpan - AirspyKeptCenter(settings) + halfSpan / settings.decimation + kAirspyFilterMargin;
 	const auto enough = std::ranges::find_if(widths, [needed](double width)
 	{
 		return kAirspyFilterSteps[static_cast<size_t>(AirspyFilterStep(width))] >= needed;

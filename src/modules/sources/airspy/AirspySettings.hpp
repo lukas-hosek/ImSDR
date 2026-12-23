@@ -66,9 +66,12 @@ void SetAirspyGainMode(AirspySettings& settings, AirspyGainMode mode);
 // False only for a version that is known to be too old
 bool AirspyFirmwareHasRate(std::string_view firmware, double sampleRate);
 
-// The widths of the tuner's filter that are of use at this rate, from the narrowest to the widest one. They count from
-// the upper edge of the span, so a narrower filter weakens its lower end.
-std::span<const double> AirspyFilterWidths(double sampleRate);
+// How far the centre of what the decimation keeps is above that of the span, in Hz. The tuner's filter counts from the
+// upper edge of the span, so the nearer to it the kept part is, the narrower the filter can be.
+double AirspyKeptCenter(const AirspySettings& settings);
+// The widths of the filter that are of use at this rate and decimation, from the narrowest to the widest one. A
+// narrower filter weakens the lower end of the span.
+std::span<const double> AirspyFilterWidths(const AirspySettings& settings);
 // The one that the settings lead to
 double AirspyFilterWidth(const AirspySettings& settings);
 // The number of the tuner's setting with this width, from 0 for the narrowest one to 63

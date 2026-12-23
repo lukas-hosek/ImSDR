@@ -16,6 +16,7 @@ What we found out about the Airspy R2, its firmware and libairspy while building
 | [USB packing is off by default, and 12 MS/s needs it](#usb-packing) | Always on |
 | [The filter counts from the upper edge of the span](#what-the-filter-does) | A slider that knows it, with Auto |
 | [The firmware's own filter lets images in](#the-filter-that-the-firmware-chooses) | Auto takes another one |
+| [With decimation, the filter could be narrower if the kept part weren't in the middle](#the-filter-with-decimation) | Tuned lower, and shifted back |
 | [Every start resets the filter](#setting-the-filter) | Set again after each start |
 | [The signal clips at −3.6 dB, not at full scale](#hidden-clipping) | The meter ends there |
 | [libairspy's IQ has images near the edges](#from-real-samples-to-iq) | Own conversion |
@@ -122,7 +123,7 @@ Without packing, each 12-bit sample takes 16 bits on USB. With it, 8 samples fit
 - The uppermost 0.4 MHz of every span is weaker. That comes from a separate high-pass filter, which can only be made to cut off more.
 - The tuner calibrates its filter at every start (source). Another Airspy may differ by a step or so.
 
-**In ImSDR:** the slider Filter offers the 52 widths that differ when written with one decimal, from half the rate to the whole rate. A narrower one would cut off the centre. The high-pass filter stays as the firmware sets it.
+**In ImSDR:** the slider Filter offers the 52 widths that differ when written with one decimal, from one that reaches down to the centre of what is shown up to the whole rate. A narrower one would cut off the centre. The high-pass filter stays as the firmware sets it.
 
 ### The filter that the firmware chooses
 
@@ -142,16 +143,26 @@ About −40 dB and less is the limit of this measurement. Everything below the s
 
 **In ImSDR:** Auto is on by default, and rather weakens the lower end of the span than show images there. 6 MS/s is the exception: the next narrower filter has 4.1 MHz and would cut off a third of the span, so images from up to 0.3 MHz below it remain.
 
-With decimation, only the middle of the span is kept, and Auto takes the narrowest filter that is at least 0.1 MHz wider than what is needed. Strong stations further down then no longer load the converter:
+### The filter with decimation
+
+Decimation keeps only a part of the span. The filter always lets through what is above that part, so the closer it is to the upper edge, the narrower the filter can be. The limit is the tuner's own image: its mixer folds what lies above the oscillator back into the span, at the same distance below it. This is how much weaker 88.2 MHz was as such an image than when it was really there, at 10 MS/s:
+
+| Distance from the edge, MHz | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 | 0.7 | 0.8 | 0.9 | 1.2 | 1.5 | 6 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Weaker by, dB | 13 | 21 | 29 | 38 | 49 | 64 | 60 | 62 | 61 | 61 | 58 |
+
+- From 0.7 MHz on it is about 60 dB, as good as further away. A DAB channel at 222 MHz was at least 50 dB weaker from 0.6 MHz on, and a DVB-T channel at 642 MHz at least 37 dB: it wasn't strong enough to show more.
+- The high-pass filter weakens a station by 14 dB at 0.4 MHz from the edge, by 4 dB at 0.5, and not at all from 0.6 MHz on.
+- A station at 0.9 to 2.2 MHz from the edge appeared again at twice that distance, but 59 to 63 dB weaker.
+
+**In ImSDR:** what is kept ends 0.9 MHz below the upper edge. With 1 MHz, 12 MS/s with 4× and 6 MS/s with 2× would need a filter between 4.1 and 5.8 MHz. So the device is tuned lower than the centre that is shown, and the software shifts the kept part back. By how much, and the width that Auto takes, the narrowest one that reaches 0.1 MHz further down than what is kept, both in MHz:
 
 | Rate | 1× | 2× | 4× | 8× | 16× |
 |---|---|---|---|---|---|
-| 12 MS/s | 10.8 | 9.2 | 7.7 | 6.8 | 6.5 |
-| 10 MS/s | 9.2 | 7.7 | 6.4 | 5.8 | 5.8 |
-| 6 MS/s | 5.8 | 5.8 | 4.0 | 3.5 | 3.4 |
-| 2.5 MS/s | 2.3 | 2.1 | 2.1 | 2.1 | 2.1 |
-
-With 88.2 MHz between the two filters, 7.7 instead of 9.2 MHz allowed about two more gain levels.
+| 12 MS/s | 0, 10.8 | 2.1, 7.1 | 3.6, 4.1 | 4.35, 2.5 | 4.725, 2.1 |
+| 10 MS/s | 0, 9.2 | 1.6, 6.1 | 2.85, 3.5 | 3.475, 2.3 | 3.788, 2.1 |
+| 6 MS/s | 0, 5.8 | 0.6, 4.1 | 1.35, 2.5 | 1.725, 2.1 | 1.913, 2.1 |
+| 2.5 MS/s | 0, 2.3 | 0, 2.1 | 0.038, 2.1 | 0.194, 2.1 | 0.272, 2.1 |
 
 ### Setting the filter
 
@@ -214,8 +225,10 @@ A signal that moves by twice the step when the centre is moved is an image. Its 
 |---|---|---|
 | 2 · (C − rate / 2) − f | Folded in from below the span, by the converter | A narrower filter, or a centre with the station inside the span |
 | 2 · C − f | The conversion to IQ | Fixed in ImSDR. libairspy's has it near the edges |
-| 2 · (C + rate / 2) − f | The tuner's own image, on the other side of its oscillator | Nothing needed: below −85 dBFS where we looked |
+| 2 · (C + rate / 2) − f | The tuner's own image, on the other side of its oscillator | About 60 dB down from 0.7 MHz below the upper edge on, but [strong closer to it](#the-filter-with-decimation) |
 | Elsewhere, and goes away with less gain | Overload | Less gain |
+
+C and the rate are those of the device. With decimation, it is [tuned lower](#the-filter-with-decimation) than the centre that ImSDR shows.
 
 ## Tuning
 
@@ -243,7 +256,7 @@ Below that, the released firmware sets the oscillator outside of its range, and 
 
 This device locked down to an oscillator of 26.75 MHz, and not at 26.5. So at 2.5 MS/s it doesn't lock below a centre of 25.5 MHz, and at 6 MS/s it still does at 24. Bit 6 of the tuner's register 2 tells whether it is locked: `airspy_r820t_read()`.
 
-**In ImSDR:** the centre can be tuned from 26.7 MHz on, at every rate and decimation. With decimation, the Airspy is to be tuned lower than the dial, see [airspy-decimation-architecture.md](airspy-decimation-architecture.md). At 2.5 MS/s with 16×, the oscillator is then only 0.98 MHz above it, at 27.68 MHz.
+**In ImSDR:** the centre can be tuned from 26.7 MHz on, at every rate and decimation. With decimation, the device is [tuned lower](#the-filter-with-decimation) than that, and its oscillator is nearer to the centre: at 2.5 MS/s with 16×, it is only 0.98 MHz above it, at 27.68 MHz.
 
 ## Starting and stopping
 
@@ -322,7 +335,6 @@ It has the same USB ID and the same firmware project, but other tables (source):
 
 - Whether signals between 1750 and 1800 MHz appear at the right frequency
 - A long run at 12 MS/s, and the other [checks by hand](features.md#checks-by-hand)
-- A [narrower filter with decimation](features.md#narrower-filter-for-the-airspy-r2-with-decimation), by tuning lower and shifting back in software
 - Noticing samples that get lost in the device, for example by comparing the number of samples with the clock
 
 ## Trying it out

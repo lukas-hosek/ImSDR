@@ -72,6 +72,8 @@ protected:
 	virtual bool NeedsNewRun(double oldTunerHz, double newTunerHz) const;
 	virtual void OnSettingsChanged() {}
 	virtual dsp::StreamInfo RawStreamInfo() const = 0; // as the session delivers it
+	// How far the centre of what the decimation keeps is above that of the device's span, in Hz
+	virtual double KeptCenter() const { return 0; }
 	virtual base::FixedString<96> DescribeDevice() const; // "HackRF One · fw 2026.01.1"
 	virtual std::string DescribeSettings(IqStreamKind stream) const = 0; // "LNA 24 dB, VGA 30 dB"
 	virtual dsp::SignalLevel TakeAdcLevel() { return _pipeline.TakeRawLevel(); }

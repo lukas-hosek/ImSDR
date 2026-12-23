@@ -27,7 +27,8 @@ AirspySession::DeviceState AirspySession::DescribeDevice(const Request& request)
 {
 	const AirspySettings& settings = request.settings;
 	const bool isManual = settings.gainMode == AirspyGainMode::Manual;
-	const double frequency = CorrectForClock(request.tunerFrequency, settings.ppm);
+	// The kept centre is a part of the sample rate, so the clock's error is in it already
+	const double frequency = CorrectForClock(request.tunerFrequency, settings.ppm) - AirspyKeptCenter(settings);
 	return {
 		// The device has no rates in between, so only the frequency is corrected for its clock
 		.sampleRate = static_cast<uint32_t>(settings.sampleRate),

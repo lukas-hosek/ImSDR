@@ -398,8 +398,8 @@ TEST(AirspySetsItsFilterWhileItReceives)
 
 	// A start brings back the filter of the firmware, so every run sets it again
 	tester.Change(source, [](AirspySettings& settings) { settings.decimation = 2; },
-		{"stop", "bias-t off", "rate 10000000", "frequency 100000000", "auto-lna off", "auto-mixer off", "lna 12",
-		"mixer 4", "vga 5", "bias-t off", "start", "filter 48"});
+		{"stop", "bias-t off", "rate 10000000", "frequency 98400000", "auto-lna off", "auto-mixer off", "lna 12",
+		"mixer 4", "vga 5", "bias-t off", "start", "filter 35"});
 	CloseAndWait(source);
 	record.Close();
 }
@@ -431,24 +431,66 @@ TEST(AirspyWhoseFilterCannotBeSetStops)
 	CloseAndWait(source);
 }
 
-TEST(AirspyOffersTheFiltersThatSuitItsRate)
+TEST(AirspyKeepsThePartNearTheUpperEdge)
 {
-	const auto checkEnds = [](double sampleRate, size_t count, double narrowest, double widest)
-	{
-		const std::span<const double> widths = modules::AirspyFilterWidths(sampleRate);
-		CHECK_EQUAL(widths.size(), count);
-		CHECK_EQUAL(widths.front(), narrowest);
-		CHECK_EQUAL(widths.back(), widest);
+	const std::pair<double, std::array<double, 5>> expected[] = {
+		{12e6, {0, 2.1e6, 3.6e6, 4.35e6, 4.725e6}},
+		{10e6, {0, 1.6e6, 2.85e6, 3.475e6, 3.7875e6}},
+		{6e6, {0, 0.6e6, 1.35e6, 1.725e6, 1.9125e6}},
+		{2.5e6, {0, 0, 0.0375e6, 0.19375e6, 0.271875e6}},
 	};
-	checkEnds(12e6, 30, 6.0e6, 11.1e6);
-	checkEnds(10e6, 28, 5.8e6, 9.9e6);
-	checkEnds(6e6, 14, 3.0e6, 6.0e6);
-	checkEnds(2.5e6, 5, 2.1e6, 2.5e6);
+	for (const auto& [rate, centers] : expected)
+	{
+		int decimation = 1;
+		for (const double center : centers)
+		{
+			CHECK_EQUAL(modules::AirspyKeptCenter({.sampleRate = rate, .decimation = decimation}), center);
+			// The tuner's oscillator is at the upper edge of the span. Below this, the firmware can't tune it.
+			const double lowest = modules::AirspyTypes::kTunerRange.lowest;
+			CHECK(lowest - center + rate / 2 >= 27.66e6);
+			decimation *= 2;
+		}
+	}
+}
+
+TEST(AirspyOffersTheFiltersThatSuitItsSpan)
+{
+	struct Offer
+	{
+		size_t count;
+		double narrowest;
+	};
+	struct Case
+	{
+		double rate;
+		double widest;
+		std::array<Offer, 5> offers; // without decimation, with 2x, 4x, 8x and 16x
+	};
+	const Case cases[] = {
+		{12e6, 11.1e6, {{{30, 6.0e6}, {34, 4.0e6}, {49, 2.4e6}, {52, 2.1e6}, {52, 2.1e6}}}},
+		{10e6, 9.9e6, {{{28, 5.8e6}, {35, 3.4e6}, {47, 2.2e6}, {48, 2.1e6}, {48, 2.1e6}}}},
+		{6e6, 6.0e6, {{{14, 3.0e6}, {20, 2.4e6}, {23, 2.1e6}, {23, 2.1e6}, {23, 2.1e6}}}},
+		{2.5e6, 2.5e6, {{{5, 2.1e6}, {5, 2.1e6}, {5, 2.1e6}, {5, 2.1e6}, {5, 2.1e6}}}},
+	};
+	for (const Case& expected : cases)
+	{
+		int decimation = 1;
+		for (const Offer& offer : expected.offers)
+		{
+			const std::span<const double> widths =
+				modules::AirspyFilterWidths({.sampleRate = expected.rate, .decimation = decimation});
+			CHECK_EQUAL(widths.size(), offer.count);
+			CHECK_EQUAL(widths.front(), offer.narrowest);
+			CHECK_EQUAL(widths.back(), expected.widest);
+			decimation *= 2;
+		}
+	}
 	// Each has a step of its own
 	for (const double rate : modules::kAirspySampleRates)
 	{
+		const AirspySettings settings = {.sampleRate = rate, .decimation = 16};
 		int last = -1;
-		for (const double width : modules::AirspyFilterWidths(rate))
+		for (const double width : modules::AirspyFilterWidths(settings))
 		{
 			const int step = modules::AirspyFilterStep(width);
 			CHECK(step > last);
@@ -463,12 +505,12 @@ TEST(AirspyOffersTheFiltersThatSuitItsRate)
 
 TEST(AirspyChoosesItsFilter)
 {
-	// What counts is how wide a filter really is: 6.8 MHz is 6.85, just enough at 12 MS/s with 8x, but 3.3 MHz is 3.26,
-	// and 6 MS/s with 16x needs 3.2875
+	// What counts is how wide a filter really is: 2.5 MHz is 2.51, just enough at 12 MS/s with 8x, but 6.0 MHz is 5.97,
+	// and 10 MS/s with 2x needs 6.0
 	const std::pair<double, std::array<double, 5>> expected[] = {
-		{12e6, {10.8e6, 9.2e6, 7.7e6, 6.8e6, 6.5e6}},
-		{10e6, {9.2e6, 7.7e6, 6.4e6, 5.8e6, 5.8e6}},
-		{6e6, {5.8e6, 5.8e6, 4.0e6, 3.5e6, 3.4e6}},
+		{12e6, {10.8e6, 7.1e6, 4.1e6, 2.5e6, 2.1e6}},
+		{10e6, {9.2e6, 6.1e6, 3.5e6, 2.3e6, 2.1e6}},
+		{6e6, {5.8e6, 4.1e6, 2.5e6, 2.1e6, 2.1e6}},
 		{2.5e6, {2.3e6, 2.1e6, 2.1e6, 2.1e6, 2.1e6}},
 	};
 	for (const auto& [rate, widths] : expected)
@@ -488,7 +530,14 @@ TEST(AirspyKeepsTheFilterThatTheUserWants)
 	CHECK_EQUAL(modules::AirspyFilterWidth(settings), 9.9e6);
 	settings.decimation = 8;
 	CHECK_EQUAL(modules::AirspyFilterWidth(settings), 9.9e6);
-	// The nearest one that suits the rate
+	// The nearest one that suits the rate and the decimation
+	settings.filterWidth = 2.1e6;
+	CHECK_EQUAL(modules::AirspyFilterWidth(settings), 2.1e6);
+	settings.decimation = 2;
+	CHECK_EQUAL(modules::AirspyFilterWidth(settings), 3.4e6);
+	settings.decimation = 1;
+	CHECK_EQUAL(modules::AirspyFilterWidth(settings), 5.8e6);
+	settings.filterWidth = 9.9e6;
 	settings.sampleRate = 6e6;
 	settings = modules::LimitAirspySettings(settings);
 	CHECK_EQUAL(modules::AirspyFilterWidth(settings), 6e6);
@@ -566,6 +615,31 @@ TEST(AirspyCorrectsOnlyItsFrequency)
 	tester.Change(source, [](AirspySettings& settings) { settings.ppm = 10; }, {"frequency 99999000"});
 	CHECK_EQUAL(source.CenterFrequency(), 100e6);
 	CloseAndWait(source);
+}
+
+TEST(AirspyWithDecimationIsTunedLower)
+{
+	AirspyTester tester;
+	AirspySource source(tester.control, kAirspySerial);
+	tester.Settle(source);
+	source.SetSettings({.decimation = 2});
+	StreamCollector record(source.RecordStream());
+	source.Start();
+	UpdateUntil(source, [&record] { return record.TotalSamples() > 0; });
+	CHECK(tester.desk.TakeCalls() == std::vector<std::string>({"open " + kAirspySerial, "rate 10000000",
+		"frequency 98400000", "auto-lna off", "auto-mixer off", "lna 12", "mixer 4", "vga 5", "bias-t off", "start",
+		"filter 35"}));
+	// Only the distance to the antenna's frequency is corrected: the device's own clock makes the 1.6 MHz
+	tester.Change(source, [](AirspySettings& settings) { settings.ppm = 10; }, {"frequency 98399000"});
+	source.Tune(101e6, {});
+	UpdateUntil(source, [&] { return record.Runs()[0].blocks.back().centerFrequency == 101e6; });
+	CHECK(tester.desk.TakeCalls() == std::vector<std::string>({"frequency 99398990"}));
+	CHECK_EQUAL(source.CenterFrequency(), 101e6);
+	CloseAndWait(source);
+	record.Close();
+	const StreamCollector::Run run = record.Runs()[0];
+	CHECK_EQUAL(run.stream.sampleRate, 5e6);
+	CHECK_EQUAL(run.blocks[0].centerFrequency, 100e6);
 }
 
 TEST(AirspyStaysWithinItsTuner)

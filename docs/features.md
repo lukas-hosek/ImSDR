@@ -14,7 +14,7 @@ The HackRF's window in the sidebar has its gains, LNA and VGA, the Preamp and th
 
 It receives from 26.7 to 1800 MHz, at 12, 10, 6 or 2.5 MS/s. Its gain is one of two presets, Sensitive or Linear, with one slider for the level, or set by hand for each stage of the tuner, where the LNA and the mixer can also set themselves. The window has the Bias-T, decimation and the converter's level too, and the cog's popover the serial number and the PPM correction. For 12 and 6 MS/s, the Airspy needs firmware 1.0.0-rc7 or newer; with an older one, the window's header says so.
 
-What lies just below the span would appear in it as a mirror image, so the tuner's filter has to keep it out. With Auto, ImSDR picks its width by the rate and the decimation, and rather weakens the lower end of the span than show images there. The slider sets it by hand, from half the span to all of it.
+What lies just below the span would appear in it as a mirror image, so the tuner's filter has to keep it out. With Auto, ImSDR picks its width by the rate and the decimation, and rather weakens the lower end of the span than show images there. The slider sets it by hand, from a width that reaches down to the centre up to all of the span.
 
 The Airspy delivers real samples, and ImSDR makes IQ of them itself, because the conversion in libairspy leaves mirror images near the edges of the span. So it needs neither DC block nor IQ balancer.
 

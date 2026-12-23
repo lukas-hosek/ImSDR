@@ -113,7 +113,7 @@ Main thread: UI, spectrum FFT, drawing
 - PPM says how much too fast the HackRF's clock runs. Both the frequency and the sample rate are corrected for it.
 - The control calls of libhackrf, libairspy and librtlsdr block, and are forbidden inside their callbacks. That is why they have a thread of their own.
 - **The Airspy R2** has a 12-bit converter for real samples, which libairspy delivers as int16. Its own conversion to IQ leaves images of up to −28 dB near the edges of the span, so ImSDR does that itself, see [Real samples](#real-samples). Everything that was found out about the device is in [airspy-investigation.md](airspy-investigation.md).
-  - **The tuner's filter** keeps out what lies below the span. The converter would fold it in at the lower edge: a station 0.2 MHz below the span would appear 0.2 MHz inside. The span is mirrored in front of the converter, so the filter's width counts from the upper edge, and a narrower one weakens the lower end of the span. The user can choose a width between half the rate and the whole rate, or leave it to Auto, which rather weakens that end than lets in images:
+  - **The tuner's filter** keeps out what lies below the span. The converter would fold it in at the lower edge: a station 0.2 MHz below the span would appear 0.2 MHz inside. The span is mirrored in front of the converter, so the filter's width counts from the upper edge, and a narrower one weakens the lower end of the span. The user can choose a width, from one that reaches down to the centre up to the whole rate, or leave it to Auto, which rather weakens that end than lets in images:
 
     | Rate | Auto | The firmware's own | A station 0.2 MHz below the span, with Auto | Weakened by more than 3 dB, with Auto |
     |---|---|---|---|---|
@@ -122,7 +122,11 @@ Main thread: UI, spectrum FFT, drawing
     | 6 MS/s | 5.8 MHz | 5.8 MHz | −27 dB. The next narrower filter has 4.1 MHz | The lowest 0.2 MHz |
     | 2.5 MS/s | 2.3 MHz | 2.1 MHz | −40 dB | The lowest 0.2 MHz |
 
-    With decimation, Auto takes the narrowest filter that is 0.1 MHz wider than what is left of the span, counted from the upper edge. Strong stations below that then don't overload the converter: at 10 MS/s with 2×, one there allows about two more gain levels.
+    With decimation, Auto takes the narrowest filter that reaches 0.1 MHz further down than what is kept of the span.
+    - **With decimation, the device is tuned lower than the centre that is shown** (`AirspyKeptCenter()`), so that the filter can be as narrow as possible, and strong stations next to what is kept don't overload the converter. What is kept then ends 0.9 MHz below the upper edge of the device's span, and the front-end shifts it to the centre. Where it doesn't fit there, without decimation and at 2.5 MS/s with 2×, it stays in the middle. At 10 MS/s with 4×, the device is tuned 2.85 MHz lower, and Auto takes 3.5 MHz.
+    - Closer to the edge, stations from above the span would appear in what is kept: the mixer folds them in, and they are only weak enough from 0.7 MHz on.
+    - The distance is a part of the sample rate, so the clock's error is in it already. PPM corrects the frequency before the distance is subtracted.
+    - The centre can be tuned from 26.7 MHz on, the same at every rate and decimation: at 2.5 MS/s with 16×, the tuner's oscillator is then at the lowest frequency that it can reach.
     - Even far below the span, no filter weakens a signal by more than 47 to 60 dB, so a very strong station can still leave an image.
     - The filter has 64 steps. Their widths, where a signal is 3 dB down, were measured on one Airspy R2, and may differ by a step or so on another. ImSDR offers the 52 that differ when written with one decimal. There are none between 4.1 and 5.8 MHz. About 9 % above its width, a filter weakens a signal by 35 dB.
     - The firmware sets its own filter at every start, so ImSDR sets it after each. That takes 3.7 ms, which is within the first transfer.
@@ -135,7 +139,7 @@ Main thread: UI, spectrum FFT, drawing
   - The two gain presets are tables of libairspy, which ImSDR has copied, so that the manual mode can begin with the values of a preset.
   - The Bias-T would stay on, so it is switched off whenever receiving ends.
   - PPM corrects only its frequency, because it has no sample rates in between.
-  - Weak lines in the spectrum are the device's own, not the conversion's: its real samples have them too. They stay at their place in the span whatever it is tuned to, and don't depend on the gain or USB packing, but some change by a few dB from start to start. As ImSDR shows them, relative to full scale:
+  - Weak lines in the spectrum are the device's own, not the conversion's: its real samples have them too. They stay at their place in the span whatever it is tuned to, and don't depend on the gain or USB packing, but some change by a few dB from start to start. As ImSDR shows them without decimation, relative to full scale:
 
     | Rate | Strongest lines, from the centre | Others |
     |---|---|---|

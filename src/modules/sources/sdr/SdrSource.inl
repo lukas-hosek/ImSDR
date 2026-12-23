@@ -94,7 +94,7 @@ dsp::StreamInfo SdrSource<Types>::RecordStreamInfo() const
 template <class Types>
 void SdrSource<Types>::BeginRun()
 {
-	_pipeline.BeginRun(RawStreamInfo(), Settings().decimation);
+	_pipeline.BeginRun(RawStreamInfo(), Settings().decimation, KeptCenter());
 	_isRestarting = false;
 	++_request.runId;
 	_request.isRunWanted = true;
