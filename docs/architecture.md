@@ -314,10 +314,12 @@ The player opens SigMF recordings and raw files, which have only samples of IQ. 
 | **File name** | It is a raw file whose name has `<rate>SPS_<frequency>Hz` somewhere, as SatDump writes it: `2026-04-18_08-42-10_6000000SPS_1701300000Hz.cs8`. The extension is the format of the samples, and the time, in UTC, is taken if it stands right before the rate. SatDump can add milliseconds to it |
 | **Guess** | Always. What the metadata says is kept, and the format of a raw file is that of its extension. The rest is ci16, 1 MS/s and 0 MHz |
 
-- Raw files are `.cs8`, `.cu8`, `.cs16` and `.cf32`, or `.s8`, `.u8`, `.s16` and `.f32`, as SatDump named them before version 1.2.
+- Raw files are `.cs8`, `.cu8`, `.cs16` and `.cf32`, or `.s8`, `.u8`, `.s16` and `.f32`, as SatDump named them before version 1.2. They have I and Q in turn, without a header. SatDump also writes `.cs32`, `.wav` and `.ziq`, which the player refuses.
 - SigMF requires neither a sample rate nor a frequency, so a good metadata file can lack either. A rate below 1 S/s, or a frequency above 1 THz, counts as missing.
 - A metadata file that is damaged, or is missing beside a `.sigmf-data` file, is no reason to refuse a recording. The status bar says what was wrong until the user presses Play.
 - As soon as the user edits one of the values, the file has a fourth state, **Edited**, until it is opened again. Only a guess has a warning in the player's header.
+- A recording that is made from the player gets the rate and the centre that are played, also if they are guesses.
+- A span around 0 MHz plays like any other: the axis goes below zero, and radios can be tuned there.
 - Metadata that names something that ImSDR can't play is one, as the samples would be played as what they are not: real samples, another type than ci8, cu8, ci16_le and cf32_le, several channels, headers between the samples, or a rate above 100 MS/s.
 
 ## Failures

@@ -34,9 +34,15 @@ It was built and tested with an RTL-SDR Blog V3. Other sticks with an R820T or R
 
 ### Baseband player
 
-It plays SigMF recordings in ci8, cu8, ci16 or cf32, from ImSDR or from other programs. "Baseband player…" in the source picker opens one, and so does a path on the command line. A transport bar under the waterfall has keys back to the start, Play and Stop, the time, a scrub bar with the level along the file, bookmarks of places in the recording, and a key that goes back to the SDR. The player can loop and decimate, and its cog's popover corrects what a file says about its sample format, rate and centre.
+It plays recordings in ci8, cu8, ci16 or cf32: SigMF, from ImSDR or from other programs, and raw files, such as those of SatDump. "Baseband player…" in the source picker opens one, and so does a path on the command line. A transport bar under the waterfall has keys back to the start, Play and Stop, the time, a scrub bar with the level along the file, bookmarks of places in the recording, and a key that goes back to the SDR. The player can loop and decimate, and its cog's popover corrects what a file says about its sample format, rate and centre.
 
 ![The transport bar while a recording plays, with places marked in it](features/player.png)
+
+Raw files are `.cs8`, `.cu8`, `.cs16` and `.cf32`, or `.s8`, `.u8`, `.s16` and `.f32`, as older versions of SatDump named them. SatDump writes the sample rate, the frequency and the time into the name of a file, such as `2026-04-18_08-42-10_6000000SPS_1701300000Hz.cs8`, and ImSDR reads them from there. A `.sigmf-meta` file with the same name comes first, if it has all values. What neither of them tells is a guess, 1 MS/s and 0 MHz: the player's header then says "Values are guesses" until one of them is edited in the popover. This goes for SigMF recordings with incomplete, damaged or missing metadata too. Opening the file again forgets what was edited, but a rate and a centre in its name stay.
+
+![The player with a raw file whose name says nothing, and its popover](features/player-raw-file.png)
+
+A file that ImSDR can't play, such as one with real samples, or `.wav`, `.ziq` and `.cs32`, opens a dialog that says why. The source from before goes on, also if it is receiving or being recorded.
 
 ### Tuning and converters
 
@@ -130,10 +136,6 @@ At the next start, everything is as it was left: the sources with their settings
 
 Borrowed from Tracker UI v2: its colours on imgui-bevel's bevels, Space Grotesk with Geist Mono for figures, choices as flat pills of which only the active one is raised, and a colour of its own for each radio and the slice. The canvas page "Crimson look · planned" has three variants, which can be mixed: A, slate pills and a small colour mark, closest to the tracker; B, each window in its own colour; C, crimson pills and tinted headers. Still open: which variant or mix, which fonts, whether it replaces imgui-bevel's Crimson or becomes a theme beside it, whether the pills change in every theme, as wifiscan uses them too, and the colour keys in the light themes.
 
-### SatDump recordings
-
-The baseband player opens raw recordings without a `.sigmf-meta` file. SatDump writes the sample rate, the frequency and the time into the name of a file, and the format of its samples is its extension. What neither the metadata nor the name tells is a guess, which the window of the player says, and which the user corrects in its popover. The design is on the canvas page "SatDump recordings · planned" and in [satdump-baseband-reader-architecture.md](satdump-baseband-reader-architecture.md).
-
 ### Tone squelch in the radio's window
 
 In NFM, the Squelch row gets a list for the tone right of its slider, "CTCSS Off" or a tone such as "CTCSS 107.2", and the row leaves the popover. The list is as wide as its widest item, so imgui-bevel's `ComboBox` has to learn to tell that width. Decided; the plates aren't drawn yet. [More](https://github.com/lukas-hosek/ImSDR/blob/6ac78b4/docs/continuation-work.md#tone-squelch-in-the-radios-window).
@@ -200,6 +202,8 @@ What no automatic test can tell, and is still to be checked:
 - HF with the RTL-SDR and an antenna made for it: stations below 14.4 MHz, and how much the mirrored ones disturb up to 26.5 MHz
 - Weak signals just above 26.5 MHz with the RTL-SDR, such as CB radio at 27 MHz. The measurements found only noise there
 - The RTL-SDR on a USB hub or a slower PC: Dropped stays at 0
+- The system's file dialog shows raw files too, under "Baseband recordings"
+- Recordings of SatDump in `.cs16` and `.cf32`. Only one in `.cs8` was tried
 - The feel of tuning, clicking and dragging in the spectrum, zooming, panning and the wheel over the digits
 - With the offset lock on, the feel of a drag with the right button: the 6 px before it begins, and the jumps of 100 kHz when zoomed in. And whether the audio sounds as expected meanwhile
 - A real converter
