@@ -16,9 +16,11 @@ It receives from 26.7 to 1800 MHz, at 12, 10, 6 or 2.5 MS/s. Its gain is one of 
 
 What lies just below the span would appear in it as a mirror image, so the tuner's filter has to keep it out. With Auto, ImSDR picks its width by the rate and the decimation, and rather weakens the lower end of the span than show images there. The slider sets it by hand, from a width that reaches down to the centre up to all of the span.
 
+With decimation, the filter is much narrower, such as 3.5 MHz at 10 MS/s with 4×. For this, the Airspy is tuned lower than the dial says, and ImSDR shifts the signal back, so every frequency shown stays right. Strong stations below the span that is left, or more than about 0.5 MHz above it, then no longer overload the converter, and weak ones can be received with more gain: with a strong station 1.45 MHz above it, the noise floor was 10 dB lower at the same gain. Strong stations inside the span still limit the gain. [What was measured](airspy-investigation.md#the-filter-with-decimation).
+
 The Airspy delivers real samples, and ImSDR makes IQ of them itself, because the conversion in libairspy leaves mirror images near the edges of the span. So it needs neither DC block nor IQ balancer.
 
-![The Airspy R2's window while it receives](features/airspy.png)
+![The Airspy R2's window while it receives with 4× decimation](features/airspy.png)
 
 ### RTL-SDR
 
@@ -144,22 +146,6 @@ The waterfall gets a time axis. Nothing about it is decided yet.
 
 Another source, with the same two streams as the other SDRs. The Airspy HF+ corrects its IQ imbalance itself, so its settings offer a choice: its own correction, which is the default, ImSDR's IQ balancer, or neither, never both. Without its library's correction there is also no fine tuning, so the source then has to tune the last kHz itself. [What is known so far](https://github.com/lukas-hosek/ImSDR/blob/6ac78b4/docs/continuation-work.md#iq-imbalance-of-the-airspy-hf).
 
-### Narrower filter for the Airspy R2 with decimation
-
-The tuner's filter always lets through the upper end of the span, and decimation keeps the middle. So the filter has to reach down to the middle, and strong stations above it load the converter for nothing. Instead, the Airspy is tuned lower, so that what is kept ends 0.9 MHz below the upper edge, and the front-end shifts it back to the centre before it decimates. Every frequency shown stays the same, and so do the effective bits that decimation adds. The automatic filter would then have, in MHz, now → then:
-
-| Rate | 2× | 4× | 8× | 16× |
-|---|---|---|---|---|
-| 12 MS/s | 9.2 → 7.1 | 7.7 → 4.1 | 6.8 → 2.5 | 6.5 → 2.1 |
-| 10 MS/s | 7.7 → 6.1 | 6.4 → 3.5 | 5.8 → 2.3 | 5.8 → 2.1 |
-| 6 MS/s | 5.8 → 4.1 | 4.0 → 2.5 | 3.5 → 2.1 | 3.4 → 2.1 |
-
-- **Why 0.9 MHz:** a second filter weakens the uppermost 0.4 MHz, which is also why the real samples can't simply be decimated before they become IQ. More distance also keeps away the stations just above the span, which the tuner's mixer folds in. With 1 MHz, 12 MS/s with 4× and 6 MS/s with 2× would need a filter between 4.1 and 5.8 MHz, and the tuner has none.
-- **2.5 MS/s gains nothing:** it already has the tuner's narrowest filter with decimation.
-- **The Airspy's own lines:** from 4× on, the strongest ones, at the centre and 1 or 2 MHz beside it, would no longer be in what is kept.
-
-Designed in [airspy-decimation-architecture.md](airspy-decimation-architecture.md), with the measurements of a prototype, and planned in [airspy-decimation-plan.md](airspy-decimation-plan.md). With a strong station just above what is kept, the noise floor was 9 dB lower at the same gain. With the strong stations inside it, it was only 1 to 3 dB.
-
 ### Decoders for weather satellites
 
 LRPT, HRPT and LRIT/HRIT, as further kinds of demodulators with a window, a popover and a band in the spectrum. One that must not lose a sample, such as HRPT, takes the SDR lock like the baseband recorder. Still open is where their pictures are shown. Preferred: a tab of their own in the window's title bar, see below. The other options are a split pane right of the spectrum with a tab per decoder, tabs over the main area, the picture in place of the waterfall, or floating windows.
@@ -203,6 +189,8 @@ What no automatic test can tell, and is still to be checked:
 - 12 MS/s with the Airspy R2 and its cable where they normally are: no bursts of garbage in the waterfall. libairspy doesn't report them, and they probably come from interference when the cable runs close to the computer
 - Whether the Airspy R2's own line in the spectrum at 6 MS/s disturbs, 1 MHz below the centre. Those at 12 MS/s are visible, but don't matter
 - Whether the Airspy R2's automatic filter is as conservative as it should be, with real stations
+- The Airspy R2 with decimation and a strong station below the span that is left, or more than 0.5 MHz above it: whether the higher gain that is possible helps with weak stations
+- Whether the Airspy R2's automatic filter leaves the lower edge of the decimated span clean
 - Switch on the Bias-T of the RTL-SDR, with something on the antenna port that needs it. It has to be off again after Stop and after quitting
 - The feel of a drag with the right button with the RTL-SDR, which can be tuned only about ten times a second
 - HF with the RTL-SDR and an antenna made for it: stations below 14.4 MHz, and how much the mirrored ones disturb up to 26.5 MHz

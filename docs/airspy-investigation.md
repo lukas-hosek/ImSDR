@@ -316,7 +316,7 @@ Lines that stay at the same distance from the centre, whatever the Airspy is tun
 
 At 10 MS/s the line at the centre has weaker neighbours every 4.88 kHz. That is a fixed pattern of about 0.3 steps of the converter, which repeats with every block of 4096 samples that the firmware sends. Without packing, a block has 8192, and the lines are 2.44 kHz apart. They only show where the antenna's noise is low, as with little VGA gain.
 
-**In ImSDR:** left as they are. A DC block would remove only the one at the centre. Subtracting the averaged pattern removed all of them in a trial at 10 MS/s, but it isn't built in.
+**In ImSDR:** left as they are. With 4× decimation or more, the strongest ones are outside of what is kept, as the device is [tuned lower](#the-filter-with-decimation). A DC block would remove only the one at the centre. Subtracting the averaged pattern removed all of them in a trial at 10 MS/s, but it isn't built in.
 
 ## The rest of the hardware
 
