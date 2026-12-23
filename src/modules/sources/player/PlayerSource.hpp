@@ -18,22 +18,21 @@
 namespace modules
 {
 
-// What the user says about a file whose metadata is wrong. Unset: as the metadata says.
-struct FileOverrides
+// What has to be known about a file to play it, and what the user can edit
+struct FileValues
 {
-	std::optional<dsp::SampleFormat> format;
-	std::optional<double> sampleRate; // Hz
-	std::optional<double> centerFrequency; // Hz, RF
+	dsp::SampleFormat format = dsp::SampleFormat::Ci16;
+	double sampleRate = 0; // Hz
+	double centerFrequency = 0; // Hz, RF
 
-	bool IsEmpty() const { return !format && !sampleRate && !centerFrequency; }
-	bool operator==(const FileOverrides& other) const = default;
+	bool operator==(const FileValues& other) const = default;
 };
 
 struct PlayerSettings
 {
 	int version = 1;
 	std::filesystem::path file; // empty: none
-	FileOverrides overrides; // forgotten when a file is opened
+	std::optional<FileValues> editedValues; // in place of the file's own, and forgotten when a file is opened
 	IqCorrections corrections; // the same
 	int decimation = 1;
 	bool loop = true;
@@ -41,7 +40,7 @@ struct PlayerSettings
 	bool operator==(const PlayerSettings& other) const = default;
 };
 
-// Plays a SigMF recording as if it was being received now. It can't be tuned: the file says what its RF is.
+// Plays a recording of IQ as if it was being received now. It can't be tuned: the file says what its RF is.
 class PlayerSource final : public IIqSource, public IFileSource, public ITransport
 {
 public:
@@ -54,11 +53,12 @@ public:
 	PlayerSource();
 
 	const PlayerSettings& Settings() const { return _settings; }
-	// Another file, overrides or decimation are ignored while the source is locked
+	// Another file, edited values or decimation are ignored while the source is locked
 	void SetSettings(const PlayerSettings& settings);
-	// What the file says it holds, and what is played with the overrides. Null without a file that can be played.
-	const io::SigMfMetadata* FileMetadata() const { return _reader ? &_fileMetadata : nullptr; }
-	const io::SigMfMetadata* PlayedMetadata() const { return _reader ? &_reader->Metadata() : nullptr; }
+	// What is played, with the edited values. Null without a file that can be played.
+	const io::SigMfMetadata* Metadata() const { return _reader ? &_reader->Metadata() : nullptr; }
+	// Has an edit at once, which Metadata() gets only when the run that is going has ended
+	FileValues Values() const;
 	const std::string& LockHolder() const { return _lockHolder; }
 	// Not if the file's images are gone already, or if it is a slice: they were mirrored around another centre
 	bool CanBalance() const;
@@ -118,7 +118,7 @@ private:
 	void ChangeFile();
 	void ReadFile();
 	// Only while the playing thread doesn't use the reader
-	void ApplyOverrides();
+	void ApplyEdits();
 	void ApplyCorrections();
 	dsp::StreamInfo RawStreamInfo() const; // only with a file
 	void BeginRun();
@@ -140,7 +140,6 @@ private:
 
 	// While a run is going, only the playing thread reads the samples. The rest of it changes only between runs.
 	std::optional<io::BasebandReader> _reader;
-	io::SigMfMetadata _fileMetadata; // as the file says
 	int _blockSamples = 0;
 	base::TripleBuffer<Control> _controlToThread;
 	base::TripleBuffer<Progress> _progress;

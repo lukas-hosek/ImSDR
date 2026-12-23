@@ -18,9 +18,9 @@
 namespace modules
 {
 
-// What the user can choose in place of the file's own format
-constexpr std::array kChosenFormats = {
+constexpr std::array kPlayedFormats = {
 	dsp::SampleFormat::Ci8, dsp::SampleFormat::Cu8, dsp::SampleFormat::Ci16, dsp::SampleFormat::Cf32};
+constexpr const char* kGuessText = "Values are guesses";
 
 // At 1x scale, between the file's name and what it holds
 constexpr float kFileNameGap = 3.0f;
@@ -29,6 +29,12 @@ PlayerPanel::PlayerPanel(PlayerSource& source, IPanelHost& host) : _source(sourc
 {
 	_rateField.SetUnit("MS/s");
 	_centerField.SetUnit("MHz");
+}
+
+std::string PlayerPanel::Warning() const
+{
+	const io::SigMfMetadata* const metadata = _source.Metadata();
+	return metadata != nullptr && metadata->origin == io::MetadataOrigin::Guess ? kGuessText : "";
 }
 
 std::string PlayerPanel::Summary() const
@@ -54,7 +60,7 @@ const char* PlayerPanel::BalancerObstacle() const
 {
 	if (_source.CanBalance())
 		return nullptr;
-	return IqCorrections::IsBalanced(_source.FileMetadata()->description) ?
+	return IqCorrections::IsBalanced(_source.Metadata()->description) ?
 		"The images were removed when it was recorded" :
 		"Not for a slice: its images are mirrored around the centre of the whole span";
 }
@@ -70,7 +76,7 @@ void PlayerPanel::DrawFile() const
 		ImGui::PopFont();
 		ImGui::PopStyleVar();
 	}
-	if (const io::SigMfMetadata* const metadata = _source.PlayedMetadata())
+	if (const io::SigMfMetadata* const metadata = _source.Metadata())
 	{
 		bevel::Form::Caption(std::format("{} · {:g} MS/s · centre {:.3f} MHz", dsp::NameOf(metadata->format),
 			metadata->sampleRate / 1e6, _source.CenterFrequency() / 1e6).c_str());
@@ -79,57 +85,66 @@ void PlayerPanel::DrawFile() const
 		bevel::Form::Caption(_source.GetStatus().error.CString());
 }
 
+const char* PlayerPanel::OriginText() const
+{
+	const io::SigMfMetadata* const metadata = _source.Metadata();
+	if (metadata == nullptr)
+		return "No file";
+	switch (metadata->origin)
+	{
+	case io::MetadataOrigin::Metadata: return "Read from .sigmf-meta";
+	case io::MetadataOrigin::FileName: return "Read from the file's name";
+	case io::MetadataOrigin::Guess: return kGuessText;
+	case io::MetadataOrigin::Edited: return "Changed here";
+	}
+	return "";
+}
+
+void PlayerPanel::DrawFormat(dsp::SampleFormat& format)
+{
+	std::array<std::string, kPlayedFormats.size()> names;
+	std::ranges::transform(kPlayedFormats, names.begin(), dsp::NameOf);
+	int selected = -1; // without a file
+	if (_source.Metadata() != nullptr)
+		selected = static_cast<int>(std::ranges::find(kPlayedFormats, format) - kPlayedFormats.begin());
+	bevel::Form::Row("Samples", kSettingsControlColumn);
+	const bevel::GreyedOut greyedOut(!CanEditValues());
+	if (_formatList.Render(selected, names))
+		format = kPlayedFormats[static_cast<size_t>(selected)];
+}
+
 void PlayerPanel::DrawSettings()
 {
-	PlayerSettings settings = _source.Settings();
-	FileOverrides& overrides = settings.overrides;
+	const FileValues played = _source.Values();
+	FileValues values = played;
 	bevel::Form::Section("FILE");
-	const io::SigMfMetadata* const played = _source.PlayedMetadata();
-	DrawFormat(overrides);
+	DrawFormat(values.format);
 	bevel::Form::Row("Rate", kSettingsControlColumn);
 	{
-		const bevel::GreyedOut greyedOut(!CanCorrectFile());
-		double rate = played != nullptr ? played->sampleRate / 1e6 : 0;
+		const bevel::GreyedOut greyedOut(!CanEditValues());
+		double rate = values.sampleRate / 1e6;
 		if (_rateField.Render(rate, PlayerSource::kMinSampleRate / 1e6, PlayerSource::kMaxSampleRate / 1e6))
-			overrides.sampleRate = rate * 1e6;
+			values.sampleRate = rate * 1e6;
 	}
 	bevel::Form::Row("Centre", kSettingsControlColumn);
 	{
-		const bevel::GreyedOut greyedOut(!CanCorrectFile());
-		double center = _source.CenterFrequency() / 1e6;
+		const bevel::GreyedOut greyedOut(!CanEditValues());
+		double center = values.centerFrequency / 1e6;
 		if (_centerField.Render(center, 0, 1e5))
-			overrides.centerFrequency = center * 1e6;
+			values.centerFrequency = center * 1e6;
 	}
 	bevel::Form::Rule(kSettingsRuleMargin);
 
-	const bool isChanged = !overrides.IsEmpty();
-	if (bevel::Form::ButtonRow(isChanged ? "Changed here" : "Read from .sigmf-meta", _openButton))
+	if (bevel::Form::ButtonRow(OriginText(), _openButton))
 		_host.AskForFile(_source);
 	if (ImGui::IsItemHovered())
 		bevel::Tooltip("Another file, or this one again as it is");
-	if (settings != _source.Settings())
+	if (values != played)
+	{
+		PlayerSettings settings = _source.Settings();
+		settings.editedValues = values;
 		_source.SetSettings(settings);
-}
-
-void PlayerPanel::DrawFormat(FileOverrides& overrides)
-{
-	const io::SigMfMetadata* const file = _source.FileMetadata();
-	_formatOptions.clear();
-	_formatOptions.push_back(
-		{.label = file != nullptr ? std::format("{} · from SigMF", dsp::NameOf(file->format)) : "from SigMF"});
-	for (const dsp::SampleFormat format : kChosenFormats)
-		_formatOptions.push_back({.label = std::string(dsp::NameOf(format))});
-
-	const auto chosen = std::ranges::find(kChosenFormats, overrides.format.value_or(dsp::SampleFormat::Cf32));
-	const int selected = overrides.format ? static_cast<int>(chosen - kChosenFormats.begin()) + 1 : 0;
-	bevel::Form::Row("Samples", kSettingsControlColumn);
-	const bevel::GreyedOut greyedOut(!CanCorrectFile());
-	const int picked =
-		_formatList.Render(_formatOptions[static_cast<size_t>(selected)].label, selected, _formatOptions);
-	if (picked == 0)
-		overrides.format.reset();
-	else if (picked > 0)
-		overrides.format = kChosenFormats[static_cast<size_t>(picked - 1)];
+	}
 }
 
 void RegisterPlayer(ModuleRegistry& modules, PanelRegistry& panels)

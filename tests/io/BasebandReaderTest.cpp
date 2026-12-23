@@ -387,17 +387,6 @@ TEST(NamesOfSatDump)
 		CHECK(!io::ParseSatDumpName(whole.substr(0, length)).has_value());
 }
 
-TEST(CapturesBehindTheEndAreDropped)
-{
-	const test::TemporaryFolder folder;
-	const auto path = folder.Write("a.sigmf-meta", R"({"global": {"core:datatype": "ci8", "core:sample_rate": 1,
-		"core:trailing_bytes": 2}, "captures": [{"core:sample_start": 0}, {"core:sample_start": 3}]})");
-	folder.Write("a.sigmf-data", "01234567");
-	const auto reader = io::BasebandReader::Open(path);
-	CHECK_EQUAL(reader->SampleCount(), 3u);
-	CHECK_EQUAL(reader->Metadata().captures.size(), 1u);
-}
-
 TEST(WrongMetadataCanBeCorrected)
 {
 	const test::TemporaryFolder folder;
@@ -412,17 +401,20 @@ TEST(WrongMetadataCanBeCorrected)
 	reader->Reinterpret(metadata);
 	CHECK_EQUAL(reader->SampleCount(), 2u);
 	CHECK_EQUAL(reader->Metadata().sampleRate, 5.0);
-	CHECK_EQUAL(reader->Metadata().captures.size(), 1u);
 	std::array<std::byte, 4> sample{};
 	CHECK(reader->Read(1, sample));
 	CHECK(sample[0] == std::byte{'4'});
 
-	// The first capture gives the frequency, so it stays even without any sample
+	// A kind of sample that is too large for the file, and back. The segments behind the end are only out of use.
 	metadata.format = dsp::SampleFormat::Cf32;
 	metadata.trailingBytes = 4;
 	reader->Reinterpret(metadata);
 	CHECK_EQUAL(reader->SampleCount(), 0u);
-	CHECK_EQUAL(reader->Metadata().captures.size(), 1u);
+	metadata = reader->Metadata();
+	metadata.format = dsp::SampleFormat::Ci8;
+	reader->Reinterpret(metadata);
+	CHECK_EQUAL(reader->SampleCount(), 3u);
+	CHECK_EQUAL(reader->Metadata().captures.size(), 2u);
 }
 
 TEST(FileLargerThan4Gigabytes)

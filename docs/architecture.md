@@ -316,7 +316,8 @@ The player opens SigMF recordings and raw files, which have only samples of IQ. 
 
 - Raw files are `.cs8`, `.cu8`, `.cs16` and `.cf32`, or `.s8`, `.u8`, `.s16` and `.f32`, as SatDump named them before version 1.2.
 - SigMF requires neither a sample rate nor a frequency, so a good metadata file can lack either. A rate below 1 S/s, or a frequency above 1 THz, counts as missing.
-- A metadata file that is damaged, or is missing beside a `.sigmf-data` file, is no reason to refuse a recording.
+- A metadata file that is damaged, or is missing beside a `.sigmf-data` file, is no reason to refuse a recording. The status bar says what was wrong until the user presses Play.
+- As soon as the user edits one of the values, the file has a fourth state, **Edited**, until it is opened again. Only a guess has a warning in the player's header.
 - Metadata that names something that ImSDR can't play is one, as the samples would be played as what they are not: real samples, another type than ci8, cu8, ci16_le and cf32_le, several channels, headers between the samples, or a rate above 100 MS/s.
 
 ## Failures

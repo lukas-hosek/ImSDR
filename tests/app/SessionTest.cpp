@@ -117,7 +117,7 @@ static std::string MakeReceiverState(const std::filesystem::path& recording)
 	receiver.SelectSource(kPlayer);
 	dynamic_cast<modules::PlayerSource&>(receiver.Source()).SetSettings({
 		.file = recording,
-		.overrides = {.format = dsp::SampleFormat::Cu8, .sampleRate = 2e6, .centerFrequency = 101e6},
+		.editedValues = {{dsp::SampleFormat::Cu8, 2e6, 101e6}},
 		.decimation = 2,
 	});
 	receiver.AddDemodulator(modules::RadioModule::kTypeId);
@@ -154,6 +154,9 @@ TEST(SessionWithWrongNumbersStillRuns)
 		SessionTester tester;
 		CHECK(tester.receiver->LoadState(state).empty());
 		CHECK(tester.receiver->ActiveSource() == kPlayer);
+		const auto& player = dynamic_cast<const modules::PlayerSource&>(tester.receiver->Source());
+		CHECK(player.Metadata()->origin == io::MetadataOrigin::Edited);
+		CHECK((player.Values() == modules::FileValues{dsp::SampleFormat::Cu8, 2e6, 101e6}));
 		CHECK_EQUAL(tester.receiver->SaveState(), state);
 		tester.RunAndClose();
 	}

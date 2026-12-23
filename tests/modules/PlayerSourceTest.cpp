@@ -249,27 +249,29 @@ TEST(PlayerReadsTheFileAsTheUserSays)
 	PlayerSource player;
 	PlayerSettings settings = {.file = path, .loop = false};
 	player.SetSettings(settings);
-	settings.overrides = {.format = dsp::SampleFormat::Ci8, .sampleRate = 100e3, .centerFrequency = 145e6};
+	CHECK(player.Metadata()->origin == io::MetadataOrigin::Metadata);
+	CHECK((player.Values() == modules::FileValues{dsp::SampleFormat::Ci16, double(kSampleRate), 98e6}));
+	settings.editedValues = {dsp::SampleFormat::Ci8, 100e3, 145e6};
 	player.SetSettings(settings);
 	CHECK_EQUAL(player.CenterFrequency(), 145e6);
 	CHECK_EQUAL(player.SampleRate(), 100e3);
 	// Twice as many samples at half the rate
 	CHECK_EQUAL(player.Duration(), 0.6);
-	CHECK(player.FileMetadata()->format == dsp::SampleFormat::Ci16);
-	CHECK_EQUAL(player.FileMetadata()->sampleRate, double(kSampleRate));
-	CHECK(player.PlayedMetadata()->format == dsp::SampleFormat::Ci8);
+	CHECK(player.Metadata()->origin == io::MetadataOrigin::Edited);
+	CHECK(player.Metadata()->format == dsp::SampleFormat::Ci8);
+	CHECK_EQUAL(player.Metadata()->description, "Test");
 
 	StreamCollector record(player.RecordStream());
 	player.Start();
 	UpdateUntil(player, [&record] { return record.TotalSamples() > 1000; });
 	player.Stop();
 	UpdateUntil(player, [&player] { return IsStopped(player); });
-	settings.overrides.sampleRate = 1;
+	settings.editedValues->sampleRate = 1;
 	player.SetSettings(settings);
 	CHECK_EQUAL(player.SampleRate(), PlayerSource::kMinSampleRate);
 	// A larger kind of sample makes the file shorter than where it stood
 	player.Seek(50);
-	settings.overrides.format = dsp::SampleFormat::Cf32;
+	settings.editedValues->format = dsp::SampleFormat::Cf32;
 	player.SetSettings(settings);
 	CHECK_EQUAL(player.Duration(), 15.0);
 	CHECK_EQUAL(player.Position(), 15.0);
@@ -281,8 +283,15 @@ TEST(PlayerReadsTheFileAsTheUserSays)
 	player.SetLock("");
 	// Another file, or the same once more, forgets them
 	player.OpenFile(path);
-	CHECK(player.Settings().overrides.IsEmpty());
+	CHECK(!player.Settings().editedValues);
+	CHECK(player.Metadata()->origin == io::MetadataOrigin::Metadata);
 	CHECK_EQUAL(player.CenterFrequency(), 98e6);
+	// And so do settings without them
+	settings.editedValues = {dsp::SampleFormat::Ci8, 100e3, 145e6};
+	player.SetSettings(settings);
+	settings.editedValues.reset();
+	player.SetSettings(settings);
+	CHECK((player.Values() == modules::FileValues{dsp::SampleFormat::Ci16, double(kSampleRate), 98e6}));
 	CloseAndWait(player);
 	record.Close();
 	const StreamCollector::Run run = record.Runs()[0];
@@ -291,7 +300,87 @@ TEST(PlayerReadsTheFileAsTheUserSays)
 	CHECK_EQUAL(run.blocks[0].centerFrequency, 145e6);
 }
 
-TEST(OverridesRestartTheRunWhereItWas)
+TEST(PlayerPlaysARawFileOfSatDump)
+{
+	const test::TemporaryFolder folder;
+	const std::filesystem::path numbers = WriteNumberedFile(folder).replace_extension(".sigmf-data");
+	const std::filesystem::path path = folder.Path() / "2026-04-18_08-42-10_200000SPS_1701300000Hz.cs16";
+	std::filesystem::rename(numbers, path);
+	PlayerSource player;
+	player.SetSettings({.file = path, .loop = false});
+	CHECK(IsStopped(player));
+	CHECK(player.GetStatus().error.IsEmpty());
+	// The day depends on the time zone
+	CHECK(player.GetStatus().device.View().starts_with("File · recorded 2026-04-1"));
+	CHECK(player.Metadata()->origin == io::MetadataOrigin::FileName);
+	CHECK_EQUAL(player.Duration(), 0.15);
+
+	StreamCollector record(player.RecordStream());
+	player.Start();
+	UpdateUntil(player, [&player] { return IsStopped(player); });
+	CloseAndWait(player);
+	record.Close();
+	const StreamCollector::Run run = record.Runs()[0];
+	CHECK(run.stream.format == dsp::SampleFormat::Ci16);
+	CHECK_EQUAL(run.stream.sampleRate, double(kSampleRate));
+	const std::vector<int32_t> samples = Numbers(run);
+	CHECK_EQUAL(samples.size(), size_t(kFileSamples));
+	CHECK_EQUAL(samples.back(), kFileSamples - 1);
+	const auto start = std::chrono::sys_days(std::chrono::April / 18 / 2026) + 8h + 42min + 10s;
+	for (const dsp::BlockInfo& block : run.blocks)
+	{
+		CHECK_EQUAL(block.centerFrequency, 1701.3e6);
+		CHECK(block.time == start + std::chrono::microseconds(5 * block.firstSample));
+	}
+}
+
+TEST(GuessedValuesCanBeEditedWhilePlaying)
+{
+	const test::TemporaryFolder folder;
+	const std::filesystem::path path = folder.Write("pass.cs8", std::string(4'000'000, '\x10'));
+	PlayerSource player;
+	player.OpenFile(path);
+	CHECK(player.Metadata()->origin == io::MetadataOrigin::Guess);
+	CHECK((player.Values() == modules::FileValues{dsp::SampleFormat::Ci8, 1e6, 0}));
+	StreamCollector record(player.RecordStream());
+	player.Start();
+	UpdateUntil(player, [&record] { return record.TotalSamples() > 0; });
+
+	// One after the other, before the run has ended
+	PlayerSettings settings = player.Settings();
+	settings.editedValues = player.Values();
+	settings.editedValues->sampleRate = 2e6;
+	player.SetSettings(settings);
+	CHECK(player.Metadata()->origin == io::MetadataOrigin::Guess);
+	settings.editedValues = player.Values();
+	settings.editedValues->centerFrequency = 1701.3e6;
+	player.SetSettings(settings);
+	UpdateUntil(player, [&record] { return record.Runs().size() == 2 && !record.Runs()[1].blocks.empty(); });
+	CHECK(player.Metadata()->origin == io::MetadataOrigin::Edited);
+	CHECK_EQUAL(player.SampleRate(), 2e6);
+	CHECK_EQUAL(player.CenterFrequency(), 1701.3e6);
+	CloseAndWait(player);
+	record.Close();
+	CHECK_EQUAL(record.Runs()[0].blocks[0].centerFrequency, 0.0);
+	CHECK_EQUAL(record.Runs()[1].stream.sampleRate, 2e6);
+	CHECK_EQUAL(record.Runs()[1].blocks[0].centerFrequency, 1701.3e6);
+}
+
+TEST(PlayerTellsWhatIsWrongWithTheMetadata)
+{
+	const test::TemporaryFolder folder;
+	folder.Write("band.sigmf-data", std::string(400'000, '\x10'));
+	PlayerSource player;
+	player.OpenFile(folder.Write("band.sigmf-meta", "{"));
+	CHECK(IsStopped(player));
+	CHECK_EQUAL(player.GetStatus().error.View(), "The metadata file is damaged");
+	player.Start();
+	CHECK(player.GetStatus().state == SourceState::Running);
+	CHECK(player.GetStatus().error.IsEmpty());
+	CloseAndWait(player);
+}
+
+TEST(EditsRestartTheRunWhereItWas)
 {
 	const test::TemporaryFolder folder;
 	PlayerSource player;
@@ -300,7 +389,8 @@ TEST(OverridesRestartTheRunWhereItWas)
 	StreamCollector record(player.RecordStream());
 	player.Start();
 	UpdateUntil(player, [&record] { return record.TotalSamples() > 5000; });
-	settings.overrides.centerFrequency = 145e6;
+	settings.editedValues = player.Values();
+	settings.editedValues->centerFrequency = 145e6;
 	player.SetSettings(settings);
 	CHECK_EQUAL(player.CenterFrequency(), 98e6);
 	UpdateUntil(player, [&player] { return IsStopped(player); });
@@ -352,7 +442,7 @@ TEST(PlayerDoesNotStartWithoutSamples)
 	const std::filesystem::path path =
 		folder.Write("tiny.sigmf-meta", R"({"global": {"core:datatype": "ci16_le", "core:sample_rate": 1e6}})");
 	PlayerSource player;
-	player.SetSettings({.file = path, .overrides = {.format = dsp::SampleFormat::Cf32}});
+	player.SetSettings({.file = path, .editedValues = {{dsp::SampleFormat::Cf32, 1e6, 0}}});
 	CHECK_EQUAL(player.Duration(), 0.0);
 	player.Start();
 	CHECK(IsStopped(player));
@@ -568,8 +658,8 @@ TEST(PlayerKnowsWhatIsRecorded)
 	CHECK_EQUAL(player.RecordStreamInfo().sampleRate, 0.0);
 	player.OpenFile(WriteNumberedFile(folder));
 	dsp::StreamInfo stream = player.RecordStreamInfo();
-	CHECK(stream.format == player.PlayedMetadata()->format);
-	CHECK_EQUAL(stream.sampleRate, player.PlayedMetadata()->sampleRate);
+	CHECK(stream.format == player.Metadata()->format);
+	CHECK_EQUAL(stream.sampleRate, player.Metadata()->sampleRate);
 	PlayerSettings settings = player.Settings();
 	settings.decimation = 2;
 	player.SetSettings(settings);
@@ -669,7 +759,7 @@ TEST(PlayerStateSurvivesSaving)
 	PlayerSource player;
 	player.SetSettings({
 		.file = folder.Path() / "Žluť \"1\"" / "x.sigmf-meta",
-		.overrides = {.format = dsp::SampleFormat::Cu8, .sampleRate = 2.4e6, .centerFrequency = 433.92e6},
+		.editedValues = {{dsp::SampleFormat::Cu8, 2.4e6, 433.92e6}},
 		.corrections = {.dcBlock = true, .iqBalancer = true},
 		.decimation = 8,
 		.loop = false,
