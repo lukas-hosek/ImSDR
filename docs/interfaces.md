@@ -788,7 +788,7 @@ public:
   - `SdrSession`, `SdrSource` and `SdrProvider` are templates over a struct that names what one kind of device has: its settings, its report, its interfaces, its name and the range of its tuner (`HackRfTypes`, `AirspyTypes`, `RtlSdrTypes`). What it does differently is in virtual methods, so a kind of device adds only how its settings become calls, what is locked, and what its samples are. Most of both templates is in an `.inl` file, which only the device's own .cpp files include.
 - A device that is unplugged while it receives ends the run, and its source becomes `Unavailable`. Once it is back, the source is `Stopped`.
 - All sources share `SourcePipeline`: block pools, front-end thread and both streams. `SdrSource` and `SdrSession` use it like this, and so does the player:
-  1. `BeginRun()` on the main thread allocates everything. Then the source starts its producer.
+  1. `BeginRun()` on the main thread allocates everything. Then the source starts its producer. With decimation, `keptCenter` says which part of the span is kept, if it isn't the middle: the distance of its centre from that of the span, in the samples as received, so before the front-end turns a mirrored span upright.
   2. The producer takes a block with `TryAcquire()`, fills it and calls `Publish()`, and at the end `EndRun()`.
   3. `AnnounceEnd()` goes with every request to the producer to end the run.
   4. `Update()` sees that the front-end is finished too, frees the run, and `CanBeginRun()` is true again.

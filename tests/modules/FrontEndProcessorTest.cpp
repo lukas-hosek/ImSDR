@@ -17,7 +17,7 @@ using namespace std::chrono_literals;
 class FrontEndFixture final
 {
 public:
-	explicit FrontEndFixture(int decimation, int blockSamples = kBlockSamples)
+	explicit FrontEndFixture(int decimation, int blockSamples = kBlockSamples, double keptCenter = 0)
 		: _decimation(decimation), _blockSamples(blockSamples)
 	{
 		_dspStream.Add(_dspReader);
@@ -25,7 +25,7 @@ public:
 		_dspStream.BeginRun({.sampleRate = 1000, .maxBlockSamples = blockSamples}, _dspPool);
 		if (decimation > 1)
 			_recordStream.BeginRun({.sampleRate = 1000, .maxBlockSamples = blockSamples}, _dspPool);
-		processor.PrepareRun(decimation, _dspPool);
+		processor.PrepareRun(decimation, keptCenter, _dspPool);
 		processor.StreamStarted(
 			{.format = dsp::SampleFormat::Ci8, .sampleRate = 1000, .maxBlockSamples = blockSamples});
 		_dspReader->Read();
@@ -243,25 +243,111 @@ TEST(FrontEndCountsWhatItHasNoBlockFor)
 
 TEST(FrontEndFiltersNeverMixTwoSignals)
 {
-	const auto levelAfter = [](const dsp::BlockInfo& info, uint64_t lostSamples)
+	for (const double keptCenter : {0.0, 50.0})
 	{
-		FrontEndFixture fixture(4);
-		fixture.Process({});
-		fixture.NextBlock();
-		if (lostSamples > 0)
-			fixture.processor.SamplesLost(lostSamples);
-		fixture.Process(info, FrontEndFixture::kBlockSamples, 0);
-		float level = 0;
-		const dsp::BlockRef block = fixture.NextBlock();
-		for (const std::complex<float> sample : block->Samples())
-			level = std::max(level, std::abs(sample));
-		return level;
+		const auto levelAfter = [keptCenter](const dsp::BlockInfo& info, uint64_t lostSamples)
+		{
+			FrontEndFixture fixture(4, FrontEndFixture::kBlockSamples, keptCenter);
+			fixture.Process({});
+			fixture.NextBlock();
+			if (lostSamples > 0)
+				fixture.processor.SamplesLost(lostSamples);
+			fixture.Process(info, FrontEndFixture::kBlockSamples, 0);
+			float level = 0;
+			const dsp::BlockRef block = fixture.NextBlock();
+			for (const std::complex<float> sample : block->Samples())
+				level = std::max(level, std::abs(sample));
+			return level;
+		};
+		CHECK(levelAfter({}, 0) > 0.1f);
+		CHECK_EQUAL(levelAfter({}, 64), 0.0f);
+		CHECK_EQUAL(levelAfter({.retuned = true}, 0), 0.0f);
+		CHECK_EQUAL(levelAfter({.samplesLost = true}, 0), 0.0f);
+		CHECK_EQUAL(levelAfter({.jumped = true}, 0), 0.0f);
+	}
+}
+
+// Decimation that keeps another part of the span than its middle
+TEST(FrontEndKeepsThePartAroundAnotherCenter)
+{
+	constexpr int kBlockSamples = 16'384;
+	constexpr double kRate = 1000; // that of the fixture
+	constexpr double kKeptCenter = 210;
+	constexpr double kPlace = 0.2; // of the tone, as a part of the new rate
+	for (const int decimation : {2, 4, 16})
+	{
+		for (const bool isMirrored : {false, true})
+		{
+			// The second half of the block, when the filters are full
+			const auto receive = [&](double frequency)
+			{
+				FrontEndFixture fixture(decimation, kBlockSamples, kKeptCenter);
+				fixture.ProcessTone(
+					{.centerFrequency = 5e6, .mirrored = isMirrored}, kBlockSamples, 0.5f, frequency / kRate);
+				const dsp::BlockRef block = fixture.NextBlock();
+				CHECK_EQUAL(block->SampleCount(), kBlockSamples / decimation);
+				// The producer has given the block the frequency of what is kept
+				CHECK_EQUAL(block->Info().centerFrequency, 5e6);
+				const std::span<const std::complex<float>> samples = block->Samples();
+				return std::vector(samples.begin() + samples.size() / 2, samples.end());
+			};
+			const std::vector<std::complex<float>> kept = receive(kKeptCenter + kPlace * kRate / decimation);
+			std::complex<double> turn;
+			for (size_t i = 1; i < kept.size(); ++i)
+				turn += kept[i] * std::conj(kept[i - 1]);
+			CHECK_NEAR(std::arg(turn) / (2 * std::numbers::pi), isMirrored ? -kPlace : kPlace, 1e-4);
+			for (const std::complex<float> sample : kept)
+				CHECK_NEAR(std::abs(sample), 0.5, 0.02);
+			// Twice as far on the other side of the centre, this would be kept if the shift went the wrong way
+			for (const std::complex<float> sample : receive(-kKeptCenter))
+				CHECK(std::abs(sample) < 0.02f);
+		}
+	}
+}
+
+TEST(FrontEndKeepsAnotherPartWithoutJumpsBetweenBlocks)
+{
+	constexpr int kBlockSamples = 4096;
+	const auto toneAt = [](size_t index)
+	{
+		return std::complex<float>(std::polar(0.5, 2 * std::numbers::pi * 0.23 * static_cast<double>(index)));
 	};
-	CHECK(levelAfter({}, 0) > 0.1f);
-	CHECK_EQUAL(levelAfter({}, 64), 0.0f);
-	CHECK_EQUAL(levelAfter({.retuned = true}, 0), 0.0f);
-	CHECK_EQUAL(levelAfter({.samplesLost = true}, 0), 0.0f);
-	CHECK_EQUAL(levelAfter({.jumped = true}, 0), 0.0f);
+	const auto receive = [&](std::span<const int> lengths)
+	{
+		FrontEndFixture fixture(4, kBlockSamples, 210);
+		std::vector<std::complex<float>> received;
+		size_t position = 0;
+		for (const int length : lengths)
+		{
+			fixture.ProcessSamples({}, length, [&](size_t index) { return toneAt(position + index); });
+			position += static_cast<size_t>(length);
+			if (const dsp::BlockRef block = fixture.NextBlock())
+				received.insert(received.end(), block->Samples().begin(), block->Samples().end());
+		}
+		return received;
+	};
+	const std::vector<std::complex<float>> whole = receive(std::array{kBlockSamples});
+	const std::vector<std::complex<float>> pieces = receive(std::array{4, 300, 1, 2, 1021, 256, 2512});
+	CHECK_EQUAL(whole.size(), 1024u);
+	CHECK_EQUAL(pieces.size(), whole.size());
+	for (size_t i = 0; i < whole.size(); ++i)
+		CHECK(std::abs(pieces[i] - whole[i]) < 1e-6f);
+}
+
+TEST(FrontEndKeepsAnotherPartWithoutAllocating)
+{
+	FrontEndFixture fixture(4, 4096, 210);
+	fixture.ProcessTone({}, 4096, 0.5f, 0.23);
+	fixture.NextBlock();
+	const std::function<std::complex<float>(size_t)> silence = [](size_t) { return std::complex<float>(); };
+	const uint64_t before = test::AllocationCount();
+	for (const dsp::BlockInfo& info : {dsp::BlockInfo{}, dsp::BlockInfo{.retuned = true, .mirrored = true},
+			 dsp::BlockInfo{.mirrored = true}, dsp::BlockInfo{.retuned = true}})
+	{
+		fixture.ProcessSamples(info, 4096, silence);
+		fixture.NextBlock();
+	}
+	CHECK_EQUAL(test::AllocationCount(), before);
 }
 
 // A tone with an image, in the noise of a receiver, and how strong the image is in the output

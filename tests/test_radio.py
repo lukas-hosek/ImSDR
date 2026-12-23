@@ -7,7 +7,7 @@ import json
 import numpy as np
 import pytest
 
-from .reference import radio
+from .reference import front_end, radio
 from .signals import band, modulation, sigmf
 
 BLOCKS = [100_000, 1000, 7]
@@ -33,7 +33,7 @@ def db(amplitude):
 def test_frequency_shift(run_dsp, shift, block):
 	samples = noise(20_000)
 	result = run_dsp("shift", samples, np.complex64, rate=20e6, shift=shift, second_shift=shift, block=block)
-	assert np.abs(result - radio.shift(samples, 20e6, shift)).max() < 2e-6
+	assert np.abs(result - front_end.shift(samples, 20e6, shift)).max() < 2e-6
 
 
 def test_frequency_shift_stays_exact(run_dsp):
@@ -42,7 +42,7 @@ def test_frequency_shift_stays_exact(run_dsp):
 	result = run_dsp("shift", ones, np.complex64, rate=2e6, shift=-712_345.678, second_shift=-712_345.678,
 		block=131_072)
 	end = slice(len(ones) - 1000, None)
-	assert np.abs(result[end] - radio.shift(ones, 2e6, -712_345.678)[end]).max() < 1e-6
+	assert np.abs(result[end] - front_end.shift(ones, 2e6, -712_345.678)[end]).max() < 1e-6
 	assert np.abs(np.abs(result) - 1).max() < 1e-6
 
 
@@ -638,7 +638,7 @@ def test_cw_gives_the_keyed_tone_of_the_band(run_dsp):
 		spectrum = np.abs(np.fft.rfft(audio))
 		assert np.argmax(spectrum) / len(audio) * AUDIO_RATE == pytest.approx(pitch, abs=5)
 		# The key is down at full level, up in silence
-		at_zero = radio.shift(audio.astype(complex), AUDIO_RATE, -pitch)
+		at_zero = front_end.shift(audio.astype(complex), AUDIO_RATE, -pitch)
 		envelope = np.abs(np.convolve(at_zero, np.ones(240) / 240, "same"))
 		assert np.max(envelope) == pytest.approx(radio.AGC_TARGET / 2, rel=0.05)
 		assert np.min(envelope) < 0.01 * radio.AGC_TARGET

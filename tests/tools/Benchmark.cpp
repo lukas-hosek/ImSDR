@@ -5,6 +5,7 @@
 
 #include "base/AlignedBuffer.hpp"
 #include "dsp/DcBlock.hpp"
+#include "dsp/FrequencyShifter.hpp"
 #include "dsp/HalfbandDecimator.hpp"
 #include "dsp/IqBalancer.hpp"
 #include "dsp/IqImbalanceEstimator.hpp"
@@ -82,6 +83,10 @@ static void MeasureFrontEnd()
 	Measure("IQ balancer: its estimate", kSampleRate, kBlockSamples, [&] { estimator.Add(samples.Span()); });
 	dsp::IqBalancer balancer(kSampleRate);
 	Measure("IQ balancer, all together", kSampleRate, kBlockSamples, [&] { balancer.Process(samples.Span()); });
+	dsp::FrequencyShifter shifter(kSampleRate);
+	shifter.SetShift(-1e6);
+	Measure("shift before the decimation", kSampleRate, kBlockSamples,
+		[&] { shifter.Process(samples.Span(), samples.Data()); });
 	for (const int factor : {2, 16})
 	{
 		dsp::HalfbandCascade cascade(factor, kBlockSamples);

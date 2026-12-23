@@ -215,6 +215,47 @@ def test_real_carrier_at_full_scale_has_the_level_1(run_dsp):
 	assert np.allclose(level, [1, 1], rtol=1e-3)
 
 
+# At each rate of the Airspy R2 in MS/s and with each decimation: how far the kept centre is above that of the span
+KEPT_PARTS = [(rate * 1e6, factor, rate * 1e6 / 2 - 0.9e6 - rate * 1e6 / factor / 2)
+	for rate in (12, 10, 6) for factor in (2, 4, 8, 16)]
+
+
+def keep_around(run_dsp, samples, rate, factor, center):
+	"""What the front-end does with the IQ of real samples"""
+	iq = to_complex(run_dsp("real_to_iq", samples, np.int16, block=98_304, skipped=-1)).astype(np.complex64)
+	shifted = run_dsp("shift", iq, np.complex64, rate=rate, shift=-center, second_shift=-center, block=49_152)
+	return run_dsp("decimate", shifted, np.complex64, factor=factor, block=49_152)
+
+
+@pytest.mark.parametrize("rate, factor, center", KEPT_PARTS)
+def test_part_near_the_upper_edge(run_dsp, rate, factor, center):
+	samples = real_noise(400_000, 3000)
+	result = keep_around(run_dsp, samples, rate, factor, center)
+	expected = front_end.decimate_around(to_complex(front_end.real_to_iq(samples)), rate, factor, center)
+	assert len(result) == len(expected) == 200_000 // factor
+	assert np.abs(result - expected).max() < 4e-5  # one step of ci16 is 3e-5
+
+
+@pytest.mark.parametrize("rate, factor, center", KEPT_PARTS)
+def test_carriers_around_the_part_near_the_upper_edge(run_dsp, rate, factor, center):
+	"""Those inside stay where they are, and nothing is left of the others"""
+	kept_rate = rate / factor
+
+	def receive(offset):
+		"""A carrier at this distance from the centre of the span, as the tuner delivers it"""
+		return keep_around(run_dsp, real_tone(0.25 - offset / rate / 2, 400_000), rate, factor, center)[1000:]
+
+	for place in (-0.45, -0.2, 0.45):
+		result = receive(center + place * kept_rate)
+		expected = front_end.shift(np.ones(len(result)), 1, place)
+		carrier = np.mean(result * expected.conj())
+		assert db(carrier) == pytest.approx(-6.02, abs=0.02)
+		assert db(np.sqrt(np.mean(np.abs(result - carrier * expected) ** 2) / np.abs(carrier) ** 2)) < -78
+	# Up to where they would be folded onto the inner 90%, and the other end of the span
+	for offset in (center - 0.55 * kept_rate, center + 0.55 * kept_rate, -0.4 * rate):
+		assert db(np.sqrt(np.mean(np.abs(receive(offset)) ** 2))) < -6.02 - 78
+
+
 @pytest.mark.parametrize("value", [32767, -32768])
 @pytest.mark.parametrize("place", range(9))
 def test_real_peak_is_found_everywhere(run_dsp, place, value):

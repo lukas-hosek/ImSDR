@@ -34,7 +34,9 @@ public:
 	// What the Record stream is while the producer delivers raw, which has the decimation 1
 	static dsp::StreamInfo RecordStreamInfo(const dsp::StreamInfo& raw, int decimation);
 	// Before the producer starts. raw describes its blocks, with the decimation 1. Only while CanBeginRun().
-	void BeginRun(const dsp::StreamInfo& raw, int decimation);
+	// keptCenter: the centre of what the decimation keeps, in Hz from that of the span, in the samples as received. The
+	// producer gives its blocks the RF of this centre. Not for a source that may switch on the IQ balancer.
+	void BeginRun(const dsp::StreamInfo& raw, int decimation, double keptCenter = 0);
 	bool CanBeginRun() const { return !_isRunGoing; }
 	// When the producer is told to end the run: see dsp::BlockStream
 	void AnnounceEnd();

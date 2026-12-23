@@ -30,10 +30,11 @@ A **run** lasts from one start of the source to its end. Sample rate, decimation
 ### Front-end
 
 ```
-hardware buffer -> cf32, un-mirror -> DC block -> half-band cascade ÷D -> IQ balancer -> DSP stream
+hardware buffer -> cf32, un-mirror -> DC block -> shift -> half-band cascade ÷D -> IQ balancer -> DSP stream
 ```
 
 - Decimation uses half-band FIRs, ÷2 each, with 78 dB of stopband. The inner 90% of the new span is free of folded signals. A plain sum-and-shift rejects aliases by only about 13 dB.
+- Decimation keeps the middle of the span, unless the source names another centre when the run begins. Then the front-end first moves that to 0 Hz with a `dsp::FrequencyShifter`, and the producer already gives its blocks the RF of that centre. The images that the IQ balancer looks for would no longer be mirrored around the centre then, so a source can't have both.
 - The filters, also that of the IQ balancer, start afresh after a gap, a jump or a retune, so that no sample mixes the signals from before and after.
 - The DC block follows the average with a time constant of 20 ms, so it only removes about 8 Hz on both sides of the centre.
 - The DC block and the IQ balancer can be switched at any time. For the HackRF and the RTL-SDR the DC block is on at first, and everything else is off.
@@ -185,7 +186,7 @@ Measured on the development PC (Ryzen 9 9950X3D), with a timer in place of a rea
 | One `write()` during a large file copy | Up to 166 ms |
 | One WFM radio at 20 MS/s, from the DSP stream to the audio | 4.2% of a core, of which 3.5% cut out its channel |
 | Cutting a slice of 500 kHz or 8 MHz out of 20 MS/s | 3.1% or 15% of a core |
-| Front-end at 20 MS/s: conversion, level, DC block, decimation | 0.1%, 0.4%, 0.5% and up to 3.7% of a core |
+| Front-end at 20 MS/s: conversion, level, DC block, shift, decimation | 0.1%, 0.4%, 0.5%, 0.4% and up to 3.7% of a core |
 | Real samples to IQ, and their level, for a span of 10 MHz | 3.2% and 0.2% of a core |
 | IQ balancer at 20 MS/s without decimation | 3.3% of a core, of which 1.9% for the estimate |
 | Fitting one radio's audio to the clock of the sound card | Less than 0.1% of a core |

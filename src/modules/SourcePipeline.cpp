@@ -56,7 +56,7 @@ dsp::StreamInfo SourcePipeline::RecordStreamInfo(const dsp::StreamInfo& raw, int
 	return decimation > 1 ? DspStreamInfo(raw, decimation) : raw;
 }
 
-void SourcePipeline::BeginRun(const dsp::StreamInfo& raw, int decimation)
+void SourcePipeline::BeginRun(const dsp::StreamInfo& raw, int decimation, double keptCenter)
 {
 	assert(CanBeginRun());
 	const dsp::StreamInfo dspInfo = DspStreamInfo(raw, decimation);
@@ -71,7 +71,7 @@ void SourcePipeline::BeginRun(const dsp::StreamInfo& raw, int decimation)
 
 	_decimation = decimation;
 	_rawPool = &memory.raw;
-	_frontEnd.PrepareRun(decimation, memory.dsp);
+	_frontEnd.PrepareRun(decimation, keptCenter, memory.dsp);
 	_dspStream.BeginRun(dspInfo, memory.dsp);
 	_recordStream.BeginRun(RecordStreamInfo(raw, decimation), decimation > 1 ? memory.dsp : memory.raw);
 	_rawStream.BeginRun(raw, memory.raw);

@@ -10,12 +10,8 @@ USABLE_SHARE = 0.45
 DE_EMPHASIS_MATCHED = 15_000
 
 
-def shift(samples, rate, hz, start=0):
-	return samples * np.exp(2j * np.pi * ((np.arange(len(samples)) + start) * hz / rate % 1))
-
-
 def down_convert(samples, input_rate, output_rate, passband, center):
-	samples = shift(samples, input_rate, -center)
+	samples = front_end.shift(samples, input_rate, -center)
 	factor = 1
 	while input_rate / (2 * factor) * USABLE_SHARE >= passband:
 		factor *= 2
@@ -286,7 +282,7 @@ def receive_narrow(samples, rate, offset, mode, low, high, agc=None, de_emphasis
 	if mode == "cw":
 		if peak_filter:
 			channel = noise.peak_filter(channel, AUDIO_RATE)
-		channel = shift(channel, AUDIO_RATE, pitch)
+		channel = front_end.shift(channel, AUDIO_RATE, pitch)
 	else:
 		channel = noise.spectral_filter(channel, AUDIO_RATE, notch, reduction)
 	return automatic_gain(channel.real, np.abs(channel), **agc)

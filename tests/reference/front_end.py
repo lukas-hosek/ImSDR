@@ -85,6 +85,15 @@ def decimate(samples, factor):
 	return samples
 
 
+def shift(samples, rate, hz, start=0):
+	return samples * np.exp(2j * np.pi * ((np.arange(len(samples)) + start) * hz / rate % 1))
+
+
+def decimate_around(samples, rate, factor, center):
+	"""Keeps the part of the span around center, in Hz, instead of its middle"""
+	return decimate(shift(samples, rate, -center), factor)
+
+
 def decimation_response(factor, frequency):
 	"""The gain of the whole cascade for frequencies given as a part of the input's sample rate"""
 	gain = np.ones(len(frequency))

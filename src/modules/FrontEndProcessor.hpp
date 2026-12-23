@@ -5,6 +5,7 @@
 #include "dsp/BlockPool.hpp"
 #include "dsp/BlockStream.hpp"
 #include "dsp/DcBlock.hpp"
+#include "dsp/FrequencyShifter.hpp"
 #include "dsp/HalfbandDecimator.hpp"
 #include "dsp/IqBalancer.hpp"
 #include "modules/IBlockProcessor.hpp"
@@ -20,15 +21,17 @@
 namespace modules
 {
 
-// Turns a source's raw blocks into those of the DSP stream: cf32, upright, decimated and corrected
+// Turns a source's raw blocks into those of the DSP stream: cf32, upright, decimated and corrected. Decimation keeps
+// the middle of the span, or the part around another centre.
 class FrontEndProcessor final : public IBlockProcessor
 {
 public:
 	FrontEndProcessor(dsp::BlockStream& dspStream, dsp::BlockStream& recordStream)
 		: _dspStream(dspStream), _recordStream(recordStream) {}
 
-	// Main thread, before the raw stream's run begins. The pool is that of the DSP stream's blocks.
-	void PrepareRun(int decimation, dsp::BlockPool& pool);
+	// Main thread, before the raw stream's run begins. The pool is that of the DSP stream's blocks. keptCenter: see
+	// SourcePipeline::BeginRun().
+	void PrepareRun(int decimation, double keptCenter, dsp::BlockPool& pool);
 	// Any thread
 	void SetCorrections(const IqCorrections& corrections);
 	// Main thread: how many runs have ended, with everything published
@@ -57,9 +60,11 @@ private:
 
 	// Set by the main thread between two runs
 	int _decimation = 1;
+	double _keptCenter = 0;
 	dsp::BlockPool* _pool = nullptr;
 
 	std::optional<dsp::DcBlock> _dcBlock;
+	std::optional<dsp::FrequencyShifter> _shifter;
 	std::optional<dsp::HalfbandCascade> _cascade;
 	std::optional<dsp::IqBalancer> _iqBalancer;
 	base::AlignedBuffer<std::complex<float>> _undecimated;
