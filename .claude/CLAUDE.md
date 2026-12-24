@@ -85,6 +85,7 @@ Everything that isn't a large feature: fixes and small changes, without a branch
 - A commit message is one line in the past tense, such as "Added PulseAudio support". No body, and no co-author or other attribution lines
 - Apart from the stages of a large feature, the user makes the commits: leave finished work uncommitted and say what changed. Commit only when asked
 - Don't rewrite history, force-push or discard changes, unless the user asks for exactly that
+- Don't rebuild or run tests for a fast-forward merge: `main` gets the same commit that the branch has
 
 ## Build and test
 - `cmake --workflow --preset app` builds only the app, `build/imsdr`, on which `.vscode/` relies. `--preset default` builds and runs all tests, and `thread` and `address` do it with sanitizers. Don't build at -O0: DSP is too slow there
