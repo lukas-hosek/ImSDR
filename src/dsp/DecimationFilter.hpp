@@ -17,8 +17,8 @@ namespace dsp
 class DecimationFilter final
 {
 public:
-	// The factor is 2, 4 or 8. passband: how far the band reaches to each side of its centre, as a part of the input's sample rate. What would be
-	// folded onto it is suppressed by at least 84 dB.
+	// The factor is 2, 4 or 8. passband: how far the band reaches to each side of its centre, as a part of the input's
+	// sample rate. What would be folded onto it is suppressed by at least 84 dB.
 	DecimationFilter(int factor, double passband, int maxInputSamples);
 
 	// Where the band is: this far below 0 Hz, as a part of the input's sample rate. The results have to be shifted

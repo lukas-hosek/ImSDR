@@ -14,7 +14,8 @@ namespace dsp
 class SlidingMinimum final
 {
 public:
-	// size: a multiple of 8. The window is made of partCount parts of partUpdates updates each, and the one being filled
+	// size: a multiple of 8. The window is made of partCount parts of partUpdates updates each, and the one being
+	// filled.
 	SlidingMinimum(size_t size, size_t partUpdates, size_t partCount);
 
 	void Update(std::span<const float> values);

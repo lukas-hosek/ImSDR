@@ -299,7 +299,7 @@ int RadioChain::Demodulate(std::span<std::complex<float>> channel, std::complex<
 			_spectralFilter.Process(channel);
 		// Only one sideband is left, so the real part is the whole signal
 		std::ranges::transform(channel, mono.begin(), [](std::complex<float> sample) { return sample.real(); });
-		std::ranges::transform(channel, levels.begin(), [](std::complex<float> sample) { return dsp::Magnitude(sample); });
+		std::ranges::transform(channel, levels.begin(), dsp::Magnitude<float>);
 		break;
 	}
 	if (UsesAutomaticGain(_mode))

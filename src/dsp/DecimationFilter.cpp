@@ -85,7 +85,7 @@ std::span<std::complex<float>> DecimationFilter::Process(std::span<const std::co
 	const size_t count = fitting(input.size());
 	Calculate(input.data(), count, _results.Data() + jointCount);
 	input = input.subspan(count * _factor);
-	std::ranges::copy(input.data(), input.data() + input.size(), _joint.Data());
+	std::copy_n(input.data(), input.size(), _joint.Data());
 	_leftOver = input.size();
 	return _results.Span().first(jointCount + count);
 }
@@ -138,13 +138,14 @@ void DecimationFilter::CalculateFour(const std::complex<float>* samples, std::co
 {
 	base::Float8 a, b, c, d;
 	const float* const end = _coefficients.Data() + _coefficients.Size();
-	for (const float* place = _coefficients.Data(); place != end; place += kFloatsForVector, samples += kSamplesInVector)
+	for (const float* place = _coefficients.Data(); place != end; place += kFloatsForVector)
 	{
 		const base::Float8 coefficients = base::Float8::Load(place);
 		a = MultiplyAdd(coefficients, base::Float8::Load(samples), a);
 		b = MultiplyAdd(coefficients, base::Float8::Load(samples + kDistance), b);
 		c = MultiplyAdd(coefficients, base::Float8::Load(samples + 2 * kDistance), c);
 		d = MultiplyAdd(coefficients, base::Float8::Load(samples + 3 * kDistance), d);
+		samples += kSamplesInVector;
 	}
 	ComplexSums(a, b, c, d).Store(results);
 }
@@ -155,7 +156,7 @@ void DecimationFilter::CalculateFourShifted(const std::complex<float>* samples, 
 	base::Float8 realA, realB, realC, realD;
 	base::Float8 imaginaryA, imaginaryB, imaginaryC, imaginaryD;
 	const float* const end = _coefficients.Data() + _coefficients.Size();
-	for (const float* place = _coefficients.Data(); place != end; place += kFloatsForVector, samples += kSamplesInVector)
+	for (const float* place = _coefficients.Data(); place != end; place += kFloatsForVector)
 	{
 		const base::Float8 real = base::Float8::Load(place);
 		const base::Float8 imaginary = base::Float8::Load(place + base::Float8::kSize);
@@ -171,6 +172,7 @@ void DecimationFilter::CalculateFourShifted(const std::complex<float>* samples, 
 		imaginaryB = MultiplyAdd(b, imaginary, imaginaryB);
 		imaginaryC = MultiplyAdd(c, imaginary, imaginaryC);
 		imaginaryD = MultiplyAdd(d, imaginary, imaginaryD);
+		samples += kSamplesInVector;
 	}
 	AddTimesI(ComplexSums(realA, realB, realC, realD),
 		ComplexSums(imaginaryA, imaginaryB, imaginaryC, imaginaryD)).Store(results);

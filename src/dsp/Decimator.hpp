@@ -8,7 +8,6 @@
 #include "dsp/HalfbandDecimator.hpp"
 
 #include <complex>
-#include <cstddef>
 #include <span>
 #include <vector>
 
