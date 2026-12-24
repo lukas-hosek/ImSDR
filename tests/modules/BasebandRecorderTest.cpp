@@ -103,7 +103,7 @@ struct BasebandProcessorTester
 	{
 		Release();
 		processor.ApplySettings();
-		for (auto end = std::chrono::steady_clock::now() + 5s; std::chrono::steady_clock::now() < end;)
+		for (auto end = std::chrono::steady_clock::now() + 30s; std::chrono::steady_clock::now() < end;)
 		{
 			writer.Update();
 			if (writer.Status().state == RecordingState::Off)

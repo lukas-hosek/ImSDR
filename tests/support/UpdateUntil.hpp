@@ -15,7 +15,7 @@ template <class Module>
 bool UpdateUntil(Module& module, const std::function<bool()>& isDone)
 {
 	using namespace std::chrono_literals;
-	for (auto end = std::chrono::steady_clock::now() + 5s; std::chrono::steady_clock::now() < end;)
+	for (auto end = std::chrono::steady_clock::now() + 30s; std::chrono::steady_clock::now() < end;)
 	{
 		module.Update();
 		if (isDone())

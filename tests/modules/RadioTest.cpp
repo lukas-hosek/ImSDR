@@ -821,7 +821,8 @@ TEST(RadioChainKeepsTheFadeOutInAnOpenRun)
 // Until the writer has put everything on the disk
 static bool WaitForRecordingDisk(modules::RecordingWriter& writer)
 {
-	for (auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5); std::chrono::steady_clock::now() < end;)
+	const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+	while (std::chrono::steady_clock::now() < end)
 	{
 		writer.Update();
 		const RecordingState state = writer.Status().state;

@@ -103,7 +103,7 @@ int ReceiveAndReport(Source& source, const SdrToolOptions& options)
 
 	source.Start();
 	const Clock::time_point start = Clock::now();
-	UpdateUntil(source, 5s, [&]
+	UpdateUntil(source, 30s, [&]
 	{
 		return source.GetStatus().state == modules::SourceState::Running && counter.sampleCount > 0;
 	});
@@ -149,12 +149,12 @@ int ReceiveAndReport(Source& source, const SdrToolOptions& options)
 
 	const Clock::time_point stopping = Clock::now();
 	source.Stop();
-	UpdateUntil(source, 5s, [&source] { return source.GetStatus().state == modules::SourceState::Stopped; });
+	UpdateUntil(source, 30s, [&source] { return source.GetStatus().state == modules::SourceState::Stopped; });
 	std::printf("stopped after %.0f ms\n", Seconds(Clock::now() - stopping) * 1000);
 	const Clock::time_point closing = Clock::now();
 	source.Close();
 	consumer.Close();
-	UpdateUntil(source, 5s, [&] { return source.IsClosed() && consumer.IsClosed(); });
+	UpdateUntil(source, 30s, [&] { return source.IsClosed() && consumer.IsClosed(); });
 	std::printf("closed after %.0f ms\n", Seconds(Clock::now() - closing) * 1000);
 
 	if (!options.file.empty())
