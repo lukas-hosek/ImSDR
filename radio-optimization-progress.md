@@ -2,7 +2,66 @@
 
 The goal: less CPU time in the threads `radio 1`, `radio 2`, … in every mode, with the same audio. What helps a radio should help the recorder's slice, the front-end's decimation and the RDS decoder too, so the work goes into the shared blocks of `dsp/`.
 
-**Now:** the winners of hotspots 1 to 4 and 6 go from the prototypes into `src/`. Hotspots 5 and 7 are still to be measured.
+**Now:** done. See the [summary](#summary).
+
+## Result
+
+One radio at 10 MS/s, alone on a core, in cycles per sample of the DSP stream:
+
+| Mode | Before | After | Faster | % of a core |
+|---|---|---|---|---|
+| WFM, in stereo with RDS | 27.5 | 7.1 | **3.9x** | 7.7 → 2.0 |
+| NFM | 36.9 | 4.0 | **9.3x** | 10.3 → 1.1 |
+| AM | 20.8 | 3.8 | **5.4x** | 5.8 → 1.1 |
+| USB, LSB | 20.6 | 3.9 | **5.3x** | 5.7 → 1.1 |
+| CW | 30.1 | 3.7 | **8.1x** | 8.4 → 1.0 |
+
+At the other rates:
+
+| Mode | 2.4 MS/s | Faster | 20 MS/s | Faster |
+|---|---|---|---|---|
+| WFM | 70.6 → 21.3 | **3.3x** | 19.9 → 5.5 | **3.7x** |
+| NFM | 111.4 → 8.4 | **13.2x** | 24.6 → 3.4 | **7.3x** |
+| AM | 48.9 → 7.9 | **6.2x** | 16.8 → 3.3 | **5.1x** |
+| USB, LSB | 48.3 → 8.2 | **5.9x** | 16.7 → 3.3 | **5.1x** |
+| CW | 82.7 → 7.5 | **11.0x** | 20.8 → 3.2 | **6.5x** |
+
+Several at once at 10 MS/s, each on a core of its own, stay as fast as one alone:
+
+| Mode | 1 radio | 4 radios | 6 radios |
+|---|---|---|---|
+| WFM | 27.5 → 7.1 | 25.7 → 7.2 | 25.9 → 7.1 |
+| NFM | 36.9 → 4.0 | 35.6 → 4.0 | 36.1 → 4.0 |
+| AM | 20.8 → 3.8 | 20.8 → 3.8 | 20.8 → 3.8 |
+| USB, LSB | 20.6 → 3.9 | 20.7 → 3.9 | 20.7 → 3.9 |
+| CW | 30.1 → 3.7 | 29.1 → 3.7 | 29.4 → 3.7 |
+
+**Live**, four radios on their own threads behind the Airspy R2 at 10 MS/s, 10 s each, in % of a core and in cycles per sample with the kernel's part:
+
+| Mode | Before | After | Faster |
+|---|---|---|---|
+| WFM, the average of four radios, two runs each | 9.3 %, 30.9 cycles | 3.7 %, 12.0 cycles | **2.6x** |
+| NFM | 11.8 %, 39.5 cycles | 2.7 %, 8.4 cycles | **4.7x** |
+| AM | 7.4 %, 24.7 cycles | 2.6 %, 8.1 cycles | **3.0x** |
+| USB | 7.2 %, 23.5 cycles | 2.6 %, 8.3 cycles | **2.8x** |
+| CW | 9.7 %, 32.4 cycles | 2.5 %, 7.9 cycles | **4.1x** |
+
+No gaps in any of them. A live radio needs about 4 to 5 cycles per sample more than offline, before and after: it wakes up for each block with cold caches, fetches the samples from another core, and hands its audio to the mixer. That part is now half of a narrow radio.
+
+**The rest of the app**, from `imsdr_benchmark` at 20 MS/s, in % of a core:
+
+| | Before | After | Faster |
+|---|---|---|---|
+| Front-end: decimation by 2 | 10.2 | 4.0 | **2.6x** |
+| Front-end: decimation by 16 | 6.5 | 2.0 | **3.2x** |
+| Front-end: decimation by 16 and a shift, as with the Airspy | 7.6 | 2.9 | **2.6x** |
+| IQ balancer | 15.6 | 5.6 | **2.8x** |
+| Recorder: a slice of 500 kHz | 8.9 | 2.2 | **4.0x** |
+| Recorder: a slice of 8 MHz | 41.9 | 10.8 | **3.9x** |
+| RDS | 0.31 | 0.15 | **2.1x** |
+| Fitting the audio to the clock of the sound card | 0.11 | 0.03 | **3.3x** |
+
+Making a radio, with the design of all of its filters, takes 25 ms instead of 34.
 
 ## Test bed
 
@@ -136,7 +195,96 @@ Cycles per result:
 
 **The choice is H with the table of differences**, 3 times faster at the same precision.
 
+**Tables of other sizes**, in cycles per result. A smaller table fits into the L1 cache, but needs a better interpolation:
+
+| Table | WFM | NFM | Slice | Audio | Error |
+|---|---|---|---|---|---|
+| **128 positions, linear** | **33** | **46** | **50** | **29** | −101 dB |
+| 32, quadratic | 40 | 48 | 55 | 37 | −130 dB |
+| 16, quadratic | 36 | 48 | 54 | 35 | −113 dB |
+| 8, cubic | 39 | 52 | 61 | 43 | −132 dB |
+| 4, cubic | 43 | 54 | 65 | 44 | −108 dB |
+
+The large one stays: while it waits for the L2 cache, the CPU works on the results before.
+
+### WFM's audio filter
+
+It keeps 15 kHz and removes the pilot at 19 kHz, so it is steep, and it ran at 384 kHz. Cycles per sample of the multiplex:
+
+| Variant | Cycles | Faster |
+|---|---|---|
+| **A** The new resampler alone | 23.8 | 1.00x |
+| **B** Decimation by 2 first | 17.4 | 1.37x |
+| **C** **Decimation by 4 first** | **12.1** | **1.97x** |
+
+### Hotspots 5 and 7, and what else came up
+
+| | Variant | Cycles | Faster | Difference |
+|---|---|---|---|---|
+| Stereo, per sample | **A** Baseline | 16.9 | 1.00x | |
+| | **B** Single precision | 14.7 | 1.15x | |
+| | **C** **8 samples at once** | **6.2** | **2.7x** | 5e-6, only while it blends |
+| Tone squelch, per sample of 1200 Hz | **A** Baseline: a sine for each of 51 tones | 11,775 | 1.00x | |
+| | **B** **8 tones at once, oscillators that turn by multiplication** | **158** | **75x** | 1e-7 of 0.1 |
+| Magnitude, for the noise blanker, AM and the automatic gain | **A** `std::abs`, which looks out for overflows | 14.1 | 1.00x | |
+| | **B** **The square root of the sum of squares** | **1.8** | **7.7x** | None |
+
+The notch and the noise reduction together became 5.5 times faster, by the FFT and by the minimum of 8 bins at once.
+
+### From the prototypes to `src/`
+
+At first, some of the finished blocks were slower than their prototypes. The reasons are worth more than the variants:
+
+| Found | Before | After |
+|---|---|---|
+| The distance between two results was a variable instead of a constant, which takes other instructions | 3.66 cycles per sample in the filter by 8 | 2.55 |
+| The compiler didn't inline a function that is called at several places | 47.8 cycles per result in the resampler | 39.7 |
+| **Loads that cross a page of 4 KB take 36 cycles.** Whether a filter met one depended on where its buffer lay in memory, so the same program took 28 or 38 cycles from run to run. | 20.3 in WFM's filter, 42 in the resampler for a slice | 14.8 and 35.6 |
+
+So filters now keep their samples in a buffer of exactly one page, and work in pieces of a few hundred.
+
+| Finished block | Baseline | Prototype | `src/` |
+|---|---|---|---|
+| Shift and decimation by 16, per sample | 12.0 | 3.2 | 3.3 |
+| Resampler for WFM's channel, per result | 110 | 36 | 30 |
+| Resampler for a slice, per result | 130 | 42 | 36 |
+| Filter with 69 coefficients, per sample | 90 | 20.6 | 14.8 |
+| Filter with 827 | 1131 | 56 | 45 |
+| Filter with 2477 | 3353 | 84 | 67 |
+| FFT of 1024, per value | 162 | 6.6 | 4.7 |
+
+## Correctness
+
+- **Against numpy:** every changed block is compared with its reference in `tests/reference/`, which has the new filter design, the steps of the decimation and the two steps of WFM's audio. All 573 of these comparisons pass, 161 of them with whole radios.
+- **C++ tests:** all of the libraries that changed pass, also the check that no processing thread allocates.
+- **Sanitizers:** all C++ tests with the address and the thread sanitizer, and all of these comparisons with the address sanitizer: no reports. Two tests of `test_modules` first ran out of their 5 s, as this PC is slow and the sanitizers make it slower. With 60 s they pass. The limits are 30 s now.
+- **Real signals:** one second from the Airspy, given to the old and the new code. Both switch between stereo and mono at nearly the same moments. The audio comes 63 µs later or earlier than before and is otherwise the same, down to the noise of these weak stations: the old code differs more from itself, by 2 dB, if the same recording begins 13 samples later.
+- **Two things that the tests found:**
+  - A tone just outside a narrow channel was folded into the part of the 48 kHz that the band filter removes later. The noise blanker listens before that filter, so there the whole 48 kHz are now kept free of folded signals. That costs one half-band stage. WFM has no blanker and doesn't need it.
+  - The test of the synchronous AM demodulator also measured the moment in which its loop finds the carrier. That moment depends on the noise, and the old code failed there by chance too. It measures from 0.4 s on now. From there, old and new give the same to 0.00 dB in 15 cases.
+
 ## Log
 
 - Branch `radio-optim` created. Wrote the harness, and measured and profiled all modes offline, alone and with up to six radios, and four WFM radios live.
 - Hotspots 1 to 4 and 6: 60 variants measured. The filters, the FFT, the channel and the resampler are 3 to 40 times faster in the prototypes.
+- The winners went into `src/`, with new numpy references and tests. Two new shared blocks: `Decimator` and `FastConvolver`.
+- Looked for why some finished blocks were slower than their prototypes, and found the loads across pages.
+- Hotspots 5 and 7, WFM's audio filter, magnitudes and the notch: 2 to 75 times faster.
+- Ran the sanitizers, compared both versions live and with the same recorded second, and wrote the summary.
+
+## Summary
+
+A radio takes **a quarter of the CPU time in WFM, and a fifth to a ninth in the other modes** at 10 MS/s, with the same audio. Live, with the threads' overhead, it is 2.6 to 4.7 times less. On this PC from 2014, four WFM radios together take 15 % of a core instead of 37 %.
+
+**What brought the most:**
+
+1. **Better algorithms.** Long filters multiply spectra (20 to 50 times faster), the FFT is of radix 4 with SIMD (over 30 times), and the tone squelch turns its oscillators by multiplication (75 times). NFM and CW gain the most from it.
+2. **Less to calculate.** The first decimation filter divides by 8 at once, suppresses only what folds onto the channel, and has the frequency shift in its coefficients. This was the largest gain in WFM, AM and SSB: 12.0 to 3.3 cycles per sample.
+3. **More instructions at once.** At least eight sums side by side instead of one or two, real and imaginary parts apart, and four results added up together. 2 to 4 times faster by itself.
+4. **Memory.** The least expected one: loads across a page of 4 KB, which made the same filter up to 40 % slower, depending on where its buffer lay.
+
+**General, as asked:** nearly all of it is in shared blocks of `dsp/`: `Decimator`, `DecimationFilter`, `FastConvolver`, `FirFilter`, `Fft`, `Resampler`, `FrequencyShifter`. So the front-end's decimation, the recorder's slices, the IQ balancer, RDS and the audio output became 2 to 4 times faster without work of their own.
+
+**What didn't work:** smaller tables with better interpolation for the resampler, a decimation filter by 16 in one step, fetching memory ahead, and aligned copies of the samples, which gained too little for how complicated they are.
+
+**What is left:** the first decimation filter is half of what a radio calculates, and close to what the CPU can do. The next step would be to cut out the channels of several radios together, or from one large FFT for all radios. That pays off only with many radios at once.

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <numbers>
 
 namespace dsp
@@ -64,28 +65,90 @@ void StereoDecoder::StartPiece()
 {
 	_oscillator = _pilotLoop.Oscillator();
 	_rotation = std::polar(1.0, _pilotLoop.Frequency() / static_cast<double>(kPieceSamples));
+	std::complex<double> turn = 1;
+	for (size_t i = 0; i < _realTurns.size(); ++i)
+	{
+		_realTurns[i] = static_cast<float>(turn.real());
+		_imaginaryTurns[i] = static_cast<float>(turn.imag());
+		turn *= _rotation;
+	}
+	_vectorRotation = std::complex<float>(turn);
 }
 
 void StereoDecoder::Process(std::span<const float> multiplex, std::complex<float>* channels)
 {
-	for (size_t i = 0; i < multiplex.size(); ++i)
+	while (!multiplex.empty())
 	{
-		const float level = multiplex[i];
 		if (!_isEnabled && _blend == 0)
 		{
-			channels[i] = {level, level};
-			continue;
+			std::ranges::transform(multiplex, channels, [](float level) { return std::complex<float>(level, level); });
+			return;
 		}
-		_mixed += static_cast<double>(level) * std::conj(_oscillator);
-		// The stereo signal is on 38 kHz, twice the pilot: 2 sin(2x) = 4 sin(x) cos(x)
-		const auto doubled = static_cast<float>(4 * _oscillator.imag() * _oscillator.real());
-		_blend = std::clamp(_blend + (_isStereo ? _blendStep : -_blendStep), 0.0f, 1.0f);
-		const float difference = _blend * _differenceGain * doubled * level;
-		channels[i] = {level + difference, level - difference};
-		_oscillator *= _rotation;
-		if (++_position == kPieceSamples)
-			FinishPiece();
+		const size_t count = std::min(multiplex.size(), kPieceSamples - _position);
+		ProcessPart(multiplex.first(count), channels);
+		multiplex = multiplex.subspan(count);
+		channels += count;
 	}
+}
+
+void StereoDecoder::ProcessPart(std::span<const float> multiplex, std::complex<float>* channels)
+{
+	constexpr size_t kVector = base::Float8::kSize;
+	const base::Float8 firstReal(static_cast<float>(_oscillator.real()));
+	const base::Float8 firstImaginary(static_cast<float>(_oscillator.imag()));
+	const base::Float8 realTurns = base::Float8::Load(_realTurns.data());
+	const base::Float8 imaginaryTurns = base::Float8::Load(_imaginaryTurns.data());
+	base::Float8 real = firstReal * realTurns - firstImaginary * imaginaryTurns;
+	base::Float8 imaginary = MultiplyAdd(firstReal, imaginaryTurns, firstImaginary * realTurns);
+	const base::Float8 rotationReal(_vectorRotation.real());
+	const base::Float8 rotationImaginary(_vectorRotation.imag());
+
+	alignas(32) static constexpr std::array<float, kVector> kPlaces = {1, 2, 3, 4, 5, 6, 7, 8};
+	const float blendStep = _isStereo ? _blendStep : -_blendStep;
+	base::Float8 blend = MultiplyAdd(base::Float8(blendStep), base::Float8::Load(kPlaces.data()), base::Float8(_blend));
+	const base::Float8 blendSteps(static_cast<float>(kVector) * blendStep);
+	// The stereo signal is on 38 kHz, twice the pilot: 2 sin(2x) = 4 sin(x) cos(x)
+	const base::Float8 differenceGain(4 * _differenceGain);
+	base::Float8 mixedReal;
+	base::Float8 mixedImaginary;
+	const auto decode = [&](const float* levels, std::complex<float>* results)
+	{
+		const base::Float8 level = base::Float8::Load(levels);
+		mixedReal = MultiplyAdd(level, real, mixedReal);
+		mixedImaginary = MultiplyAdd(level, imaginary, mixedImaginary);
+		const base::Float8 limitedBlend = Min(Max(blend, base::Float8()), base::Float8(1.0f));
+		const base::Float8 difference = limitedBlend * differenceGain * real * imaginary * level;
+		const auto [first, second] = JoinRealImaginary(level + difference, level - difference);
+		first.Store(results);
+		second.Store(results + base::Float8::kComplexSize);
+		const base::Float8 nextReal = real * rotationReal - imaginary * rotationImaginary;
+		imaginary = MultiplyAdd(real, rotationImaginary, imaginary * rotationReal);
+		real = nextReal;
+		blend += blendSteps;
+	};
+	size_t i = 0;
+	for (; i + kVector <= multiplex.size(); i += kVector)
+		decode(&multiplex[i], channels + i);
+	if (i < multiplex.size())
+	{
+		// Zeros in the rest of the vector don't change the sums
+		std::array<float, kVector> lastLevels = {};
+		std::copy(multiplex.begin() + static_cast<std::ptrdiff_t>(i), multiplex.end(), lastLevels.begin());
+		std::array<std::complex<float>, kVector> lastResults;
+		decode(lastLevels.data(), lastResults.data());
+		std::copy_n(lastResults.begin(), multiplex.size() - i, channels + i);
+	}
+
+	_mixed += std::complex<double>(mixedReal.Sum(), -mixedImaginary.Sum());
+	_blend = std::clamp(_blend + static_cast<float>(multiplex.size()) * blendStep, 0.0f, 1.0f);
+	_position += multiplex.size();
+	if (_position == kPieceSamples)
+	{
+		FinishPiece();
+		return;
+	}
+	for (size_t k = 0; k < multiplex.size(); ++k)
+		_oscillator *= _rotation;
 }
 
 void StereoDecoder::FinishPiece()

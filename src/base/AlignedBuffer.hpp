@@ -16,7 +16,7 @@ namespace base
 {
 
 // An array of numbers, aligned for SIMD. Its size changes only when the caller says so.
-template <class T>
+template <class T, size_t kLeastAlignment = kCacheLineSize>
 class AlignedBuffer final
 {
 	static_assert(std::is_trivially_copyable_v<T> && std::is_trivially_destructible_v<T>);
@@ -56,7 +56,7 @@ public:
 	const T& operator[](size_t index) const { return _data.get()[index]; }
 
 private:
-	static constexpr std::align_val_t kAlignment{std::max(kCacheLineSize, alignof(T))};
+	static constexpr std::align_val_t kAlignment{std::max(kLeastAlignment, alignof(T))};
 
 	struct Deleter
 	{

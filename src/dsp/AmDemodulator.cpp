@@ -2,6 +2,8 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "dsp/AmDemodulator.hpp"
 
+#include "dsp/Magnitude.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -67,7 +69,7 @@ void AmDemodulator::Process(std::span<const std::complex<float>> samples, float*
 		levels[i] = static_cast<float>(std::max(_carrier, std::abs(detected) / 2));
 
 		_detectedSum += detected;
-		_strengthSum += std::abs(samples[i]);
+		_strengthSum += Magnitude(samples[i]);
 		if (++_position == _windowSamples)
 			FinishWindow();
 	}
@@ -76,7 +78,7 @@ void AmDemodulator::Process(std::span<const std::complex<float>> samples, float*
 double AmDemodulator::Detect(std::complex<double> sample)
 {
 	if (!_isSynchronous)
-		return std::abs(sample);
+		return Magnitude(sample);
 	const std::complex<double> turned = sample * std::conj(_loop.Oscillator());
 	// Compared with the strength of the last window and not with the sample itself, so that a fading signal, which is
 	// mostly noise, hardly moves the loop. Not with the carrier either, which isn't there before the loop is locked.

@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #pragma once
 
+#include <cstddef>
 #include <vector>
 
 namespace dsp
@@ -19,5 +20,10 @@ double KaiserWindow(double position, double stopbandDb);
 // The upper half of a half-band filter's coefficients that aren't zero: those at the distance 1, 3, 5, ...
 // The one in the middle is 0.5.
 std::vector<float> DesignHalfband(double passband, double stopbandDb);
+
+// For a filter before the sample rate is divided by factor: everything up to the passband's edge stays as it is, and
+// only what would be folded onto it is suppressed, by at least 84 dB. What lies between is up to a later filter, which
+// makes this one short. Its length is even, and a multiple of lengthStep.
+std::vector<double> DesignDecimation(int factor, double passband, size_t lengthStep);
 
 } // namespace dsp

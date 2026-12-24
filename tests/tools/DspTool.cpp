@@ -8,11 +8,11 @@
 #include "dsp/BandFilter.hpp"
 #include "dsp/DcBlock.hpp"
 #include "dsp/DeEmphasis.hpp"
+#include "dsp/Decimator.hpp"
 #include "dsp/DownConverter.hpp"
 #include "dsp/Fft.hpp"
 #include "dsp/FmDemodulator.hpp"
 #include "dsp/FrequencyShifter.hpp"
-#include "dsp/HalfbandDecimator.hpp"
 #include "dsp/IqBalancer.hpp"
 #include "dsp/IqImbalanceEstimator.hpp"
 #include "dsp/NfmDemodulator.hpp"
@@ -152,13 +152,15 @@ static void EstimateImbalance(const Arguments& arguments)
 	});
 }
 
+// Frequencies are parts of the input's sample rate
 static void Decimate(const Arguments& arguments)
 {
-	dsp::HalfbandCascade cascade(arguments.Integer("factor"), arguments.Integer("block"));
-	ForEachBlock<Complex>(arguments, [&](std::span<Complex> samples)
+	dsp::Decimator decimator(1, arguments.Integer("factor"), arguments.Number("passband"));
+	decimator.SetShift(arguments.Number("shift"));
+	ForEachBlock<Complex>(arguments, [&](std::span<const Complex> samples)
 	{
 		std::vector<Complex> output(samples.size() / static_cast<size_t>(arguments.Integer("factor")) + 1);
-		const int count = cascade.Process(samples, output.data());
+		const int count = decimator.Process(samples, output.data());
 		WriteBlock<Complex>(std::span(output).first(static_cast<size_t>(count)));
 	});
 }
@@ -192,7 +194,7 @@ static void Shift(const Arguments& arguments)
 static void DownConvert(const Arguments& arguments)
 {
 	dsp::DownConverter converter(arguments.Number("input_rate"), arguments.Number("output_rate"),
-		arguments.Number("passband"), arguments.Integer("block"));
+		arguments.Number("passband"), arguments.Number("clean"), arguments.Integer("block"));
 	converter.SetCenter(arguments.Number("center"));
 	std::vector<Complex> output(static_cast<size_t>(converter.MaxOutputSamples()));
 	ForEachBlock<Complex>(arguments, [&](std::span<const Complex> samples)
@@ -204,7 +206,7 @@ static void DownConvert(const Arguments& arguments)
 
 static void FilterBand(const Arguments& arguments)
 {
-	dsp::BandFilter filter(arguments.Number("rate"), arguments.Number("transition"), arguments.Integer("block"));
+	dsp::BandFilter filter(arguments.Number("rate"), arguments.Number("transition"));
 	filter.SetEdges(arguments.Number("low"), arguments.Number("high"));
 	ForEachBlock<Complex>(arguments, [&](std::span<Complex> samples)
 	{
@@ -425,7 +427,7 @@ static void DemodulateNfm(const Arguments& arguments)
 	});
 }
 
-// Each block is transformed on its own, and must be as long as the transform
+// Each block is transformed on its own, and must be as long as the transform. The inverse is multiplied by the size.
 static void Transform(const Arguments& arguments)
 {
 	dsp::Fft fft(static_cast<size_t>(arguments.Integer("block")));

@@ -30,11 +30,11 @@ A **run** lasts from one start of the source to its end. Sample rate, decimation
 ### Front-end
 
 ```
-hardware buffer -> cf32, un-mirror -> DC block -> shift -> half-band cascade ÷D -> IQ balancer -> DSP stream
+hardware buffer -> cf32, un-mirror -> DC block -> shift and decimation ÷D -> IQ balancer -> DSP stream
 ```
 
-- Decimation uses half-band FIRs, ÷2 each, with 78 dB of stopband. The inner 90% of the new span is free of folded signals. A plain sum-and-shift rejects aliases by only about 13 dB.
-- Decimation keeps the middle of the span, unless the source names another centre when the run begins. Then the front-end first moves that to 0 Hz with a `dsp::FrequencyShifter`, and the producer already gives its blocks the RF of that centre. The images that the IQ balancer looks for would no longer be mirrored around the centre then, so a source can't have both.
+- [Decimation](#decimation) keeps the inner 90% of the new span free of folded signals, which are at least 78 dB down. A plain sum-and-shift rejects them by only about 13 dB.
+- Decimation keeps the middle of the span, unless the source names another centre when the run begins. Then the decimation also moves that to 0 Hz, and the producer already gives its blocks the RF of that centre. The images that the IQ balancer looks for would no longer be mirrored around the centre then, so a source can't have both.
 - The filters, also that of the IQ balancer, start afresh after a gap, a jump or a retune, so that no sample mixes the signals from before and after.
 - The DC block follows the average with a time constant of 20 ms, so it only removes about 8 Hz on both sides of the centre.
 - The DC block and the IQ balancer can be switched at any time. For the HackRF and the RTL-SDR the DC block is on at first, and everything else is off.
@@ -191,12 +191,19 @@ Measured on the development PC (Ryzen 9 9950X3D), with a timer in place of a rea
 | USB thread wake-up with all cores overloaded | Up to 11 ms; 0.01 ms with realtime priority |
 | DSP thread wake-up, same load | Up to 37 ms; 3 ms with raised priority |
 | One `write()` during a large file copy | Up to 166 ms |
-| One WFM radio at 20 MS/s, from the DSP stream to the audio | 4.2% of a core, of which 3.5% cut out its channel |
-| Cutting a slice of 500 kHz or 8 MHz out of 20 MS/s | 3.1% or 15% of a core |
-| Front-end at 20 MS/s: conversion, level, DC block, shift, decimation | 0.1%, 0.4%, 0.5%, 0.4% and up to 3.7% of a core |
-| Real samples to IQ, and before that unpacking them and their level, for a span of 10 MHz | 2.2% and 0.3% of a core of a much slower PC (Core i7-5820K) |
-| IQ balancer at 20 MS/s without decimation | 3.3% of a core, of which 1.9% for the estimate |
-| Fitting one radio's audio to the clock of the sound card | Less than 0.1% of a core |
+
+What the DSP needs, measured with `imsdr_benchmark` on a much slower PC (Core i7-5820K at 3.6 GHz), at 20 MS/s:
+
+| | Of a core |
+|---|---|
+| One radio in WFM, from the DSP stream to the audio | 2.7%, of which 2.0% cut out its channel |
+| One radio in any other mode | 1.4 to 1.7% |
+| Cutting out a slice of 500 kHz or 8 MHz | 2.2% or 11% |
+| Front-end: conversion, level, DC block | 0.8%, 0.7% and 1.3% |
+| Decimation by 2 or 16 | 4.0% or 2.0%, and up to 0.9% more with a shift |
+| Real samples to IQ, and before that unpacking them and their level, for a span of 10 MHz | 2.3% and 0.3% |
+| IQ balancer without decimation | 5.6%, of which 2.5% for the estimate |
+| Fitting one radio's audio to the clock of the sound card | Less than 0.1% |
 
 A thread that sleeps most of the time can take more CPU time than its work needs, as a core begins with a slow clock after each sleep. On the Core i7-5820K, the Airspy's USB thread takes 4.8 % of a core at 10 MS/s, but 2.9 % if something else keeps the core awake. So compare cycles, too, when optimizing.
 
@@ -354,9 +361,9 @@ The player opens SigMF recordings and raw files, which have only samples of IQ. 
 
 One chain for each radio, on its own thread. All rates are exact, whatever the source's rate is:
 
-1. `dsp::DownConverter` moves the radio's frequency to the middle, divides the rate by a power of two and brings it to that of the channel with a resampler. It does this in short pieces that stay in the CPU's fast caches.
+1. `dsp::DownConverter` moves the radio's frequency to the middle and divides the rate by a power of two with a [`dsp::Decimator`](#decimation), and a `dsp::Resampler` brings it to that of the channel. It does this in short pieces that stay in the CPU's fast caches. In WFM only the channel itself is free of folded signals, as the band filter follows at once. In the other modes all of the 48 kHz are, because the noise blanker listens to them.
 2. In AM, SSB and CW the noise blanker silences short pulses, before the filter would spread them.
-3. `dsp::BandFilter` keeps what is between the two edges of the band. It can change them while it runs. It designs the taps of a `dsp::FirFilter`, which the matched filter of RDS also uses.
+3. `dsp::BandFilter` keeps what is between the two edges of the band. It can change them while it runs. It designs the taps of a [`dsp::FirFilter`](#filters), which the matched filter of RDS also uses.
 4. The demodulator makes audio of it, at exactly 48 kHz by the clock of the signal. In WFM, stereo and RDS take what the FM demodulator gives first, the multiplex. SSB's channel goes through the automatic notch and the noise reduction first, CW's through the peak filter.
 5. In AM, SSB and CW the automatic gain brings it to the same loudness. AM's audio goes through the automatic notch after it.
 6. The squelch, and in NFM the tone squelch, fade it in and out.
@@ -417,7 +424,7 @@ Each of these has its own setting in each mode, and the defaults are those of th
 
 - `dsp::NoiseBlanker` works on the 48 kHz channel, before the band filter. A sample more than 8 times the average magnitude is a pulse; it and the 4 samples on each side become silence. The average follows the signal within 5 ms and counts a pulse only up to the threshold. With 100 pulses a second, it makes SSB's audio more than 10 dB clearer, and it leaves a clean signal more than 35 dB clean. NFM has none: its demodulator ignores the amplitude.
   - A CW signal up to 40 dB above the noise in 500 Hz keeps all of its keying. A stronger one, 60 dB above, rises faster than the average follows, and loses under a millisecond at the start of each key-down.
-- `dsp::SpectralFilter` changes the spectrum in pieces of 1024 samples, 21 ms, that overlap by half, with the square root of a Hann window before and after the FFT (`dsp::Fft`, radix 2). It works on SSB's complex channel, and on AM's audio after the automatic gain, so that the gain's levels, which follow the carrier, aren't 21 ms ahead of it. The notch only weakens, so the audio stays below the gain's target.
+- `dsp::SpectralFilter` changes the spectrum in pieces of 1024 samples, 21 ms, that overlap by half, with the square root of a Hann window before and after the FFT (`dsp::Fft`). It works on SSB's complex channel, and on AM's audio after the automatic gain, so that the gain's levels, which follow the carrier, aren't 21 ms ahead of it. The notch only weakens, so the audio stays below the gain's target.
   - Both of its parts use `dsp::SlidingMinimum`, the minimum of each bin over a window of a few parts. It follows the power down at once and up when the window has passed, so that it also works again after silence, as when the band was outside the span.
   - Automatic notch: a bin is a steady tone, such as the whistle of a carrier nearby, if its minimum over 0.4 to 0.5 s is 15 dB above the average minimum of the bins 4 and 6 bins away, and not below either neighbour. It and 2 bins on each side are taken away, with a gain that moves 30% of the way each piece, so it doesn't click. The minimum of the power is smoothed a little first. A voice's harmonics glide and pause within the window, down to the noise, so a voice 25 dB above the noise keeps its level; a tone is gone by 30 dB within 0.7 s. A tone in the middle of the voice takes the voice's part at its frequency with it, up to 6 dB of a voice whose formant is there. Steady test tones count as tones too.
   - Noise reduction: a Wiener gain for each bin, with the signal to noise ratio "decision directed", 98% from the piece before, so that the noise doesn't warble. The noise is the minimum of the power, smoothed over about 3 pieces, over 1.5 to 1.75 s, times 3.2, the distance from that minimum to the average of noise. Low takes away the noise once and weakens a bin by at most 12 dB; high takes it away twice and by at most 20 dB. Noise alone goes down by those 12 or 20 dB. Voice 5 to 20 dB above the noise becomes at least 4 dB clearer with low and 6 dB with high. A steady tone also counts as noise.
@@ -434,7 +441,7 @@ The carrier is the average of the detected signal over about 30 ms, through two 
 
 ### Stereo
 
-The FM demodulator of WFM gives the multiplex at 384 kHz: the sum of both channels up to 15 kHz, the pilot tone at 19 kHz, their difference on a carrier at 38 kHz without the carrier itself, and the RDS at 57 kHz. `dsp::StereoDecoder` makes left and right of it, before the audio resampler, which keeps only the audio.
+The FM demodulator of WFM gives the multiplex at 384 kHz: the sum of both channels up to 15 kHz, the pilot tone at 19 kHz, their difference on a carrier at 38 kHz without the carrier itself, and the RDS at 57 kHz. `dsp::StereoDecoder` makes left and right of it. Then a `dsp::Decimator` by 4 and a resampler from 96 to 48 kHz keep only the audio. The resampler's filter is steep, as the pilot is close to the audio, and at a quarter of the rate it is a quarter as long.
 
 - A PLL follows the pilot tone once for each 32 samples, with a bandwidth of 10 Hz. Its error is measured against the pilot's usual level, 9 % of the deviation, so that without a pilot, noise hardly moves it: after a minute of noise it still finds a pilot within 0.1 s.
 - The audio is stereo while the setting is on and the pilot's part in phase with the loop, averaged at 5 Hz, is above 3 %, with less than half of that across. It goes back to mono below 2 %, or when the part across is more than that in phase. In between it stays as it is, so that it doesn't flicker. Each switch blends over 20 ms.
@@ -472,7 +479,40 @@ The SDR and the sound card run on separate clocks that never match exactly, so e
 - If it is full, because the sound card stalled, new audio is dropped until it is half full again: one hole, and not one in every block.
 - Changes of the volume fade over 5 ms, so that they don't click. A radio that is closed fades out for good, whatever its thread still sets.
 
-`dsp::Resampler` changes the rate by any ratio. It is a windowed sinc filter, stored for 128 positions between two samples, with linear interpolation between them. Everything that would be folded onto the passband is at least 80 dB down.
+## Filters and rates
+
+The blocks that nearly all of the DSP's time goes into. Radios, the front-end, the recorder's slice, RDS and the audio output share them.
+
+### Decimation
+
+`dsp::Decimator` divides the rate by a power of two and can move a frequency to 0 Hz on the way. It goes down in steps, and does as much as possible in the first one, as only that one sees every sample:
+
+1. A `dsp::DecimationFilter` divides by 8, 4 or 2 at once, as long as the band that is kept is narrow, up to 15% of the new rate on each side.
+2. A `dsp::HalfbandDecimator` for each of the last halvings, whose filter has to be steep. Half of its coefficients are zero.
+
+- **Free gaps:** if 8 MS/s become 1 MS/s, only the bands around 1, 2, 3 and 4 MHz fold onto the band that is kept. A `DecimationFilter` suppresses just these, by 84 dB, and what lies between them is removed by a later step. It never amplifies there. That takes 36 coefficients rather than 60. `dsp::DesignDecimation()` finds the shortest filter by least squares.
+- **The shift is in the first filter:** its coefficients are turned instead of the samples, and a `dsp::FrequencyShifter` turns only the results, at the low rate.
+
+### Filters
+
+`dsp::FirFilter` has complex coefficients, or real ones that are symmetric, which take less than half of the time. None of its forms delays the signal by more than the filter itself.
+
+- With 100 coefficients or more, it is a `dsp::FastConvolver`, which multiplies spectra. It cuts the filter into at most 12 blocks. The newest samples, which don't fill a block yet, are transformed again at each call, so nothing has to wait for them.
+- `dsp::Fft` is a Stockham FFT of radix 4 for powers of two from 16 on. Neither of its directions divides by the size.
+
+### Resampler
+
+`dsp::Resampler` changes the rate by any ratio. It is a windowed sinc filter, stored for 128 positions between two samples, with linear interpolation between them. Everything that would be folded onto the passband is at least 80 dB down. The position is an integer with 44 bits after the point, so it never drifts.
+
+### Speed
+
+Rules that these blocks follow, and that a new one should too:
+
+- At least 8 sums or results side by side. An FMA takes 5 cycles, but the CPU can begin two in each cycle, so a single sum leaves nine of ten unused.
+- As few passes over the samples and as few stores as possible at the full rate.
+- **Loads that cross a page of 4 KB are slow:** about 36 cycles on Haswell. A filter reads each sample many times from places that aren't aligned, so its samples lie in a buffer of one page (`base::kPageSize`), and it works in pieces of a few hundred.
+- Distances and factors that are known when compiling, as template parameters: up to a third faster than as variables.
+- `std::copy_n` for complex samples: with GCC 13, `std::ranges::copy` from a `std::span<const std::complex<float>>` moves them one float at a time.
 
 ## Saved state
 

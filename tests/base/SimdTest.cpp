@@ -40,11 +40,6 @@ TEST(IntegersLoadAsFloats)
 	CheckIntegerLoad<int16_t>();
 }
 
-TEST(FactorsLoadTwice)
-{
-	CHECK((ToArray(Float8::LoadTwice(kCounting.data())) == std::array<float, 8>{1, 1, 2, 2, 3, 3, 4, 4}));
-}
-
 TEST(FloatsStoreAsIntegersWithRoundingAndLimits)
 {
 	const std::array<float, 8> floats = {0.4f, 0.6f, -0.6f, 32767, 32768, 1e6f, -1e6f, -32768};
@@ -87,6 +82,50 @@ TEST(ComplexNumbersMultiply)
 	base::ComplexMultiply(Float8::Load(a.data()), Float8::Load(b.data())).Store(product.data());
 	for (int i = 0; i < 4; ++i)
 		CHECK(product[i] == a[i] * b[i]);
+
+	std::array<std::complex<float>, 4> reals;
+	std::array<std::complex<float>, 4> imaginaries;
+	for (int i = 0; i < 4; ++i)
+	{
+		reals[i] = {b[i].real(), b[i].real()};
+		imaginaries[i] = {b[i].imag(), b[i].imag()};
+	}
+	const Float8 real = Float8::Load(reals.data());
+	const Float8 imaginary = Float8::Load(imaginaries.data());
+	base::ComplexMultiply(Float8::Load(a.data()), real, imaginary).Store(product.data());
+	for (int i = 0; i < 4; ++i)
+		CHECK(product[i] == a[i] * b[i]);
+	base::ComplexMultiplyConjugate(Float8::Load(a.data()), real, imaginary).Store(product.data());
+	for (int i = 0; i < 4; ++i)
+		CHECK(product[i] == a[i] * std::conj(b[i]));
+}
+
+TEST(NeighboursAndHalvesAreAdded)
+{
+	const Float8 counting = Float8::Load(kCounting.data());
+	const Float8 tens = Float8(10) * counting;
+	CHECK((ToArray(AddNeighbours(counting, tens)) == std::array<float, 8>{3, 7, 30, 70, 11, 15, 110, 150}));
+	CHECK((ToArray(AddHalves(counting, tens)) == std::array<float, 8>{6, 8, 10, 12, 60, 80, 100, 120}));
+	CHECK((ToArray(ComplexSums(counting, tens, Float8(1), Float8(2))) ==
+		std::array<float, 8>{16, 20, 160, 200, 4, 4, 8, 8}));
+}
+
+TEST(RowsOfComplexNumbersAreTransposed)
+{
+	std::array<std::array<std::complex<float>, 4>, 4> rows;
+	for (int row = 0; row < 4; ++row)
+		for (int column = 0; column < 4; ++column)
+			rows[row][column] = {static_cast<float>(row), static_cast<float>(column)};
+	std::array<Float8, 4> vectors;
+	for (int row = 0; row < 4; ++row)
+		vectors[row] = Float8::Load(rows[row].data());
+	base::TransposeComplex(vectors[0], vectors[1], vectors[2], vectors[3]);
+	for (int row = 0; row < 4; ++row)
+	{
+		vectors[row].Store(rows[row].data());
+		for (int column = 0; column < 4; ++column)
+			CHECK(rows[row][column] == std::complex<float>(static_cast<float>(column), static_cast<float>(row)));
+	}
 }
 
 TEST(EvenAndOddComplexNumbersSplit)
@@ -99,7 +138,7 @@ TEST(EvenAndOddComplexNumbersSplit)
 	CHECK((ToArray(odd) == std::array<float, 8>{1, -1, 3, -3, 5, -5, 7, -7}));
 }
 
-TEST(RealAndImaginaryPartsSplit)
+TEST(RealAndImaginaryPartsSplitAndJoin)
 {
 	std::array<std::complex<float>, 8> numbers;
 	for (int i = 0; i < 8; ++i)
@@ -108,12 +147,17 @@ TEST(RealAndImaginaryPartsSplit)
 		base::SplitRealImaginary(Float8::Load(numbers.data()), Float8::Load(numbers.data() + 4));
 	CHECK((ToArray(real) == std::array<float, 8>{0, 1, 2, 3, 4, 5, 6, 7}));
 	CHECK((ToArray(imaginary) == std::array<float, 8>{10, 11, 12, 13, 14, 15, 16, 17}));
+	const auto [first, second] = base::JoinRealImaginary(real, imaginary);
+	CHECK(ToArray(first) == ToArray(Float8::Load(numbers.data())));
+	CHECK(ToArray(second) == ToArray(Float8::Load(numbers.data() + 4)));
 }
 
 TEST(ComplexNumbersAreAddedTimesI)
 {
 	CHECK((ToArray(AddTimesI(Float8(0), Float8::Load(kCounting.data()))) ==
 		std::array<float, 8>{-2, 1, -4, 3, -6, 5, -8, 7}));
+	CHECK((ToArray(SubtractTimesI(Float8(0), Float8::Load(kCounting.data()))) ==
+		std::array<float, 8>{2, -1, 4, -3, 6, -5, 8, -7}));
 	CHECK((ToArray(Float8::Repeat({1, 2})) == std::array<float, 8>{1, 2, 1, 2, 1, 2, 1, 2}));
 }
 

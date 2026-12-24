@@ -8,23 +8,33 @@
 namespace dsp
 {
 
-// Of a sample rate: how far a HalfbandCascade keeps the signal intact
+// Of a sample rate: how far a Decimator can keep the signal intact
 constexpr double kUsableShare = 0.45;
 
 DownConverter::DownConverter(double inputRate, double outputRate, double passband, int maxInputSamples)
-	: _decimation(ChooseDecimation(inputRate, passband)),
-	  // The stages may each hold back a sample that comes with the next call
-	  _maxOutputSamples(static_cast<int>(std::ceil(maxInputSamples * outputRate / inputRate)) + 2),
-	  _shifter(inputRate), _cascade(_decimation, kPieceSamples),
-	  _resampler(inputRate / _decimation, outputRate,
-		  std::min(passband, kUsableShare * std::min(inputRate / _decimation, outputRate)), kPieceSamples)
+	: DownConverter(inputRate, outputRate, passband, passband, maxInputSamples)
 {
 }
 
-int DownConverter::ChooseDecimation(double inputRate, double passband)
+DownConverter::DownConverter(double inputRate, double outputRate, double passband, double cleanBand,
+	int maxInputSamples)
+	: _decimation(ChooseDecimation(inputRate, outputRate, passband)),
+	  // The steps may each hold back samples that come with the next call
+	  _maxOutputSamples(static_cast<int>(std::ceil(maxInputSamples * outputRate / inputRate)) + 2),
+	  _decimator(inputRate, _decimation, std::min(cleanBand, kUsableShare * inputRate / _decimation)),
+	  _resampler(inputRate / _decimation, outputRate,
+		  std::min(passband, kUsableShare * std::min(inputRate / _decimation, outputRate)),
+		  kPieceSamples / _decimation + 1),
+	  _decimated(static_cast<size_t>(kPieceSamples / _decimation + 1))
+{
+}
+
+// Not below the output's rate, even if the passband would fit: the last step would have to be steep, and the resampler
+// too, which takes longer than what the lower rate saves
+int DownConverter::ChooseDecimation(double inputRate, double outputRate, double passband)
 {
 	int decimation = 1;
-	while (inputRate / (2 * decimation) * kUsableShare >= passband)
+	while (inputRate / (2 * decimation) >= std::max(outputRate, passband / kUsableShare))
 		decimation *= 2;
 	return decimation;
 }
@@ -35,9 +45,9 @@ int DownConverter::Process(std::span<const std::complex<float>> input, std::comp
 	while (!input.empty())
 	{
 		const size_t count = std::min<size_t>(input.size(), kPieceSamples);
-		_shifter.Process(input.first(count), _piece.Data());
-		const int decimated = _cascade.Process(_piece.Span().first(count), _piece.Data());
-		outputCount += _resampler.Process(_piece.Span().first(static_cast<size_t>(decimated)), output + outputCount);
+		const int decimated = _decimator.Process(input.first(count), _decimated.Data());
+		outputCount +=
+			_resampler.Process(_decimated.Span().first(static_cast<size_t>(decimated)), output + outputCount);
 		input = input.subspan(count);
 	}
 	return outputCount;

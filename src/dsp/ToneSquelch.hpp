@@ -3,6 +3,7 @@
 #pragma once
 
 #include "base/AlignedBuffer.hpp"
+#include "base/Simd.hpp"
 #include "dsp/Resampler.hpp"
 
 #include <array>
@@ -37,17 +38,28 @@ private:
 	// Enough for the highest tone
 	static constexpr double kRate = 1'200;
 
-	void ProcessSlowSample(std::complex<float> sample);
+	// Rounded up to whole vectors. Behind the last tone, everything is 0.
+	static constexpr size_t kPlaces =
+		(kCtcssTones.size() + base::Float8::kSize - 1) / base::Float8::kSize * base::Float8::kSize;
+
+	struct Bank
+	{
+		alignas(32) std::array<float, kPlaces> real = {};
+		alignas(32) std::array<float, kPlaces> imaginary = {};
+	};
+
+	void ProcessSlowSample(float sample);
 
 	std::optional<size_t> _tone;
 	Resampler _toSlowRate;
 	base::AlignedBuffer<std::complex<float>> _input;
 	base::AlignedBuffer<std::complex<float>> _slow;
-	double _share;
-	// For each tone: where its oscillator is, in turns, and two one-pole filters of what it gives
-	std::array<double, kCtcssTones.size()> _phases = {};
-	std::array<std::complex<double>, kCtcssTones.size()> _first = {};
-	std::array<std::complex<double>, kCtcssTones.size()> _second = {};
+	float _share;
+	// For each tone: its oscillator, how far that turns for each sample, and two one-pole filters of what it gives
+	Bank _oscillators;
+	Bank _rotations;
+	Bank _first;
+	Bank _second;
 	bool _isOpen = true;
 };
 

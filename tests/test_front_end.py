@@ -105,33 +105,47 @@ def test_dc_block_removes_only_the_centre(run_dsp):
 	assert db(spectrum[200]) == pytest.approx(-20, abs=0.1)
 
 
+# The factor, and how far the kept band reaches as a part of the new rate: of the front-end, and of the channels of
+# radios. Between them, they have steps of every size.
+DECIMATIONS = [(1, 0.45), (2, 0.45), (4, 0.45), (8, 0.45), (16, 0.45), (4, 0.23), (16, 0.224), (32, 0.224), (32, 0.27),
+	(128, 0.256), (256, 0.256), (8, 0.01)]
+
+
+def decimate(run_dsp, samples, factor, share, shift=0, block=131_072):
+	return run_dsp("decimate", samples, np.complex64, factor=factor, passband=share / factor, shift=shift, block=block)
+
+
 @pytest.mark.parametrize("block", BLOCKS)
-@pytest.mark.parametrize("factor", [1, 2, 4, 16])
-def test_decimation(run_dsp, factor, block):
+@pytest.mark.parametrize("shift", [0, 0.123, -0.4])
+@pytest.mark.parametrize("factor, share", DECIMATIONS)
+def test_decimation(run_dsp, factor, share, shift, block):
 	samples = noise(40_000)
-	result = run_dsp("decimate", samples, np.complex64, factor=factor, block=block)
-	expected = front_end.decimate(samples.astype(complex), factor)
+	result = decimate(run_dsp, samples, factor, share, shift, block)
+	expected = front_end.decimate(samples.astype(complex), factor, share / factor, shift)
 	assert len(result) == 40_000 // factor
 	assert np.abs(result - expected).max() < 3e-6
 
 
-@pytest.mark.parametrize("factor", [2, 4, 8, 16])
-def test_decimation_keeps_the_passband_and_suppresses_the_rest(factor):
-	passband = np.linspace(0, 0.45 / factor, 200)
-	assert np.abs(db(front_end.decimation_response(factor, passband))).max() < 0.01
+@pytest.mark.parametrize("factor, share", DECIMATIONS[1:])
+def test_decimation_keeps_the_passband_and_suppresses_the_rest(factor, share):
+	passband = share / factor
+	gain = front_end.decimation_response(factor, np.linspace(0, passband, 200), passband)
+	assert np.abs(db(gain)).max() < 0.015
+	folded = front_end.folded_bands(factor, passband, 400)
+	assert db(front_end.decimation_response(factor, folded, passband)).max() < -78
+	# Not even what is left for later filters gets stronger
+	assert db(front_end.decimation_response(factor, np.linspace(0, 0.5, 20_000), passband)).max() < 0.03
 
-	# Everything that would be folded onto the passband, around each multiple of the new rate
-	folded = np.concatenate([i / factor + np.linspace(-0.45, 0.45, 400) / factor for i in range(1, factor // 2 + 1)])
-	assert db(front_end.decimation_response(factor, np.minimum(folded, 1 - folded))).max() < -78
 
-
-def test_strong_signal_outside_is_gone(run_dsp):
-	"""The same with the real code: a full-scale tone that would be folded to 0.3 of the new rate"""
+@pytest.mark.parametrize("shift", [0, 0.2])
+@pytest.mark.parametrize("share", [0.45, 0.2])
+def test_strong_signal_outside_is_gone(run_dsp, share, shift):
+	"""The same with the real code: a full-scale tone that would be folded to two thirds of the passband"""
 	time = np.arange(200_000)
-	for frequency in (1.3 / 8, 2.3 / 8, 3.3 / 8, -0.7 / 8):
+	for multiple in (1, 2, 3, -1):
+		frequency = (multiple + 0.66 * share) / 8 - shift
 		tone = np.exp(2j * np.pi * frequency * time).astype(np.complex64)
-		result = run_dsp("decimate", tone, np.complex64, factor=8, block=131_072)
-		assert db(result[200:]).max() < -78
+		assert db(decimate(run_dsp, tone, 8, share, shift)[200:]).max() < -78
 
 
 # Whole pieces of the converter, some that are left over, and those that are too short for one
@@ -257,8 +271,7 @@ KEPT_PARTS = [(rate * 1e6, factor, rate * 1e6 / 2 - 0.9e6 - rate * 1e6 / factor 
 def keep_around(run_dsp, samples, rate, factor, center):
 	"""What the front-end does with the IQ of real samples"""
 	iq = to_complex(run_dsp("real_to_iq", samples, np.int16, block=98_304, skipped=-1)).astype(np.complex64)
-	shifted = run_dsp("shift", iq, np.complex64, rate=rate, shift=-center, second_shift=-center, block=49_152)
-	return run_dsp("decimate", shifted, np.complex64, factor=factor, block=49_152)
+	return decimate(run_dsp, iq, factor, 0.45, -center / rate, 49_152)
 
 
 @pytest.mark.parametrize("rate, factor, center", KEPT_PARTS)

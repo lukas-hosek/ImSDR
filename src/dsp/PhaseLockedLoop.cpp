@@ -20,7 +20,10 @@ PhaseLockedLoop::PhaseLockedLoop(double sampleRate, double bandwidth)
 void PhaseLockedLoop::Advance(double phaseError)
 {
 	_frequency += _frequencyGain * phaseError;
-	_phase = std::remainder(_phase + _frequency + _phaseGain * phaseError, 2 * std::numbers::pi);
+	// Written out, as std::remainder takes longer than everything else here
+	constexpr double kWholeTurn = 2 * std::numbers::pi;
+	const double phase = _phase + _frequency + _phaseGain * phaseError;
+	_phase = phase - kWholeTurn * std::nearbyint(phase / kWholeTurn);
 }
 
 void PhaseLockedLoop::Reset()

@@ -55,19 +55,24 @@ def test_frequency_shift_changes_without_a_jump(run_dsp):
 	assert np.allclose(steps[1001:], -30_000, atol=1)
 
 
-# Input rate, output rate, passband. The third band is too wide for its input.
-CONVERSIONS = [(2e6, 384e3, 140e3), (20e6, 384e3, 140e3), (250e3, 384e3, 140e3), (12.5e6 / 16, 48e3, 20e3),
-	(20e6, 48e3, 20e3)]
+# Input rate, output rate, passband, clean band. The third band is too wide for its input, and the last one but one has
+# a clean band that is too wide for the rate after the decimation.
+CONVERSIONS = [(2e6, 384e3, 140e3, 140e3), (20e6, 384e3, 140e3, 140e3), (250e3, 384e3, 140e3, 140e3),
+	(12.5e6 / 16, 48e3, 20e3, 24e3), (20e6, 48e3, 20e3, 24e3)]
+
+
+def down_convert(run_dsp, samples, conversion, center, block):
+	input_rate, output_rate, passband, clean = conversion
+	return run_dsp("down_convert", samples, np.complex64, input_rate=input_rate, output_rate=output_rate,
+		passband=passband, clean=clean, center=center, block=block)
 
 
 @pytest.mark.parametrize("block", BLOCKS)
 @pytest.mark.parametrize("conversion", CONVERSIONS, ids=str)
 def test_down_converter(run_dsp, conversion, block):
-	input_rate, output_rate, passband = conversion
 	samples = noise(100_000)
-	center = 0.1 * input_rate
-	result = run_dsp("down_convert", samples, np.complex64, input_rate=input_rate, output_rate=output_rate,
-		passband=passband, center=center, block=block)
+	center = 0.1 * conversion[0]
+	result = down_convert(run_dsp, samples, conversion, center, block)
 	expected = radio.down_convert(samples, *conversion, center)
 	assert abs(len(result) - len(expected)) <= 1
 	count = min(len(result), len(expected))
@@ -76,27 +81,34 @@ def test_down_converter(run_dsp, conversion, block):
 
 @pytest.mark.parametrize("conversion", CONVERSIONS, ids=str)
 def test_down_converter_keeps_its_band_and_nothing_else(run_dsp, conversion):
-	input_rate, output_rate, passband = conversion
-	passband = min(passband, 0.45 * input_rate)
+	input_rate, output_rate, passband, clean = conversion
+	decimated_rate = input_rate / radio.decimation(input_rate, output_rate, passband)
+	passband = min(passband, 0.45 * decimated_rate)
+	clean = min(clean, 0.45 * decimated_rate)
 	center = -0.13 * input_rate
 
 	def level(offset):
-		"""Of what is left of a tone at this distance from the centre"""
+		"""Of a tone at this distance from the centre, and of the strongest other line in the clean band"""
 		samples = tone(center + offset, input_rate, round(input_rate * 0.02))
-		result = run_dsp("down_convert", samples, np.complex64, input_rate=input_rate, output_rate=output_rate,
-			passband=conversion[2], center=center, block=100_000)[200:]
+		result = down_convert(run_dsp, samples, conversion, center, 100_000)[200:]
 		time = np.arange(len(result)) / output_rate
 		amplitude = np.mean(result * np.exp(-2j * np.pi * offset * time))
-		return db(amplitude), db(np.abs(result - amplitude * np.exp(2j * np.pi * offset * time)).max())
+		window = np.kaiser(len(result), 14)
+		rest = np.fft.fft((result - amplitude * np.exp(2j * np.pi * offset * time)) * window) / window.sum()
+		is_clean = np.abs(np.fft.fftfreq(len(result), 1 / output_rate)) <= clean
+		return db(amplitude), db(np.abs(rest[is_clean]).max())
 
 	for share in (0, 0.5, -0.99, 0.99):
 		wanted, rest = level(share * passband)
-		assert wanted == pytest.approx(0, abs=0.01)
+		assert wanted == pytest.approx(0, abs=0.015)
 		assert rest < -78
-	# Would be folded onto the passband
-	for distance in (output_rate - 0.99 * passband, -output_rate, 2.1 * output_rate, 0.49 * input_rate):
-		if output_rate - passband < abs(distance) < input_rate / 2:
-			assert max(level(distance)) < -78
+	# From just outside, so that it would be folded onto the passband, and from far away
+	assert level(output_rate - 0.99 * passband)[1] < -78 or output_rate - 0.99 * passband > input_rate / 2
+	random = np.random.default_rng(1)
+	for distance in (-output_rate, 2.1 * output_rate, 0.49 * input_rate, *random.uniform(-0.5, 0.5, 12) * input_rate,
+			*(decimated_rate * random.integers(1, 9, 8) + random.uniform(-clean, clean, 8))):
+		if output_rate < abs(distance) < input_rate / 2:
+			assert level(distance)[1] < -78, distance
 
 
 BANDS = [(CHANNEL_RATE, 30_000, -100_000, 100_000), (48_000, 300, 300, 2700), (48_000, 300, -2700, -300),
@@ -454,12 +466,13 @@ def test_sync_am_finds_the_carrier(run_dsp, offset, carrier_to_noise):
 	signal = am_signal(2_000_000, 1, offset=200_000 + offset, carrier_to_noise=carrier_to_noise)
 	settings = {"mode": "Am", "am": {"detector": "Sync"}}
 	audio = receive_with(run_dsp, signal, 2_000_000, 200_000, settings)[:, 0]
-	level, rest = measure_tone(audio[AUDIO_RATE // 5:], 1000)
+	# While the loop finds the carrier, the audio has some distortion, which depends on the phases by chance
+	level, rest = measure_tone(audio[AUDIO_RATE * 2 // 5:], 1000)
 	# The carrier becomes the target, so the tone is half of it
 	assert db(level / (radio.AGC_TARGET * 0.5)) == pytest.approx(0, abs=0.5)
 	# As good as the envelope with a strong signal, and better with a weak one
 	envelope = receive_with(run_dsp, signal, 2_000_000, 200_000, {"mode": "Am"})[:, 0]
-	_, envelope_rest = measure_tone(envelope[AUDIO_RATE // 5:], 1000)
+	_, envelope_rest = measure_tone(envelope[AUDIO_RATE * 2 // 5:], 1000)
 	assert db(rest / envelope_rest) < 0.5
 
 

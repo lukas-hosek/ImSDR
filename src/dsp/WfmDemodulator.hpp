@@ -4,6 +4,7 @@
 
 #include "base/AlignedBuffer.hpp"
 #include "dsp/DeEmphasis.hpp"
+#include "dsp/Decimator.hpp"
 #include "dsp/FmDemodulator.hpp"
 #include "dsp/Resampler.hpp"
 #include "dsp/StereoDecoder.hpp"
@@ -42,7 +43,9 @@ private:
 	size_t _multiplexSamples = 0;
 	StereoDecoder _stereo{kChannelRate};
 	base::AlignedBuffer<std::complex<float>> _channels;
+	Decimator _audioDecimator;
 	Resampler _audioFilter;
+	base::AlignedBuffer<std::complex<float>> _decimated;
 	DeEmphasis _deEmphasis{kAudioRate};
 };
 

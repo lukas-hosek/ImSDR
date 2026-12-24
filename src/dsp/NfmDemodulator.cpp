@@ -20,7 +20,7 @@ constexpr double kVoiceHighest = 3'000;
 constexpr double kNfmAudioTransition = 100;
 
 NfmDemodulator::NfmDemodulator(int maxInputSamples)
-	: _fm(kSampleRate, kNfmDeviation), _audioFilter(kSampleRate, kNfmAudioTransition, maxInputSamples),
+	: _fm(kSampleRate, kNfmDeviation), _audioFilter(kSampleRate, kNfmAudioTransition),
 	  _levels(static_cast<size_t>(maxInputSamples)), _audio(static_cast<size_t>(maxInputSamples))
 {
 	UpdateAudioFilter();

@@ -2,6 +2,8 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "dsp/NoiseBlanker.hpp"
 
+#include "dsp/Magnitude.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -33,7 +35,7 @@ void NoiseBlanker::Process(std::span<std::complex<float>> samples)
 {
 	for (std::complex<float>& sample : samples)
 	{
-		const float magnitude = std::abs(sample);
+		const float magnitude = Magnitude(sample);
 		const float threshold = kBlankerThreshold * _average;
 		_sinceOver = magnitude > threshold ? 0 : std::min(_sinceOver + 1, 2 * kReach + 1);
 		// A pulse counts only as far as the threshold, so that it hardly moves the average

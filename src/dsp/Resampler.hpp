@@ -3,8 +3,11 @@
 #pragma once
 
 #include "base/AlignedBuffer.hpp"
+#include "base/CacheLine.hpp"
+#include "base/Simd.hpp"
 
 #include <complex>
+#include <cstdint>
 #include <span>
 
 namespace dsp
@@ -32,19 +35,26 @@ public:
 	int MaxOutputSamples() const { return _maxOutputSamples; }
 
 private:
-	std::complex<float> Interpolate(double position) const;
+	static uint64_t ToPosition(double samples);
+	void Append(std::span<const std::complex<float>> input);
+	int InterpolateAll(std::complex<float>* output);
+	base::Float8 Interpolate(uint64_t position) const;
 
-	double _step; // from one output sample to the next, in input samples
-	double _correctedStep;
+	double _exactStep; // from one output sample to the next, in input samples
+	uint64_t _step; // the same with the correction. Positions are whole numbers of 2^-44 samples.
 	int _maxOutputSamples;
 
-	// The same filter for evenly spaced positions between two input samples, both ends included
+	// The same filter for evenly spaced positions between two input samples. After each vector of coefficients comes
+	// one with their differences to the next filter.
 	size_t _length;
 	base::AlignedBuffer<float> _filters;
 
-	base::AlignedBuffer<std::complex<float>> _samples; // starts with those left over from the call before
+	// The real parts of the samples and, from _maxSamples on, the imaginary ones. Both start with those left over from
+	// the samples before. Unless the filter is very long, all of it is in one page.
+	size_t _maxSamples;
+	base::AlignedBuffer<float, base::kPageSize> _samples;
 	size_t _sampleCount = 0;
-	double _position = 0; // of the first input sample that the next output sample needs, and how far it is past it
+	uint64_t _position = 0; // of the first input sample that the next output sample needs, and how far it is past it
 };
 
 } // namespace dsp

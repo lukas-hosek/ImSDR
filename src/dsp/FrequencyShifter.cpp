@@ -5,6 +5,7 @@
 #include "base/Simd.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -20,13 +21,16 @@ static uint64_t ToPhase(double turns)
 	return fraction < 1 ? static_cast<uint64_t>(fraction * kWholeTurn) : 0;
 }
 
-static std::complex<float> ToRotation(uint64_t phase)
+static std::complex<double> ToRotation(uint64_t phase)
 {
-	const double angle = static_cast<double>(phase) / kWholeTurn * 2 * std::numbers::pi;
-	return {static_cast<float>(std::cos(angle)), static_cast<float>(std::sin(angle))};
+	return std::polar(1.0, static_cast<double>(phase) / kWholeTurn * 2 * std::numbers::pi);
 }
 
-FrequencyShifter::FrequencyShifter(double sampleRate) : _sampleRate(sampleRate) { _rotations.fill(1); }
+FrequencyShifter::FrequencyShifter(double sampleRate)
+	: _sampleRate(sampleRate), _real(2 * kPieceSamples), _imaginary(2 * kPieceSamples)
+{
+	std::ranges::fill(_real.Span(), 1.0f);
+}
 
 void FrequencyShifter::SetShift(double hz)
 {
@@ -34,26 +38,45 @@ void FrequencyShifter::SetShift(double hz)
 	if (step == _step)
 		return;
 	_step = step;
+	_pieceRotation = ToRotation(kPieceSamples * _step);
 	for (size_t i = 0; i < kPieceSamples; ++i)
-		_rotations[i] = ToRotation(i * _step);
+	{
+		const std::complex<float> rotation(ToRotation(i * _step));
+		_real[2 * i] = _real[2 * i + 1] = rotation.real();
+		_imaginary[2 * i] = _imaginary[2 * i + 1] = rotation.imag();
+	}
 }
 
 void FrequencyShifter::Process(std::span<const std::complex<float>> input, std::complex<float>* output)
 {
+	const float* const reals = _real.Data();
+	const float* const imaginaries = _imaginary.Data();
+	// Calculated anew for each call, in double precision, so errors don't add up
+	std::complex<double> first = ToRotation(_phase);
+	_phase += input.size() * _step;
 	while (!input.empty())
 	{
+		const base::Float8 firstReal(static_cast<float>(first.real()));
+		const base::Float8 firstImaginary(static_cast<float>(first.imag()));
+		const auto turn = [=](const std::complex<float>* samples, size_t i)
+		{
+			const base::Float8 real = base::Float8::Load(reals + 2 * i);
+			const base::Float8 imaginary = base::Float8::Load(imaginaries + 2 * i);
+			return ComplexMultiply(base::Float8::Load(samples), real * firstReal - imaginary * firstImaginary,
+				MultiplyAdd(real, firstImaginary, imaginary * firstReal));
+		};
 		const size_t count = std::min(input.size(), kPieceSamples);
-		const std::complex<float> first = ToRotation(_phase);
-		const base::Float8 firstRepeated = base::Float8::Repeat(first);
 		size_t i = 0;
 		for (; i + base::Float8::kComplexSize <= count; i += base::Float8::kComplexSize)
+			turn(&input[i], i).Store(output + i);
+		if (i < count)
 		{
-			const base::Float8 rotation = ComplexMultiply(base::Float8::Load(&_rotations[i]), firstRepeated);
-			ComplexMultiply(base::Float8::Load(&input[i]), rotation).Store(output + i);
+			std::array<std::complex<float>, base::Float8::kComplexSize> last = {};
+			std::copy_n(&input[i], count - i, last.begin());
+			turn(last.data(), i).Store(last.data());
+			std::copy_n(last.begin(), count - i, output + i);
 		}
-		for (; i < count; ++i)
-			output[i] = input[i] * (_rotations[i] * first);
-		_phase += count * _step;
+		first *= _pieceRotation;
 		input = input.subspan(count);
 		output += count;
 	}

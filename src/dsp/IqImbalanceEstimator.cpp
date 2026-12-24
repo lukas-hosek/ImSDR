@@ -86,7 +86,7 @@ void IqImbalanceEstimator::Add(std::span<const std::complex<float>> samples)
 		else
 		{
 			count = std::min(kSize - _sampleCount, samples.size());
-			std::ranges::copy(samples.first(count), &_samples[_sampleCount]);
+			std::copy_n(samples.data(), count, &_samples[_sampleCount]);
 			_sampleCount += count;
 			if (_sampleCount == kSize)
 			{

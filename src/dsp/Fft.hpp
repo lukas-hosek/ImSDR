@@ -2,32 +2,42 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #pragma once
 
+#include "base/AlignedBuffer.hpp"
+
 #include <complex>
-#include <cstdint>
+#include <cstddef>
 #include <span>
 #include <vector>
 
 namespace dsp
 {
 
-// The discrete Fourier transform on the CPU, for short ones such as those of audio. The spectrum's bins are in the
-// usual order: 0 Hz first, the negative frequencies in the second half.
+// The discrete Fourier transform on the CPU, for short ones such as those of audio and of filters. The spectrum's bins
+// are in the usual order: 0 Hz first, the negative frequencies in the second half.
 class Fft final
 {
 public:
-	explicit Fft(size_t size); // a power of two
+	explicit Fft(size_t size); // a power of two, at least 16
 
-	size_t Size() const { return _reversed.size(); }
+	size_t Size() const { return _work.Size(); }
 	// In place
-	void Forward(std::span<std::complex<float>> values) const;
-	// With the division by the size, so that it undoes Forward()
-	void Inverse(std::span<std::complex<float>> values) const;
+	void Forward(std::span<std::complex<float>> values);
+	// Undoes Forward(), but the values come out multiplied by the size
+	void Inverse(std::span<std::complex<float>> values);
 
 private:
-	void Transform(std::span<std::complex<float>> values, bool isInverse) const;
+	template <bool kIsInverse>
+	void Transform(std::span<std::complex<float>> values);
+	template <bool kIsInverse>
+	void FirstStep(const std::complex<float>* from, std::complex<float>* to) const;
+	template <bool kIsInverse>
+	const float* Step(const std::complex<float>* from, std::complex<float>* to, size_t size, size_t transformCount,
+		const float* turns) const;
 
-	std::vector<std::complex<float>> _turns; // e^(-2 pi i k / size) for k up to half the size
-	std::vector<uint32_t> _reversed; // where each value goes first: its index with the bits in reverse order
+	base::AlignedBuffer<std::complex<float>> _work;
+	// For the first step in vectors: the real parts of four turns, each twice, and then the imaginary ones
+	base::AlignedBuffer<float> _firstTurns;
+	std::vector<float> _turns; // for the other steps: real and imaginary parts, in the order of their use
 };
 
 } // namespace dsp

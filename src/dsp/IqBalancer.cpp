@@ -35,8 +35,8 @@ void IqBalancer::Process(std::span<std::complex<float>> samples)
 		// At the end of a block the next samples aren't known yet. Waiting for them would delay the signal, and without
 		// them only the correction of the last few samples is slightly off.
 		const std::span<const std::complex<float>> following = samples.first(std::min(samples.size(), kReach));
-		const auto pieceEnd = std::ranges::copy(piece, &_received[kReach]).out;
-		const auto followingEnd = std::ranges::copy(following, pieceEnd).out;
+		const auto pieceEnd = std::copy_n(piece.data(), piece.size(), &_received[kReach]);
+		const auto followingEnd = std::copy_n(following.data(), following.size(), pieceEnd);
 		std::fill_n(followingEnd, kReach - following.size(), 0.0f);
 
 		RemoveImage(piece);

@@ -10,14 +10,20 @@ USABLE_SHARE = 0.45
 DE_EMPHASIS_MATCHED = 15_000
 
 
-def down_convert(samples, input_rate, output_rate, passband, center):
-	samples = front_end.shift(samples, input_rate, -center)
+def decimation(input_rate, output_rate, passband):
+	"""Before the resampler, by a power of two"""
 	factor = 1
-	while input_rate / (2 * factor) * USABLE_SHARE >= passband:
+	while input_rate / (2 * factor) >= max(output_rate, passband / USABLE_SHARE):
 		factor *= 2
+	return factor
+
+
+def down_convert(samples, input_rate, output_rate, passband, clean, center):
+	factor = decimation(input_rate, output_rate, passband)
 	rate = input_rate / factor
-	passband = min(passband, USABLE_SHARE * min(rate, output_rate))
-	return resampler.resample(front_end.decimate(samples, factor), rate, output_rate, passband)
+	kept = min(clean, USABLE_SHARE * rate) / input_rate
+	samples = front_end.decimate(samples, factor, kept, -center / input_rate)
+	return resampler.resample(samples, rate, output_rate, min(passband, USABLE_SHARE * min(rate, output_rate)))
 
 
 def band_filter(rate, transition, low, high):
@@ -105,10 +111,8 @@ def decode_stereo(multiplex, enabled=True):
 	for start in range(0, len(multiplex), PILOT_PIECE):
 		piece = multiplex[start:start + PILOT_PIECE].astype(np.float64)
 		oscillator = np.exp(1j * (phase + frequency / PILOT_PIECE * steps[:len(piece)]))
-		# Step by step in single precision, as the decoder does
-		ramp = np.full(len(piece) + 1, blend_step if stereo else -blend_step, np.float32)
-		ramp[0] = blend
-		blends = np.clip(np.cumsum(ramp, dtype=np.float32)[1:], 0, 1)
+		blend_steps = np.arange(1, len(piece) + 1) * (blend_step if stereo else -blend_step)
+		blends = np.clip(blend + blend_steps, 0, 1).astype(np.float32)
 		blend = blends[-1]
 		doubled = (4 * oscillator.imag * oscillator.real).astype(np.float32)
 		difference = blends * difference_gain * doubled * piece.astype(np.float32)
@@ -132,11 +136,12 @@ def decode_stereo(multiplex, enabled=True):
 
 def receive_wfm(samples, rate, offset, filter_width=200_000, time_constant=50e-6, stereo=True):
 	"""A whole radio, with the audio of an FM station: left in the real part, right in the imaginary part"""
-	channel = down_convert(samples, rate, WFM_CHANNEL_RATE, 140_000, offset)
+	channel = down_convert(samples, rate, WFM_CHANNEL_RATE, 140_000, 140_000, offset)
 	channel = filter_band(channel, WFM_CHANNEL_RATE, 30_000, -filter_width / 2, filter_width / 2)
 	levels = demodulate_fm(channel, WFM_CHANNEL_RATE, 75_000)
 	channels = decode_stereo(levels, stereo)
-	audio = resampler.resample(channels, WFM_CHANNEL_RATE, 48_000, 15_000, stopband=19_000)
+	decimated = front_end.decimate(channels, 4, 19_000 / WFM_CHANNEL_RATE)
+	audio = resampler.resample(decimated, WFM_CHANNEL_RATE / 4, 48_000, 15_000, stopband=19_000)
 	return de_emphasis(audio, 48_000, time_constant)
 
 
@@ -269,7 +274,7 @@ def receive_narrow(samples, rate, offset, mode, low, high, agc=None, de_emphasis
 	reduction = ("Low" if ssb else "Off") if reduction is None else reduction
 	# The radio resets its gain when it starts
 	agc = {**(agc or {}), "level": 0}
-	channel = down_convert(samples, rate, AUDIO_RATE, NARROW_PASSBAND, offset)
+	channel = down_convert(samples, rate, AUDIO_RATE, NARROW_PASSBAND, AUDIO_RATE / 2, offset)
 	if mode != "nfm":
 		channel = noise.blank_noise(channel, AUDIO_RATE, blanker)
 	channel = filter_band(channel, AUDIO_RATE, 100 if mode == "cw" else 300, low, high)

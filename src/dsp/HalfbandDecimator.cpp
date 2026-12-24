@@ -14,15 +14,13 @@ namespace dsp
 
 // The shortest filters stay up to 8 dB behind their design
 constexpr double kDesignStopbandDb = 86;
+// Four vectors: with fewer, the CPU would wait for each addition before it can begin the next one
+constexpr size_t kResultsAtOnce = 4 * base::Float8::kComplexSize;
 
-HalfbandDecimator::HalfbandDecimator(double passband, int maxInputSamples)
-	: _coefficients(DesignHalfband(passband, kDesignStopbandDb))
+HalfbandDecimator::HalfbandDecimator(double passband)
+	: _coefficients(DesignHalfband(passband, kDesignStopbandDb)),
+	  _even(base::kPageSize / sizeof(std::complex<float>)), _odd(_even.Size())
 {
-	// Vectors may read up to one vector behind the end
-	const size_t size =
-		2 * _coefficients.size() + static_cast<size_t>(maxInputSamples) / 2 + 1 + base::Float8::kComplexSize;
-	_even.Reset(size);
-	_odd.Reset(size);
 	Reset();
 }
 
@@ -38,54 +36,64 @@ void HalfbandDecimator::Reset()
 
 void HalfbandDecimator::Split(std::span<const std::complex<float>> input)
 {
-	size_t i = 0;
 	if (_isNextOdd && !input.empty())
-		_odd[_oddCount++] = input[i++];
-	for (; i + 2 * base::Float8::kComplexSize <= input.size(); i += 2 * base::Float8::kComplexSize)
 	{
-		const auto [even, odd] = base::SplitEvenOdd(base::Float8::Load(&input[i]),
-			base::Float8::Load(&input[i + base::Float8::kComplexSize]));
-		even.Store(&_even[_evenCount]);
-		odd.Store(&_odd[_oddCount]);
-		_evenCount += base::Float8::kComplexSize;
-		_oddCount += base::Float8::kComplexSize;
+		_odd[_oddCount++] = input.front();
+		input = input.subspan(1);
+		_isNextOdd = false;
 	}
-	for (; i + 2 <= input.size(); i += 2)
+	std::complex<float>* const even = &_even[_evenCount];
+	std::complex<float>* const odd = &_odd[_oddCount];
+	const size_t pairCount = input.size() / 2;
+	size_t i = 0;
+	for (; i + base::Float8::kComplexSize <= pairCount; i += base::Float8::kComplexSize)
 	{
-		_even[_evenCount++] = input[i];
-		_odd[_oddCount++] = input[i + 1];
+		const auto [evens, odds] = base::SplitEvenOdd(base::Float8::Load(&input[2 * i]),
+			base::Float8::Load(&input[2 * i + base::Float8::kComplexSize]));
+		evens.Store(even + i);
+		odds.Store(odd + i);
 	}
-	if (i < input.size())
-		_even[_evenCount++] = input[i];
-	_isNextOdd = (static_cast<size_t>(_isNextOdd) + input.size()) % 2 != 0;
+	for (; i < pairCount; ++i)
+	{
+		even[i] = input[2 * i];
+		odd[i] = input[2 * i + 1];
+	}
+	_evenCount += pairCount;
+	_oddCount += pairCount;
+	if (input.size() % 2 != 0)
+	{
+		_even[_evenCount++] = input.back();
+		_isNextOdd = true;
+	}
 }
 
 int HalfbandDecimator::Process(std::span<const std::complex<float>> input, std::complex<float>* output)
 {
-	Split(input);
-	const size_t coefficientCount = _coefficients.size();
-	const size_t outputCount = _oddCount - (2 * coefficientCount - 1);
-	assert(outputCount <= _evenCount);
-
-	// Four results at once
-	const auto calculate = [this, coefficientCount](size_t position)
+	// The last results of a piece are calculated together with some behind its end
+	const size_t room = _odd.Size() - 2 * _coefficients.size() - kResultsAtOnce;
+	const size_t pieceSamples = 2 * (room / kResultsAtOnce * kResultsAtOnce);
+	size_t outputCount = 0;
+	while (!input.empty())
 	{
-		const std::complex<float>* const middle = &_odd[position + coefficientCount];
-		base::Float8 sum = base::Float8(0.5f) * base::Float8::Load(&_even[position]);
-		for (size_t k = 0; k < coefficientCount; ++k)
-		{
-			const base::Float8 pair = base::Float8::Load(middle - 1 - k) + base::Float8::Load(middle + k);
-			sum = MultiplyAdd(pair, base::Float8(_coefficients[k]), sum);
-		}
-		return sum;
-	};
+		const size_t count = std::min(input.size(), pieceSamples);
+		outputCount += ProcessPiece(input.first(count), output + outputCount);
+		input = input.subspan(count);
+	}
+	return static_cast<int>(outputCount);
+}
+
+size_t HalfbandDecimator::ProcessPiece(std::span<const std::complex<float>> input, std::complex<float>* output)
+{
+	Split(input);
+	const size_t outputCount = _oddCount - (2 * _coefficients.size() - 1);
+	assert(outputCount <= _evenCount);
 	size_t i = 0;
-	for (; i + base::Float8::kComplexSize <= outputCount; i += base::Float8::kComplexSize)
-		calculate(i).Store(output + i);
+	for (; i + kResultsAtOnce <= outputCount; i += kResultsAtOnce)
+		Calculate(i, output + i);
 	if (i < outputCount)
 	{
-		std::array<std::complex<float>, base::Float8::kComplexSize> last;
-		calculate(i).Store(last.data());
+		std::array<std::complex<float>, kResultsAtOnce> last;
+		Calculate(i, last.data());
 		std::copy_n(last.begin(), outputCount - i, output + i);
 	}
 
@@ -93,39 +101,39 @@ int HalfbandDecimator::Process(std::span<const std::complex<float>> input, std::
 	std::copy(&_odd[outputCount], &_odd[_oddCount], _odd.Data());
 	_evenCount -= outputCount;
 	_oddCount -= outputCount;
-	return static_cast<int>(outputCount);
+	return outputCount;
 }
 
-HalfbandCascade::HalfbandCascade(int factor, int maxInputSamples)
+void HalfbandDecimator::Calculate(size_t position, std::complex<float>* results) const
 {
-	// Of the final sample rate
-	constexpr double kPassband = 0.45;
-	for (int remaining = factor; remaining > 1; remaining /= 2)
+	constexpr size_t kVector = base::Float8::kComplexSize;
+	const base::Float8 half(0.5f);
+	const std::complex<float>* const even = &_even[position];
+	base::Float8 a = half * base::Float8::Load(even);
+	base::Float8 b = half * base::Float8::Load(even + kVector);
+	base::Float8 c = half * base::Float8::Load(even + 2 * kVector);
+	base::Float8 d = half * base::Float8::Load(even + 3 * kVector);
+	const std::complex<float>* after = &_odd[position + _coefficients.size()];
+	const std::complex<float>* before = after - 1;
+	for (const float value : _coefficients)
 	{
-		assert(remaining % 2 == 0);
-		// The first stages run at the highest rates, but only have to protect what the last one keeps: they are short
-		_stages.emplace_back(kPassband / remaining, maxInputSamples);
-		maxInputSamples = maxInputSamples / 2 + 1;
+		const base::Float8 coefficient(value);
+		const auto addPair = [&](size_t offset, base::Float8 sum)
+		{
+			return MultiplyAdd(base::Float8::Load(before + offset) + base::Float8::Load(after + offset), coefficient,
+				sum);
+		};
+		a = addPair(0, a);
+		b = addPair(kVector, b);
+		c = addPair(2 * kVector, c);
+		d = addPair(3 * kVector, d);
+		++after;
+		--before;
 	}
-}
-
-int HalfbandCascade::Process(std::span<std::complex<float>> samples, std::complex<float>* output)
-{
-	if (_stages.empty())
-	{
-		if (output != samples.data())
-			std::ranges::copy(samples, output);
-		return static_cast<int>(samples.size());
-	}
-	for (size_t i = 0; i + 1 < _stages.size(); ++i)
-		samples = samples.first(static_cast<size_t>(_stages[i].Process(samples, samples.data())));
-	return _stages.back().Process(samples, output);
-}
-
-void HalfbandCascade::Reset()
-{
-	for (HalfbandDecimator& stage : _stages)
-		stage.Reset();
+	a.Store(results);
+	b.Store(results + kVector);
+	c.Store(results + 2 * kVector);
+	d.Store(results + 3 * kVector);
 }
 
 } // namespace dsp

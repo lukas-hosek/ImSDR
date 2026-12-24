@@ -37,12 +37,13 @@ def split(output, clean):
 
 
 @pytest.mark.parametrize("inverse", [0, 1])
-@pytest.mark.parametrize("size", [2, 64, 1024])
+@pytest.mark.parametrize("size", [16, 32, 64, 128, 1024, 2048])
 def test_fft_is_like_numpy(run_dsp, size, inverse):
 	samples = white_noise(8 * size).astype(np.complex64)
 	result = run_dsp("fft", samples, np.complex64, block=size, inverse=inverse).reshape(-1, size)
-	transform = np.fft.ifft if inverse else np.fft.fft
-	expected = transform(samples.reshape(-1, size).astype(complex), axis=1)
+	# The inverse one doesn't divide by the size
+	transform = lambda pieces: size * np.fft.ifft(pieces, axis=1) if inverse else np.fft.fft(pieces, axis=1)
+	expected = transform(samples.reshape(-1, size).astype(complex))
 	assert np.abs(result - expected).max() < 1e-6 * np.abs(expected).max()
 
 
@@ -56,7 +57,7 @@ def ssb_with_pulses(seconds, pulse_count, pulse_amplitude=3.0):
 	pulses = np.zeros(count, complex)
 	pulses[random.integers(0, count, pulse_count)] = pulse_amplitude * np.exp(2j * np.pi * random.random(pulse_count))
 	clean = voice + 0.0005 * white_noise(count, 4)
-	convert = lambda signal: radio.down_convert(signal, rate, AUDIO_RATE, 20_000, 0).astype(np.complex64)
+	convert = lambda signal: radio.down_convert(signal, rate, AUDIO_RATE, 20_000, 24_000, 0).astype(np.complex64)
 	return convert(clean), convert(clean + pulses)
 
 

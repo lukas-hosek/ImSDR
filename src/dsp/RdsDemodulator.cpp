@@ -24,7 +24,7 @@ constexpr float kPairingDecay = 0.99f;
 
 RdsDemodulator::RdsDemodulator(double multiplexRate, int maxInputSamples)
 	: _converter(multiplexRate, kSampleRate, kRdsPassband, maxInputSamples),
-	  _matchedFilter(2 * kMatchedFilterBits * 2 * kChipSamples + 1, _converter.MaxOutputSamples()),
+	  _matchedFilter(2 * kMatchedFilterBits * 2 * kChipSamples + 1),
 	  _carrierLoop(kSampleRate, kRdsCarrierLoopBandwidth), _input(static_cast<size_t>(maxInputSamples)),
 	  _baseband(static_cast<size_t>(_converter.MaxOutputSamples())),
 	  _bits(static_cast<size_t>(_converter.MaxOutputSamples() / kChipSamples + 2))
@@ -56,8 +56,10 @@ void RdsDemodulator::DesignMatchedFilter()
 		response[i] = value * 0.5 * (1 + std::cos(std::numbers::pi * (static_cast<double>(i) - middle) / (middle + 1)));
 		sum += response[i];
 	}
-	for (size_t i = 0; i < length; ++i)
-		_matchedFilter.SetCoefficient(i, response[i] / sum);
+	std::array<std::complex<float>, response.size()> coefficients;
+	std::ranges::transform(response, coefficients.begin(),
+		[sum](double value) { return static_cast<float>(value / sum); });
+	_matchedFilter.SetCoefficients(coefficients);
 }
 
 void RdsDemodulator::Reset()

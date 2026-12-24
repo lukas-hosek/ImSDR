@@ -10,6 +10,9 @@
 namespace modules
 {
 
+// Of the decimated span. In its outer 10%, there may be folded signals.
+constexpr double kKeptShare = 0.45;
+
 void FrontEndProcessor::PrepareRun(int decimation, double keptCenter, dsp::BlockPool& pool)
 {
 	assert(keptCenter == 0 || decimation > 1);
@@ -27,8 +30,7 @@ void FrontEndProcessor::SetCorrections(const IqCorrections& corrections)
 void FrontEndProcessor::StreamStarted(const dsp::StreamInfo& stream)
 {
 	_dcBlock.emplace(stream.sampleRate);
-	_shifter.emplace(stream.sampleRate);
-	_cascade.emplace(_decimation, stream.maxBlockSamples);
+	_decimator.emplace(stream.sampleRate, _decimation, kKeptShare * stream.sampleRate / _decimation);
 	_iqBalancer.emplace(stream.sampleRate / _decimation);
 	_undecimated.Reset(_decimation > 1 ? static_cast<size_t>(stream.maxBlockSamples) : 0);
 	_nextSample = 0;
@@ -92,18 +94,14 @@ void FrontEndProcessor::Process(const dsp::Block& block)
 	_rawLevel.Report(dsp::MeasureLevel(samples));
 	if (isDcBlockOn)
 		_dcBlock->Process(samples);
-	if (_keptCenter != 0)
-	{
-		// In a mirrored span, it was on the other side before the samples were turned upright
-		_shifter->SetShift(block.Info().mirrored ? _keptCenter : -_keptCenter);
-		_shifter->Process(samples, samples.data());
-	}
 
 	int sampleCount = block.SampleCount();
 	if (_decimation > 1)
 	{
 		output->Prepare(_nextInfo, dsp::SampleFormat::Cf32, sampleCount / _decimation + 1);
-		sampleCount = _cascade->Process(samples, output->WritableSamples().data());
+		// In a mirrored span, the kept part was on the other side before the samples were turned upright
+		_decimator->SetShift(block.Info().mirrored ? _keptCenter : -_keptCenter);
+		sampleCount = _decimator->Process(samples, output->WritableSamples().data());
 		output->Prepare(_nextInfo, dsp::SampleFormat::Cf32, sampleCount);
 	}
 	if (sampleCount == 0)
@@ -119,7 +117,7 @@ void FrontEndProcessor::Process(const dsp::Block& block)
 
 void FrontEndProcessor::BeginAfresh()
 {
-	_cascade->Reset();
+	_decimator->Reset();
 	_iqBalancer->Interrupt();
 }
 

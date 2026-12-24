@@ -2,8 +2,10 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #pragma once
 
+#include "base/Simd.hpp"
 #include "dsp/PhaseLockedLoop.hpp"
 
+#include <array>
 #include <complex>
 #include <span>
 
@@ -32,6 +34,8 @@ private:
 	// The loop follows the pilot once for each piece, not for each sample. That is still far faster than it needs to.
 	static constexpr size_t kPieceSamples = 32;
 
+	// Decodes some samples of the same piece
+	void ProcessPart(std::span<const float> multiplex, std::complex<float>* channels);
 	void FinishPiece();
 	void StartPiece();
 
@@ -42,6 +46,10 @@ private:
 	PhaseLockedLoop _pilotLoop;
 	std::complex<double> _oscillator; // at the current sample
 	std::complex<double> _rotation; // from one sample to the next
+	// The powers of the rotation: those for each element of a vector, and the one from one vector to the next
+	alignas(32) std::array<float, base::Float8::kSize> _realTurns;
+	alignas(32) std::array<float, base::Float8::kSize> _imaginaryTurns;
+	std::complex<float> _vectorRotation;
 	std::complex<double> _mixed; // the multiplex turned by the oscillator, summed over the piece
 	size_t _position = 0; // in the piece
 	double _smoothingShare;

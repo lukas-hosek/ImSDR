@@ -19,9 +19,9 @@ static size_t BandFilterLength(double sampleRate, double transition)
 	return static_cast<size_t>(KaiserLength(kBandStopbandDb, transition / sampleRate)) | 1;
 }
 
-BandFilter::BandFilter(double sampleRate, double transition, int maxInputSamples)
+BandFilter::BandFilter(double sampleRate, double transition)
 	: _sampleRate(sampleRate), _window(BandFilterLength(sampleRate, transition)),
-	  _filter(_window.Size(), maxInputSamples)
+	  _coefficients(_window.Size()), _filter(_window.Size())
 {
 	const size_t length = _window.Size();
 	const double reach = static_cast<double>(length / 2) + 1;
@@ -55,8 +55,9 @@ void BandFilter::SetEdges(double low, double high)
 	for (size_t delay = 0; delay < length; ++delay)
 	{
 		const double distance = static_cast<double>(delay) - static_cast<double>(length / 2);
-		_filter.SetCoefficient(delay, std::polar(lowpass(delay) / sum, center * distance));
+		_coefficients[delay] = std::complex<float>(std::polar(lowpass(delay) / sum, center * distance));
 	}
+	_filter.SetCoefficients(_coefficients.Span());
 }
 
 } // namespace dsp

@@ -46,13 +46,6 @@ public:
 			value.real(), value.imag()));
 	}
 
-	// Four floats, each of them twice in a row: the factors for four complex numbers
-	static Float8 LoadTwice(const float* source)
-	{
-		const __m256i order = _mm256_setr_epi32(0, 0, 1, 1, 2, 2, 3, 3);
-		return Float8(_mm256_permutevar8x32_ps(_mm256_castps128_ps256(_mm_loadu_ps(source)), order));
-	}
-
 	void Store(float* destination) const { _mm256_storeu_ps(destination, _value); }
 	void Store(std::complex<float>* destination) const { Store(reinterpret_cast<float*>(destination)); }
 
@@ -128,16 +121,77 @@ inline Float8 ComplexMultiply(Float8 a, Float8 b)
 	return Float8(_mm256_fmaddsub_ps(a.Value(), _mm256_moveldup_ps(b.Value()), crossed));
 }
 
-// a + i * b, for four pairs of complex numbers
-inline Float8 AddTimesI(Float8 a, Float8 b)
-{
-	return Float8(_mm256_addsub_ps(a.Value(), _mm256_permute_ps(b.Value(), 0b10110001)));
-}
-
 // Exchanges the real and imaginary parts
 inline Float8 SwapRealImaginary(Float8 value)
 {
 	return Float8(_mm256_permute_ps(value.Value(), 0b10110001));
+}
+
+// Multiplies four complex numbers by real + i * imaginary, which have each part twice in a row. That saves shuffling
+// where the same factors are used again and again.
+inline Float8 ComplexMultiply(Float8 value, Float8 real, Float8 imaginary)
+{
+	return Float8(
+		_mm256_fmaddsub_ps(value.Value(), real.Value(), (SwapRealImaginary(value) * imaginary).Value()));
+}
+
+// The same by real - i * imaginary
+inline Float8 ComplexMultiplyConjugate(Float8 value, Float8 real, Float8 imaginary)
+{
+	return Float8(
+		_mm256_fmsubadd_ps(value.Value(), real.Value(), (SwapRealImaginary(value) * imaginary).Value()));
+}
+
+// a + i * b, for four pairs of complex numbers
+inline Float8 AddTimesI(Float8 a, Float8 b)
+{
+	return Float8(_mm256_addsub_ps(a.Value(), SwapRealImaginary(b).Value()));
+}
+
+// a - i * b
+inline Float8 SubtractTimesI(Float8 a, Float8 b)
+{
+	return Float8(_mm256_fmsubadd_ps(a.Value(), _mm256_set1_ps(1), SwapRealImaginary(b).Value()));
+}
+
+// Each half gets the sums of the two pairs of neighbours in that half of a, and then of those in b
+inline Float8 AddNeighbours(Float8 a, Float8 b) { return Float8(_mm256_hadd_ps(a.Value(), b.Value())); }
+
+// The sum of the two halves of a, and then that of b
+inline Float8 AddHalves(Float8 a, Float8 b)
+{
+	return Float8(_mm256_permute2f128_ps(a.Value(), b.Value(), 0x20))
+		+ Float8(_mm256_permute2f128_ps(a.Value(), b.Value(), 0x31));
+}
+
+// Four complex numbers: the sum of those in a, that of those in b, and so on
+inline Float8 ComplexSums(Float8 a, Float8 b, Float8 c, Float8 d)
+{
+	const auto addNeighbours = [](Float8 x, Float8 y)
+	{
+		const __m256d first = _mm256_castps_pd(x.Value());
+		const __m256d second = _mm256_castps_pd(y.Value());
+		return Float8(_mm256_castpd_ps(_mm256_unpacklo_pd(first, second)))
+			+ Float8(_mm256_castpd_ps(_mm256_unpackhi_pd(first, second)));
+	};
+	return AddHalves(addNeighbours(a, b), addNeighbours(c, d));
+}
+
+// Exchanges rows and columns of 4 x 4 complex numbers
+inline void TransposeComplex(Float8& a, Float8& b, Float8& c, Float8& d)
+{
+	const __m256d row0 = _mm256_castps_pd(a.Value());
+	const __m256d row1 = _mm256_castps_pd(b.Value());
+	const __m256d row2 = _mm256_castps_pd(c.Value());
+	const __m256d row3 = _mm256_castps_pd(d.Value());
+	const __m256d even01 = _mm256_unpacklo_pd(row0, row1);
+	const __m256d odd01 = _mm256_unpackhi_pd(row0, row1);
+	const __m256d even23 = _mm256_unpacklo_pd(row2, row3);
+	const __m256d odd23 = _mm256_unpackhi_pd(row2, row3);
+	a = Float8(_mm256_castpd_ps(_mm256_permute2f128_pd(even01, even23, 0x20)));
+	b = Float8(_mm256_castpd_ps(_mm256_permute2f128_pd(odd01, odd23, 0x20)));
+	c = Float8(_mm256_castpd_ps(_mm256_permute2f128_pd(even01, even23, 0x31)));
+	d = Float8(_mm256_castpd_ps(_mm256_permute2f128_pd(odd01, odd23, 0x31)));
 }
 
 // Eight complex numbers in two vectors: splits them into those at even and those at odd positions
@@ -160,6 +214,14 @@ inline std::pair<Float8, Float8> SplitRealImaginary(Float8 first, Float8 second)
 	};
 	return {inOrder(_mm256_shuffle_ps(first.Value(), second.Value(), 0b10001000)),
 		inOrder(_mm256_shuffle_ps(first.Value(), second.Value(), 0b11011101))};
+}
+
+// The other way round: eight complex numbers in two vectors
+inline std::pair<Float8, Float8> JoinRealImaginary(Float8 real, Float8 imaginary)
+{
+	const __m256 outer = _mm256_unpacklo_ps(real.Value(), imaginary.Value());
+	const __m256 inner = _mm256_unpackhi_ps(real.Value(), imaginary.Value());
+	return {Float8(_mm256_permute2f128_ps(outer, inner, 0x20)), Float8(_mm256_permute2f128_ps(outer, inner, 0x31))};
 }
 
 // The angle of eight complex numbers, from -pi to pi. Exact to 4e-7, and 0 for a number that is 0.

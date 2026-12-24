@@ -4,9 +4,11 @@
 // Measures how much of a CPU core each DSP routine needs at the HackRF's highest rate. Run by hand, not by CTest.
 
 #include "base/AlignedBuffer.hpp"
+#include "dsp/BandFilter.hpp"
 #include "dsp/DcBlock.hpp"
+#include "dsp/Decimator.hpp"
+#include "dsp/Fft.hpp"
 #include "dsp/FrequencyShifter.hpp"
-#include "dsp/HalfbandDecimator.hpp"
 #include "dsp/IqBalancer.hpp"
 #include "dsp/IqImbalanceEstimator.hpp"
 #include "dsp/NoiseBlanker.hpp"
@@ -83,15 +85,25 @@ static void MeasureFrontEnd()
 	Measure("IQ balancer: its estimate", kSampleRate, kBlockSamples, [&] { estimator.Add(samples.Span()); });
 	dsp::IqBalancer balancer(kSampleRate);
 	Measure("IQ balancer, all together", kSampleRate, kBlockSamples, [&] { balancer.Process(samples.Span()); });
+	dsp::Fft fft(1024);
+	Measure("FFT of 1024 samples", kSampleRate, 1024,
+		[&]
+		{
+			std::copy_n(samples.Data(), fft.Size(), output.Data());
+			fft.Forward(output.Span().first(fft.Size()));
+		});
 	dsp::FrequencyShifter shifter(kSampleRate);
 	shifter.SetShift(-1e6);
-	Measure("shift before the decimation", kSampleRate, kBlockSamples,
+	Measure("frequency shift", kSampleRate, kBlockSamples,
 		[&] { shifter.Process(samples.Span(), samples.Data()); });
 	for (const int factor : {2, 16})
 	{
-		dsp::HalfbandCascade cascade(factor, kBlockSamples);
-		Measure(factor == 2 ? "decimation by 2" : "decimation by 16", kSampleRate, kBlockSamples,
-			[&] { cascade.Process(samples.Span(), output.Data()); });
+		dsp::Decimator decimator(kSampleRate, factor, 0.45 * kSampleRate / factor);
+		Measure(std::format("decimation by {}", factor).c_str(), kSampleRate, kBlockSamples,
+			[&] { decimator.Process(samples.Span(), output.Data()); });
+		decimator.SetShift(-1e6);
+		Measure(std::format("decimation by {} with a shift", factor).c_str(), kSampleRate, kBlockSamples,
+			[&] { decimator.Process(samples.Span(), output.Data()); });
 	}
 }
 
@@ -174,6 +186,14 @@ static void MeasureNoiseFilters()
 		});
 	};
 
+	// The longest one is that of CW and of NFM's audio
+	for (const double transition : {300.0, 100.0})
+	{
+		dsp::BandFilter filter(kRate, transition);
+		filter.SetEdges(-3'000, 3'000);
+		measure(std::format("band filter, {} Hz wide edges", transition).c_str(),
+			[&](std::span<Complex> samples) { filter.Process(samples); });
+	}
 	dsp::NoiseBlanker blanker(kRate);
 	measure("noise blanker", [&](std::span<Complex> samples) { blanker.Process(samples); });
 	dsp::SpectralFilter spectral(kRate);

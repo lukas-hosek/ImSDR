@@ -17,7 +17,7 @@ class BandFilter final
 public:
 	// transition: the distance in Hz from where the filter keeps everything to where it suppresses at least 80 dB.
 	// The shorter it is, the longer the filter takes.
-	BandFilter(double sampleRate, double transition, int maxInputSamples);
+	BandFilter(double sampleRate, double transition);
 
 	// In Hz, also negative. Each edge is in the middle of its transition, where the signal is halved.
 	void SetEdges(double low, double high);
@@ -29,6 +29,7 @@ private:
 	double _low = 0;
 	double _high = 0;
 	base::AlignedBuffer<float> _window;
+	base::AlignedBuffer<std::complex<float>> _coefficients;
 	FirFilter _filter;
 };
 

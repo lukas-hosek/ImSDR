@@ -2,7 +2,10 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "dsp/SlidingMinimum.hpp"
 
+#include "base/Simd.hpp"
+
 #include <algorithm>
+#include <cassert>
 #include <cstddef>
 #include <limits>
 
@@ -13,6 +16,7 @@ SlidingMinimum::SlidingMinimum(size_t size, size_t partUpdates, size_t partCount
 	: _size(size), _partUpdates(std::max<size_t>(1, partUpdates)), _partCount(partCount), _current(size),
 	  _parts(size * partCount), _minimum(size)
 {
+	assert(size % base::Float8::kSize == 0);
 	Reset();
 }
 
@@ -27,13 +31,13 @@ void SlidingMinimum::Reset()
 
 void SlidingMinimum::Update(std::span<const float> values)
 {
-	for (size_t k = 0; k < _size; ++k)
+	for (size_t k = 0; k < _size; k += base::Float8::kSize)
 	{
-		_current[k] = std::min(_current[k], values[k]);
-		float minimum = _current[k];
+		base::Float8 minimum = Min(base::Float8::Load(&values[k]), base::Float8::Load(&_current[k]));
+		minimum.Store(&_current[k]);
 		for (size_t part = 0; part < _partCount; ++part)
-			minimum = std::min(minimum, _parts[part * _size + k]);
-		_minimum[k] = minimum;
+			minimum = Min(minimum, base::Float8::Load(&_parts[part * _size + k]));
+		minimum.Store(&_minimum[k]);
 	}
 	if (++_updatesInPart < _partUpdates)
 		return;

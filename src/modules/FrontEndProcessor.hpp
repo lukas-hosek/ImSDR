@@ -5,8 +5,7 @@
 #include "dsp/BlockPool.hpp"
 #include "dsp/BlockStream.hpp"
 #include "dsp/DcBlock.hpp"
-#include "dsp/FrequencyShifter.hpp"
-#include "dsp/HalfbandDecimator.hpp"
+#include "dsp/Decimator.hpp"
 #include "dsp/IqBalancer.hpp"
 #include "modules/IBlockProcessor.hpp"
 #include "modules/IqCorrections.hpp"
@@ -64,8 +63,7 @@ private:
 	dsp::BlockPool* _pool = nullptr;
 
 	std::optional<dsp::DcBlock> _dcBlock;
-	std::optional<dsp::FrequencyShifter> _shifter;
-	std::optional<dsp::HalfbandCascade> _cascade;
+	std::optional<dsp::Decimator> _decimator;
 	std::optional<dsp::IqBalancer> _iqBalancer;
 	base::AlignedBuffer<std::complex<float>> _undecimated;
 	bool _isRunGoing = false;

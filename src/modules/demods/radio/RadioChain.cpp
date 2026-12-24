@@ -3,6 +3,7 @@
 #include "modules/demods/radio/RadioChain.hpp"
 
 #include "base/Decibels.hpp"
+#include "dsp/Magnitude.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -65,13 +66,15 @@ RadioChain::RadioChain(const dsp::StreamInfo& stream)
 	  _pieceLeft(_pieceSamples), _settlingPieces(kSettlingPieces),
 	  _wideConverter(
 		  stream.sampleRate, dsp::WfmDemodulator::kChannelRate, kWfmPassband, static_cast<int>(_pieceSamples)),
-	  _wideFilter(dsp::WfmDemodulator::kChannelRate, kWfmTransition, _wideConverter.MaxOutputSamples()),
+	  _wideFilter(dsp::WfmDemodulator::kChannelRate, kWfmTransition),
 	  _wfm(_wideConverter.MaxOutputSamples()),
 	  _rdsDemodulator(dsp::WfmDemodulator::kChannelRate, _wideConverter.MaxOutputSamples()),
-	  _narrowConverter(stream.sampleRate, audio::kSampleRate, kNarrowPassband, static_cast<int>(_pieceSamples)),
+	  // The noise blanker listens to the whole channel, so nothing from far away may get into it
+	  _narrowConverter(stream.sampleRate, audio::kSampleRate, kNarrowPassband, audio::kSampleRate / 2.0,
+		  static_cast<int>(_pieceSamples)),
 	  _blanker(audio::kSampleRate),
-	  _narrowFilter(audio::kSampleRate, kNarrowTransition, _narrowConverter.MaxOutputSamples()),
-	  _cwFilter(audio::kSampleRate, kCwTransition, _narrowConverter.MaxOutputSamples()),
+	  _narrowFilter(audio::kSampleRate, kNarrowTransition),
+	  _cwFilter(audio::kSampleRate, kCwTransition),
 	  _nfm(_narrowConverter.MaxOutputSamples()),
 	  _toneSquelch(audio::kSampleRate, _narrowConverter.MaxOutputSamples()), _am(audio::kSampleRate),
 	  _spectralFilter(audio::kSampleRate), _peakFilter(audio::kSampleRate), _cwTone(audio::kSampleRate),
@@ -296,7 +299,7 @@ int RadioChain::Demodulate(std::span<std::complex<float>> channel, std::complex<
 			_spectralFilter.Process(channel);
 		// Only one sideband is left, so the real part is the whole signal
 		std::ranges::transform(channel, mono.begin(), [](std::complex<float> sample) { return sample.real(); });
-		std::ranges::transform(channel, levels.begin(), [](std::complex<float> sample) { return std::abs(sample); });
+		std::ranges::transform(channel, levels.begin(), [](std::complex<float> sample) { return dsp::Magnitude(sample); });
 		break;
 	}
 	if (UsesAutomaticGain(_mode))

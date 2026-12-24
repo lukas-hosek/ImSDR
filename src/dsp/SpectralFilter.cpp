@@ -5,6 +5,7 @@
 #include "dsp/Window.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace dsp
@@ -72,11 +73,14 @@ void SpectralFilter::Reset()
 
 void SpectralFilter::Process(std::span<std::complex<float>> samples)
 {
-	for (std::complex<float>& sample : samples)
+	while (!samples.empty())
 	{
-		_input[kHop + _position] = sample;
-		sample = _output[_position];
-		if (++_position == kHop)
+		const size_t count = std::min(samples.size(), kHop - _position);
+		std::copy_n(samples.data(), count, &_input[kHop + _position]);
+		std::copy_n(&_output[_position], count, samples.data());
+		samples = samples.subspan(count);
+		_position += count;
+		if (_position == kHop)
 		{
 			ProcessPiece();
 			_position = 0;
@@ -103,7 +107,7 @@ void SpectralFilter::ProcessPiece()
 	{
 		const float notch = _isNotchOn ? _notchGain[k] : 1;
 		const float reduction = _reduction ? _reductionGain[k] : 1;
-		_spectrum[k] *= notch * reduction;
+		_spectrum[k] *= notch * reduction / kSize; // together, the transforms multiply by their size
 	}
 	_fft.Inverse(_spectrum);
 
@@ -122,20 +126,17 @@ void SpectralFilter::UpdateNotch()
 		_notchPower[k] += kNotchPowerShare * (_power[k] - _notchPower[k]);
 	_notchMinimum.Update(_notchPower);
 	const std::span<const float> minima = _notchMinimum.Minimum();
-	const auto minimum = [minima](size_t k, size_t step, bool isUp)
-	{
-		return minima[(isUp ? k + step : k + kSize - step) % kSize];
-	};
+	// The spectrum is a circle: with some bins of the other end at each end, no index has to wrap around
+	std::array<float, kSize + 2 * kNotchFar> circle;
+	std::ranges::copy(minima.last(kNotchFar), circle.begin());
+	std::ranges::copy(minima, circle.begin() + kNotchFar);
+	std::ranges::copy(minima.first(kNotchFar), circle.end() - kNotchFar);
 	std::ranges::fill(_notchTarget, 1.0f);
 	for (size_t k = 0; k < kSize; ++k)
 	{
-		const float around =
-			(minimum(k, kNotchNear, false) + minimum(k, kNotchNear, true) + minimum(k, kNotchFar, false)
-				+ minimum(k, kNotchFar, true))
-			/ 4;
-		const float here = minima[k];
-		const bool isPeak = here > kNotchThreshold * around && here >= minimum(k, 1, false)
-			&& here >= minimum(k, 1, true);
+		const float* here = &circle[kNotchFar + k];
+		const float around = (*(here - kNotchNear) + here[kNotchNear] + *(here - kNotchFar) + here[kNotchFar]) / 4;
+		const bool isPeak = *here > kNotchThreshold * around && *here >= *(here - 1) && *here >= here[1];
 		if (!isPeak)
 			continue;
 		for (size_t offset = 0; offset <= 2 * kNotchHalfWidth; ++offset)

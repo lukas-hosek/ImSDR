@@ -83,36 +83,85 @@ def pack_real(samples):
 	return np.packbits(bits.astype(np.uint8)).view(">u4").astype("<u4").view(np.uint8)
 
 
-def cascade_coefficients(factor):
-	stages = []
+def least_squares_filter(factor, passband, length):
+	"""The even filter with the least squared error in the passband and in the bands that are folded onto it"""
+	place = np.arange(length // 2) + 0.5
+
+	def products(low, high):
+		"""The integrals of the products of every two cosines over a band"""
+		def up_to(end):
+			return end / 2 * (np.sinc(2 * end * (place[:, None] - place)) + np.sinc(2 * end * (place[:, None] + place)))
+		return up_to(high) - up_to(low)
+
+	matrix = products(0, passband) + 1e-6 * passband * products(0, 0.5)
+	for band in range(1, factor // 2 + 1):
+		matrix += 300 * products(band / factor - passband, min(band / factor + passband, 0.5))
+	half = np.linalg.solve(matrix, passband * np.sinc(2 * passband * place))
+	return np.concatenate([half[::-1], half]) / (2 * half.sum())
+
+
+def response(coefficients, frequency):
+	"""The gain of a symmetric filter"""
+	distance = np.arange(len(coefficients)) - (len(coefficients) - 1) / 2
+	return np.cos(2 * np.pi * np.outer(frequency, distance)) @ coefficients
+
+
+def folded_bands(factor, passband, count=49):
+	"""The frequencies that are folded onto the passband"""
+	return np.concatenate([band / factor + np.linspace(-passband, passband, count)
+		for band in range(1, factor // 2 + 1)])
+
+
+def decimation_filter(factor, passband):
+	"""The shortest one, in steps of 4, that suppresses only what would be folded onto the passband"""
+	length = max(4, factor)
+	while True:
+		coefficients = least_squares_filter(factor, passband, length)
+		if np.abs(response(coefficients, np.linspace(0, passband, 25)) - 1).max() <= 0.00115 \
+				and np.abs(response(coefficients, folded_bands(factor, passband))).max() <= 6.3e-5:
+			return coefficients
+		length += 4
+
+
+def decimation_steps(factor, passband):
+	"""The factor and the coefficients of each step. passband is a part of the input's rate."""
+	steps = []
 	while factor > 1:
-		stages.append(halfband(0.45 / factor))
-		factor //= 2
-	return stages
-
-
-def decimate(samples, factor):
-	for coefficients in cascade_coefficients(factor):
-		samples = np.convolve(samples, coefficients)[1:len(samples):2]
-	return samples
+		step = max([step for step in (2, 4, 8) if factor % step == 0 and passband * step <= 0.15], default=1)
+		coefficients = decimation_filter(step, passband) if step > 1 else halfband(passband)
+		step = max(step, 2)
+		steps.append((step, coefficients))
+		factor //= step
+		passband *= step
+	return steps
 
 
 def shift(samples, rate, hz, start=0):
 	return samples * np.exp(2j * np.pi * ((np.arange(len(samples)) + start) * hz / rate % 1))
 
 
+def decimate(samples, factor, passband=None, shift_by=0):
+	"""passband and shift_by are parts of the input's rate"""
+	steps = decimation_steps(factor, 0.45 / factor if passband is None else passband)
+	# The phase is that of the sample in the middle of the first filter, at its first result
+	first_factor, first = steps[0] if steps else (1, [1])
+	start = len(first) // 2 - first_factor if len(first) % 2 == 0 else 0
+	samples = shift(samples, 1, shift_by, start)
+	for step, coefficients in steps:
+		samples = np.convolve(samples, coefficients)[step - 1:len(samples):step]
+	return samples
+
+
 def decimate_around(samples, rate, factor, center):
 	"""Keeps the part of the span around center, in Hz, instead of its middle"""
-	return decimate(shift(samples, rate, -center), factor)
+	return decimate(samples, factor, shift_by=-center / rate)
 
 
-def decimation_response(factor, frequency):
-	"""The gain of the whole cascade for frequencies given as a part of the input's sample rate"""
+def decimation_response(factor, frequency, passband=None):
+	"""The gain of all steps for frequencies given as a part of the input's sample rate"""
 	gain = np.ones(len(frequency))
 	rate = 1
-	for coefficients in cascade_coefficients(factor):
-		middle = len(coefficients) // 2
-		position = np.arange(len(coefficients)) - middle
-		gain *= np.array([(coefficients * np.cos(2 * np.pi * f / rate * position)).sum() for f in frequency])
-		rate /= 2
+	for step, coefficients in decimation_steps(factor, 0.45 / factor if passband is None else passband):
+		gain *= response(coefficients, frequency * rate)
+		rate *= step
 	return gain

@@ -5,7 +5,7 @@ import numpy as np
 
 DESIGN_STOPBAND_DB = 86
 FILTER_COUNT = 128
-VECTOR = 4
+VECTOR = 8
 
 
 def kaiser_length(stopband_db, transition):
