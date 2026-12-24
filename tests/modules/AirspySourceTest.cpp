@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
-#include "dsp/RealToIqConverter.hpp"
+#include "dsp/RealToIqConverter12Bit.hpp"
 #include "modules/sources/airspy/AirspyLibrary.hpp"
 #include "modules/sources/airspy/AirspySource.hpp"
 #include "support/AllocationCounter.hpp"
@@ -83,7 +83,7 @@ constexpr int kFirstTransfer = 1;
 // The IQ samples that have to come out, if these transfers arrive one after the other
 static std::vector<std::byte> ConvertTransfers(int first, int count)
 {
-	dsp::RealToIqConverter converter;
+	dsp::RealToIqConverter12Bit converter;
 	std::vector<int16_t> components(static_cast<size_t>(count) * test::FakeAirspyDevice::kTransferSamples);
 	for (int i = 0; i < count; ++i)
 	{

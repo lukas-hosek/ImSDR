@@ -127,7 +127,7 @@ void AirspySession::TakeTransfer(size_t sampleCount, uint64_t lostSamples, const
 		SkipSamples(lostSamples / 2);
 		_converter.Reset(); // so that no result mixes the signals from before and after
 	}
-	constexpr size_t kInputStep = dsp::RealToIqConverter::kInputStep;
+	constexpr size_t kInputStep = dsp::RealToIqConverter12Bit::kInputStep;
 	sampleCount = std::min(sampleCount / kInputStep * kInputStep, size_t{2} * kAirspyTransferSamples);
 	dsp::SignalLevel level;
 	// In pieces, so that the samples stay in the L1 cache between the steps

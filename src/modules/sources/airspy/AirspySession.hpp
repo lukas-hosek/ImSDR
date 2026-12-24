@@ -3,7 +3,7 @@
 #pragma once
 
 #include "base/AlignedBuffer.hpp"
-#include "dsp/RealToIqConverter.hpp"
+#include "dsp/RealToIqConverter12Bit.hpp"
 #include "modules/IIqSource.hpp"
 #include "modules/LevelRelay.hpp"
 #include "modules/sources/airspy/AirspyControl.hpp"
@@ -93,8 +93,8 @@ private:
 	LevelRelay _adcLevel; // from libairspy's thread to the main thread
 
 	// libairspy's thread only, or the control thread while nothing is received
-	dsp::RealToIqConverter _converter;
-	base::AlignedBuffer<int16_t> _piece{dsp::RealToIqConverter::kPieceSamples}; // of a transfer
+	dsp::RealToIqConverter12Bit _converter;
+	base::AlignedBuffer<int16_t> _piece{dsp::RealToIqConverter12Bit::kPieceSamples}; // of a transfer
 	bool _isFirstTransfer = false;
 };
 

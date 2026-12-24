@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
-#include "dsp/RealToIqFilter.hpp"
+#include "dsp/RealToIqFilter12Bit.hpp"
 
 #include "dsp/FilterDesign.hpp"
 
@@ -38,7 +38,7 @@ constexpr std::array<IqCoefficientGroup, 4> kIqGroups = {{
 constexpr int kIqGainBits = 3;
 constexpr int kIqResultShift = kIqGroups.back().scaleBits - kIqGainBits;
 
-RealToIqFilter::RealToIqFilter(double cleanShare) : _factors(kFactors)
+RealToIqFilter12Bit::RealToIqFilter12Bit(double cleanShare) : _factors(kFactors)
 {
 	const std::vector<float> coefficients = DesignHalfband(cleanShare / 4, kIqStopbandDb);
 	assert(coefficients.size() == kCoefficients);
@@ -83,7 +83,7 @@ static void AddGroup(const int16_t* next, const int16_t* previous, const int16_t
 	((sums[I] = sums[I].ShiftDown(kGroup.shift)), ...);
 }
 
-void RealToIqFilter::Process(const int16_t* next, const int16_t* previous, const int16_t* pairs,
+void RealToIqFilter12Bit::Process(const int16_t* next, const int16_t* previous, const int16_t* pairs,
 	base::Shorts16* results) const
 {
 	const auto process = [&]<size_t... I>(std::index_sequence<I...> vectors)

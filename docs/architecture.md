@@ -44,12 +44,12 @@ hardware buffer -> cf32, un-mirror -> DC block -> shift and decimation ÷D -> IQ
 
 ### Real samples
 
-Some receivers have only one analog-to-digital converter. It samples the tuner's intermediate frequency, at twice the rate of the span, and the tuner delivers that mirrored. `dsp::RealToIqConverter` makes ci16 IQ of it, before the samples get into a block:
+Some receivers have only one analog-to-digital converter. It samples the tuner's intermediate frequency, at twice the rate of the span, and the tuner delivers that mirrored. `dsp::RealToIqConverter12Bit` makes ci16 IQ of it, before the samples get into a block:
 
 - Multiplying by 1, i, −1, −i, ... shifts the spectrum by a quarter of the rate. This puts the centre at 0 Hz, and the signal comes out upright.
 - A half-band filter then removes the other half of the spectrum, which is the mirror image, and every second sample is left out. After the shift every sample is either real or imaginary. So Q is only delayed, and I needs all of the filter's arithmetic.
 - The filter calculates with 16-bit integers, twice as many at once as with floats. So it takes samples of 12 bits, and the smaller its coefficients are, the finer is their scale. Rounding the result to ci16 costs far more precision than the integers do, and a step of the Airspy's own converter is 16 of those of ci16.
-- `RealToIqConverter` cuts its input into pieces that stay in the L1 cache, and each piece into 8 parts, one for each lane of a vector. `RealToIqFilter` then finds what it adds up in whole vectors, and works on four of them side by side, as the CPU would otherwise wait for every sum.
+- `RealToIqConverter12Bit` cuts its input into pieces that stay in the L1 cache, and each piece into 8 parts, one for each lane of a vector. `RealToIqFilter12Bit` then finds what it adds up in whole vectors, and works on four of them side by side, as the CPU would otherwise wait for every sum.
 - The Airspy R2 sends its samples packed, with 12 bits each. `dsp::UnpackRealSamples()` unpacks a piece and measures its level in one pass, right before it is converted.
 - The conversion leaves no images in the inner 95% of the span: they are 78 dB down or more. Towards the edges the filter ends, and there they appear. What the converter itself has folded into the span before, no filter can remove.
 - A carrier at the full scale of the converter has the amplitude 0.5, so it reads 6 dB lower than one from a converter for IQ. This leaves room for a signal that clips: the filter makes peaks from it that are higher than the converter's range, and limiting I there, but not Q, would give every strong station a mirror image.

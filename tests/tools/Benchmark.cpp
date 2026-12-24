@@ -15,7 +15,7 @@
 #include "dsp/PeakFilter.hpp"
 #include "dsp/RdsDecoder.hpp"
 #include "dsp/RdsDemodulator.hpp"
-#include "dsp/RealToIqConverter.hpp"
+#include "dsp/RealToIqConverter12Bit.hpp"
 #include "dsp/Resampler.hpp"
 #include "dsp/SampleConversion.hpp"
 #include "dsp/SignalLevel.hpp"
@@ -115,7 +115,7 @@ static void MeasureRealSamples()
 	for (int16_t& sample : samples.Span())
 		sample = static_cast<int16_t>(random());
 	base::AlignedBuffer<int16_t> components(kBlockSamples);
-	dsp::RealToIqConverter converter;
+	dsp::RealToIqConverter12Bit converter;
 	base::AlignedBuffer<std::byte> packed(kBlockSamples / 2 * 3);
 	for (std::byte& value : packed.Span())
 		value = static_cast<std::byte>(random());

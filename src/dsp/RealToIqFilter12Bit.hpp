@@ -11,10 +11,10 @@
 namespace dsp
 {
 
-// The arithmetic of RealToIqConverter: a half-band filter with 16-bit integers, for samples of 12 bits that were
+// The arithmetic of RealToIqConverter12Bit: a half-band filter with 16-bit integers, for samples of 12 bits that were
 // shifted by a quarter of their rate. This made the even ones real and the odd ones imaginary. The filter's middle
 // coefficient takes only the odd ones, and all others that aren't zero only the even ones.
-class RealToIqFilter final
+class RealToIqFilter12Bit final
 {
 public:
 	static constexpr size_t kCoefficients = 56; // on each side
@@ -22,8 +22,8 @@ public:
 	static constexpr size_t kReach = 2 * kCoefficients;
 	static constexpr size_t kResultVectors = 4; // of one call
 
-	// cleanShare: see RealToIqConverter
-	explicit RealToIqFilter(double cleanShare);
+	// cleanShare: see RealToIqConverter12Bit
+	explicit RealToIqFilter12Bit(double cleanShare);
 
 	// Every vector has samples from the same 8 places in time, and the one after it has those that follow. next has
 	// each even sample with the even one after it, previous each with the one before it, and pairs has both kinds of

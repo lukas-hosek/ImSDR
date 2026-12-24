@@ -228,7 +228,7 @@ libairspy can do it, but its filter is short, so that mirror images remain near 
 
 The last column is mostly the limit of the measurement: the images may be weaker than that.
 
-**In ImSDR:** `dsp::RealToIqConverter` does it, with no images above −78 dB in the inner 95 % of the span. The result has **half the amplitude**. The filter makes peaks of a clipped signal that are higher than the signal was, and limiting them in I but not in Q gave every strong station a mirror image. So everything from the Airspy reads 6 dB lower than its converter's level.
+**In ImSDR:** `dsp::RealToIqConverter12Bit` does it, with no images above −78 dB in the inner 95 % of the span. The result has **half the amplitude**. The filter makes peaks of a clipped signal that are higher than the signal was, and limiting them in I but not in Q gave every strong station a mirror image. So everything from the Airspy reads 6 dB lower than its converter's level.
 
 A full-span recording contains this IQ as ci16, not the real samples.
 

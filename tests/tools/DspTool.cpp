@@ -20,7 +20,7 @@
 #include "dsp/PeakFilter.hpp"
 #include "dsp/RdsDecoder.hpp"
 #include "dsp/RdsDemodulator.hpp"
-#include "dsp/RealToIqConverter.hpp"
+#include "dsp/RealToIqConverter12Bit.hpp"
 #include "dsp/Resampler.hpp"
 #include "dsp/SampleConversion.hpp"
 #include "dsp/SignalLevel.hpp"
@@ -105,7 +105,7 @@ static void UnpackReal(const Arguments& arguments)
 // Leaves out the block with the number skipped, if there is one
 static void ConvertRealToIq(const Arguments& arguments)
 {
-	dsp::RealToIqConverter converter;
+	dsp::RealToIqConverter12Bit converter;
 	const int skipped = arguments.Integer("skipped");
 	int number = 0;
 	ForEachBlock<int16_t>(arguments, [&](std::span<const int16_t> samples)

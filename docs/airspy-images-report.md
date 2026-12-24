@@ -34,7 +34,7 @@ This is why no stage seemed to clip. At 92.033 MHz and Sensitive 14, 39 % of all
 
 ### What the conversion makes of it
 
-`dsp::RealToIqConverter` only delays Q, but gets I from a filter. The filter turns a clipped signal, with its flat tops, into one with higher peaks than it had: 1.23 in this case, where 1.0 is the most that ci16 can hold. So I gets limited and Q doesn't, and a difference between I and Q is what makes mirror images.
+`dsp::RealToIqConverter12Bit` only delays Q, but gets I from a filter. The filter turns a clipped signal, with its flat tops, into one with higher peaks than it had: 1.23 in this case, where 1.0 is the most that ci16 can hold. So I gets limited and Q doesn't, and a difference between I and Q is what makes mirror images.
 
 Share of the I values that ImSDR limits (Q: 0 % everywhere):
 
