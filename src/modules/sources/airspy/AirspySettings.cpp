@@ -113,13 +113,14 @@ std::span<const double> AirspyFilterWidths(const AirspySettings& settings)
 	return {first, std::ranges::upper_bound(kAirspyFilterWidths, settings.sampleRate)};
 }
 
-// Without decimation. What lies below the span appears in it as an image, so that end is rather too weak than wrong.
+// Without decimation. A narrower filter weakens more of the lower end of the span, and a wider one lets in more of what
+// lies below it, which appears there as an image.
 static double AirspyAutomaticFilterWidth(double sampleRate)
 {
 	if (sampleRate == 12e6)
-		return 10.8e6;
+		return 11.1e6;
 	if (sampleRate == 10e6)
-		return 9.2e6;
+		return 9.4e6;
 	return sampleRate == 6e6 ? 5.8e6 : 2.3e6;
 }
 

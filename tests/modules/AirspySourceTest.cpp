@@ -124,7 +124,7 @@ TEST(AirspyDeliversIq)
 	UpdateUntil(source, SourceState::Running);
 	CHECK(tester.desk.TakeCalls() == std::vector<std::string>({"open " + kAirspySerial, "rate 10000000",
 		"frequency 100000000", "auto-lna off", "auto-mixer off", "lna 12", "mixer 4", "vga 5", "bias-t off", "start",
-		"filter 56"}));
+		"filter 57"}));
 	UpdateUntil(source, [&record] { return record.TotalSamples() >= 20 * kAirspyBlockSamples; });
 	source.Stop();
 	UpdateUntil(source, SourceState::Stopped);
@@ -544,7 +544,7 @@ TEST(AirspySetsItsFilterWhileItReceives)
 	StreamCollector record(source.RecordStream());
 	source.Start();
 	UpdateUntil(source, [&record] { return record.TotalSamples() > 0; });
-	CHECK_EQUAL(tester.desk.TakeCalls().back(), "filter 56");
+	CHECK_EQUAL(tester.desk.TakeCalls().back(), "filter 57");
 	const auto setWidth = [](double width)
 	{
 		return [width](AirspySettings& settings) { settings.filterWidth = width; };
@@ -552,7 +552,7 @@ TEST(AirspySetsItsFilterWhileItReceives)
 	tester.Change(source, setWidth(9.9e6), {"filter 59"});
 	tester.Change(source, setWidth(7.7e6), {"filter 48"});
 	// The same as the automatic one
-	tester.Change(source, setWidth(9.2e6), {"filter 56"});
+	tester.Change(source, setWidth(9.4e6), {"filter 57"});
 	tester.Change(source, setWidth(0), {});
 	CHECK_EQUAL(record.Runs().size(), 1u);
 
@@ -575,7 +575,7 @@ TEST(AirspyWhoseFilterCannotBeSetStops)
 	CHECK_EQUAL(source.GetStatus().error.View(), "filter failed");
 	const std::vector<std::string> calls = tester.desk.TakeCalls();
 	CHECK((std::vector<std::string>(calls.end() - 4, calls.end()) ==
-		std::vector<std::string>({"start", "filter 56", "stop", "bias-t off"})));
+		std::vector<std::string>({"start", "filter 57", "stop", "bias-t off"})));
 	CHECK_EQUAL(tester.desk.openCount, 0);
 
 	tester.desk.FailAt("");
@@ -668,8 +668,8 @@ TEST(AirspyChoosesItsFilter)
 	// What counts is how wide a filter really is: 2.5 MHz is 2.51, just enough at 12 MS/s with 8x, but 6.0 MHz is 5.97,
 	// and 10 MS/s with 2x needs 6.0
 	const std::pair<double, std::array<double, 5>> expected[] = {
-		{12e6, {10.8e6, 7.1e6, 4.1e6, 2.5e6, 2.1e6}},
-		{10e6, {9.2e6, 6.1e6, 3.5e6, 2.3e6, 2.1e6}},
+		{12e6, {11.1e6, 7.1e6, 4.1e6, 2.5e6, 2.1e6}},
+		{10e6, {9.4e6, 6.1e6, 3.5e6, 2.3e6, 2.1e6}},
 		{6e6, {5.8e6, 4.1e6, 2.5e6, 2.1e6, 2.1e6}},
 		{2.5e6, {2.3e6, 2.1e6, 2.1e6, 2.1e6, 2.1e6}},
 	};

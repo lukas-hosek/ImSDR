@@ -14,7 +14,7 @@ The HackRF's window in the sidebar has its gains, LNA and VGA, the Preamp and th
 
 It receives from 26.7 to 1800 MHz, at 12, 10, 6 or 2.5 MS/s. Its gain is one of two presets, Sensitive or Linear, with one slider for the level, or set by hand for each stage of the tuner, where the LNA and the mixer can also set themselves. The window has the Bias-T, decimation and the converter's level too, and the cog's popover the serial number and the PPM correction. For 12 and 6 MS/s, the Airspy needs firmware 1.0.0-rc7 or newer; with an older one, the window's header says so.
 
-What lies just below the span would appear in it as a mirror image, so the tuner's filter has to keep it out. With Auto, ImSDR picks its width by the rate and the decimation, and rather weakens the lower end of the span than show images there. The slider sets it by hand, from a width that reaches down to the centre up to all of the span.
+What lies just below the span would appear in it as a mirror image, so the tuner's filter has to keep it out. With Auto, ImSDR picks its width by the rate and the decimation, so that little of the lower end of the span gets weaker; a very strong station just below the span can still show there. The slider sets it by hand, from a width that reaches down to the centre up to all of the span.
 
 With decimation, the filter is much narrower, such as 3.5 MHz at 10 MS/s with 4×. For this, the Airspy is tuned lower than the dial says, and ImSDR shifts the signal back, so every frequency shown stays right. Strong stations below the span that is left, or more than about 0.5 MHz above it, then no longer overload the converter, and weak ones can be received with more gain: with a strong station 1.45 MHz above it, the noise floor was 10 dB lower at the same gain. Strong stations inside the span still limit the gain. [What was measured](airspy-investigation.md#the-filter-with-decimation).
 
@@ -194,7 +194,7 @@ What no automatic test can tell, and is still to be checked:
 - A long run at 12 MS/s with the Airspy R2, for hours, to verify that it is stable. The tests so far took about a minute each. `tests.long_run` can't do it yet, as it uses only the HackRF
 - 12 MS/s with the Airspy R2 and its cable where they normally are: no bursts of garbage in the waterfall. libairspy doesn't report them, and they probably come from interference when the cable runs close to the computer
 - Whether the Airspy R2's own line in the spectrum at 6 MS/s disturbs, 1 MHz below the centre. Those at 12 MS/s are visible, but don't matter
-- Whether the Airspy R2's automatic filter is as conservative as it should be, with real stations
+- Whether strong stations just below the span leave visible images with the Airspy R2's automatic filter at 12 and 10 MS/s
 - The Airspy R2 with decimation and a strong station below the span that is left, or more than 0.5 MHz above it: whether the higher gain that is possible helps with weak stations
 - Whether the Airspy R2's automatic filter leaves the lower edge of the decimated span clean
 - Switch on the Bias-T of the RTL-SDR, with something on the antenna port that needs it. It has to be off again after Stop and after quitting

@@ -15,7 +15,7 @@ What we found out about the Airspy R2, its firmware and libairspy while building
 | [Old firmware lacks these rates, and the error doesn't say so](#firmware-versions) | Decided by the version, with a clear message |
 | [USB packing is off by default, and 12 MS/s needs it](#usb-packing) | Always on |
 | [The filter counts from the upper edge of the span](#what-the-filter-does) | A slider that knows it, with Auto |
-| [The firmware's own filter lets images in](#the-filter-that-the-firmware-chooses) | Auto takes another one |
+| [The firmware's own filter lets images in](#the-filter-that-the-firmware-chooses) | Auto takes a narrower one at 10 MS/s |
 | [With decimation, the filter could be narrower if the kept part weren't in the middle](#the-filter-with-decimation) | Tuned lower, and shifted back |
 | [Every start resets the filter](#setting-the-filter) | Set again after each start |
 | [The signal clips at −3.6 dB, not at full scale](#hidden-clipping) | The meter ends there |
@@ -132,17 +132,18 @@ It is made for the widest span, not for a clean one. This is how strong a statio
 
 | Rate | Filter | 0.5 MHz inside the lower edge | 0.2 MHz below the span | 0.5 MHz below |
 |---|---|---|---|---|
-| 12 MS/s | Firmware, 11.1 MHz | −10 dB | −36 dB | −44 dB |
-| | Auto, 10.8 MHz | −25 dB | −45 dB | −44 dB |
+| 12 MS/s | Firmware and Auto, 11.1 MHz | −10 dB | −36 dB | −44 dB |
+| | 10.8 MHz | −25 dB | −45 dB | −44 dB |
 | 10 MS/s | Firmware, 9.9 MHz | +2 dB | **−8 dB** | −18 dB |
-| | Auto, 9.2 MHz | −10 dB | −51 dB | −41 dB |
+| | Auto, 9.4 MHz (estimated from the others) | −4 dB | −30 dB | −40 dB |
+| | 9.2 MHz | −10 dB | −51 dB | −41 dB |
 | 6 MS/s | Both, 5.8 MHz | +1 dB | −27 dB | −40 dB |
 | 2.5 MS/s | Firmware, 2.1 MHz | −1 dB | −44 dB | −40 dB |
 | | Auto, 2.3 MHz | 0 dB | −40 dB | −43 dB |
 
-About −40 dB and less is the limit of this measurement. Everything below the span shows up inside it at that level. In the app at 10 MS/s, the image of 88.2 MHz fell from −62 to −90 dB with Auto.
+About −40 dB and less is the limit of this measurement. Everything below the span shows up inside it at that level. In the app at 10 MS/s, the image of 88.2 MHz fell from −62 to −90 dB with 9.2 MHz.
 
-**In ImSDR:** Auto is on by default, and rather weakens the lower end of the span than show images there. 6 MS/s is the exception: the next narrower filter has 4.1 MHz and would cut off a third of the span, so images from up to 0.3 MHz below it remain.
+**In ImSDR:** Auto is on by default, and is a compromise between images and a weak lower end of the span. At 12 and 10 MS/s, 10.8 and 9.2 MHz keep images out better, but made too much of the span unusable: 1.2 and 0.8 MHz are weaker by more than 3 dB, instead of 0.9 and 0.6 MHz. At 6 MS/s, the next narrower filter has 4.1 MHz and would cut off a third of the span. So strong stations up to about 0.3 MHz below the span can leave an image, and a narrower filter, set by hand, weakens it.
 
 ### The filter with decimation
 
@@ -160,8 +161,8 @@ Decimation keeps only a part of the span. The filter always lets through what is
 
 | Rate | 1× | 2× | 4× | 8× | 16× |
 |---|---|---|---|---|---|
-| 12 MS/s | 0, 10.8 | 2.1, 7.1 | 3.6, 4.1 | 4.35, 2.5 | 4.725, 2.1 |
-| 10 MS/s | 0, 9.2 | 1.6, 6.1 | 2.85, 3.5 | 3.475, 2.3 | 3.788, 2.1 |
+| 12 MS/s | 0, 11.1 | 2.1, 7.1 | 3.6, 4.1 | 4.35, 2.5 | 4.725, 2.1 |
+| 10 MS/s | 0, 9.4 | 1.6, 6.1 | 2.85, 3.5 | 3.475, 2.3 | 3.788, 2.1 |
 | 6 MS/s | 0, 5.8 | 0.6, 4.1 | 1.35, 2.5 | 1.725, 2.1 | 1.913, 2.1 |
 | 2.5 MS/s | 0, 2.3 | 0, 2.1 | 0.038, 2.1 | 0.194, 2.1 | 0.272, 2.1 |
 

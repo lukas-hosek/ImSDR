@@ -116,12 +116,12 @@ Main thread: UI, spectrum FFT, drawing
 - PPM says how much too fast the HackRF's clock runs. Both the frequency and the sample rate are corrected for it.
 - The control calls of libhackrf, libairspy and librtlsdr block, and are forbidden inside their callbacks. That is why they have a thread of their own.
 - **The Airspy R2** has a 12-bit converter for real samples. libairspy's own conversion to IQ leaves images of up to −28 dB near the edges of the span, so ImSDR does that itself, see [Real samples](#real-samples). Everything that was found out about the device is in [airspy-investigation.md](airspy-investigation.md).
-  - **The tuner's filter** keeps out what lies below the span. The converter would fold it in at the lower edge: a station 0.2 MHz below the span would appear 0.2 MHz inside. The span is mirrored in front of the converter, so the filter's width counts from the upper edge, and a narrower one weakens the lower end of the span. The user can choose a width, from one that reaches down to the centre up to the whole rate, or leave it to Auto, which rather weakens that end than lets in images:
+  - **The tuner's filter** keeps out what lies below the span. The converter would fold it in at the lower edge: a station 0.2 MHz below the span would appear 0.2 MHz inside. The span is mirrored in front of the converter, so the filter's width counts from the upper edge, and a narrower one weakens the lower end of the span. The user can choose a width, from one that reaches down to the centre up to the whole rate, or leave it to Auto, which is a compromise between a weak lower end and images:
 
     | Rate | Auto | The firmware's own | A station 0.2 MHz below the span, with Auto | Weakened by more than 3 dB, with Auto |
     |---|---|---|---|---|
-    | 12 MS/s | 10.8 MHz | 11.1 MHz | −45 dB, instead of −36 | The lowest 1.2 MHz |
-    | 10 MS/s | 9.2 MHz | 9.9 MHz | −45 dB or less, instead of −8 | The lowest 0.8 MHz |
+    | 12 MS/s | 11.1 MHz | 11.1 MHz | −36 dB | The lowest 0.9 MHz |
+    | 10 MS/s | 9.4 MHz | 9.9 MHz | About −30 dB (estimated), instead of −8 | The lowest 0.6 MHz |
     | 6 MS/s | 5.8 MHz | 5.8 MHz | −27 dB. The next narrower filter has 4.1 MHz | The lowest 0.2 MHz |
     | 2.5 MS/s | 2.3 MHz | 2.1 MHz | −40 dB | The lowest 0.2 MHz |
 

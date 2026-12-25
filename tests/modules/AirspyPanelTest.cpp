@@ -288,12 +288,12 @@ TEST(AirspyPanelSetsTheFilter)
 	AirspySettings expected = tester.Settings();
 	CHECK_EQUAL(expected.filterWidth, 0.0);
 	CHECK(!tester.gui.CanUse(slider));
-	CHECK(tester.gui.ReadText().contains("9.2 MHz"));
+	CHECK(tester.gui.ReadText().contains("9.4 MHz"));
 	tester.gui.Click(leftEnd);
 	CHECK(tester.Settings() == expected);
 	// It goes on from there
 	tester.gui.Click(automatic);
-	expected.filterWidth = 9.2e6;
+	expected.filterWidth = 9.4e6;
 	CHECK(tester.Settings() == expected);
 	CHECK(tester.gui.ReadText().contains("Chosen by the rate and the decimation"));
 	CHECK(tester.gui.CanUse(slider));
@@ -340,7 +340,7 @@ TEST(AirspyPanelChoosesTheFilterByTheDecimation)
 {
 	AirspyPanelTester tester;
 	const std::vector<ImVec2> decimations = tester.ControlsBeside(tester.ControlsFromTheTop().at(kPresetDecimation));
-	const char* const widths[] = {"9.2 MHz", "6.1 MHz", "3.5 MHz", "2.3 MHz", "2.1 MHz"};
+	const char* const widths[] = {"9.4 MHz", "6.1 MHz", "3.5 MHz", "2.3 MHz", "2.1 MHz"};
 	for (size_t index = 0; index < std::size(widths); ++index)
 	{
 		tester.gui.Click(decimations.at(index));
