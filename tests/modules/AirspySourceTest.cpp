@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "dsp/RealToIqConverter12Bit.hpp"
+#include "dsp/SignalLevel.hpp"
+#include "modules/ProcessingThread.hpp"
 #include "modules/sources/airspy/AirspyLibrary.hpp"
 #include "modules/sources/airspy/AirspySource.hpp"
 #include "support/AllocationCounter.hpp"
@@ -10,11 +12,13 @@
 #include "support/TestContext.hpp"
 #include "support/UpdateUntil.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <cstring>
 #include <functional>
 #include <iterator>
+#include <mutex>
 #include <numbers>
 
 // Only what differs from the HackRF: HackRfSourceTest covers what all SDRs share
@@ -30,7 +34,7 @@ using test::AirspyDesk;
 using test::StreamCollector;
 
 static const std::string kAirspySerial = "744c60c821534d4f";
-constexpr int kAirspyBlockSamples = test::FakeAirspyDevice::kTransferSamples / 2;
+constexpr int kAirspyBlockSamples = AirspyDesk::kShortTransfer / 2;
 
 static void UpdateUntil(AirspySource& source, const std::function<bool()>& isDone)
 {
@@ -81,13 +85,13 @@ struct AirspyTester
 constexpr int kFirstTransfer = 1;
 
 // The IQ samples that have to come out, if these transfers arrive one after the other
-static std::vector<std::byte> ConvertTransfers(int first, int count)
+static std::vector<std::byte> ConvertTransfers(int first, int count, int transferSamples = AirspyDesk::kShortTransfer)
 {
 	dsp::RealToIqConverter12Bit converter;
-	std::vector<int16_t> components(static_cast<size_t>(count) * test::FakeAirspyDevice::kTransferSamples);
+	std::vector<int16_t> components(static_cast<size_t>(count) * static_cast<size_t>(transferSamples));
 	for (int i = 0; i < count; ++i)
 	{
-		const std::vector<int16_t> samples = test::FakeAirspyDevice::Transfer(first + i);
+		const std::vector<int16_t> samples = test::FakeAirspyDevice::Transfer(first + i, transferSamples);
 		converter.Process(samples, &components[static_cast<size_t>(i) * samples.size()]);
 	}
 	const std::span<const std::byte> bytes = std::as_bytes(std::span(components));
@@ -163,6 +167,136 @@ TEST(AirspyThatCannotPackDeliversTheSame)
 	const StreamCollector::Run run = record.Runs()[0];
 	CHECK(run.bytes == ConvertTransfers(kFirstTransfer, static_cast<int>(run.blocks.size())));
 	CHECK_EQUAL(tester.desk.allocationCount, 0u);
+}
+
+// The session takes a transfer in pieces. The device's real transfers have eight.
+TEST(AirspyTakesTransfersOfSeveralPieces)
+{
+	constexpr int kTransferSamples = 2 * static_cast<int>(dsp::RealToIqConverter12Bit::kPieceSamples) + 2048;
+	const std::vector<int16_t> firstTransfer = test::FakeAirspyDevice::Transfer(kFirstTransfer, kTransferSamples);
+	const dsp::SignalLevel level = dsp::MeasureLevel(firstTransfer);
+	for (const bool canPack : {true, false})
+	{
+		AirspyTester tester;
+		tester.desk.canPack = canPack;
+		tester.desk.transferSamples = kTransferSamples;
+		AirspySource source(tester.control, kAirspySerial);
+		StreamCollector record(source.RecordStream());
+		source.Start();
+		UpdateUntil(source, [&record] { return record.TotalSamples() >= 3 * kTransferSamples / 2; });
+		UpdateUntil(source, [&source] { return source.AdcLevel().peak > 0; });
+		CHECK_EQUAL(source.AdcLevel().peak, level.peak);
+		CHECK_NEAR(source.AdcLevel().power / level.power, 1, 0.1); // each transfer has other noise
+		CloseAndWait(source);
+		record.Close();
+		const StreamCollector::Run run = record.Runs()[0];
+		CHECK_EQUAL(run.blockLengths[0], kTransferSamples / 2);
+		CHECK(run.bytes == ConvertTransfers(kFirstTransfer, static_cast<int>(run.blocks.size()), kTransferSamples));
+	}
+}
+
+TEST(AirspyBeginsEveryRunAfresh)
+{
+	AirspyTester tester;
+	AirspySource source(tester.control, kAirspySerial);
+	StreamCollector record(source.RecordStream());
+	for (int i = 0; i < 2; ++i)
+	{
+		const uint64_t enough = record.TotalSamples() + 3 * kAirspyBlockSamples;
+		source.Start();
+		UpdateUntil(source, [&record, enough] { return record.TotalSamples() >= enough; });
+		source.Stop();
+		UpdateUntil(source, SourceState::Stopped);
+	}
+	CloseAndWait(source);
+	record.Close();
+	const std::vector<StreamCollector::Run> runs = record.Runs();
+	CHECK_EQUAL(runs.size(), 2u);
+	for (const StreamCollector::Run& run : runs)
+		CHECK(run.bytes == ConvertTransfers(kFirstTransfer, static_cast<int>(run.blocks.size())));
+}
+
+// Keeps every block, more than a consumer may, until it is told to let go of them
+class BlockHoarder final : public modules::IBlockProcessor
+{
+public:
+	explicit BlockHoarder(dsp::BlockStream& stream) : _thread(*this, "hoarder")
+	{
+		_thread.SetInput(&stream, 500ms);
+	}
+
+	size_t HeldCount() const
+	{
+		const std::scoped_lock lock(_mutex);
+		return _held.size();
+	}
+
+	void LetGo()
+	{
+		const std::scoped_lock lock(_mutex);
+		_held.clear();
+	}
+
+	void Close()
+	{
+		_thread.Close();
+		while (!_thread.IsClosed())
+			std::this_thread::sleep_for(1ms);
+		LetGo();
+	}
+
+	void ApplySettings() override {}
+	void StreamStarted(const dsp::StreamInfo&) override {}
+
+	void Process(const dsp::Block& block) override
+	{
+		const std::scoped_lock lock(_mutex);
+		_held.emplace_back(&block);
+	}
+
+	void SamplesLost(uint64_t) override {}
+	void StreamEnded(dsp::RunEnd) override { LetGo(); }
+
+private:
+	mutable std::mutex _mutex;
+	std::vector<dsp::BlockRef> _held;
+	modules::ProcessingThread _thread; // last, so that it ends first
+};
+
+// The filter also needs the samples that nobody gets
+TEST(AirspyGoesOnRightAfterItHadNoBlock)
+{
+	AirspyTester tester;
+	AirspySource source(tester.control, kAirspySerial);
+	StreamCollector record(source.RecordStream());
+	BlockHoarder hoarder(source.RecordStream());
+	source.Start();
+	size_t sentBefore = 0; // when the hoarder let go last
+	UpdateUntil(source, [&]
+	{
+		const size_t sentCount = tester.desk.SendTimes().size();
+		if (sentCount >= sentBefore + hoarder.HeldCount() + 10)
+		{
+			hoarder.LetGo();
+			sentBefore = sentCount;
+		}
+		const std::vector<StreamCollector::Run> runs = record.Runs();
+		return !runs.empty() && runs[0].lostSamples > 0;
+	});
+	hoarder.Close();
+	CloseAndWait(source);
+	record.Close();
+
+	const StreamCollector::Run run = record.Runs()[0];
+	constexpr size_t kBlockBytes = kAirspyBlockSamples * 2 * sizeof(int16_t);
+	const int transferCount = static_cast<int>(run.blocks.back().firstSample / kAirspyBlockSamples) + 1;
+	const std::vector<std::byte> expected = ConvertTransfers(kFirstTransfer, transferCount);
+	for (size_t i = 0; i < run.blocks.size(); ++i)
+	{
+		const std::span<const std::byte> received = std::span(run.bytes).subspan(i * kBlockBytes, kBlockBytes);
+		const size_t place = run.blocks[i].firstSample / kAirspyBlockSamples * kBlockBytes;
+		CHECK(std::ranges::equal(received, std::span(expected).subspan(place, kBlockBytes)));
+	}
 }
 
 TEST(AirspyLeavesAGapForWhatLibairspyLost)

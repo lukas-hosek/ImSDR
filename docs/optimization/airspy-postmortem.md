@@ -35,7 +35,7 @@ The Airspy R2 at 10 MS/s sends 20 million real samples per second. All cycles he
 | **Live: CPU time of the thread** | 14.2 to 15.3 % of a core | 4.7 to 4.8 % | **3.1x** |
 | Live, on a core that is kept awake | 11.9 to 13.4 % | 2.9 % | **4.3x** |
 | In the app, with three AM radios | 12.5 to 12.8 % | 3.2 to 3.3 % | **3.9x** |
-| Offline, from the bytes of USB to IQ | 20.7 cycles | 4.4 cycles | **4.8x** |
+| Offline, from the bytes of USB to IQ | About 19.5 cycles | 4.4 cycles | **4.5x** |
 
 The CPU's counters for the live thread, over 18 s:
 
@@ -110,7 +110,7 @@ The IPC fits, too. A round has 8 instructions, and 8 in 5 cycles are 1.6. The co
 
 **4. Each step went over the whole transfer.** Unpack, make signed, measure, split into even and odd, filter: five passes, each over 200 to 400 KB. The L2 cache has 256 KB, so every pass had to fetch its samples again from the L2 or L3 cache.
 
-**5. libairspy unpacked one sample at a time,** without SIMD, and went over the result again to make it signed, with vectors of 16 bytes. Its package is built for any 64-bit CPU, so it can't use AVX2.
+**5. libairspy unpacked in two passes,** the second one only to make the samples signed. Its package is built for any 64-bit CPU, so the compiler could only use SSE2, with vectors of 16 bytes and without the instruction that shuffles single bytes.
 
 The caches were *not* the main problem. The L3 cache missed 128 loads in a second, which is nothing, and 0.35 lines per sample for the L1 cache are what a calculation from the code gives for five passes, 0.34.
 
@@ -136,13 +136,15 @@ A transfer is now cut into pieces of 12,288 samples, 24 KB. Each one is unpacked
 
 | From USB to IQ | Cycles | Faster |
 |---|---|---|
-| Before | 20.74 | |
-| With the new filter only | 7.92 | 2.6x |
-| Own unpacking, and a separate pass for the level | 5.06 | 4.1x |
-| The level measured while unpacking | 4.61 | 4.5x |
-| In pieces | 4.49 | 4.6x |
-| One loop that does everything | 4.40 | 4.7x |
-| **In `src/`, after more tuning** | **4.36** | **4.8x** |
+| Before | About 19.5 | |
+| With the new filter only | About 6.7 | 2.9x |
+| Own unpacking, and a separate pass for the level | 5.06 | 3.9x |
+| The level measured while unpacking | 4.61 | 4.2x |
+| In pieces | 4.49 | 4.3x |
+| One loop that does everything | 4.40 | 4.4x |
+| **In `src/`, after more tuning** | **4.36** | **4.5x** |
+
+The first two rows are corrected by calculation, see [below](#low-level-unpacking-and-level).
 
 One loop for everything was 2 % faster than the row above it. It would have merged three routines that can be understood and tested one by one, so it wasn't used.
 
@@ -239,11 +241,13 @@ The samples are a stream of bits, in 32-bit words whose bytes are the other way 
 
 | | Cycles | Faster |
 |---|---|---|
-| libairspy: unpack, then make signed | 3.21 | |
-| The same in one pass with AVX2 | 0.43 | 7.6x |
-| **That, with the level** | **0.48** | **6.7x** |
+| libairspy: unpack, then make signed | 2.0 | |
+| The same in one pass with AVX2 | 0.43 | 4.7x |
+| **That, with the level** | **0.48** | **4.2x** |
 | The old level alone, with floats | 0.62 | |
 | The level alone, with integers | 0.50 | 1.2x |
+
+The 2.0 cycles are those of the installed package. The prototypes used a copy of libairspy's code instead, which took 3.21, and so the progress board says 20.74 cycles for the whole thread, and 4.8x. A review found that the compiler had made SSE2 code of the original, but hardly any of the copy. The live results aren't affected, as they always had the real library.
 
 ## Memory and caches
 
@@ -320,11 +324,11 @@ So it was neither the caches nor the branches. The profile of the single instruc
 - **"Loads wait for stores 4 KB away."** The CPU compares only the lowest 12 bits of addresses at first, so it can mistake two places for the same one. The counter for this was high in the slow variants. But buffers at carefully chosen distances were no faster.
 - **The same again in `src/`.** The buffer for stores was full seven times as often as in the prototype, and one of the buffers in memory lay elsewhere. Eight other places took 5.27 to 5.32 cycles, all the same. The profile then showed that the innermost loop was fine, and that the time went into the code around it.
 
-**Two mistakes in measuring:** one variant that was timed while something else was being compiled took 15 instead of 8 cycles. And the converter was first measured alone, with samples from the L3 cache, although it gets them from the L1 cache in the thread.
+**Three mistakes in measuring:** one variant that was timed while something else was being compiled took 15 instead of 8 cycles. And the converter was first measured alone, with samples from the L3 cache, although it gets them from the L1 cache in the thread. The third is the copy of libairspy's code, which was slower than the library itself.
 
 ## Is it still the same signal?
 
-- **The filter, against numpy:** compared with the exact result before rounding, the error is always below 0.75 steps of 65,536, and below 0.3 rms. Rounding alone makes 0.5 and 0.29. Q is exact.
+- **The filter, against numpy:** compared with the exact result before rounding, the error stays below 0.75 steps of 65,536 in the tests, and below 0.3 rms. Samples that jump between the extremes at random reach 0.76. Rounding alone makes 0.5 and 0.29. Q is exact.
 - **Old and new differ** in 801 of 147,456 numbers, for noise at a normal level, and by one step only.
 - **Unpacking:** bit for bit the same as libairspy's.
 - **Real reception:** ten runs, old and new in turns. The noise in each 1 MHz of the span, and the stations, agree within the changes from run to run, about 0.1 dB.

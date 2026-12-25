@@ -101,7 +101,7 @@ Without packing, each 12-bit sample takes 16 bits on USB. With it, 8 samples fit
 - **libairspy switches it off** whenever it opens the device, and refuses to change it during a run.
 - **12 MS/s needs it.** 48 MB/s don't fit through USB 2.0. Without packing 7 % of the samples were missing, and libairspy reported no loss.
 - **It makes the reserve shorter.** libairspy uses smaller transfers for it, with 98,304 real samples instead of 131,072. Its queue holds 8 of them: 39 ms at 10 MS/s, instead of 52.
-- **libairspy unpacks slowly.** It has no SIMD code for that, and turns the values into signed ones in a second pass: 1.8 % of a core at 10 MS/s, on a Core i7-5820K. With the sample type `AIRSPY_SAMPLE_RAW` it delivers the bytes as they came from USB, and AVX2 unpacks them in 0.24 %.
+- **libairspy unpacks slowly.** Its package can only use SSE2, and it turns the values into signed ones in a second pass: about 1.1 % of a core at 10 MS/s, on a Core i7-5820K. With the sample type `AIRSPY_SAMPLE_RAW` it delivers the bytes as they came from USB, and AVX2 unpacks them in 0.24 %.
 
 **In ImSDR:** always on, without a setting, and `dsp::UnpackRealSamples()` does the unpacking. Firmware that can't pack is used without it, which only concerns versions that don't have 12 MS/s either.
 
