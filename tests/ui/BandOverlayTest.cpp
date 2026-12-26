@@ -236,6 +236,15 @@ TEST(BandsAreDraggedOnTheirGrid)
 	CHECK_EQUAL(tester.markers[1].band.center, 100.06e6);
 }
 
+TEST(GridOfAThirdOf25KhzMeetsEveryChannel)
+{
+	const BandMarker marker{.snapStep = 25e3 / 3};
+	CHECK_NEAR(marker.Snapped(118.0085e6), 118e6 + 25e3 / 3, 1e-6);
+	CHECK_NEAR(marker.Snapped(118.0160e6), 118e6 + 50e3 / 3, 1e-6);
+	// No error builds up to the end of the band
+	CHECK_NEAR(marker.Snapped(136.9760e6), 136.975e6, 1e-6);
+}
+
 TEST(DraggedBandRestsWithTheMouseWhileTheViewFollows)
 {
 	BandOverlayTester tester;

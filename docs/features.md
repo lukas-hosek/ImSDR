@@ -54,7 +54,7 @@ The top bar has the Play key, the source picker and two frequency dials: the cen
 
 ### Click to tune
 
-A left click in the spectrum or the waterfall tunes the selected radio, or the slice, to that frequency, on the grid that it has in "Snap to". The SDR stays where it is, unless the band wouldn't fit into the span there: then the SDR moves just as far as it takes. With the offset lock on, it moves by as much as the band. While the source is selected, a click does nothing.
+A left click in the spectrum or the waterfall tunes the selected radio, or the slice, to that frequency, on the grid that it has in "Snap to", such as 9 kHz for medium wave or 8.33 kHz for the air band. The SDR stays where it is, unless the band wouldn't fit into the span there: then the SDR moves just as far as it takes. With the offset lock on, it moves by as much as the band. While the source is selected, a click does nothing.
 
 ### Offset lock
 

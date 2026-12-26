@@ -1199,7 +1199,7 @@ private:
 - `RadioSettings.hpp` also has what the panel and the chain share: `GetFilterEdges` (in LSB negative), the widths of the Filter keys and the edges that each sets, `ResetCurrentMode` and `LimitRadioSettings`, which brings every value read from JSON within the radio's limits.
 - `RadioSettingsJson.hpp` names the enums for Glaze. Only .cpp files include it.
 
-- Each mode keeps its own grid in `ModeSettings::snapHz`, one of `kSnapSteps`: 100 kHz in WFM, 12.5 kHz in NFM, 5 kHz in AM, 10 Hz in SSB and CW. `SetBandEdge()` turns a dragged edge into the mode's edges: one edge in SSB, both in the others, and none in WFM.
+- Each mode keeps its own grid in `ModeSettings::snapHz`, one of `kSnapSteps`: 100 kHz in WFM, 12.5 kHz in NFM, 5 kHz in AM, 10 Hz in SSB and CW. The step "8.33 kHz" of the air band is exactly 25 kHz / 3. `SetBandEdge()` turns a dragged edge into the mode's edges: one edge in SSB, both in the others, and none in WFM.
 
 How a radio records:
 

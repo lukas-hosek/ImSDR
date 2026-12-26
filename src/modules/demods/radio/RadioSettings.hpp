@@ -143,10 +143,10 @@ constexpr std::array<RadioMode, 6> kRadioModes = {
 	RadioMode::Wfm, RadioMode::Nfm, RadioMode::Am, RadioMode::Usb, RadioMode::Lsb, RadioMode::Cw};
 constexpr std::array<double, 3> kWfmDeEmphases = {50, 75, 0};
 constexpr std::array<double, 4> kCwPitches = {500, 600, 700, 800};
-// Hz: the grids of the Snap to list. 9 kHz and 10 kHz are those of AM broadcasting, 6.25 to 25 kHz the channels of
-// two-way radio.
-constexpr std::array<double, 12> kSnapSteps = {
-	10, 100, 1'000, 5'000, 6'250, 9'000, 10'000, 12'500, 25'000, 50'000, 100'000, 200'000};
+// Hz: the grids of the Snap to list. 9 kHz and 10 kHz are those of AM broadcasting, 6.25, 12.5 and 25 kHz the channels
+// of two-way radio, and a third of 25 kHz those of the air band in Europe, "8.33 kHz".
+constexpr std::array<double, 13> kSnapSteps = {
+	10, 100, 1'000, 5'000, 6'250, 25'000.0 / 3, 9'000, 10'000, 12'500, 25'000, 50'000, 100'000, 200'000};
 constexpr float kLowestSquelch = -130; // dB
 constexpr float kHighestSquelch = 0;
 constexpr std::array<double, 13> kAgcHangs = {0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.75, 1, 1.5, 2};

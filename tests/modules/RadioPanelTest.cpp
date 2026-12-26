@@ -414,6 +414,22 @@ TEST(RadioSettingsHaveTheLabelAndTheGridOfTheMode)
 	CHECK_EQUAL(tester.radio.Settings().wfm.common.snapHz, picked);
 }
 
+TEST(RadioSnapsToTheChannelsOfTheAirBand)
+{
+	RadioPanelTester tester;
+	modules::RadioSettings settings = tester.radio.Settings();
+	settings.mode = modules::RadioMode::Am;
+	settings.am.common.snapHz = 8'330;
+	tester.radio.SetSettings(settings);
+	// A third of 25 kHz, also after it was saved
+	CHECK_EQUAL(tester.radio.SnapStep(), 25e3 / 3);
+	const std::string state = tester.radio.SaveState();
+	settings.am.common.snapHz = 5'000;
+	tester.radio.SetSettings(settings);
+	CHECK(tester.radio.LoadState(state, modules::StateUse::Session).has_value());
+	CHECK_EQUAL(tester.radio.SnapStep(), 25e3 / 3);
+}
+
 TEST(RadioSettingsSetTheRecording)
 {
 	RadioPanelTester tester;

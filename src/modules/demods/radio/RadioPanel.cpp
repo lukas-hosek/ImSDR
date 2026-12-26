@@ -142,7 +142,8 @@ RadioPanel::RadioPanel(RadioModule& radio, IPanelHost& host)
 	for (const double tone : dsp::kCtcssTones)
 		_toneOptions.push_back(std::format("{:.1f} Hz", tone));
 	for (const double step : kSnapSteps)
-		_snapOptions.push_back(step < 1'000 ? std::format("{:g} Hz", step) : std::format("{:g} kHz grid", step / 1e3));
+		_snapOptions.push_back(
+			step < 1'000 ? std::format("{:g} Hz", step) : std::format("{:.3g} kHz grid", step / 1e3));
 }
 
 std::string RadioPanel::Title() const { return std::format("RADIO {}", _radio.Number()); }
