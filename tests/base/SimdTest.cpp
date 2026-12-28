@@ -210,6 +210,24 @@ TEST(WhatIsNoNumberIsDropped)
 		std::array<float, 8>{1, -1, 10, -10, 0, 0, 0, 0}));
 }
 
+TEST(ElementsAreChosenByComparison)
+{
+	const std::array<float, 8> a = {1, 2, 3, 0, -1, 0, 5, std::nanf("")};
+	const std::array<float, 8> b = {2, 1, 3, 0, -2, 1, -5, 0};
+	const Float8 chosen = WhereHigher(Float8::Load(a.data()), Float8::Load(b.data()), Float8(7), Float8::Load(b.data()));
+	CHECK((ToArray(chosen) == std::array<float, 8>{2, 7, 3, 0, 7, 1, 7, 0}));
+}
+
+TEST(PowersOfComplexNumbersAreInOrder)
+{
+	const std::array<float, 8> first = {1, 0, 0, 2, 3, 4, -1, -1};
+	const std::array<float, 8> second = {0, 0, 5, 12, -3, 0, 1, 2};
+	const std::array<float, 8> expected = {1, 4, 25, 2, 0, 169, 9, 5};
+	CHECK(ToArray(ComplexPowers(Float8::Load(first.data()), Float8::Load(second.data()))) == expected);
+	const std::array<float, 8> roots = {1, 2, 5, std::sqrt(2.0f), 0, 13, 3, std::sqrt(5.0f)};
+	CHECK(ToArray(Sqrt(Float8::Load(expected.data()))) == roots);
+}
+
 static std::array<int16_t, 16> ToArray(Shorts16 value)
 {
 	std::array<int16_t, 16> result;

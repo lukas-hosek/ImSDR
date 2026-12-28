@@ -24,6 +24,20 @@ static std::complex<float> FftTurn(size_t k, size_t size)
 		std::polar(1.0, -2 * std::numbers::pi * static_cast<double>(k) / static_cast<double>(size)));
 }
 
+// The transforms of size 3 of the values at the same place of a, b and c, which get the results
+template <bool kIsInverse>
+static void TransformThree(base::Float8& a, base::Float8& b, base::Float8& c)
+{
+	const base::Float8 sum = b + c;
+	const base::Float8 difference = (b - c) * base::Float8(std::numbers::sqrt3_v<float> / 2);
+	const base::Float8 middle = a - sum * base::Float8(0.5f);
+	a = a + sum;
+	const base::Float8 plus = AddTimesI(middle, difference);
+	const base::Float8 minus = SubtractTimesI(middle, difference);
+	b = kIsInverse ? plus : minus;
+	c = kIsInverse ? minus : plus;
+}
+
 // The transforms of size 4 of the values at the same place of a, b, c and d, which get the results
 template <bool kIsInverse>
 static void TransformFour(base::Float8& a, base::Float8& b, base::Float8& c, base::Float8& d)
@@ -48,7 +62,7 @@ static base::Float8 Turn(base::Float8 value, base::Float8 real, base::Float8 ima
 
 Fft::Fft(size_t size) : _work(size), _firstTurns(3 * size)
 {
-	assert(std::has_single_bit(size) && size >= 16);
+	assert(size % 16 == 0 && std::has_single_bit(size % 3 == 0 ? size / 3 : size));
 	float* first = _firstTurns.Data();
 	for (size_t start = 0; start < size / 4; start += kValuesAtOnce)
 	{
@@ -62,7 +76,7 @@ Fft::Fft(size_t size) : _work(size), _firstTurns(3 * size)
 			}
 		}
 	}
-	for (size_t stepSize = size / 4; stepSize >= 4; stepSize /= 4)
+	for (size_t stepSize = size / 4; stepSize % 4 == 0; stepSize /= 4)
 	{
 		for (size_t i = 0; i < stepSize / 4; ++i)
 		{
@@ -91,20 +105,14 @@ void Fft::Transform(std::span<std::complex<float>> values)
 	const float* turns = _turns.data();
 	size_t size = Size() / 4;
 	size_t transformCount = 4;
-	for (; size >= 4; size /= 4, transformCount *= 4)
+	for (; size % 4 == 0; size /= 4, transformCount *= 4)
 	{
 		turns = Step<kIsInverse>(from, to, size, transformCount, turns);
 		std::swap(from, to);
 	}
-	if (size == 2)
+	if (size > 1)
 	{
-		for (size_t i = 0; i < transformCount; i += kValuesAtOnce)
-		{
-			const base::Float8 a = base::Float8::Load(from + i);
-			const base::Float8 b = base::Float8::Load(from + transformCount + i);
-			(a + b).Store(to + i);
-			(a - b).Store(to + transformCount + i);
-		}
+		LastStep<kIsInverse>(from, to, size, transformCount);
 		std::swap(from, to);
 	}
 	if (from != values.data())
@@ -171,6 +179,49 @@ const float* Fft::Step(const std::complex<float>* from, std::complex<float>* to,
 		to += 3 * transformCount;
 	}
 	return turns;
+}
+
+template <bool kIsInverse>
+void Fft::LastStep(const std::complex<float>* from, std::complex<float>* to, size_t size, size_t transformCount)
+{
+	for (size_t i = 0; i < transformCount; i += kValuesAtOnce)
+	{
+		const auto load = [&](size_t place) { return base::Float8::Load(from + place * transformCount + i); };
+		const auto store = [&](size_t line, base::Float8 value) { value.Store(to + line * transformCount + i); };
+		if (size == 2)
+		{
+			store(0, load(0) + load(1));
+			store(1, load(0) - load(1));
+		}
+		else if (size == 3)
+		{
+			base::Float8 a = load(0);
+			base::Float8 b = load(1);
+			base::Float8 c = load(2);
+			TransformThree<kIsInverse>(a, b, c);
+			store(0, a);
+			store(1, b);
+			store(2, c);
+		}
+		else
+		{
+			// As 2 and 3 have no common factor, two transforms of size 3 are enough
+			base::Float8 evenA = load(0) + load(3);
+			base::Float8 evenB = load(2) + load(5);
+			base::Float8 evenC = load(4) + load(1);
+			base::Float8 oddA = load(0) - load(3);
+			base::Float8 oddB = load(2) - load(5);
+			base::Float8 oddC = load(4) - load(1);
+			TransformThree<kIsInverse>(evenA, evenB, evenC);
+			TransformThree<kIsInverse>(oddA, oddB, oddC);
+			store(0, evenA);
+			store(4, evenB);
+			store(2, evenC);
+			store(3, oddA);
+			store(1, oddB);
+			store(5, oddC);
+		}
+	}
 }
 
 } // namespace dsp

@@ -17,7 +17,7 @@ namespace dsp
 class Fft final
 {
 public:
-	explicit Fft(size_t size); // a power of two, at least 16
+	explicit Fft(size_t size); // 2ⁿ or 3 · 2ⁿ, with n of at least 4
 
 	size_t Size() const { return _work.Size(); }
 	// In place
@@ -33,6 +33,10 @@ private:
 	template <bool kIsInverse>
 	const float* Step(const std::complex<float>* from, std::complex<float>* to, size_t size, size_t transformCount,
 		const float* turns) const;
+
+	// If the size isn't a power of 4, there is a rest. This step needs no turns.
+	template <bool kIsInverse>
+	static void LastStep(const std::complex<float>* from, std::complex<float>* to, size_t size, size_t transformCount);
 
 	base::AlignedBuffer<std::complex<float>> _work;
 	// For the first step in vectors: the real parts of four turns, each twice, and then the imaginary ones

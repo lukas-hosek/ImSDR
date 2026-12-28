@@ -45,51 +45,73 @@ Measured on one R2 with a 50 Ω terminator, on 2026-12-28, with the firmware `de
 libairspy's thread   real samples -> level -> IQ, ci16 -> learn and subtract -> raw block -> front-end, recorder
 ```
 
-For each of the 6144 places in the pattern:
+What repeats every 6144 samples has a spectrum of 6144 lines at fixed places, 1.95 kHz apart at 12 MS/s. Each line is learned on its own, as a complex number. After each window of 8 periods:
 
-1. **Learn:** add up the samples as they arrive, over a window of 8 periods. Then move the pattern towards their average: by 1/n for the nth window, so that the first ones count equally, and later with a time constant of 0.3 s.
-2. **Check:** do this window and the last one agree with each other, but not with the pattern? Then begin afresh, see [Lost samples](#lost-samples).
-3. **Subtract** the pattern as a table of 16-bit integers, which is made anew after each window.
+1. **Find the lines** of the window: average its 8 periods, and transform the average with an FFT of 6144.
+2. **Measure how much each line is disturbed:** the same for the first half of the window. Where only the pattern is, both agree. The square of their difference is the variance V of the line in this window, by noise or by a signal. A single difference depends on chance, so it is averaged with those of two neighbours on each side.
+3. **Check** whether the pattern is still there, see [Lost samples](#lost-samples).
+4. **Learn:** move each line towards that of the window. The share of the window follows from V, as in a Kalman filter, so a window in which a signal is on the line hardly counts. The variance of the line that is learned is known too.
+5. **Subtract** only the lines that are clear: their power is 10 times their variance, and below −50 dBFS. An inverse FFT makes the table of 16-bit integers for the next window.
 
 | Constant | Value | Why |
 |---|---|---|
 | Period | 6144 IQ samples | see above |
-| Window | 8 periods: 4.1 ms at 12 MS/s, 4.9 at 10, 8.2 at 6 | Short enough that the lines are hardly seen after a start or a loss. It is just as long as a transfer with USB packing, but nothing relies on that |
-| Time constant | 0.3 s | With 1 s, the strongest line at a whole MHz was 3.5 dB higher in state B. With 0.1 s it is 2 dB lower, but the notches are three times as wide |
+| Window | 8 periods: 4.1 ms at 12 MS/s, 4.9 at 10, 8.2 at 6 | Short enough that the lines are hardly seen after a start or a loss |
+| Time constant | 0.3 s where only noise is | With 1 s, the strongest line at a whole MHz was 2.6 dB higher in state B. With 0.1 s it is 1.4 dB lower, but more of the carriers beside a line are taken for it |
+| Longest memory | 30 times that, 9 s, under a strong signal | In 1 s, a line drifts by −58 dB of itself, and by −43 dB in 3 s. With 0.3 s, a strong station hides a known line again after 5 s |
+| Clearness | 10 times the variance | By chance, noise alone gives about 11 of the lines in the first windows, of at most −105 dBFS, and none later. With 5 it is ten times as many, and 18 stay |
+| Highest power | −50 dBFS | The Airspy's lines are at most −61, so a stronger one is a carrier. At the edge of the span there is no limit: the DC offset of the converter is there |
 | Dither | ±½ unit, the raw numbers of `std::mt19937` | See below |
 
 - **After the conversion to IQ,** a step of the ADC has 8 units. The pattern has to be more exact than a step: in whole steps of the ADC, a line of −78 dBFS would stay.
 - **The table is rounded with a fixed dither.** Without one, the rounding left a line of −113 dBFS in the recording at 10 MS/s, and with it −122. In those at 12 and 6 MS/s it made no difference. The dither has to be random: evenly spread numbers made a line of their own.
 - **The first window** goes through as it is. ImSDR throws away the first transfer of each run anyway, so the lines are there for 4 ms.
-- **It works at every place of the span by itself.** A strong station only disturbs the pattern where the station is. With synthetic FM stations of −16 to −24 dBFS on the lines and beside them, nothing was added elsewhere, neither lines nor noise.
+- **Few lines are subtracted:** 2 to 6 % of the 6144 at gains up to 14/12/9, and hardly any at the highest. The others are weaker than the noise.
+
+### Signals
+
+Until the trial, the pattern was the average itself, with everything that signals left in it. That was −31 dB of each signal, so a strong FM station had a stereo sound of 35 dB at best, and after a retune, a ghost stayed at its old place. Now only steady carriers are taken for lines. Signal over error in dB, from the Airspy's own noise and lines with a synthetic signal on top, on the line at −2 MHz:
+
+| Signal | Without suppression | If the lines were known exactly | Average, as before | Now |
+|---|---|---|---|---|
+| WFM stereo, −25 dBFS, comes when the lines are known | 49 | 62 | 35 | 62 |
+| … −50 | 24 | 37 | 29 | 37 |
+| … −65 | 4 | 22 | 21 | 22 |
+| WFM stereo, −25 dBFS, there from the start | 49 | 61 | 35 | 49 |
+| … −50 | 24 | 36 | 33 | 36 |
+| QPSK, 18 kBd, −50 dBFS, comes when the lines are known | 16 | 42 | 24 | 42 |
+| … −80 | −15 | 12 | 12 | 12 |
+| QPSK, 200 kBd, −50 dBFS, comes when the lines are known | 16 | 32 | 25 | 32 |
+| WFM stereo, −25 dBFS, far from the strong lines | 61 | 61 | 35 | 61 |
+
+- **Never worse than without the suppression,** at any level from −15 to −80 dBFS, and as good as possible once the lines are known. Only a signal that is on a line from the start hides it, if it is about 30 dB stronger than the line.
+- **Real stations** in recordings around 94 MHz: with a line inside the channel, the noise beside the pilot tone fell by 2.5 to 2.9 dB. For the others it stayed the same, within 0.8 dB. The average had raised it by up to 10 dB.
+- **A retune** leaves nothing: while and after the dial is dragged, with five synthetic stations and 10 to 60 retunes per second, the strongest line beside them is at −92 dBFS, as without a drag. With the average, it was at −64 to −72. Bursts of −30 dBFS that end suddenly leave nothing either, but for 4 ms if they were a steady carrier.
 
 ### Lost samples
 
 If samples are lost in the device or on USB, nobody says so, and the pattern is suddenly at another place. Subtracting it would then make the lines stronger, by up to 6 dB.
 
-- **How it is noticed:** by the 12 lines on multiples of 1/12 of the rate, where the strongest are. For each line, the average of the window is compared with the pattern, and with the average of the window before. Both differences count relative to the variance of the average, which comes from how much the 8 periods of the window differ. Each is limited to 10, so that one line alone is never enough. What the first ones have in sum over the second ones is 0 on average, and smoothed over about 4 windows; above 14, the pattern no longer fits.
-- **Why like this:** a first version compared the window only with the pattern, relative to what had been usual at each line before. The review found two faults in it, as such a memory is wrong right after a restart: losses less than 37 ms apart weren't noticed, so while the dial was dragged with the released firmware, the lines were there nearly all the time, and for up to 0.7 s after it. And a short transmission near a line made it learn afresh from the transmission, which left a false line of up to −51 dBFS.
-- **What then happens:** the learning begins afresh with this window.
-- **With real losses:** at gains of 8/8/8, the program was stopped for 0.1 to 0.2 s, eight times, so that the device's buffer overflowed. libairspy reported nothing. All eight were noticed, there was no false alarm, and each time the lines were back for 2 or 3 windows. By the place of the loss in the window, it takes 1.5 to 2.7 windows, 2 on average, which are 8 ms at 12 MS/s.
-- **With pieces cut out of recordings,** 1 to 6000 samples: all that move the strong lines were found. At gains up to 14/12/9, the lines were gone after 8 ms, at most 12, and at the highest, 14/12/15, after 23 ms, at most 47.
-- **Losses in quick succession,** as while tuning with the released firmware: at 12 MS/s, the lines are there for 3 % of the time with 10 retunes per second, 13 % with 30, 28 % with 60 and 55 % with 160, and gone at once after the last one.
-- **A signal** doesn't start the learning afresh, even if it is on five of the lines: its periods differ, or else two windows do. The exception are carriers less than about 10 Hz beside two or more of the lines at once. Then the notches are about as wide as that.
-- **Without a loss,** the pattern was learned afresh now and then at the lowest gain, up to four times per second in state B. There the noise is so low that the drift counts as a change. It does no harm: the lines were 6 dB weaker for it.
+- **How it is noticed:** each window votes on each clear line, by how much smaller the window gets when the line is subtracted from it, relative to V. The votes on the lines whose power is 30 times their variance are limited to ±3 and added up, so that the few strong lines don't outvote the many weak ones. If they are against the pattern, by more than 10 in sum, the learning begins afresh.
+- **Single lines:** if the votes on a line are against it, by more than 20 in sum, it isn't part of the pattern, but was a steady carrier. It is then no longer subtracted, and has to become clear again. More than 5 such lines at about the same time are a loss after all: it moved the strong lines, but not the many weak ones enough. By chance, it befalls 3 in 100,000 lines per window, so 1 in 2000 of the clear lines is allowed for.
+- **With real losses:** at gains of 8/8/8, the program was stopped for 0.1 to 0.2 s, eight times, so that the device's buffer overflowed. libairspy reported nothing. All eight were noticed, there was no false alarm, and each time the lines were back for 1 or 2 windows.
+- **With pieces cut out of recordings,** 1 to 6000 samples: 214 of 216 were noticed. At 12 and 10 MS/s, the lines were gone after 2 or 3 windows, at most 7. The other two were at the highest gain, where the noise hides nearly all lines. Losses of multiples of 12 samples, which leave the strongest lines where they are, are noticed too.
+- **Losses in quick succession,** as while tuning with the released firmware: at 12 MS/s, in recordings of such retunes, the lines are there for 2 % of the time with 10 retunes per second, 7 % with 30, 17 % with 60 and 37 % with 160. They are gone right after the last one. Only with strong stations in the span and 160 retunes per second, they stay for up to half a second, and then fade.
+- **Without a loss,** the learning never began afresh in nearly 8000 windows of ten recordings, with strong FM stations and without, at every gain. It can when more than five steady carriers on lines end within a short time. That only brings back the lines under strong stations, until these end.
 
 **When libairspy reports a loss,** its length is known. The place in the pattern moves on by as much, and the pattern stays. The same goes for a transfer that isn't converted because there is no free block.
 
 ### What is lost
 
-The suppression is a set of very narrow notches, one at every multiple of 1.95 kHz from the centre at 12 MS/s (1.63 kHz at 10, 0.98 at 6).
+Only a steady carrier below −50 dBFS that is right on one of the lines, whose places are multiples of 1.95 kHz from the centre at 12 MS/s (1.63 kHz at 10, 0.98 at 6):
 
-| A steady carrier beside a notch by | 0 Hz | 0.1 Hz | 0.3 Hz | 1 Hz | 3 Hz or more |
-|---|---|---|---|---|---|
-| is weakened by | all of it | 15 dB | 6 dB | 1.2 dB | nothing |
+| A steady carrier beside a line by | 0 Hz | 0.1 Hz | 0.3 Hz | 1 Hz or more |
+|---|---|---|---|---|
+| is weakened by | all of it | 15 dB | 5 dB | nothing |
 
-- Anything with a modulation is wider than that and loses nothing that can be noticed, less than 0.1 % of its spectrum.
-- Only a carrier that is exact to a fraction of a Hz can disappear, and only if it happens to be on a notch. The Airspy's own clock is off by more than that at most frequencies.
-- Right after a start or a loss, the notches are wider, and narrow down within 0.3 s.
-- **A strong signal that ends suddenly** leaves faint lines for some tenths of a second, as the pattern has learned a little of it. After bursts of −30 dBFS that lasted 10 to 50 ms, they were at −70 to −80 dBFS, and at −92 if the carrier wasn't keyed.
+- Anything with a modulation is wider than that and loses nothing.
+- **A transmitter that idles on a steady tone** right on a line loses the tone. When its data begin, they are disturbed for 1 or 2 windows, until the line is given up. With FSK at 9600 Bd in bursts of 0.25 s, that was 1 % of the bits. 3 Hz beside the line, not one was wrong.
+- The Airspy's own clock is off by more than 1 Hz at most frequencies, so a carrier would be on a line only by chance.
 
 ## What it doesn't remove
 
@@ -105,6 +127,7 @@ The suppression is a set of very narrow notches, one at every multiple of 1.95 k
 | Length of the pattern | 24 real samples: the lines beside the strong ones stay, −90 dBFS in state A and −81 in B | **12,288**, at nearly the same cost |
 | After a loss | Look for the new place of the known pattern. That needs assumptions about what gets lost: blocks of 4096 samples would be 0, 4 or 8 places of 12, but 3 of the 8 real losses were others | **Learn afresh.** It takes 4 ms |
 | Rates | 12 MS/s only | **12, 10 and 6:** it is the same code |
+| What to learn | The average with all that is in it: simple and three times as fast, but it takes −31 dB of each signal. Not learning near signals: lines inside a weak station would stay, where they disturb most. Beginning afresh at each retune: helps only against ghosts | **Lines, each by how clear it is.** Decided after the trial |
 | While it is switched off | Keep learning, so that it works at once when switched on | **Don't learn.** It costs nothing then, and needs 4 ms when switched on |
 
 A new firmware that runs the processor from 24 MHz would remove the strongest lines at 12 MS/s at the source. It is on hold. The suppression doesn't depend on the firmware, and would do no harm there.
@@ -114,15 +137,15 @@ A new firmware that runs the processor from 24 MHz would remove the strongest li
 | Where | Change |
 |---|---|
 | `dsp::PatternSuppressor`, new | Learns and subtracts, for ci16 IQ in place. It knows nothing of the Airspy |
-| `base/Simd.hpp` | `Shorts16` subtracts with saturation, and `Ints8` adds up int16 |
+| `base/Simd.hpp` | `Shorts16` subtracts with saturation, and `Ints8` adds up int16. For `Float8`, `Sqrt()`, `WhereHigher()` and `ComplexPowers()` |
+| `dsp::Fft` | Also has the sizes 3 · 2ⁿ |
 | `AirspySettings` | `bool suppressesSpurs = true`, and `CanSuppressAirspySpurs(sampleRate)`: not at 2.5 MS/s |
 | `AirspySession` | Runs it on each piece, right after the conversion, while the piece is in the L1 cache |
 | `AirspySource` | `DescribeSettings()` adds "spurs suppressed", which goes into the description of recordings |
 | `AirspyPanel` | The row Spurs in `DrawSettings()` |
 
 ```cpp
-// Learns a pattern that repeats after a fixed number of samples, such as one that a receiver's clocks add, and
-// subtracts it
+// Removes a pattern that a receiver adds to its samples and that repeats exactly, as from its own clocks
 class PatternSuppressor final
 {
 public:
@@ -137,7 +160,7 @@ public:
 ```
 
 - **Threads:** all of it runs on libairspy's thread. The setting gets there as a `std::atomic<bool>` that `ApplySettings()` writes on the control thread, and that is read once for each transfer. When it goes from off to on, the pattern is forgotten first.
-- **Memory:** about 170 KB, allocated with the session. Nothing is allocated while it runs.
+- **Memory:** about 0.5 MB, allocated with the session. Nothing is allocated while it runs.
 - **A setting that isn't locked** while Baseband records, like the gains: it doesn't interrupt the samples. Reset switches it on again.
 - **The ADC meter** still measures the samples as they come from the converter.
 - **Unchanged:** the front-end, the engine, the recorder and the other sources.
@@ -145,7 +168,7 @@ public:
 
 ## Cost
 
-**0.16 % of a core** for a span of 10 MHz, on a Ryzen 9 9950X3D. The conversion to IQ takes 1.0 % there.
+**0.48 % of a core** for a span of 10 MHz, on a Ryzen 9 9950X3D, so 0.57 % at 12 MS/s. The conversion to IQ takes 1.0 % at 10. Two thirds of it are the three FFTs and what is done with the lines, once per window.
 
 ## Interface
 
@@ -156,7 +179,7 @@ The row **Spurs** with the checkbox "suppress", below PPM in the popover behind 
 | What | How |
 |---|---|
 | The algorithm | `suppressor.py` of the prototype moves to `tests/reference/`. The C++ code gets the same samples through `imsdr_dsp_tool`, and may differ by one unit of ci16 |
-| `PatternSuppressor` | `test_dsp`: a known pattern disappears and the noise stays; blocks of any length give the same samples; lost samples, reported or not; carriers beside a notch; samples near full scale don't wrap around; no allocation |
+| `PatternSuppressor` | `test_dsp`: a known pattern disappears and the noise stays; blocks of any length give the same samples; lost samples, reported or not; steady carriers on lines and beside them, and the data after one; stations stay as they are, on lines and beside them, and leave nothing behind; lines under a station; drift; samples near full scale don't wrap around; no allocation |
 | `AirspySession` | The fake Airspy adds a pattern. The DSP stream and the raw blocks are clean at 12, 10 and 6 MS/s, with and without decimation. Switching off and on while receiving. Nothing is changed at 2.5 MS/s or when it is off |
 | `AirspyPanel` | The checkbox, greyed out at 2.5 MS/s, usable while Baseband records, and Reset |
 | Speed | A line in `imsdr_benchmark` |
@@ -166,7 +189,7 @@ The row **Spurs** with the checkbox "suppress", below PPM in the popover behind 
 
 ## Limits of the measurements
 
-- One R2, with a terminator. The strong stations were synthetic, so an antenna is still to be tried.
+- One R2. The levels of the lines were measured with a terminator, and stations with an antenna in the FM band. The digital signals were synthetic.
 - The released firmware, 1.0.0-rc10-6, has the same lines and the same two states as the development version. It loses samples when it retunes, see [Lost samples](#lost-samples).
 
 ## Decided with the user

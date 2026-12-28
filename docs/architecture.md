@@ -60,11 +60,12 @@ I and Q come from the same converter, so there is no imbalance between them, and
 
 The Airspy R2 adds lines of its own to the spectrum, the strongest at 12 MS/s in the centre and 2 MHz beside it. At 12, 10 and 6 MS/s they come from a pattern that repeats exactly after 6144 samples of IQ, as all of its clocks come from one crystal. The pattern is another one after each start. `dsp::PatternSuppressor` learns it from the samples and subtracts it, right after the conversion to IQ and before the samples get into a block, so that recordings of the full span are clean too:
 
-- **Learning:** it averages the samples at each of the 6144 places over a window of 8 periods, 4.1 ms at 12 MS/s. In the average, signals and noise cancel out. After each window, the pattern moves towards it: by 1/n for the nth window, and later with a time constant of 0.3 s, as the lines drift. It never stops learning, always from the samples as they were before the subtraction.
-- **Subtracting** begins with the second window. The pattern is rounded to a table of ci16 with a fixed random dither, so that the rounding leaves no lines.
-- **Lost samples** move the pattern to another place, and subtracting it there makes the lines stronger. If libairspy says how many were lost, `Skip()` moves on by as many. If nobody does, the 12 lines on multiples of 1/12 of the rate tell: two windows in a row agree about them, but not with the pattern. What counts as agreement comes from each window itself, by how much its periods differ, so several losses in a row are noticed too. Then the learning begins afresh. The lines are back for two windows on average, and three at most.
-- **A signal on such a line** doesn't start that: it is seldom on several of them, and seldom the same in two windows. But the pattern learns a little of it, so a strong one that ends suddenly leaves faint lines, about 40 dB weaker than it was, for some tenths of a second.
-- **What it costs a signal:** the suppression is a set of notches, one every 1.95 kHz at 12 MS/s, and each so narrow that a steady carrier 1 Hz beside it loses 1.2 dB, and one 3 Hz beside it nothing. Only a carrier that is exact to a fraction of a Hz can disappear.
+- **Learning:** the pattern is a set of 6144 lines at fixed places in the spectrum. The samples are averaged over windows of 8 periods, 4.1 ms at 12 MS/s, in which signals and noise cancel out, and an FFT of the average gives the lines. By how much the first half of the window differs from all of it, each line has a variance: noise makes it small, a signal at that place large. The larger it is, the less the window counts for the line, as in a Kalman filter. The first window is enough to begin with. Later, a line follows its drift with a time constant of 0.3 s, and under a signal with one of up to 9 s. It never stops learning, always from the samples as they were before the subtraction.
+- **Subtracting:** only the lines whose power is 10 times their variance, so signals aren't learned and stay as they are, also after a retune. Lines above −50 dBFS are left out as well, except at the edge of the span: the Airspy's are weaker, so they are steady carriers. An inverse FFT makes a table of ci16 of the others, with a fixed random dither, so that the rounding leaves no lines.
+- **Under a station,** a line stays known from before the station came, and its place is subtracted there too. If the station was there from the start, a strong one hides the line, and nothing is subtracted until it is found: it then sounds as it would without the suppression.
+- **Lost samples** move the pattern to another place, and subtracting it there makes the lines stronger. If libairspy says how many were lost, `Skip()` moves on by as many. If nobody does, the lines tell: each window votes for or against every known line, by whether subtracting it makes the window smaller. If the votes are against the pattern in sum, or if more than 5 lines are gone at about the same time, the learning begins afresh. The lines are back for two windows, and a few more with much noise or if they moved only a little.
+- **A steady carrier** right on a line can't be told from one. When it goes away or begins to carry data, the votes tell that this line isn't part of the pattern, and it is left alone until it is clear again.
+- **What it costs a signal:** below −50 dBFS, a steady carrier within about 0.5 Hz of one of the lines, which are 1.95 kHz apart at 12 MS/s. One that is 1 Hz beside it keeps its level. Nothing is taken from anything with a modulation.
 - At 2.5 MS/s the lines are of another kind, and stay. So do those that the tuner receives from the crystal, such as at 100 MHz.
 
 ### IQ balancer
@@ -213,7 +214,7 @@ What the DSP needs, measured with `imsdr_benchmark` on a much slower PC (Core i7
 | Front-end: conversion, level, DC block | 0.8%, 0.7% and 1.3% |
 | Decimation by 2 or 16 | 4.0% or 2.0%, and up to 0.9% more with a shift |
 | Real samples to IQ, and before that unpacking them and their level, for a span of 10 MHz | 2.3% and 0.3% |
-| Spur suppression, for a span of 10 MHz | About a sixth of the conversion to IQ. Only measured on a Ryzen 9 9950X3D: 0.16% |
+| Spur suppression, for a span of 10 MHz | About half of the conversion to IQ. Only measured on a Ryzen 9 9950X3D: 0.48% |
 | IQ balancer without decimation | 5.6%, of which 2.5% for the estimate |
 | Fitting one radio's audio to the clock of the sound card | Less than 0.1% |
 
@@ -510,7 +511,7 @@ The blocks that nearly all of the DSP's time goes into. Radios, the front-end, t
 `dsp::FirFilter` has complex coefficients, or real ones that are symmetric, which take less than half of the time. None of its forms delays the signal by more than the filter itself.
 
 - With 100 coefficients or more, it is a `dsp::FastConvolver`, which multiplies spectra. It cuts the filter into at most 12 blocks. The newest samples, which don't fill a block yet, are transformed again at each call, so nothing has to wait for them.
-- `dsp::Fft` is a Stockham FFT of radix 4 for powers of two from 16 on. Neither of its directions divides by the size.
+- `dsp::Fft` is a Stockham FFT of radix 4 for powers of two from 16 on, and three times such a power from 48 on. Neither of its directions divides by the size.
 
 ### Resampler
 

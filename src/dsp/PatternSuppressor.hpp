@@ -3,6 +3,7 @@
 #pragma once
 
 #include "base/AlignedBuffer.hpp"
+#include "dsp/Fft.hpp"
 
 #include <array>
 #include <complex>
@@ -14,11 +15,13 @@ namespace dsp
 {
 
 // Removes a pattern that a receiver adds to its samples and that repeats exactly, as from its own clocks. In the
-// spectrum, it is a set of lines at fixed places. It is learned from the samples themselves: in their average over many
-// periods, signals and noise cancel out. It is subtracted from the first window on, and followed as it drifts.
+// spectrum, it is a set of lines at fixed places. They are learned from the samples themselves: in their average over
+// many periods, signals and noise cancel out. What is left of these on a line shows in how much it changes, and only
+// lines that are clearly there are subtracted. So signals stay as they are, also when the receiver is tuned and they
+// move. The first window is enough to begin with, and later ones follow the pattern as it drifts.
 //
-// When samples get lost and nobody says so, the pattern is suddenly at another place. Then its strongest lines agree from
-// window to window, but not with what was learned, and the learning begins afresh.
+// When samples get lost and nobody says so, the pattern is suddenly at another place. Then its lines don't fit any
+// more, and the learning begins afresh.
 class PatternSuppressor final
 {
 public:
@@ -37,45 +40,38 @@ private:
 	static constexpr size_t kLength = 2 * kPeriod; // of the pattern, in components
 	// So many periods are averaged before the pattern is updated
 	static constexpr size_t kWindowPeriods = 8;
-	// The lines at multiples of 1/12 of the sample rate are checked
-	static constexpr size_t kCheckedLines = 12;
-
-	using Lines = std::array<std::complex<float>, kCheckedLines>;
-	struct WindowLines
-	{
-		Lines average = {}; // of its periods
-		std::array<float, kCheckedLines> variances = {}; // of the average, by how much the periods differ
-	};
-
-	// A period, folded to the length after which all checked lines repeat: the other lines cancel out
-	template <class Value>
-	using Folded = std::array<Value, 2 * kCheckedLines>;
-	template <class Vector, class Value>
-	static Folded<Value> Fold(const Value* period);
+	static constexpr size_t kNeighbours = 2; // of a line on each side, that tell how much it is disturbed
 
 	void LearnAndSubtract(std::span<int16_t> components);
 	void DropWindow();
-	void FinishPeriod();
 	void FinishWindow();
-	WindowLines MeasureWindow() const;
-	Lines Transform(const Folded<float>& period) const;
-	bool Fits(const WindowLines& window); // whether it has the pattern that was learned
-	void Update();
 	void Restart();
+	// The lines of the first periods of the window
+	void FindLines(size_t periodCount, std::span<std::complex<float>> lines);
+	void MeasureDisturbances();
+	// Whether the pattern is still in the window. A single line that isn't is no longer trusted: it was a signal.
+	bool CheckLines();
+	void LearnLines();
+	void UpdateTable();
 
 	base::AlignedBuffer<int32_t> _sums{kLength}; // of the window
 	base::AlignedBuffer<int16_t> _table{kLength}; // the pattern as it is subtracted
-	base::AlignedBuffer<float> _pattern{kLength};
 	base::AlignedBuffer<float> _dither{kLength};
 	size_t _place = 0; // of the next component in the pattern
 	size_t _windowLength = 0; // the components in _sums
-	float _leastWeight = 1; // of a window in the pattern
 
-	int64_t _learnedWindows = 0;
-	std::array<Lines, kCheckedLines> _turns; // by how much a sample of a folded period counts in each line
-	std::array<Folded<int32_t>, kWindowPeriods> _foldedSums = {}; // _sums after each period of the window
-	WindowLines _lastWindow;
-	float _misfit = 0; // smoothed over a few windows
+	Fft _fft{kPeriod};
+	base::AlignedBuffer<std::complex<float>> _halfLines{kPeriod}; // of the first half of the window
+	base::AlignedBuffer<std::complex<float>> _windowLines{kPeriod};
+	base::AlignedBuffer<float> _disturbances{kPeriod + 2 * kNeighbours}; // the variances of _windowLines
+	base::AlignedBuffer<std::complex<float>> _lines{kPeriod}; // of the pattern
+	base::AlignedBuffer<float> _variances{kPeriod}; // of _lines
+	base::AlignedBuffer<float> _uncertainties{kPeriod}; // the higher, the more the next window counts for a line
+	base::AlignedBuffer<float> _doubts{kPeriod}; // whether a line is still there
+	base::AlignedBuffer<std::complex<float>> _clearLines{kPeriod};
+	float _forgetting = 1; // the share of a window in a line that only noise disturbs
+	float _evidence = 0; // against the whole pattern
+	float _distrustedCount = 0; // lines that turned out not to be there, recently
 };
 
 } // namespace dsp

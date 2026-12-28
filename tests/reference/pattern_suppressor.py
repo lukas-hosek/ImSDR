@@ -5,9 +5,19 @@ import numpy as np
 
 PERIOD = 6144 # IQ samples
 WINDOW = 8 # periods between two updates
-CHECKED_LINES = 12 # at multiples of 1/12 of the rate
-HIGHEST_LINE_MISFIT = 10
-HIGHEST_MISFIT = 14
+TIME_CONSTANT = 0.3 # s, of the average where nothing but noise disturbs it
+LONGEST_MEMORY = 30 # times that
+QUIET = 0.0017 # the variance of a line in a window, from the noise of the Airspy without gain
+SMALLEST_VARIANCE = 1e-6
+LEAST_CLEARNESS = 10 # the power of a line over its variance
+HIGHEST_POWER = 52 ** 2 # -50 dBFS
+CLEARNESS_FOR_CHECK = 30
+HIGHEST_VOTE = 3
+LEAST_ADVANTAGE = 2 # per window
+HIGHEST_EVIDENCE = 10 # against the pattern
+HIGHEST_DOUBT = 20 # about a line
+MOST_DISTRUSTED_LINES = 5
+DISTRUST_BY_CHANCE = 1 / 2000 # more than the share of the lines that it befalls in a window
 
 
 def dither():
@@ -17,49 +27,73 @@ def dither():
 	return (generator.random_raw(2 * PERIOD) / 2 ** 32 - 0.5).reshape(PERIOD, 2)
 
 
-def checked_lines(periods):
-	"""periods: I and Q in the last axis, and the samples of a period in the one before it"""
-	folded = periods.reshape(*periods.shape[:-2], -1, CHECKED_LINES, 2).mean(-3)
-	return np.fft.fft(folded[..., 0] + 1j * folded[..., 1]) / CHECKED_LINES
+def find_lines(periods):
+	mean = periods.mean(0)
+	return np.fft.fft(mean[:, 0] + 1j * mean[:, 1]) / PERIOD
 
 
 class PatternSuppressor:
-	def __init__(self, rate, time_constant=0.3):
-		self.least_weight = WINDOW * PERIOD / rate / time_constant
+	def __init__(self, rate):
+		self.forgetting = WINDOW * PERIOD / rate / TIME_CONSTANT
 		self.dither = dither()
 		self.table = np.zeros((PERIOD, 2), np.int16)
 		self.place = 0 # of the next sample
 		self.window_count = 0
 		self.restarts = [] # numbers of windows
-		self.last_window = None
 		self.restart()
 
 	def restart(self):
-		self.pattern = np.zeros((PERIOD, 2))
-		self.misfit = 0
-		self.learned_windows = 0
+		self.lines = np.zeros(PERIOD, complex) # of the pattern
+		self.variances = np.zeros(PERIOD) # of them
+		self.uncertainties = np.full(PERIOD, 1e30)
+		self.doubts = np.zeros(PERIOD)
+		self.evidence = 0
+		self.distrusted_count = 0 # recently
 
-	def fits(self, lines, variances):
-		"""Whether the window is as far from the last one as from the pattern"""
-		last_lines, last_variances = self.last_window
-		from_pattern = np.abs(lines - checked_lines(self.pattern)) ** 2 / variances
-		from_last = np.abs(lines - last_lines) ** 2 / (variances + last_variances)
-		misfit = np.minimum(from_pattern, HIGHEST_LINE_MISFIT) - np.minimum(from_last, HIGHEST_LINE_MISFIT)
-		self.misfit += (misfit.sum() - self.misfit) / 4
-		return self.misfit <= HIGHEST_MISFIT
+	def check(self, lines, disturbances):
+		"""Whether the pattern is still in the window. A line that isn't is no longer trusted: it was a signal."""
+		power = np.abs(self.lines) ** 2
+		votes = (np.abs(lines) ** 2 - np.abs(lines - self.lines) ** 2) / disturbances # for the line
+		is_well_known = power > CLEARNESS_FOR_CHECK * self.variances
+		sum_of_votes = np.clip(votes[is_well_known], -HIGHEST_VOTE, HIGHEST_VOTE).sum()
+		self.evidence = max(self.evidence - sum_of_votes - LEAST_ADVANTAGE, 0)
+
+		is_known = power > LEAST_CLEARNESS * self.variances
+		self.doubts = np.maximum(self.doubts - np.where(is_known, votes, 0), 0)
+		is_doubted = self.doubts > HIGHEST_DOUBT
+		self.variances = np.where(is_doubted, power, self.variances)
+		uncertainties = np.maximum(self.uncertainties, self.forgetting * disturbances)
+		self.uncertainties = np.where(is_doubted, uncertainties, self.uncertainties)
+		self.doubts[is_doubted] = 0
+		self.distrusted_count = max(self.distrusted_count - DISTRUST_BY_CHANCE * is_known.sum(), 0) + is_doubted.sum()
+		return self.evidence <= HIGHEST_EVIDENCE and self.distrusted_count <= MOST_DISTRUSTED_LINES
 
 	def learn(self, periods):
 		self.window_count += 1
-		of_periods = checked_lines(periods)
-		lines = of_periods.mean(0)
-		variances = np.maximum((np.abs(of_periods - lines) ** 2).sum(0) / (WINDOW * (WINDOW - 1)), 1e-6)
-		if self.learned_windows > 0 and not self.fits(lines, variances):
+		lines = find_lines(periods)
+		# The variance of each line, because of noise and signals: from half of the window, and also its neighbours
+		disturbances = np.abs(lines - find_lines(periods[:WINDOW // 2])) ** 2
+		disturbances = sum(np.roll(disturbances, shift) for shift in range(-2, 3)) / 5
+		disturbances = np.maximum(disturbances, SMALLEST_VARIANCE)
+		if not self.check(lines, disturbances):
 			self.restarts.append(self.window_count)
 			self.restart()
-		self.last_window = lines, variances
-		self.learned_windows += 1
-		self.pattern += max(1 / self.learned_windows, self.least_weight) * (periods.mean(0) - self.pattern)
-		self.table = np.clip(np.rint(self.pattern + self.dither), -32768, 32767).astype(np.int16)
+		# The more a line is disturbed, the less the window counts for it, and the longer it is remembered
+		forgetting = self.forgetting * np.clip(np.sqrt(QUIET / disturbances), 1 / LONGEST_MEMORY, 1)
+		share = self.uncertainties / ((1 - forgetting) * disturbances + self.uncertainties)
+		self.uncertainties = share * disturbances
+		change = lines - self.lines
+		self.lines = self.lines + share * change
+		# Signals that change only from window to window show in the change. So does an error of the old value, as
+		# far as it still counts.
+		disturbances = np.maximum(disturbances, (1 - share) * np.abs(change) ** 2)
+		self.variances = (1 - share) ** 2 * self.variances + share ** 2 * disturbances
+		power = np.abs(self.lines) ** 2
+		is_pattern = power > LEAST_CLEARNESS * self.variances
+		is_pattern &= (power < HIGHEST_POWER) | (np.arange(PERIOD) == PERIOD // 2)
+		pattern = np.fft.ifft(np.where(is_pattern, self.lines, 0)) * PERIOD
+		pattern = np.stack([pattern.real, pattern.imag], 1)
+		self.table = np.clip(np.rint(pattern + self.dither), -32768, 32767).astype(np.int16)
 
 	def process(self, samples):
 		"""samples: ci16, as rows of I and Q. What doesn't fill a window isn't learned, so only the last call and one

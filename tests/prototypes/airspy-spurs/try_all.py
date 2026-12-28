@@ -12,7 +12,10 @@ from r2 import load
 
 sys.path.insert(0, str(Path(__file__).parents[2]))
 from reference.front_end import halfband
-from reference.pattern_suppressor import CHECKED_LINES, PERIOD, WINDOW, PatternSuppressor
+from reference import pattern_suppressor
+from reference.pattern_suppressor import PERIOD, WINDOW, PatternSuppressor
+
+STRONGEST_LINES = 12 # at multiples of 1/12 of the rate
 
 
 def to_iq(real):
@@ -75,7 +78,8 @@ def drift(name, rate):
 	"""Which time constant follows the lines best"""
 	samples = to_iq(np.array(load(name)))
 	for time_constant in (0.1, 0.3, 1, 3):
-		after = PatternSuppressor(rate * 1e6, time_constant).process(samples)
+		pattern_suppressor.TIME_CONSTANT = time_constant
+		after = PatternSuppressor(rate * 1e6).process(samples)
 		level = spectrum(after[len(after) // 2:])
 		whole = 49152 + np.arange(-5, 6) * 8192 # bins
 		print(name, time_constant, "s: strongest line at a whole MHz", round(level[whole].max(), 1), "average of the 11",
@@ -105,7 +109,7 @@ def losses(name, rate):
 		times = [window * WINDOW * PERIOD - at for window in suppressor.restarts] # when a new table is there
 		found += any(time > 0 for time in times)
 		more += max(0, len(times) - 1)
-		missed += [] if any(time > 0 for time in times) else [lost % CHECKED_LINES]
+		missed += [] if any(time > 0 for time in times) else [lost % STRONGEST_LINES]
 		late += [min(time for time in times if time > 0) / rate / 1e3] if any(time > 0 for time in times) else []
 	suppressor = PatternSuppressor(rate * 1e6)
 	suppressor.process(samples)
@@ -177,11 +181,11 @@ def carriers(name, rate):
 	for distance in (0, 0.1, 0.3, 1, 3, 10, 100, 900):
 		phase = 2 * np.pi * (712 * fs / PERIOD + distance) / fs * n
 		wave = np.exp(1j * phase)
-		loud = np.rint(samples + 164 * np.stack([wave.real, wave.imag], 1)).astype(np.int16) # -40 dBFS
+		loud = np.rint(samples + 26 * np.stack([wave.real, wave.imag], 1)).astype(np.int16) # -56 dBFS
 		after = PatternSuppressor(fs).process(loud)
 		half = len(after) * 2 // 3
 		z = after[half:, 0] + 1j * after[half:, 1]
-		left = np.abs(np.mean(z * wave[half:len(after)].conj())) / 164
+		left = np.abs(np.mean(z * wave[half:len(after)].conj())) / 26
 		print(f"{name}: carrier {distance} Hz beside a multiple of {fs / PERIOD:.1f} Hz: {20 * np.log10(left):.2f} dB")
 
 
@@ -198,10 +202,10 @@ def real_losses(name, rate):
 		np.flatnonzero(left > -80))
 	# By how much the pattern moved from one part between two gaps to the next, in real samples from 0 to 23
 	edges = [0] + suppressor.restarts + [len(after) // size]
-	folds = [samples[(a + 1) * size:(b - 2) * size].reshape(-1, CHECKED_LINES, 2).mean(0)
+	folds = [samples[(a + 1) * size:(b - 2) * size].reshape(-1, STRONGEST_LINES, 2).mean(0)
 		for a, b in zip(edges, edges[1:]) if b - a > 8]
 	lines = [np.fft.fft(fold[:, 0] + 1j * fold[:, 1]) for fold in folds]
-	turn = np.exp(2j * np.pi * np.outer(np.arange(CHECKED_LINES), np.arange(CHECKED_LINES)) / CHECKED_LINES)
+	turn = np.exp(2j * np.pi * np.outer(np.arange(STRONGEST_LINES), np.arange(STRONGEST_LINES)) / STRONGEST_LINES)
 	print("moved by, in IQ samples of 12:", [int(np.abs(b - a * turn).sum(1).argmin()) for a, b in zip(lines, lines[1:])])
 
 

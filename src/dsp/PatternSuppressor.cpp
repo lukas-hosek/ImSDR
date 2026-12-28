@@ -8,7 +8,6 @@
 #include <cassert>
 #include <complex>
 #include <limits>
-#include <numbers>
 #include <random>
 
 namespace dsp
@@ -18,8 +17,16 @@ using base::Float8;
 using base::Ints8;
 using base::Shorts16;
 
-// In seconds. The Airspy's lines drift too fast for a longer one, and with a shorter one, the notches get wider.
+// In seconds, for lines that only noise disturbs. The Airspy's lines drift too fast for a longer one, and a shorter one
+// takes carriers further from a line for one.
 constexpr double kPatternTimeConstant = 0.3;
+// Under a signal, the average of a line takes up to so many times longer. The drift does less harm there.
+constexpr float kLongestPatternMemory = 30;
+// The variance of a line in a window by the noise of an Airspy without gain. This and the other powers are of samples
+// with a full scale of 16384.
+constexpr float kQuietVariance = 0.0017f;
+// The power of a line over its variance from which on it is subtracted
+constexpr float kLeastLineClearness = 10;
 
 PatternSuppressor::PatternSuppressor()
 {
@@ -27,17 +34,11 @@ PatternSuppressor::PatternSuppressor()
 	std::mt19937 random;
 	for (float& value : _dither.Span())
 		value = static_cast<float>(random() / 0x1p32 - 0.5);
-	for (size_t i = 0; i < kCheckedLines; ++i)
-		for (size_t line = 0; line < kCheckedLines; ++line)
-		{
-			const auto turns = static_cast<float>(line * i % kCheckedLines) / kCheckedLines;
-			_turns[i][line] = std::polar(1.0f / kPeriod, -2 * std::numbers::pi_v<float> * turns);
-		}
 }
 
 void PatternSuppressor::Reset(double sampleRate)
 {
-	_leastWeight = static_cast<float>(kWindowPeriods * kPeriod / sampleRate / kPatternTimeConstant);
+	_forgetting = static_cast<float>(kWindowPeriods * kPeriod / sampleRate / kPatternTimeConstant);
 	_table.Clear();
 	_place = 0;
 	DropWindow();
@@ -46,9 +47,12 @@ void PatternSuppressor::Reset(double sampleRate)
 
 void PatternSuppressor::Restart()
 {
-	_pattern.Clear();
-	_learnedWindows = 0;
-	_misfit = 0;
+	_lines.Clear();
+	_variances.Clear();
+	std::ranges::fill(_uncertainties.Span(), 1e30f); // nothing is known
+	_doubts.Clear();
+	_evidence = 0;
+	_distrustedCount = 0;
 }
 
 void PatternSuppressor::DropWindow()
@@ -68,8 +72,10 @@ void PatternSuppressor::Process(std::span<int16_t> components)
 		components = components.subspan(count);
 		_place = (_place + count) % kLength;
 		_windowLength += count;
-		if (_windowLength % kLength == 0)
-			FinishPeriod();
+		if (_windowLength == kWindowPeriods / 2 * kLength)
+			FindLines(kWindowPeriods / 2, _halfLines.Span());
+		else if (_windowLength == kWindowPeriods * kLength)
+			FinishWindow();
 	}
 }
 
@@ -99,115 +105,151 @@ void PatternSuppressor::LearnAndSubtract(std::span<int16_t> components)
 	}
 }
 
-template <class Vector, class Value>
-auto PatternSuppressor::Fold(const Value* period) -> Folded<Value>
-{
-	Folded<Value> folded;
-	static_assert(kLength % folded.size() == 0 && folded.size() == 3 * Vector::kSize);
-	Vector first, second, third; // GCC would keep an array of them in memory, which is much slower
-	for (size_t i = 0; i < kLength; i += folded.size())
-	{
-		first += Vector::Load(period + i);
-		second += Vector::Load(period + i + Vector::kSize);
-		third += Vector::Load(period + i + 2 * Vector::kSize);
-	}
-	first.Store(folded.data());
-	second.Store(folded.data() + Vector::kSize);
-	third.Store(folded.data() + 2 * Vector::kSize);
-	return folded;
-}
-
-void PatternSuppressor::FinishPeriod()
-{
-	_foldedSums[_windowLength / kLength - 1] = Fold<Ints8>(_sums.Data());
-	if (_windowLength == kWindowPeriods * kLength)
-		FinishWindow();
-}
-
 void PatternSuppressor::FinishWindow()
 {
-	const WindowLines window = MeasureWindow();
-	if (_learnedWindows > 0 && !Fits(window))
+	FindLines(kWindowPeriods, _windowLines.Span());
+	MeasureDisturbances();
+	if (!CheckLines())
 		Restart();
-	Update();
-	_lastWindow = window;
+	LearnLines();
+	UpdateTable();
 	DropWindow();
 }
 
-// A signal can be on these lines too, and disturb the pattern there. But it is seldom on several of them, and seldom the
-// same in two windows, so that beginning afresh would be of no use.
-bool PatternSuppressor::Fits(const WindowLines& window)
+void PatternSuppressor::FindLines(size_t periodCount, std::span<std::complex<float>> lines)
 {
-	constexpr float kHighestLineMisfit = 10; // so that a single line isn't enough
-	constexpr float kHighestMisfit = 14;
-
-	const Lines pattern = Transform(Fold<Float8>(_pattern.Data()));
-	float misfit = 0;
-	for (size_t line = 0; line < kCheckedLines; ++line)
-	{
-		const float variance = window.variances[line];
-		const float fromPattern = std::norm(window.average[line] - pattern[line]) / variance;
-		const float fromLast = std::norm(window.average[line] - _lastWindow.average[line])
-			/ (variance + _lastWindow.variances[line]);
-		misfit += std::min(fromPattern, kHighestLineMisfit) - std::min(fromLast, kHighestLineMisfit);
-	}
-	_misfit += (misfit - _misfit) / 4;
-	return _misfit <= kHighestMisfit;
+	const Float8 scale(1 / static_cast<float>(periodCount * kPeriod));
+	for (size_t i = 0; i < kPeriod; i += Float8::kComplexSize)
+		(Float8::Load(&_sums[2 * i]) * scale).Store(&lines[i]);
+	_fft.Forward(lines);
 }
 
-PatternSuppressor::WindowLines PatternSuppressor::MeasureWindow() const
+// Noise and signals differ between the halves of the window. A single difference depends on chance, so the neighbours
+// of a line count as well.
+void PatternSuppressor::MeasureDisturbances()
 {
-	constexpr float kSmallestVariance = 1e-6f; // so that nothing is divided by 0 if the samples are all the same
+	float* const differences = &_disturbances[kNeighbours];
+	for (size_t i = 0; i < kPeriod; i += Float8::kSize)
+	{
+		const auto difference = [&](size_t k) { return Float8::Load(&_windowLines[k]) - Float8::Load(&_halfLines[k]); };
+		ComplexPowers(difference(i), difference(i + Float8::kComplexSize)).Store(differences + i);
+	}
+	std::copy_n(differences + kPeriod - kNeighbours, kNeighbours, differences - kNeighbours);
+	std::copy_n(differences, kNeighbours, differences + kPeriod);
 
-	std::array<Lines, kWindowPeriods> periods;
-	WindowLines window;
-	for (size_t period = 0; period < kWindowPeriods; ++period)
+	// Each result is stored where the differences aren't needed any more
+	constexpr size_t kLineCount = 2 * kNeighbours + 1;
+	const Float8 smallest(1e-6f); // so that nothing is divided by 0 if the samples are all the same
+	for (size_t i = 0; i < kPeriod; i += Float8::kSize)
 	{
-		Folded<float> samples;
-		for (size_t i = 0; i < samples.size(); ++i)
-			samples[i] = static_cast<float>(_foldedSums[period][i] - (period > 0 ? _foldedSums[period - 1][i] : 0));
-		periods[period] = Transform(samples);
-		for (size_t line = 0; line < kCheckedLines; ++line)
-			window.average[line] += periods[period][line] / static_cast<float>(kWindowPeriods);
+		Float8 sum;
+		for (size_t k = 0; k < kLineCount; ++k)
+			sum += Float8::Load(&_disturbances[i + k]);
+		Max(sum * Float8(1.0f / kLineCount), smallest).Store(&_disturbances[i]);
 	}
-	for (size_t line = 0; line < kCheckedLines; ++line)
-	{
-		float sum = 0;
-		for (const Lines& period : periods)
-			sum += std::norm(period[line] - window.average[line]);
-		window.variances[line] =
-			std::max(sum / static_cast<float>(kWindowPeriods * (kWindowPeriods - 1)), kSmallestVariance);
-	}
-	return window;
 }
 
-PatternSuppressor::Lines PatternSuppressor::Transform(const Folded<float>& period) const
+bool PatternSuppressor::CheckLines()
 {
-	constexpr size_t kVectors = kCheckedLines / Float8::kComplexSize;
-	std::array<Float8, kVectors> sums;
-	for (size_t i = 0; i < kCheckedLines; ++i)
-		for (size_t k = 0; k < kVectors; ++k)
-			sums[k] += ComplexMultiply(Float8::Repeat({period[2 * i], period[2 * i + 1]}),
-				Float8::Load(&_turns[i][k * Float8::kComplexSize]));
-	Lines lines;
-	for (size_t k = 0; k < kVectors; ++k)
-		sums[k].Store(&lines[k * Float8::kComplexSize]);
-	return lines;
+	constexpr float kLeastClearness = 30; // of lines that count for the whole pattern
+	constexpr float kHighestVote = 3; // so that the few strong lines don't outvote the many weak ones
+	constexpr float kLeastAdvantage = 2; // per window. Without it, chance would add up.
+	constexpr float kHighestEvidence = 10;
+	constexpr float kHighestDoubt = 20;
+	constexpr float kMostDistrustedLines = 5;
+	// More than the share of the lines that it befalls in a window
+	constexpr float kDistrustByChance = 1.0f / 2000;
+
+	Float8 sumOfVotes;
+	Float8 knownCount;
+	Float8 distrustedCount;
+	for (size_t i = 0; i < kPeriod; i += Float8::kSize)
+	{
+		const Float8 line0 = Float8::Load(&_lines[i]);
+		const Float8 line1 = Float8::Load(&_lines[i + Float8::kComplexSize]);
+		const Float8 window0 = Float8::Load(&_windowLines[i]);
+		const Float8 window1 = Float8::Load(&_windowLines[i + Float8::kComplexSize]);
+		const Float8 disturbance = Float8::Load(&_disturbances[i]);
+		// By how much the window gets smaller without the line
+		const Float8 vote =
+			(ComplexPowers(window0, window1) - ComplexPowers(window0 - line0, window1 - line1)) / disturbance;
+
+		const Float8 power = ComplexPowers(line0, line1);
+		const Float8 variance = Float8::Load(&_variances[i]);
+		const Float8 limited = Max(Min(vote, Float8(kHighestVote)), Float8(-kHighestVote));
+		sumOfVotes += WhereHigher(power, Float8(kLeastClearness) * variance, limited, Float8());
+
+		const Float8 isKnown = WhereHigher(power, Float8(kLeastLineClearness) * variance, Float8(1), Float8());
+		knownCount += isKnown;
+		const Float8 doubt = Max(Float8::Load(&_doubts[i]) - isKnown * vote, Float8());
+		const Float8 highest(kHighestDoubt);
+		distrustedCount += WhereHigher(doubt, highest, Float8(1), Float8());
+		WhereHigher(doubt, highest, Float8(), doubt).Store(&_doubts[i]);
+		WhereHigher(doubt, highest, power, variance).Store(&_variances[i]);
+		const Float8 uncertainty = Float8::Load(&_uncertainties[i]);
+		WhereHigher(doubt, highest, Max(uncertainty, Float8(_forgetting) * disturbance), uncertainty)
+			.Store(&_uncertainties[i]);
+	}
+	_evidence = std::max(_evidence - sumOfVotes.Sum() - kLeastAdvantage, 0.0f);
+	// Lost samples often move the strong lines, but not the many weak ones enough
+	_distrustedCount =
+		std::max(_distrustedCount - kDistrustByChance * knownCount.Sum(), 0.0f) + distrustedCount.Sum();
+	return _evidence <= kHighestEvidence && _distrustedCount <= kMostDistrustedLines;
 }
 
-void PatternSuppressor::Update()
+// The more a line is disturbed, the less the window counts for it
+void PatternSuppressor::LearnLines()
 {
-	// The first windows count equally. Later, the pattern follows the drift.
-	++_learnedWindows;
-	const Float8 weight(std::max(1.0f / static_cast<float>(_learnedWindows), _leastWeight));
-	const Float8 scale(1.0f / kWindowPeriods);
-	for (size_t i = 0; i < kLength; i += Float8::kSize)
+	const Float8 one(1);
+	for (size_t i = 0; i < kPeriod; i += Float8::kSize)
 	{
-		const Float8 last = Float8::Load(&_pattern[i]);
-		const Float8 next = MultiplyAdd(weight, Float8::Load(&_sums[i]) * scale - last, last);
-		next.Store(&_pattern[i]);
-		(next + Float8::Load(&_dither[i])).Store(&_table[i]);
+		const Float8 disturbance = Float8::Load(&_disturbances[i]);
+		const Float8 quietness = Sqrt(Float8(kQuietVariance) / disturbance);
+		const Float8 speed = Min(Max(quietness, Float8(1 / kLongestPatternMemory)), one);
+		const Float8 uncertainty = Float8::Load(&_uncertainties[i]);
+		const Float8 share = uncertainty / ((one - Float8(_forgetting) * speed) * disturbance + uncertainty);
+		(share * disturbance).Store(&_uncertainties[i]);
+
+		const auto [share0, share1] = JoinRealImaginary(share, share);
+		const Float8 line0 = Float8::Load(&_lines[i]);
+		const Float8 line1 = Float8::Load(&_lines[i + Float8::kComplexSize]);
+		const Float8 change0 = Float8::Load(&_windowLines[i]) - line0;
+		const Float8 change1 = Float8::Load(&_windowLines[i + Float8::kComplexSize]) - line1;
+		MultiplyAdd(share0, change0, line0).Store(&_lines[i]);
+		MultiplyAdd(share1, change1, line1).Store(&_lines[i + Float8::kComplexSize]);
+
+		// Signals that change only from window to window show in the change. The old value has a part in it, too, but
+		// counts only as far as it is kept.
+		const Float8 rest = one - share;
+		const Float8 variance = Max(disturbance, rest * ComplexPowers(change0, change1));
+		(rest * rest * Float8::Load(&_variances[i]) + share * share * variance).Store(&_variances[i]);
 	}
+}
+
+void PatternSuppressor::UpdateTable()
+{
+	// -50 dBFS. The Airspy's lines are weaker, so a stronger one is a steady carrier. Only the edge of the spectrum,
+	// where no signals are, can have more: there is the DC offset of its converter.
+	constexpr float kHighestPower = 52 * 52;
+	constexpr size_t kEdge = kPeriod / 2;
+
+	for (size_t i = 0; i < kPeriod; i += Float8::kSize)
+	{
+		const Float8 line0 = Float8::Load(&_lines[i]);
+		const Float8 line1 = Float8::Load(&_lines[i + Float8::kComplexSize]);
+		const Float8 power = ComplexPowers(line0, line1);
+		const Float8 isAllowed = WhereHigher(Float8(kHighestPower), power, Float8(1), Float8());
+		const Float8 isClear =
+			WhereHigher(power, Float8(kLeastLineClearness) * Float8::Load(&_variances[i]), isAllowed, Float8());
+		const auto [factor0, factor1] = JoinRealImaginary(isClear, isClear);
+		(line0 * factor0).Store(&_clearLines[i]);
+		(line1 * factor1).Store(&_clearLines[i + Float8::kComplexSize]);
+	}
+	if (std::norm(_lines[kEdge]) > kLeastLineClearness * _variances[kEdge])
+		_clearLines[kEdge] = _lines[kEdge];
+	_fft.Inverse(_clearLines.Span());
+	for (size_t i = 0; i < kPeriod; i += Float8::kComplexSize)
+		(Float8::Load(&_clearLines[i]) + Float8::Load(&_dither[2 * i])).Store(&_table[2 * i]);
 }
 
 } // namespace dsp

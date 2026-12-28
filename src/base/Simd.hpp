@@ -84,6 +84,13 @@ public:
 		return Float8(_mm256_and_ps(value._value, _mm256_cmp_ps(Abs(value)._value, limit._value, _CMP_LE_OQ)));
 	}
 
+	// For each element: value where a is higher than b, and otherwise the other one
+	friend Float8 WhereHigher(Float8 a, Float8 b, Float8 value, Float8 otherwise)
+	{
+		return Float8(_mm256_blendv_ps(otherwise._value, value._value, _mm256_cmp_ps(a._value, b._value, _CMP_GT_OQ)));
+	}
+	friend Float8 Sqrt(Float8 value) { return Float8(_mm256_sqrt_ps(value._value)); }
+
 	float HighestElement() const
 	{
 		const __m128 four = _mm_max_ps(_mm256_castps256_ps128(_value), _mm256_extractf128_ps(_value, 1));
@@ -227,6 +234,13 @@ inline std::pair<Float8, Float8> JoinRealImaginary(Float8 real, Float8 imaginary
 	const __m256 outer = _mm256_unpacklo_ps(real.Value(), imaginary.Value());
 	const __m256 inner = _mm256_unpackhi_ps(real.Value(), imaginary.Value());
 	return {Float8(_mm256_permute2f128_ps(outer, inner, 0x20)), Float8(_mm256_permute2f128_ps(outer, inner, 0x31))};
+}
+
+// The powers, |z|², of eight complex numbers in two vectors
+inline Float8 ComplexPowers(Float8 first, Float8 second)
+{
+	const __m256d powers = _mm256_castps_pd(AddNeighbours(first * first, second * second).Value());
+	return Float8(_mm256_castpd_ps(_mm256_permute4x64_pd(powers, 0b11011000)));
 }
 
 // The angle of eight complex numbers, from -pi to pi. Exact to 4e-7, and 0 for a number that is 0.

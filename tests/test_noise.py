@@ -37,7 +37,7 @@ def split(output, clean):
 
 
 @pytest.mark.parametrize("inverse", [0, 1])
-@pytest.mark.parametrize("size", [16, 32, 64, 128, 1024, 2048])
+@pytest.mark.parametrize("size", [16, 32, 64, 128, 1024, 2048, 48, 96, 6144])
 def test_fft_is_like_numpy(run_dsp, size, inverse):
 	samples = white_noise(8 * size).astype(np.complex64)
 	result = run_dsp("fft", samples, np.complex64, block=size, inverse=inverse).reshape(-1, size)
