@@ -17,6 +17,7 @@
 #include "dsp/IqImbalanceEstimator.hpp"
 #include "dsp/NfmDemodulator.hpp"
 #include "dsp/NoiseBlanker.hpp"
+#include "dsp/PatternSuppressor.hpp"
 #include "dsp/PeakFilter.hpp"
 #include "dsp/RdsDecoder.hpp"
 #include "dsp/RdsDemodulator.hpp"
@@ -118,6 +119,25 @@ static void ConvertRealToIq(const Arguments& arguments)
 		std::vector<int16_t> components(samples.size());
 		converter.Process(samples, components.data());
 		WriteBlock<int16_t>(components);
+	});
+}
+
+// Leaves out the block with the number skipped, if there is one. block is in samples.
+static void SuppressPattern(const Arguments& arguments)
+{
+	dsp::PatternSuppressor suppressor;
+	suppressor.Reset(arguments.Number("rate"));
+	const int skipped = arguments.Integer("skipped");
+	int number = 0;
+	ForEachBlock<std::array<int16_t, 2>>(arguments, [&](std::span<std::array<int16_t, 2>> samples)
+	{
+		if (number++ == skipped)
+		{
+			suppressor.Skip(samples.size());
+			return;
+		}
+		suppressor.Process(std::span(samples.data()->data(), 2 * samples.size()));
+		WriteBlock<std::array<int16_t, 2>>(samples);
 	});
 }
 
@@ -557,6 +577,7 @@ static const Routines kRoutines = {
 	{"resample", Resample},
 	{"shift", Shift},
 	{"spectral_filter", FilterSpectrum},
+	{"suppress_pattern", SuppressPattern},
 	{"tone_squelch", SquelchByTone},
 };
 

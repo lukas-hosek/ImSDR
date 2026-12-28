@@ -29,7 +29,7 @@ static void CheckIntegerLoad()
 	using Limits = std::numeric_limits<Integer>;
 	const std::array<Integer, 8> integers = {Limits::min(), Limits::max(), 0, 1, 2, 3, 100, 127};
 	std::array<float, 8> expected;
-	std::ranges::copy(integers, expected.begin());
+	std::ranges::transform(integers, expected.begin(), [](Integer value) { return static_cast<float>(value); });
 	CHECK(ToArray(Float8::Load(integers.data())) == expected);
 }
 
@@ -38,6 +38,8 @@ TEST(IntegersLoadAsFloats)
 	CheckIntegerLoad<int8_t>();
 	CheckIntegerLoad<uint8_t>();
 	CheckIntegerLoad<int16_t>();
+	// The limits of 32 bits have to be rounded, but both are next to a power of two
+	CheckIntegerLoad<int32_t>();
 }
 
 TEST(FloatsStoreAsIntegersWithRoundingAndLimits)
@@ -251,6 +253,24 @@ TEST(ShortsAreCalculated)
 	CHECK(ToArray(CountFrom(1).WithSigns(values))[15] == 16);
 	CHECK_EQUAL(values.HighestElement(), 7);
 	CHECK_EQUAL(Shorts16(-3).HighestElement(), -3);
+}
+
+TEST(ShortsAreSubtractedWithinTheirLimits)
+{
+	CHECK(ToArray(SubtractLimited(CountFrom(-8), Shorts16(8))) == ToArray(CountFrom(-16)));
+	CHECK(ToArray(SubtractLimited(CountFrom(-32760), Shorts16(100))) == ToArray(Shorts16(-32768)));
+	CHECK(ToArray(SubtractLimited(CountFrom(32750), Shorts16(-100))) == ToArray(Shorts16(32767)));
+}
+
+TEST(IntegersAreLoadedAndStored)
+{
+	const std::array<int16_t, 8> shorts = {-32768, 32767, 0, 1, -1, 2, -2, 3};
+	std::array<int32_t, 8> integers;
+	base::Ints8::Load(shorts.data()).Store(integers.data());
+	CHECK(std::ranges::equal(shorts, integers));
+	(base::Ints8::Load(integers.data()) + base::Ints8(100'000)).Store(integers.data());
+	CHECK_EQUAL(integers[0], 67'232);
+	CHECK_EQUAL(integers[7], 100'003);
 }
 
 TEST(PairsAreMultipliedAndAddedUp)

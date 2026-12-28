@@ -39,6 +39,11 @@ public:
 		return FromIntegers(_mm256_cvtepi16_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(source))));
 	}
 
+	static Float8 Load(const int32_t* source)
+	{
+		return FromIntegers(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(source)));
+	}
+
 	// The same complex number four times
 	static Float8 Repeat(std::complex<float> value)
 	{
@@ -270,6 +275,20 @@ public:
 	explicit Ints8(int32_t everywhere) : _value(_mm256_set1_epi32(everywhere)) {}
 	explicit Ints8(__m256i value) : _value(value) {}
 
+	// No alignment needed
+	static Ints8 Load(const int32_t* source)
+	{
+		return Ints8(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(source)));
+	}
+	static Ints8 Load(const int16_t* source)
+	{
+		return Ints8(_mm256_cvtepi16_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(source))));
+	}
+	void Store(int32_t* destination) const
+	{
+		_mm256_storeu_si256(reinterpret_cast<__m256i*>(destination), _value);
+	}
+
 	__m256i Value() const { return _value; }
 
 	friend Ints8 operator+(Ints8 a, Ints8 b) { return Ints8(_mm256_add_epi32(a._value, b._value)); }
@@ -357,6 +376,12 @@ public:
 	Shorts16 ShiftDown(int bits) const { return Shorts16(_mm256_srai_epi16(_value, bits)); }
 	// Changes the sign of the elements where the one of signs is negative
 	Shorts16 WithSigns(Shorts16 signs) const { return Shorts16(_mm256_sign_epi16(_value, signs._value)); }
+
+	// a - b. What doesn't fit into 16 bits gets the highest or lowest value.
+	friend Shorts16 SubtractLimited(Shorts16 a, Shorts16 b)
+	{
+		return Shorts16(_mm256_subs_epi16(a._value, b._value));
+	}
 
 	// Of each pair of elements the higher one
 	friend Shorts16 Max(Shorts16 a, Shorts16 b) { return Shorts16(_mm256_max_epi16(a._value, b._value)); }

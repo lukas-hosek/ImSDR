@@ -24,7 +24,9 @@ imsdr_add_test(base
 	SOURCES base/RefCountedTest.cpp base/FixedStringTest.cpp base/TripleBufferTest.cpp base/SpscQueueTest.cpp
 		base/SnapshotTest.cpp base/AlignedBufferTest.cpp base/SimdTest.cpp
 	LIBRARIES imsdr_base)
-imsdr_add_test(dsp SOURCES dsp/ConverterTest.cpp dsp/BlockPoolTest.cpp dsp/BlockStreamTest.cpp dsp/RdsTest.cpp
+imsdr_add_test(dsp
+	SOURCES dsp/ConverterTest.cpp dsp/BlockPoolTest.cpp dsp/BlockStreamTest.cpp dsp/PatternSuppressorTest.cpp
+		dsp/RdsTest.cpp support/AllocationCounter.cpp
 	LIBRARIES imsdr_dsp)
 imsdr_add_test(audio
 	SOURCES audio/MixerInputTest.cpp audio/MixerTest.cpp audio/SdlAudioOutTest.cpp

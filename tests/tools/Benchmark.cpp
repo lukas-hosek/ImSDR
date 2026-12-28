@@ -12,6 +12,7 @@
 #include "dsp/IqBalancer.hpp"
 #include "dsp/IqImbalanceEstimator.hpp"
 #include "dsp/NoiseBlanker.hpp"
+#include "dsp/PatternSuppressor.hpp"
 #include "dsp/PeakFilter.hpp"
 #include "dsp/RdsDecoder.hpp"
 #include "dsp/RdsDemodulator.hpp"
@@ -123,6 +124,10 @@ static void MeasureRealSamples()
 		[&] { dsp::UnpackRealSamples(packed.Span(), samples.Span()); });
 	Measure("real samples to IQ", kSampleRate, kBlockSamples,
 		[&] { converter.Process(samples.Span(), components.Data()); });
+	dsp::PatternSuppressor suppressor;
+	suppressor.Reset(kSampleRate / 2);
+	Measure("their IQ without a pattern", kSampleRate, kBlockSamples,
+		[&] { suppressor.Process(components.Span()); });
 	Measure("level of real samples", kSampleRate, kBlockSamples, [&] { dsp::MeasureLevel(samples.Span()); });
 }
 

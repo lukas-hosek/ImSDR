@@ -3,11 +3,31 @@
 """One experiment with the suppressor: try_all.py <experiment> <recording> <megasamples/s>. The experiments are levels,
 remains, drift, start, losses, stations, steps, carriers and real_losses."""
 import sys
+from pathlib import Path
 
 import numpy as np
+from scipy.signal import oaconvolve
 
 from r2 import load
-from suppressor import PERIOD, SHORT, WINDOW, Suppressor, spectrum, to_iq
+
+sys.path.insert(0, str(Path(__file__).parents[2]))
+from reference.front_end import halfband
+from reference.pattern_suppressor import CHECKED_LINES, PERIOD, WINDOW, PatternSuppressor
+
+
+def to_iq(real):
+	"""As dsp::RealToIqConverter12Bit does it: ci16, in which a step of the ADC has 8 units"""
+	shifted = real.astype(np.complex64) * np.tile(np.array([1, 1j, -1, -1j], np.complex64), len(real) // 4)
+	result = oaconvolve(shifted, halfband(0.95 / 4).astype(np.float32))[:len(real):2] * 16
+	return np.rint(result.astype(np.complex64).view(np.float32)).astype(np.int16).reshape(-1, 2)
+
+
+def spectrum(samples, size=98304):
+	"""dBFS of the ADC, as the average power in each bin; a line reads its own level. Whole MHz lie on bins."""
+	window = np.blackman(size).astype(np.float32)
+	pieces = samples[:len(samples) // size * size].astype(np.float32).reshape(-1).view(np.complex64).reshape(-1, size)
+	power = (np.abs(np.fft.fft(pieces * window / window.sum(), axis=1)) ** 2).mean(0)
+	return 10 * np.log10(np.fft.fftshift(power) / 16384 ** 2 + 1e-30)
 
 
 def report(name, before, after, rate):
@@ -24,7 +44,7 @@ def report(name, before, after, rate):
 
 def levels(name, rate):
 	samples = to_iq(np.array(load(name)))
-	after = Suppressor(rate * 1e6).process(samples)
+	after = PatternSuppressor(rate * 1e6).process(samples)
 	half = len(after) // 2
 	report(name, samples[half:len(after)], after[half:], rate * 1e6)
 
@@ -32,7 +52,7 @@ def levels(name, rate):
 def remains(name, rate):
 	"""The strongest lines that are left, and what is left of those that the pattern has"""
 	samples = to_iq(np.array(load(name)))
-	after = Suppressor(rate * 1e6).process(samples)
+	after = PatternSuppressor(rate * 1e6).process(samples)
 	half = len(after) // 2
 	before, level = spectrum(samples[half:len(after)]), spectrum(after[half:])
 	frequency = (np.arange(98304) / 98304 - 0.5) * rate
@@ -55,7 +75,7 @@ def drift(name, rate):
 	"""Which time constant follows the lines best"""
 	samples = to_iq(np.array(load(name)))
 	for time_constant in (0.1, 0.3, 1, 3):
-		after = Suppressor(rate * 1e6, time_constant).process(samples)
+		after = PatternSuppressor(rate * 1e6, time_constant).process(samples)
 		level = spectrum(after[len(after) // 2:])
 		whole = 49152 + np.arange(-5, 6) * 8192 # bins
 		print(name, time_constant, "s: strongest line at a whole MHz", round(level[whole].max(), 1), "average of the 11",
@@ -65,7 +85,7 @@ def drift(name, rate):
 def start(name, rate):
 	samples = to_iq(np.array(load(name)))
 	piece = WINDOW * PERIOD * 2
-	after = Suppressor(rate * 1e6).process(samples[:piece * 40])
+	after = PatternSuppressor(rate * 1e6).process(samples[:piece * 40])
 	usable = slice(int(0.025 * piece), int(0.975 * piece))
 	levels = [spectrum(after[i * piece:(i + 1) * piece])[usable] for i in range(39)]
 	places = [0, 1, 2, 3, 4, 8, 16, 38]
@@ -80,14 +100,14 @@ def losses(name, rate):
 	found, late, more, missed = 0, [], 0, []
 	for _ in range(20):
 		at, lost = int(random.integers(3_000_000, 5_000_000)), int(random.integers(1, 6000))
-		suppressor = Suppressor(rate * 1e6)
+		suppressor = PatternSuppressor(rate * 1e6)
 		suppressor.process(np.concatenate([samples[:at], samples[at + lost:]]))
 		times = [(window + 1) * WINDOW * PERIOD - at for window in suppressor.restarts] # when a new table is there
 		found += any(time > 0 for time in times)
 		more += max(0, len(times) - 1)
-		missed += [] if any(time > 0 for time in times) else [lost % SHORT]
+		missed += [] if any(time > 0 for time in times) else [lost % CHECKED_LINES]
 		late += [min(time for time in times if time > 0) / rate / 1e3] if any(time > 0 for time in times) else []
-	suppressor = Suppressor(rate * 1e6)
+	suppressor = PatternSuppressor(rate * 1e6)
 	suppressor.process(samples)
 	print(f"{name}: found {found} of 20, new pattern after {np.median(late):.1f} ms, at most {max(late):.1f};"
 		f" further restarts {more}, without a loss {len(suppressor.restarts)}; not found, modulo 12: {missed}")
@@ -111,7 +131,7 @@ def stations(name, rate):
 			("on the +2 MHz line", [2e6]), ("100 kHz beside it", [2.1e6]), ("on +2, 0 and -2", [2e6, 0, -2e6])):
 		loud = np.rint(samples + sum(station(len(samples), fs, place, -12 - 4 * len(places), i)
 			for i, place in enumerate(places))).astype(np.int16)
-		suppressor = Suppressor(fs)
+		suppressor = PatternSuppressor(fs)
 		after = suppressor.process(loud)
 		quiet = np.abs(frequency) < 0.475 * fs
 		for place in places:
@@ -138,7 +158,7 @@ def steps(name, rate):
 		for place in places + ((-1.3e6,) if not places else ()):
 			quiet &= np.abs(frequency - place) > 400e3
 		both = np.concatenate([samples[:half], second[half:]])
-		suppressor = Suppressor(fs)
+		suppressor = PatternSuppressor(fs)
 		after = suppressor.process(both)
 		first = half // 98304 + 1 # pieces of 8 ms
 		texts = []
@@ -158,7 +178,7 @@ def carriers(name, rate):
 		phase = 2 * np.pi * (712 * fs / PERIOD + distance) / fs * n
 		wave = np.exp(1j * phase)
 		loud = np.rint(samples + 164 * np.stack([wave.real, wave.imag], 1)).astype(np.int16) # -40 dBFS
-		after = Suppressor(fs).process(loud)
+		after = PatternSuppressor(fs).process(loud)
 		half = len(after) * 2 // 3
 		z = after[half:, 0] + 1j * after[half:, 1]
 		left = np.abs(np.mean(z * wave[half:len(after)].conj())) / 164
@@ -167,7 +187,7 @@ def carriers(name, rate):
 
 def real_losses(name, rate):
 	samples = to_iq(np.array(load(name)))
-	suppressor = Suppressor(rate * 1e6)
+	suppressor = PatternSuppressor(rate * 1e6)
 	after = suppressor.process(samples)
 	size = WINDOW * PERIOD
 	usable = slice(int(0.025 * size), int(0.975 * size))
@@ -178,10 +198,10 @@ def real_losses(name, rate):
 		np.flatnonzero(left > -80))
 	# By how much the pattern moved from one part between two gaps to the next, in real samples from 0 to 23
 	edges = [0] + suppressor.restarts + [len(after) // size]
-	folds = [samples[(a + 1) * size:(b - 2) * size].reshape(-1, SHORT, 2).mean(0)
+	folds = [samples[(a + 1) * size:(b - 2) * size].reshape(-1, CHECKED_LINES, 2).mean(0)
 		for a, b in zip(edges, edges[1:]) if b - a > 8]
 	lines = [np.fft.fft(fold[:, 0] + 1j * fold[:, 1]) for fold in folds]
-	turn = np.exp(2j * np.pi * np.outer(np.arange(SHORT), np.arange(SHORT)) / SHORT)
+	turn = np.exp(2j * np.pi * np.outer(np.arange(CHECKED_LINES), np.arange(CHECKED_LINES)) / CHECKED_LINES)
 	print("moved by, in IQ samples of 12:", [int(np.abs(b - a * turn).sum(1).argmin()) for a, b in zip(lines, lines[1:])])
 
 
