@@ -2,7 +2,7 @@
 
 Design: the canvas page "Airspy spur suppression · planned" and [airspy-spur-suppression-architecture.md](airspy-spur-suppression-architecture.md).
 
-**Progress:** 4 of 6 steps done. Step 5 waits for the user's yes, so step 6 is next.
+**Progress:** 6 of 6 steps done. Next is the handover.
 
 ## Steps
 - [x] **1. `dsp::PatternSuppressor`.** It learns and subtracts the pattern, begins afresh after a loss that nobody reported, and moves on after one that was. With what it needs in `base/Simd.hpp`. `suppressor.py` moves from the prototypes to `tests/reference/`. Nothing uses the class yet.
@@ -17,15 +17,25 @@ Design: the canvas page "Airspy spur suppression · planned" and [airspy-spur-su
 - [x] **4. With the device,** with the terminator on, without the Bias-T, and one program at a time.
   *Tests:* `imsdr_airspy_tool` at every rate: no lost samples, and the strongest line with and without the suppression, against the table in the architecture file. At 12 MS/s with several starts, so that both states of the clock are seen. Losses forced by stopping the program: the lines are gone again within about 10 ms. The app: a full-span recording that is clean when it is played, and one made while the box is switched. The CPU load with and without it. `airspy-investigation.md` gets what is new about the lines, their origin, the two states, USB and the wobble of the clock.
   *Done:* no samples were lost at any rate, in 39 runs of 1 to 7 s. The strongest lines, in dBFS of the converter as in the architecture file, over 7 pairs of starts at 12 MS/s and 9 at 6: 12 MS/s in state A −66 → −98 to −100, in B −61 → −91; 10 MS/s −86 → −101 to −102; 6 MS/s in the noisy state −63 → −85, in the quiet one −65 → −92. So they are as low as the table says, within 1 dB. With 12 forced losses at 12 MS/s, the lines were back for 8.2 ms at most, and in 3 of them not at all. A recording of the full span, during which the box was off for 2.2 s, shows the lines only there when it is played. The CPU time at 12 MS/s was 5.2 % of a core with the suppression and 5.4 % without, so the difference is within the spread. The forced losses also showed an older fault that has nothing to do with this feature: what libairspy reports as lost isn't counted as Dropped. It was suggested to the user as a task of its own.
-- [ ] **5. The released firmware, only once the user says yes to flashing.** By the rules of the firmware project: the present firmware is read back and kept first, each image is compared after writing, and the present one is flashed again at the end. If there is no answer yet, step 6 comes first.
+- [x] **5. The released firmware, only once the user says yes to flashing.** By the rules of the firmware project: the present firmware is read back and kept first, each image is compared after writing, and the present one is flashed again at the end. If there is no answer yet, step 6 comes first.
   *Tests:* the strongest line at 12, 10 and 6 MS/s, and `imsdr_airspy_tool` with many retunes per second: how often the pattern is learned afresh, and how long the lines are seen.
-- [ ] **6. Review** of the whole branch by the `reviewer` agent.
+  *Done:* with the user's yes, 1.0.0-rc10-6 was flashed for the measurements, and `devel` d26c6aa again after them. The first 64 KB are the same as before, and the device tests of the firmware project pass. The released firmware has the same lines and states, and with the suppression they are as low. At 12 MS/s it loses samples at each retune, and nobody says so. The lines are then there for 3 % of the time with 10 retunes per second, 13 % with 30, 28 % with 60 and 55 % with 160; with the code before the review it was 2, 43, 99 and 100 %, on recordings of the same retunes. In the app, a drag shows only single dots in the waterfall, and nothing after it. At 10 and 6 MS/s, and with `devel`, nothing flickers. Of 10 forced losses, each brought the lines back for 8 ms.
+- [x] **6. Review** of the whole branch by the `reviewer` agent.
+  *Done:* it found nothing wrong with threads, memory, settings and UI, but two faults in how a loss is noticed, both confirmed and fixed:
+  - After each restart, 9 windows weren't checked. With losses less than 37 ms apart, as while tuning with the released firmware, the lines stayed, for up to 0.7 s after the last one.
+  - A short transmission near a line started the learning afresh, from the transmission. That left a false line for up to a second, stronger than the Airspy's own.
+
+  Both came from comparing a window with what had been usual before. Now a loss is when two windows agree with each other, but not with the pattern. It costs as much as before, 0.16 % of a core. A loss far from others now takes up to 2.7 windows instead of 2. New tests cover many losses in a row and short transmissions, and fail with the code before.
+  Also fixed: documents that said that losses reported by libairspy count as Dropped, and that the rounding without dither leaves −99 dBFS, which couldn't be repeated; an outdated check by hand in `features.md`; and `Cost.cpp` of the prototypes, an old copy of the algorithm, which was deleted. Nothing was rejected.
+  Not fixed, but documented: a strong transmission that ends suddenly leaves faint lines, about 40 dB weaker than it was, for some tenths of a second, as the pattern learns a little of every signal.
 
 ## Deviations from the plan
 | Step | The plan said | Done instead | Why |
 |---|---|---|---|
 | 1 | The results are checked in `test_dsp` | In `tests/test_pattern_suppressor.py`, with the code run by `imsdr_dsp_tool`. `test_dsp` checks that nothing is allocated, and that a new run begins as if new | All other DSP routines are tested like that, and numpy measures spectra more easily |
+| 5, 6 | The released firmware is tried before the review | The review came first | There was no answer about flashing yet. So the fix could be measured with the released firmware too |
+| 6 | – | Every C++ test program names the failed tests in its last line, and a test that crashes shows its name | The user asked for it, after a failure whose name had got lost |
 
 ## Checks for the user
 - [ ] With an antenna at 12 MS/s: whether the lines are gone beside real stations too, and whether anything looks or sounds worse than with the box off
-- [ ] Dragging the dial at 12 MS/s: whether the lines flicker
+- [ ] With an antenna, at 12 MS/s and where there are strong short transmissions, such as remote controls at 433 MHz: whether the faint lines that they leave for some tenths of a second disturb

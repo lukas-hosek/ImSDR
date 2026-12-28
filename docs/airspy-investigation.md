@@ -250,7 +250,7 @@ C and the rate are those of the device. With decimation, it is [tuned lower](#th
 
 - **Range:** officially 24 to 1750 MHz, and only 1700 on the product page. At 10 MS/s this tuner reported a lock up to 1825 MHz and lost it from 1830.
   **In ImSDR:** 26.7 to 1800 MHz for the centre. Signals above 1750 MHz weren't checked on air.
-- **Retuning during a run** takes 3 ms and loses nothing. Changing the gain preset takes 15 ms, and loses nothing either. Neither says which sample is the first with the new setting.
+- **Retuning during a run** takes 3 ms. With the released firmware, it loses samples, and nobody says so: about 150 of IQ at 12 MS/s for a step of 1 MHz, and 2400 from 140 to 96 MHz. At 2.5 MS/s it loses none. Changing the gain preset takes 15 ms, and loses nothing. Neither says which sample is the first with the new setting.
   **In ImSDR:** the first block that arrives after the change gets the new frequency. Up to one transfer may be marked wrongly: 4.1 ms at 12 MS/s, 20 ms at 2.5 MS/s.
 - **Steps:** the tuner rounds the frequency to steps of 12 Hz at 100 MHz, and up to 190 Hz above 885 MHz (source). So it can be off by half of that, up to 95 Hz.
   **In ImSDR:** ignored. An error of the clock of 0.1 ppm makes as much.
@@ -292,7 +292,7 @@ If one USB transfer fails or is incomplete, libairspy stops the stream without a
 ## Lost samples
 
 - **On the PC:** libairspy takes the samples from USB in one thread and hands them over in another, with a queue of 8 transfers between them. If that is full, it says how many samples were lost.
-  **In ImSDR:** the sample count goes on by as many, so everyone sees a gap of the true length, and it counts as Dropped.
+  **In ImSDR:** the sample count goes on by as many, so everyone sees a gap of the true length. It isn't counted as Dropped yet.
 - **In the device or on USB: nobody says so.** The firmware counts such errors only in debug builds (source). At 12 MS/s without packing, 7 % were missing while libairspy reported none.
   **Not reported in ImSDR.** The signs are a sample rate that is too low, and a [pattern](#lines-of-its-own) that is suddenly at another place. The spur suppression notices the second and learns the pattern afresh, but it can't tell how many samples are missing.
 
@@ -311,14 +311,14 @@ Lines that stay at the same distance from the centre, whatever the Airspy is tun
 
 | Rate | State | Strongest lines, from the centre | Strongest with ImSDR's suppression |
 |---|---|---|---|
-| 12 MS/s | A | 0: −72. −2 and +2 MHz: −73 | −105 |
-| | B | +2 MHz: −67 to −68. −2 MHz: −78. 0: −91 to −93 | −97 |
-| 10 MS/s | | 0: −92 | −107 |
-| 6 MS/s | Noisy | −1 MHz: −69 to −70 | −91 |
-| | Quiet | −1 MHz: −71 to −72 | −98 |
+| 12 MS/s | A | 0: −72. −2 and +2 MHz: −73 | −100 to −105 |
+| | B | +2 MHz: −67 to −68. −2 MHz: −78. 0: −91 to −93 | −97 to −101 |
+| 10 MS/s | | 0: −92 or less | −101 to −107 |
+| 6 MS/s | Noisy | −1 MHz: −69 to −70 | −88 to −91 |
+| | Quiet | −1 MHz: −70 to −72 | −98 to −101 |
 | 2.5 MS/s | | +1.246 MHz, at the edge: −80. About 30 others, at most −84 | Not suppressed |
 
-This was measured with a development build of the firmware, `devel` d26c6aa.
+The released firmware and a development build, `devel` d26c6aa, have the same lines and the same states.
 
 ### Where they come from
 
@@ -344,7 +344,9 @@ What isn't part of the pattern:
 
 **The converter's clock seems to wobble** at 12 MS/s, also with a period of 6 samples. That would give each strong station images 4 MHz beside it, by an estimate from the noise about 62 dB weaker than the station. They depend on the signal, so subtracting can't remove them. We haven't seen them on a real station yet.
 
-**In ImSDR:** `dsp::PatternSuppressor` learns the pattern while receiving and subtracts it, as [architecture.md](architecture.md) describes. It is on by default at 12, 10 and 6 MS/s, and the row Spurs behind the cog switches it off. The lines are there for the first 4 ms of a run, or 8 at 6 MS/s, and for about as long after a loss that nobody reported: with 12 forced ones at 12 MS/s, 8.2 ms at most. At 12 MS/s it makes no difference to the CPU load that could be measured.
+**In ImSDR:** `dsp::PatternSuppressor` learns the pattern while receiving and subtracts it, as [architecture.md](architecture.md) describes. It is on by default at 12, 10 and 6 MS/s, and the row Spurs behind the cog switches it off. The lines are there for the first 4 ms of a run, or 8 at 6 MS/s, and after a loss that nobody reported, for 8 ms on average at 12 MS/s and 12 at most.
+
+**While tuning** at 12 MS/s with the released firmware, each retune loses samples, so the lines flicker: they are there for 3 % of the time with 10 retunes per second, 13 % with 30, 28 % with 60 and 55 % with 160. In the waterfall, that shows as single dots. They are gone as soon as the tuning ends. At 10 and 6 MS/s, and with the development build, nothing flickers. At 12 MS/s it makes no difference to the CPU load that could be measured.
 
 ## The rest of the hardware
 
