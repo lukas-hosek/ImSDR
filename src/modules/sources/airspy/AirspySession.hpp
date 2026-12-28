@@ -3,6 +3,7 @@
 #pragma once
 
 #include "base/AlignedBuffer.hpp"
+#include "dsp/PatternSuppressor.hpp"
 #include "dsp/RealToIqConverter12Bit.hpp"
 #include "modules/IIqSource.hpp"
 #include "modules/LevelRelay.hpp"
@@ -10,6 +11,7 @@
 #include "modules/sources/airspy/AirspySettings.hpp"
 #include "modules/sources/sdr/SdrSession.hpp"
 
+#include <atomic>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -46,8 +48,8 @@ struct AirspyTypes
 // quarter shorter.
 constexpr int kAirspyTransferSamples = 65'536;
 
-// The half of a source that works with the device. It turns the device's real samples into IQ, which go straight into
-// the source's pipeline.
+// The half of a source that works with the device. It turns the device's real samples into IQ without the lines that the
+// device adds, and they go straight into the source's pipeline.
 class AirspySession final : public SdrSession<AirspyTypes>, public IAirspyReceiver
 {
 public:
@@ -91,10 +93,13 @@ private:
 	std::optional<DeviceState> _deviceState; // none: everything has to be set
 
 	LevelRelay _adcLevel; // from libairspy's thread to the main thread
+	std::atomic<bool> _shouldSuppressSpurs = false; // from the control thread to libairspy's
 
 	// libairspy's thread only, or the control thread while nothing is received
 	dsp::RealToIqConverter12Bit _converter;
 	base::AlignedBuffer<int16_t> _piece{dsp::RealToIqConverter12Bit::kPieceSamples}; // of a transfer
+	dsp::PatternSuppressor _spurs;
+	bool _isSuppressingSpurs = false;
 	bool _isFirstTransfer = false;
 };
 

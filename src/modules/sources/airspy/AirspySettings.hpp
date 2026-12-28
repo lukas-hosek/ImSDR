@@ -37,6 +37,7 @@ struct AirspySettings
 	bool isLnaAutomatic = false;
 	bool isMixerAutomatic = false;
 	bool biasTee = false; // puts 4.5 V on the antenna port
+	bool suppressesSpurs = true; // where CanSuppressAirspySpurs()
 
 	// These interrupt the samples or change what the span contains, so they can't change while the source is locked
 	double sampleRate = 10'000'000; // before the decimation
@@ -55,6 +56,9 @@ constexpr double kAirspyMaxPpm = 100;
 constexpr std::array<double, 4> kAirspySampleRates = {12e6, 10e6, 6e6, 2.5e6};
 // The firmware has the others too, but doesn't list them
 constexpr bool IsListedAirspyRate(double sampleRate) { return sampleRate == 10e6 || sampleRate == 2.5e6; }
+// Whether the lines that the Airspy adds to the spectrum come from a pattern that repeats exactly, so that it can be
+// subtracted. At 2.5 MS/s, they are of another kind.
+constexpr bool CanSuppressAirspySpurs(double sampleRate) { return sampleRate != 2.5e6; }
 // The first release with the rates that it doesn't list
 constexpr std::string_view kAirspyFirmwareWithAllRates = "1.0.0-rc7";
 

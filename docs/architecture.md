@@ -56,6 +56,16 @@ Some receivers have only one analog-to-digital converter. It samples the tuner's
 
 I and Q come from the same converter, so there is no imbalance between them, and no DC spike at the centre.
 
+### Spur suppression
+
+The Airspy R2 adds lines of its own to the spectrum, the strongest at 12 MS/s in the centre and 2 MHz beside it. At 12, 10 and 6 MS/s they come from a pattern that repeats exactly after 6144 samples of IQ, as all of its clocks come from one crystal. The pattern is another one after each start. `dsp::PatternSuppressor` learns it from the samples and subtracts it, right after the conversion to IQ and before the samples get into a block, so that recordings of the full span are clean too:
+
+- **Learning:** it averages the samples at each of the 6144 places over a window of 8 periods, 4.1 ms at 12 MS/s. In the average, signals and noise cancel out. After each window, the pattern moves towards it: by 1/n for the nth window, and later with a time constant of 0.3 s, as the lines drift. It never stops learning, always from the samples as they were before the subtraction.
+- **Subtracting** begins with the second window. The pattern is rounded to a table of ci16 with a fixed random dither. Without one, the rounding would leave lines of up to −99 dBFS.
+- **Lost samples** move the pattern to another place, and subtracting it there makes the lines stronger. If libairspy says how many were lost, `Skip()` moves on by as many. If nobody does, the window doesn't fit: it is compared with the pattern at the 12 lines on multiples of 1/12 of the rate, each relative to what is usual there. Then the learning begins afresh, and the lines are back for about two windows. Something loud that begins on such a line can do that too, but then the old table is still right, and nothing is seen but 0.6 dB more noise for 8 ms.
+- **What it costs a signal:** the suppression is a set of notches, one every 1.95 kHz at 12 MS/s, and each so narrow that a steady carrier 1 Hz beside it loses 1.2 dB, and one 3 Hz beside it nothing. Only a carrier that is exact to a fraction of a Hz can disappear.
+- At 2.5 MS/s the lines are of another kind, and stay. So do those that the tuner receives from the crystal, such as at 100 MHz.
+
 ### IQ balancer
 
 A zero-IF tuner has separate analog paths for I and Q. They differ a little in gain, phase and delay, so every signal appears a second time, weaker, mirrored around the centre: y = x + c·x\*. The balancer (`dsp::IqBalancer`) finds c while it receives and subtracts the image, z = y − c·y\*.
@@ -93,7 +103,7 @@ Main thread: UI, spectrum FFT, drawing
 | Thread | Work | Priority |
 |---|---|---|
 | USB (libhackrf's own) | Copies the transfer into a block and queues it, nothing else | Realtime |
-| USB (libairspy's own) | The same, but unpacks the real samples and makes IQ of them on the way. libairspy takes them from USB in another thread, which has normal priority and more buffers of its own | Realtime |
+| USB (libairspy's own) | The same, but unpacks the real samples, makes IQ of them and removes the Airspy's own lines on the way. libairspy takes them from USB in another thread, which has normal priority and more buffers of its own | Realtime |
 | USB (`RtlSdrLibrary`'s, for librtlsdr) | Copies the transfer into a block and queues it, and looks for lost samples | Realtime |
 | Player, instead of the USB thread | Reads the file, and delivers the blocks at the rate at which they were received | Raised |
 | Envelope, for a file being played | Reads short pieces spread over the whole file once, for the level along it in the transport bar | Normal |
@@ -110,7 +120,7 @@ Main thread: UI, spectrum FFT, drawing
 3. **No locks, allocation or file access** in the USB, front-end and demodulator threads.
 4. **Priorities are a bonus.** If the system refuses them, everything still runs with less margin. Only the USB thread is realtime, because the system kills the whole program if a realtime thread runs for 200 ms without sleeping. The conversion for the Airspy R2 takes 2 to 3 % of a core at 10 MS/s, but with the thread sanitizer it is too slow for that rate: such a build gets killed at once, so use it at 2.5 MS/s. On Linux the `rtkit` service grants them, so `platform/` asks it over D-Bus, on a thread that nobody waits for when quitting.
 
-- A full-span recording without decimation takes its blocks straight from the USB thread, so it doesn't depend on any DSP but the Airspy's conversion to IQ. Slice and decimated recordings need the front-end, because its output is what they record.
+- A full-span recording without decimation takes its blocks straight from the USB thread, so it doesn't depend on any DSP but the Airspy's conversion to IQ and spur suppression. Slice and decimated recordings need the front-end, because its output is what they record.
 - The HackRF begins to sample before the first USB transfer is ready, so at high rates there is always a gap in that transfer. It is thrown away and its gaps aren't counted.
 - The HackRF switches to an external clock by itself when there is one. This can be shown, but not chosen.
 - PPM says how much too fast the HackRF's clock runs. Both the frequency and the sample rate are corrected for it.
@@ -202,6 +212,7 @@ What the DSP needs, measured with `imsdr_benchmark` on a much slower PC (Core i7
 | Front-end: conversion, level, DC block | 0.8%, 0.7% and 1.3% |
 | Decimation by 2 or 16 | 4.0% or 2.0%, and up to 0.9% more with a shift |
 | Real samples to IQ, and before that unpacking them and their level, for a span of 10 MHz | 2.3% and 0.3% |
+| Spur suppression, for a span of 10 MHz | About a sixth of the conversion to IQ. Only measured on a Ryzen 9 9950X3D: 0.15% |
 | IQ balancer without decimation | 5.6%, of which 2.5% for the estimate |
 | Fitting one radio's audio to the clock of the sound card | Less than 0.1% |
 

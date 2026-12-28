@@ -25,6 +25,8 @@ public:
 	// Hz at the tuner's input. Unless it is 0, the device receives a carrier there instead of noise, with half of the
 	// converter's full scale.
 	std::atomic<double> carrier = 0;
+	bool hasSpurs = false; // it receives only a little noise, and adds a pattern of its own, as the real one does
+	std::atomic<int> samplesToLose = 0; // real ones that are missing before the next transfer, without a word
 	bool canPack = true; // its firmware can send 12 bits per sample
 	// Real ones, so half as many IQ samples. The device sends 98,304, but fewer make the tests quicker.
 	static constexpr int kShortTransfer = 2048;
@@ -55,6 +57,27 @@ public:
 			samples[static_cast<size_t>(i)] = static_cast<int16_t>(value / 16 * 16);
 		}
 		samples[0] = kPeak;
+		return samples;
+	}
+
+	static constexpr size_t kSpurPeriod = 12'288;
+
+	// It is much stronger than the noise, and has every frequency. place is where in the pattern the transfer begins.
+	static std::vector<int16_t> TransferWithSpurs(int number, size_t place, int sampleCount)
+	{
+		static const std::vector<int> kPattern = []
+		{
+			std::minstd_rand random(1);
+			std::vector<int> pattern(kSpurPeriod);
+			for (int& value : pattern)
+				value = static_cast<int>(random() % 61) - 30;
+			return pattern;
+		}();
+		std::minstd_rand random(static_cast<uint32_t>(number + 1));
+		std::vector<int16_t> samples(static_cast<size_t>(sampleCount));
+		for (size_t i = 0; i < samples.size(); ++i)
+			samples[i] =
+				static_cast<int16_t>(16 * (kPattern[(place + i) % kSpurPeriod] + static_cast<int>(random() % 5) - 2));
 		return samples;
 	}
 
@@ -99,8 +122,11 @@ public:
 		{
 			const int newlyLost = _desk.transfersToLose.exchange(0);
 			lostCount += newlyLost;
+			_spurPlace += static_cast<size_t>(newlyLost * _desk.transferSamples + _desk.samplesToLose.exchange(0));
 			const std::vector<int16_t> samples = _desk.carrier > 0 ? CarrierTransfer()
+				: _desk.hasSpurs ? TransferWithSpurs(number, _spurPlace, _desk.transferSamples)
 				: Transfer(number + lostCount, _desk.transferSamples);
+			_spurPlace += samples.size();
 			const std::vector<std::byte> packed = Pack(samples);
 			const bool isCounting = number > 0 && _desk.countAllocations != nullptr;
 			const uint64_t before = isCounting ? _desk.countAllocations() : 0;
@@ -138,6 +164,7 @@ private:
 	std::atomic<uint32_t> _sampleRate = 0;
 	std::atomic<uint32_t> _frequency = 0;
 	double _carrierPhase = 0; // in turns, of the next sample
+	size_t _spurPlace = 0; // of the next sample
 };
 
 class FakeAirspyLibrary final

@@ -30,13 +30,14 @@ dsp::StreamInfo AirspySource::RawStreamInfo() const
 std::string AirspySource::DescribeSettings(IqStreamKind) const
 {
 	const AirspySettings& settings = Settings();
-	const char* const biasTee = settings.biasTee ? ", Bias-T" : "";
+	const std::string others = std::format("{}{}", settings.biasTee ? ", Bias-T" : "",
+		settings.suppressesSpurs && CanSuppressAirspySpurs(settings.sampleRate) ? ", spurs suppressed" : "");
 	if (settings.gainMode != AirspyGainMode::Manual)
-		return std::format("{} gain {}{}", NameOf(settings.gainMode), settings.gainLevel, biasTee);
+		return std::format("{} gain {}{}", NameOf(settings.gainMode), settings.gainLevel, others);
 	const auto describeStage = [](bool isAutomatic, int gain) { return isAutomatic ? "auto" : std::to_string(gain); };
 	const AirspyGains& gains = settings.manualGains;
 	return std::format("LNA {}, mixer {}, VGA {}{}", describeStage(settings.isLnaAutomatic, gains.lna),
-		describeStage(settings.isMixerAutomatic, gains.mixer), gains.vga, biasTee);
+		describeStage(settings.isMixerAutomatic, gains.mixer), gains.vga, others);
 }
 
 dsp::SignalLevel AirspySource::TakeAdcLevel()

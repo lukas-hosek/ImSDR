@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <utility>
 
 namespace modules
 {
@@ -21,6 +22,7 @@ void AirspySession::OnRunStarting()
 	_deviceState.reset();
 	_adcLevel.Clear();
 	_converter.Reset();
+	_isSuppressingSpurs = false;
 	_isFirstTransfer = true;
 }
 
@@ -50,6 +52,7 @@ SdrResult AirspySession::ApplySettings(const Request& request)
 		return std::unexpected(std::format("{:g} MS/s needs firmware {} or newer, but this Airspy has {}",
 			sampleRate / 1e6, kAirspyFirmwareWithAllRates, firmware));
 	}
+	_shouldSuppressSpurs = request.settings.suppressesSpurs && CanSuppressAirspySpurs(request.settings.sampleRate);
 
 	const DeviceState next = DescribeDevice(request);
 	const DeviceState last = _deviceState.value_or(DeviceState());
@@ -122,10 +125,14 @@ void AirspySession::TakeTransfer(size_t sampleCount, uint64_t lostSamples, const
 		return;
 	}
 
+	const bool wasSuppressingSpurs = std::exchange(_isSuppressingSpurs, _shouldSuppressSpurs.load());
+	if (_isSuppressingSpurs && !wasSuppressingSpurs)
+		_spurs.Reset(SampleRate());
 	if (lostSamples > 0)
 	{
 		SkipSamples(lostSamples / 2);
 		_converter.Reset(); // so that no result mixes the signals from before and after
+		_spurs.Skip(lostSamples / 2);
 	}
 	constexpr size_t kInputStep = dsp::RealToIqConverter12Bit::kInputStep;
 	sampleCount = std::min(sampleCount / kInputStep * kInputStep, size_t{2} * kAirspyTransferSamples);
@@ -149,10 +156,15 @@ void AirspySession::TakeTransfer(size_t sampleCount, uint64_t lostSamples, const
 			forEachPiece([&](size_t start, std::span<const int16_t> piece)
 			{
 				_converter.Process(piece, components + start);
+				if (_isSuppressingSpurs)
+					_spurs.Process({components + start, piece.size()});
 			});
 		});
 	if (!isDelivered)
+	{
 		forEachPiece([&](size_t, std::span<const int16_t> piece) { _converter.Skip(piece); });
+		_spurs.Skip(sampleCount / 2);
+	}
 	_adcLevel.Report(level);
 }
 

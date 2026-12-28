@@ -2,14 +2,15 @@
 
 Design: the canvas page "Airspy spur suppression · planned" and [airspy-spur-suppression-architecture.md](airspy-spur-suppression-architecture.md).
 
-**Progress:** 1 of 6 steps done, working on step 2.
+**Progress:** 2 of 6 steps done, working on step 3.
 
 ## Steps
 - [x] **1. `dsp::PatternSuppressor`.** It learns and subtracts the pattern, begins afresh after a loss that nobody reported, and moves on after one that was. With what it needs in `base/Simd.hpp`. `suppressor.py` moves from the prototypes to `tests/reference/`. Nothing uses the class yet.
   *Tests:* against the reference, through `imsdr_dsp_tool`: at most one unit of ci16 apart, with the same restarts. `test_dsp`: a known pattern disappears and the noise stays; blocks of any length give the same samples; losses, reported or not; carriers beside a notch; samples near full scale don't wrap around; no allocation. `test_base` for the SIMD functions. A line in `imsdr_benchmark`: at most 0.5 % of a core at 12 MS/s.
   *Done:* all tests pass. The C++ code differs from the reference by at most one unit, in 5 of a million numbers, with the same restarts. That holds for five of the real recordings too, one of them with forced losses. It takes 0.15 % of a core at 10 MS/s on a Ryzen 9 9950X3D, where the conversion to IQ takes 1.0 %. The table's dither leaves lines of −127 dBFS on average.
-- [ ] **2. The Airspy uses it.** `AirspySettings::suppressesSpurs`, on by default, `CanSuppressAirspySpurs()`, the call in `AirspySession`, and "spurs suppressed" in the description of recordings. `imsdr_airspy_tool` gets an argument that switches it off. The fake Airspy can add a pattern, and lose samples without a word.
+- [x] **2. The Airspy uses it.** `AirspySettings::suppressesSpurs`, on by default, `CanSuppressAirspySpurs()`, the call in `AirspySession`, and "spurs suppressed" in the description of recordings. `imsdr_airspy_tool` gets an argument that switches it off. The fake Airspy can add a pattern, and lose samples without a word.
   *Tests:* `AirspySourceTest`: the DSP stream and the raw blocks are clean at 12, 10 and 6 MS/s, with and without decimation; every run learns afresh; a reported loss, a missing block and a silent loss; switching it off and on while receiving, also while the source is locked; nothing is changed at 2.5 MS/s or when it is off; the setting survives saving; no allocation. The existing tests that compare exact samples switch it off.
+  *Done:* all tests pass, and those of the Airspy, `dsp` and `base` with ThreadSanitizer and AddressSanitizer too. The new ones notice each of four faults that were built in on purpose: a reported loss or a missing block that doesn't move the pattern, and a run or a switch that doesn't begin afresh.
 - [ ] **3. The checkbox.** The row Spurs in the cog's popover, as on the plate `PopAirspySpurs`.
   *Tests:* `AirspyPanelTest`: the click, greyed out at 2.5 MS/s with its state kept, usable while Baseband records, and Reset. The app against the plate with the `gui-test` skill, whose SKILL.md gets the new row.
 - [ ] **4. With the device,** with the terminator on, without the Bias-T, and one program at a time.

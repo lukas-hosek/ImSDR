@@ -13,6 +13,7 @@
 #include "support/UpdateUntil.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <complex>
 #include <cstring>
@@ -20,6 +21,7 @@
 #include <iterator>
 #include <mutex>
 #include <numbers>
+#include <ranges>
 
 // Only what differs from the HackRF: HackRfSourceTest covers what all SDRs share
 
@@ -116,6 +118,7 @@ TEST(AirspyDeliversIq)
 	AirspyTester tester;
 	tester.desk.countAllocations = test::AllocationCount;
 	AirspySource source(tester.control, kAirspySerial);
+	source.SetSettings({.suppressesSpurs = false});
 	tester.Settle(source);
 	CHECK_EQUAL(source.GetStatus().device.View(), "Airspy R2 · fw 1.0.0-rc10-6");
 
@@ -155,6 +158,7 @@ TEST(AirspyThatCannotPackDeliversTheSame)
 	tester.desk.canPack = false;
 	tester.desk.countAllocations = test::AllocationCount;
 	AirspySource source(tester.control, kAirspySerial);
+	source.SetSettings({.suppressesSpurs = false});
 	StreamCollector record(source.RecordStream());
 	source.Start();
 	UpdateUntil(source, [&record] { return record.TotalSamples() >= 5 * kAirspyBlockSamples; });
@@ -181,6 +185,7 @@ TEST(AirspyTakesTransfersOfSeveralPieces)
 		tester.desk.canPack = canPack;
 		tester.desk.transferSamples = kTransferSamples;
 		AirspySource source(tester.control, kAirspySerial);
+		source.SetSettings({.suppressesSpurs = false});
 		StreamCollector record(source.RecordStream());
 		source.Start();
 		UpdateUntil(source, [&record] { return record.TotalSamples() >= 3 * kTransferSamples / 2; });
@@ -199,6 +204,7 @@ TEST(AirspyBeginsEveryRunAfresh)
 {
 	AirspyTester tester;
 	AirspySource source(tester.control, kAirspySerial);
+	source.SetSettings({.suppressesSpurs = false});
 	StreamCollector record(source.RecordStream());
 	for (int i = 0; i < 2; ++i)
 	{
@@ -263,15 +269,17 @@ private:
 	modules::ProcessingThread _thread; // last, so that it ends first
 };
 
-// The filter also needs the samples that nobody gets
-TEST(AirspyGoesOnRightAfterItHadNoBlock)
+// Until there was no free block for some transfers, and then one again
+static void LoseBlocks(AirspyTester& tester, AirspySource& source, const StreamCollector& record)
 {
-	AirspyTester tester;
-	AirspySource source(tester.control, kAirspySerial);
-	StreamCollector record(source.RecordStream());
+	const auto lostSamples = [&record]
+	{
+		const std::vector<StreamCollector::Run> runs = record.Runs();
+		return runs.empty() ? 0 : runs[0].lostSamples;
+	};
+	const uint64_t lostBefore = lostSamples();
 	BlockHoarder hoarder(source.RecordStream());
-	source.Start();
-	size_t sentBefore = 0; // when the hoarder let go last
+	size_t sentBefore = tester.desk.SendTimes().size(); // when the hoarder let go last
 	UpdateUntil(source, [&]
 	{
 		const size_t sentCount = tester.desk.SendTimes().size();
@@ -280,10 +288,20 @@ TEST(AirspyGoesOnRightAfterItHadNoBlock)
 			hoarder.LetGo();
 			sentBefore = sentCount;
 		}
-		const std::vector<StreamCollector::Run> runs = record.Runs();
-		return !runs.empty() && runs[0].lostSamples > 0;
+		return lostSamples() > lostBefore;
 	});
 	hoarder.Close();
+}
+
+// The filter also needs the samples that nobody gets
+TEST(AirspyGoesOnRightAfterItHadNoBlock)
+{
+	AirspyTester tester;
+	AirspySource source(tester.control, kAirspySerial);
+	source.SetSettings({.suppressesSpurs = false});
+	StreamCollector record(source.RecordStream());
+	source.Start();
+	LoseBlocks(tester, source, record);
 	CloseAndWait(source);
 	record.Close();
 
@@ -303,6 +321,7 @@ TEST(AirspyLeavesAGapForWhatLibairspyLost)
 {
 	AirspyTester tester;
 	AirspySource source(tester.control, kAirspySerial);
+	source.SetSettings({.suppressesSpurs = false});
 	StreamCollector record(source.RecordStream());
 	source.Start();
 	UpdateUntil(source, [&record] { return record.TotalSamples() >= 5 * kAirspyBlockSamples; });
@@ -328,6 +347,188 @@ TEST(AirspyLeavesAGapForWhatLibairspyLost)
 	std::vector<std::byte> expected = ConvertTransfers(kFirstTransfer, beforeGap);
 	std::ranges::copy(ConvertTransfers(kFirstTransfer + beforeGap + 3, afterGap), std::back_inserter(expected));
 	CHECK(run.bytes == expected);
+}
+
+// The average power of each block, in steps of the converter
+static std::vector<double> BlockPowers(const StreamCollector::Run& run)
+{
+	std::vector<double> powers;
+	const std::byte* bytes = run.bytes.data();
+	for (const int length : run.blockLengths)
+	{
+		double sum = 0;
+		for (int i = 0; i < length; ++i)
+		{
+			std::complex<double> sample;
+			if (run.stream.format == dsp::SampleFormat::Ci16)
+			{
+				std::array<int16_t, 2> components;
+				std::memcpy(&components, bytes, sizeof(components));
+				sample = {components[0] / 8.0, components[1] / 8.0}; // the conversion halves them
+			}
+			else
+			{
+				std::complex<float> value;
+				std::memcpy(&value, bytes, sizeof(value));
+				sample = std::complex<double>(value) * 4096.0;
+			}
+			sum += std::norm(sample);
+			bytes += dsp::BytesPerSample(run.stream.format);
+		}
+		powers.push_back(sum / length);
+	}
+	return powers;
+}
+
+// With the pattern of the fake Airspy, and only its noise
+constexpr double kPowerWithSpurs = 300;
+constexpr double kPowerOfNoise = 4;
+
+// An Airspy whose transfers are as long as makes the pattern begin somewhere else in each one
+struct SpurTester : AirspyTester
+{
+	static constexpr int kTransferSamples = 2 * 12'288 + 2048;
+	static constexpr uint64_t kWindow = 8 * 6144; // IQ samples, after which the pattern is known
+	static constexpr int kLearningBlocks = 2 * kWindow / kTransferSamples + 1; // until none has it any more
+
+	SpurTester()
+	{
+		desk.hasSpurs = true;
+		desk.transferSamples = kTransferSamples;
+	}
+
+	// Until the stream has got so many more samples
+	void Receive(AirspySource& source, const StreamCollector& stream, uint64_t count)
+	{
+		const uint64_t enough = stream.TotalSamples() + count;
+		UpdateUntil(source, [&stream, enough] { return stream.TotalSamples() >= enough; });
+	}
+};
+
+TEST(AirspyRemovesItsSpurs)
+{
+	struct Case
+	{
+		double rate;
+		int decimation;
+		bool isOn;
+	};
+	const Case cases[] = {
+		{12e6, 1, true}, {10e6, 1, true}, {6e6, 1, true}, {12e6, 4, true}, {6e6, 2, true}, {12e6, 1, false},
+		{2.5e6, 1, true}};
+	for (const bool canPack : {true, false})
+	{
+		SpurTester tester;
+		tester.desk.canPack = canPack;
+		tester.desk.countAllocations = test::AllocationCount;
+		AirspySource source(tester.control, kAirspySerial);
+		for (const auto& [rate, decimation, isOn] : cases)
+		{
+			source.SetSettings({.suppressesSpurs = isOn, .sampleRate = rate, .decimation = decimation});
+			StreamCollector dsp(source.DspStream());
+			StreamCollector record(source.RecordStream());
+			source.Start();
+			tester.Receive(source, record, 2 * SpurTester::kWindow / static_cast<uint64_t>(decimation));
+			source.Stop();
+			UpdateUntil(source, SourceState::Stopped);
+			dsp.Close();
+			record.Close();
+			for (const StreamCollector* stream : {&dsp, &record})
+			{
+				// The decimated part has a share of the pattern and of the noise
+				const std::vector<double> powers = BlockPowers(stream->Runs()[0]);
+				CHECK(powers[1] * decimation > kPowerWithSpurs);
+				const bool isRemoved = isOn && rate != 2.5e6;
+				CHECK_EQUAL(powers.back() * decimation < 2 * kPowerOfNoise, isRemoved);
+				CHECK_EQUAL(powers.back() * decimation > kPowerWithSpurs, !isRemoved);
+			}
+		}
+		CloseAndWait(source);
+		CHECK_EQUAL(tester.desk.allocationCount, 0u);
+	}
+}
+
+TEST(AirspyLearnsItsSpursAfreshInEveryRun)
+{
+	SpurTester tester;
+	AirspySource source(tester.control, kAirspySerial);
+	StreamCollector record(source.RecordStream());
+	for (int i = 0; i < 2; ++i)
+	{
+		source.Start();
+		tester.Receive(source, record, 2 * SpurTester::kWindow);
+		source.Stop();
+		UpdateUntil(source, SourceState::Stopped);
+	}
+	CloseAndWait(source);
+	record.Close();
+	for (const StreamCollector::Run& run : record.Runs())
+	{
+		const std::vector<double> powers = BlockPowers(run);
+		CHECK(powers[1] > kPowerWithSpurs);
+		CHECK(powers.back() < 2 * kPowerOfNoise);
+	}
+}
+
+// What is known to be missing only moves the pattern
+TEST(AirspyKeepsItsSpursAwayAfterAGap)
+{
+	SpurTester tester;
+	AirspySource source(tester.control, kAirspySerial);
+	StreamCollector record(source.RecordStream());
+	source.Start();
+	tester.Receive(source, record, 2 * SpurTester::kWindow);
+	tester.desk.transfersToLose = 3;
+	UpdateUntil(source, [&record] { return record.Runs()[0].lostSamples > 0; });
+	tester.Receive(source, record, SpurTester::kTransferSamples);
+	LoseBlocks(tester, source, record);
+	tester.Receive(source, record, SpurTester::kTransferSamples);
+	CloseAndWait(source);
+	record.Close();
+	const std::vector<double> powers = BlockPowers(record.Runs()[0]);
+	CHECK(std::ranges::max(powers | std::views::drop(SpurTester::kLearningBlocks)) < 2 * kPowerOfNoise);
+}
+
+TEST(AirspyNoticesALossThatNobodyReports)
+{
+	SpurTester tester;
+	AirspySource source(tester.control, kAirspySerial);
+	StreamCollector record(source.RecordStream());
+	source.Start();
+	tester.Receive(source, record, 12 * SpurTester::kWindow);
+	tester.desk.samplesToLose = 1000;
+	tester.Receive(source, record, 5 * SpurTester::kWindow);
+	CloseAndWait(source);
+	record.Close();
+	const std::vector<double> powers = BlockPowers(record.Runs()[0]);
+	const auto isBad = [](double power) { return power > kPowerWithSpurs; };
+	// Up to a window until it is noticed, and another one to learn the pattern again
+	const auto badCount = std::ranges::count_if(powers | std::views::drop(SpurTester::kLearningBlocks), isBad);
+	CHECK(badCount >= 1);
+	CHECK(badCount <= 2 * SpurTester::kLearningBlocks);
+	CHECK(powers.back() < 2 * kPowerOfNoise);
+}
+
+// Also while the baseband recorder holds the source
+TEST(AirspySwitchesItsSpurSuppressionWhileItReceives)
+{
+	SpurTester tester;
+	AirspySource source(tester.control, kAirspySerial);
+	StreamCollector record(source.RecordStream());
+	source.Start();
+	source.SetLock("Baseband");
+	for (const bool isOn : {true, false, true})
+	{
+		source.SetSettings({.suppressesSpurs = isOn});
+		CHECK_EQUAL(source.Settings().suppressesSpurs, isOn);
+		tester.Receive(source, record, 4 * SpurTester::kWindow);
+		const double power = BlockPowers(record.Runs()[0]).back();
+		CHECK(isOn ? power < 2 * kPowerOfNoise : power > kPowerWithSpurs);
+	}
+	CloseAndWait(source);
+	record.Close();
+	CHECK_EQUAL(record.Runs().size(), 1u);
+	CHECK_EQUAL(record.Runs()[0].lostSamples, 0u);
 }
 
 // What is left of a carrier in the DSP stream, if it is where it is expected
@@ -879,7 +1080,7 @@ TEST(AirspyStateSurvivesSaving)
 	AirspySource source(tester.control, kAirspySerial);
 	const AirspySettings settings = {.gainMode = AirspyGainMode::Manual, .gainLevel = 5,
 		.manualGains = {.lna = 1, .mixer = 2, .vga = 3}, .isLnaAutomatic = true, .biasTee = true,
-		.sampleRate = 2.5e6, .filterWidth = 9.9e6, .decimation = 2, .ppm = 1.5};
+		.suppressesSpurs = false, .sampleRate = 2.5e6, .filterWidth = 9.9e6, .decimation = 2, .ppm = 1.5};
 	source.SetSettings(settings);
 	const std::string state = source.SaveState();
 	// By name, so that the order of the modes may change
@@ -895,13 +1096,18 @@ TEST(AirspyStateSurvivesSaving)
 	CloseAndWait(copy);
 }
 
-TEST(AirspyDescribesItsGain)
+TEST(AirspyDescribesItsSettings)
 {
 	AirspyTester tester;
 	AirspySource source(tester.control, kAirspySerial);
-	CHECK_EQUAL(source.DescribeHardware(IqStreamKind::Record), "Airspy R2, Sensitive gain 10");
+	CHECK_EQUAL(source.DescribeHardware(IqStreamKind::Record), "Airspy R2, Sensitive gain 10, spurs suppressed");
 	source.SetSettings({.gainMode = AirspyGainMode::Manual, .isMixerAutomatic = true, .biasTee = true});
-	CHECK_EQUAL(source.DescribeHardware(IqStreamKind::Dsp), "Airspy R2, LNA 12, mixer auto, VGA 5, Bias-T");
+	CHECK_EQUAL(source.DescribeHardware(IqStreamKind::Dsp),
+		"Airspy R2, LNA 12, mixer auto, VGA 5, Bias-T, spurs suppressed");
+	source.SetSettings({.suppressesSpurs = false});
+	CHECK_EQUAL(source.DescribeHardware(IqStreamKind::Record), "Airspy R2, Sensitive gain 10");
+	source.SetSettings({.sampleRate = 2.5e6}); // where they can't be
+	CHECK_EQUAL(source.DescribeHardware(IqStreamKind::Record), "Airspy R2, Sensitive gain 10");
 	CloseAndWait(source);
 }
 
