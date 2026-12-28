@@ -5,6 +5,7 @@
 #include "base/AlignedBuffer.hpp"
 
 #include <array>
+#include <complex>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -16,8 +17,8 @@ namespace dsp
 // spectrum, it is a set of lines at fixed places. It is learned from the samples themselves: in their average over many
 // periods, signals and noise cancel out. It is subtracted from the first window on, and followed as it drifts.
 //
-// When samples get lost and nobody says so, the pattern is suddenly at another place. This is noticed by its strongest
-// lines, and the learning begins afresh.
+// When samples get lost and nobody says so, the pattern is suddenly at another place. Then its strongest lines agree from
+// window to window, but not with what was learned, and the learning begins afresh.
 class PatternSuppressor final
 {
 public:
@@ -39,10 +40,26 @@ private:
 	// The lines at multiples of 1/12 of the sample rate are checked
 	static constexpr size_t kCheckedLines = 12;
 
+	using Lines = std::array<std::complex<float>, kCheckedLines>;
+	struct WindowLines
+	{
+		Lines average = {}; // of its periods
+		std::array<float, kCheckedLines> variances = {}; // of the average, by how much the periods differ
+	};
+
+	// A period, folded to the length after which all checked lines repeat: the other lines cancel out
+	template <class Value>
+	using Folded = std::array<Value, 2 * kCheckedLines>;
+	template <class Vector, class Value>
+	static Folded<Value> Fold(const Value* period);
+
 	void LearnAndSubtract(std::span<int16_t> components);
+	void DropWindow();
+	void FinishPeriod();
 	void FinishWindow();
-	bool Fits(); // whether the window has the pattern that was learned
-	std::array<float, kCheckedLines> MeasureErrors() const;
+	WindowLines MeasureWindow() const;
+	Lines Transform(const Folded<float>& period) const;
+	bool Fits(const WindowLines& window); // whether it has the pattern that was learned
 	void Update();
 	void Restart();
 
@@ -55,7 +72,9 @@ private:
 	float _leastWeight = 1; // of a window in the pattern
 
 	int64_t _learnedWindows = 0;
-	std::array<float, kCheckedLines> _variances = {}; // of the lines, from window to window
+	std::array<Lines, kCheckedLines> _turns; // by how much a sample of a folded period counts in each line
+	std::array<Folded<int32_t>, kWindowPeriods> _foldedSums = {}; // _sums after each period of the window
+	WindowLines _lastWindow;
 	float _misfit = 0; // smoothed over a few windows
 };
 

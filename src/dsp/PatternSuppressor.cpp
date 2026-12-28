@@ -27,25 +27,34 @@ PatternSuppressor::PatternSuppressor()
 	std::mt19937 random;
 	for (float& value : _dither.Span())
 		value = static_cast<float>(random() / 0x1p32 - 0.5);
+	for (size_t i = 0; i < kCheckedLines; ++i)
+		for (size_t line = 0; line < kCheckedLines; ++line)
+		{
+			const auto turns = static_cast<float>(line * i % kCheckedLines) / kCheckedLines;
+			_turns[i][line] = std::polar(1.0f / kPeriod, -2 * std::numbers::pi_v<float> * turns);
+		}
 }
 
 void PatternSuppressor::Reset(double sampleRate)
 {
 	_leastWeight = static_cast<float>(kWindowPeriods * kPeriod / sampleRate / kPatternTimeConstant);
 	_table.Clear();
-	_sums.Clear();
 	_place = 0;
-	_windowLength = 0;
+	DropWindow();
 	Restart();
 }
 
-// The table stays until there is a new one: if nothing was lost after all, it is still right
 void PatternSuppressor::Restart()
 {
 	_pattern.Clear();
 	_learnedWindows = 0;
-	_variances = {};
-	_misfit = kCheckedLines; // what it is on average while the pattern fits
+	_misfit = 0;
+}
+
+void PatternSuppressor::DropWindow()
+{
+	_sums.Clear();
+	_windowLength = 0;
 }
 
 void PatternSuppressor::Process(std::span<int16_t> components)
@@ -54,22 +63,20 @@ void PatternSuppressor::Process(std::span<int16_t> components)
 	while (!components.empty())
 	{
 		const size_t count =
-			std::min({components.size(), kLength - _place, kWindowPeriods * kLength - _windowLength});
+			std::min({components.size(), kLength - _place, kLength - _windowLength % kLength});
 		LearnAndSubtract(components.first(count));
 		components = components.subspan(count);
 		_place = (_place + count) % kLength;
 		_windowLength += count;
-		if (_windowLength == kWindowPeriods * kLength)
-			FinishWindow();
+		if (_windowLength % kLength == 0)
+			FinishPeriod();
 	}
 }
 
 void PatternSuppressor::Skip(uint64_t sampleCount)
 {
 	_place = (_place + 2 * static_cast<size_t>(sampleCount % kPeriod)) % kLength;
-	// Every place of the pattern has to be in a window equally often
-	_sums.Clear();
-	_windowLength = 0;
+	DropWindow(); // every place of the pattern has to be in a window equally often
 }
 
 void PatternSuppressor::LearnAndSubtract(std::span<int16_t> components)
@@ -92,71 +99,100 @@ void PatternSuppressor::LearnAndSubtract(std::span<int16_t> components)
 	}
 }
 
+template <class Vector, class Value>
+auto PatternSuppressor::Fold(const Value* period) -> Folded<Value>
+{
+	Folded<Value> folded;
+	static_assert(kLength % folded.size() == 0 && folded.size() == 3 * Vector::kSize);
+	Vector first, second, third; // GCC would keep an array of them in memory, which is much slower
+	for (size_t i = 0; i < kLength; i += folded.size())
+	{
+		first += Vector::Load(period + i);
+		second += Vector::Load(period + i + Vector::kSize);
+		third += Vector::Load(period + i + 2 * Vector::kSize);
+	}
+	first.Store(folded.data());
+	second.Store(folded.data() + Vector::kSize);
+	third.Store(folded.data() + 2 * Vector::kSize);
+	return folded;
+}
+
+void PatternSuppressor::FinishPeriod()
+{
+	_foldedSums[_windowLength / kLength - 1] = Fold<Ints8>(_sums.Data());
+	if (_windowLength == kWindowPeriods * kLength)
+		FinishWindow();
+}
+
 void PatternSuppressor::FinishWindow()
 {
-	if (_learnedWindows == 0 || Fits())
-		Update();
-	else
-		Restart(); // not with this window, as the gap may be inside it
-	_sums.Clear();
-	_windowLength = 0;
+	const WindowLines window = MeasureWindow();
+	if (_learnedWindows > 0 && !Fits(window))
+		Restart();
+	Update();
+	_lastWindow = window;
+	DropWindow();
 }
 
-bool PatternSuppressor::Fits()
+// A signal can be on these lines too, and disturb the pattern there. But it is seldom on several of them, and seldom the
+// same in two windows, so that beginning afresh would be of no use.
+bool PatternSuppressor::Fits(const WindowLines& window)
 {
-	constexpr int kCheckedAfter = 8; // windows. Before, it isn't known what is usual.
-	constexpr float kHighestMisfit = 25;
+	constexpr float kHighestLineMisfit = 10; // so that a single line isn't enough
+	constexpr float kHighestMisfit = 14;
+
+	const Lines pattern = Transform(Fold<Float8>(_pattern.Data()));
+	float misfit = 0;
+	for (size_t line = 0; line < kCheckedLines; ++line)
+	{
+		const float variance = window.variances[line];
+		const float fromPattern = std::norm(window.average[line] - pattern[line]) / variance;
+		const float fromLast = std::norm(window.average[line] - _lastWindow.average[line])
+			/ (variance + _lastWindow.variances[line]);
+		misfit += std::min(fromPattern, kHighestLineMisfit) - std::min(fromLast, kHighestLineMisfit);
+	}
+	_misfit += (misfit - _misfit) / 4;
+	return _misfit <= kHighestMisfit;
+}
+
+PatternSuppressor::WindowLines PatternSuppressor::MeasureWindow() const
+{
 	constexpr float kSmallestVariance = 1e-6f; // so that nothing is divided by 0 if the samples are all the same
 
-	std::array<float, kCheckedLines> errors = MeasureErrors();
-	if (_learnedWindows > kCheckedAfter)
+	std::array<Lines, kWindowPeriods> periods;
+	WindowLines window;
+	for (size_t period = 0; period < kWindowPeriods; ++period)
 	{
-		float misfit = 0;
+		Folded<float> samples;
+		for (size_t i = 0; i < samples.size(); ++i)
+			samples[i] = static_cast<float>(_foldedSums[period][i] - (period > 0 ? _foldedSums[period - 1][i] : 0));
+		periods[period] = Transform(samples);
 		for (size_t line = 0; line < kCheckedLines; ++line)
-		{
-			misfit += errors[line] / _variances[line];
-			errors[line] = std::min(errors[line], 10 * _variances[line]); // one bad window shouldn't hide the next one
-		}
-		_misfit += (misfit - _misfit) / 4;
-		if (_misfit > kHighestMisfit)
-			return false;
+			window.average[line] += periods[period][line] / static_cast<float>(kWindowPeriods);
 	}
-	const float weight = std::max(1.0f / static_cast<float>(_learnedWindows), 0.05f);
 	for (size_t line = 0; line < kCheckedLines; ++line)
-		_variances[line] += weight * (std::max(errors[line], kSmallestVariance) - _variances[line]);
-	return true;
+	{
+		float sum = 0;
+		for (const Lines& period : periods)
+			sum += std::norm(period[line] - window.average[line]);
+		window.variances[line] =
+			std::max(sum / static_cast<float>(kWindowPeriods * (kWindowPeriods - 1)), kSmallestVariance);
+	}
+	return window;
 }
 
-// The power of the lines in what the window has and the pattern hasn't
-std::array<float, PatternSuppressor::kCheckedLines> PatternSuppressor::MeasureErrors() const
+PatternSuppressor::Lines PatternSuppressor::Transform(const Folded<float>& period) const
 {
-	// These lines repeat after so few samples that all the others cancel out when the pattern is folded to this length
-	constexpr size_t kVectors = 2 * kCheckedLines / Float8::kSize;
-	static_assert(kLength % (2 * kCheckedLines) == 0 && 2 * kCheckedLines % Float8::kSize == 0);
-	const Float8 scale(1.0f / kWindowPeriods);
-	std::array<Float8, kVectors> folded;
-	for (size_t i = 0; i < kLength; i += 2 * kCheckedLines)
+	constexpr size_t kVectors = kCheckedLines / Float8::kComplexSize;
+	std::array<Float8, kVectors> sums;
+	for (size_t i = 0; i < kCheckedLines; ++i)
 		for (size_t k = 0; k < kVectors; ++k)
-		{
-			const size_t place = i + k * Float8::kSize;
-			folded[k] += Float8::Load(&_sums[place]) * scale - Float8::Load(&_pattern[place]);
-		}
-	std::array<std::complex<float>, kCheckedLines> samples;
+			sums[k] += ComplexMultiply(Float8::Repeat({period[2 * i], period[2 * i + 1]}),
+				Float8::Load(&_turns[i][k * Float8::kComplexSize]));
+	Lines lines;
 	for (size_t k = 0; k < kVectors; ++k)
-		folded[k].Store(samples.data() + k * Float8::kComplexSize);
-
-	std::array<float, kCheckedLines> errors;
-	for (size_t line = 0; line < kCheckedLines; ++line)
-	{
-		std::complex<float> sum;
-		for (size_t i = 0; i < kCheckedLines; ++i)
-		{
-			const auto turns = static_cast<float>(line * i % kCheckedLines) / kCheckedLines;
-			sum += samples[i] * std::polar(1.0f, -2 * std::numbers::pi_v<float> * turns);
-		}
-		errors[line] = std::norm(sum / static_cast<float>(kPeriod));
-	}
-	return errors;
+		sums[k].Store(&lines[k * Float8::kComplexSize]);
+	return lines;
 }
 
 void PatternSuppressor::Update()

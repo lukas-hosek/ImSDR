@@ -197,7 +197,6 @@ What no automatic test can tell, and is still to be checked:
 - Switch on the Bias-T of the Airspy R2, with something on the antenna port that needs it
 - A long run at 12 MS/s with the Airspy R2, for hours, to verify that it is stable. The tests so far took about a minute each. `tests.long_run` can't do it yet, as it uses only the HackRF
 - 12 MS/s with the Airspy R2 and its cable where they normally are: no bursts of garbage in the waterfall. libairspy doesn't report them, and they probably come from interference when the cable runs close to the computer
-- Whether the Airspy R2's own line in the spectrum at 6 MS/s disturbs, 1 MHz below the centre. Those at 12 MS/s are visible, but don't matter
 - Whether strong stations just below the span leave visible images with the Airspy R2's automatic filter at 12 and 10 MS/s
 - The Airspy R2 with decimation and a strong station below the span that is left, or more than 0.5 MHz above it: whether the higher gain that is possible helps with weak stations
 - Whether the Airspy R2's automatic filter leaves the lower edge of the decimated span clean

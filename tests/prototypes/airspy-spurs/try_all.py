@@ -102,7 +102,7 @@ def losses(name, rate):
 		at, lost = int(random.integers(3_000_000, 5_000_000)), int(random.integers(1, 6000))
 		suppressor = PatternSuppressor(rate * 1e6)
 		suppressor.process(np.concatenate([samples[:at], samples[at + lost:]]))
-		times = [(window + 1) * WINDOW * PERIOD - at for window in suppressor.restarts] # when a new table is there
+		times = [window * WINDOW * PERIOD - at for window in suppressor.restarts] # when a new table is there
 		found += any(time > 0 for time in times)
 		more += max(0, len(times) - 1)
 		missed += [] if any(time > 0 for time in times) else [lost % CHECKED_LINES]

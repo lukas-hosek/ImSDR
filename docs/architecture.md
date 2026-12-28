@@ -61,8 +61,9 @@ I and Q come from the same converter, so there is no imbalance between them, and
 The Airspy R2 adds lines of its own to the spectrum, the strongest at 12 MS/s in the centre and 2 MHz beside it. At 12, 10 and 6 MS/s they come from a pattern that repeats exactly after 6144 samples of IQ, as all of its clocks come from one crystal. The pattern is another one after each start. `dsp::PatternSuppressor` learns it from the samples and subtracts it, right after the conversion to IQ and before the samples get into a block, so that recordings of the full span are clean too:
 
 - **Learning:** it averages the samples at each of the 6144 places over a window of 8 periods, 4.1 ms at 12 MS/s. In the average, signals and noise cancel out. After each window, the pattern moves towards it: by 1/n for the nth window, and later with a time constant of 0.3 s, as the lines drift. It never stops learning, always from the samples as they were before the subtraction.
-- **Subtracting** begins with the second window. The pattern is rounded to a table of ci16 with a fixed random dither. Without one, the rounding would leave lines of up to −99 dBFS.
-- **Lost samples** move the pattern to another place, and subtracting it there makes the lines stronger. If libairspy says how many were lost, `Skip()` moves on by as many. If nobody does, the window doesn't fit: it is compared with the pattern at the 12 lines on multiples of 1/12 of the rate, each relative to what is usual there. Then the learning begins afresh, and the lines are back for about two windows. Something loud that begins on such a line can do that too, but then the old table is still right, and nothing is seen but 0.6 dB more noise for 8 ms.
+- **Subtracting** begins with the second window. The pattern is rounded to a table of ci16 with a fixed random dither, so that the rounding leaves no lines.
+- **Lost samples** move the pattern to another place, and subtracting it there makes the lines stronger. If libairspy says how many were lost, `Skip()` moves on by as many. If nobody does, the 12 lines on multiples of 1/12 of the rate tell: two windows in a row agree about them, but not with the pattern. What counts as agreement comes from each window itself, by how much its periods differ, so several losses in a row are noticed too. Then the learning begins afresh. The lines are back for two windows on average, and three at most.
+- **A signal on such a line** doesn't start that: it is seldom on several of them, and seldom the same in two windows. But the pattern learns a little of it, so a strong one that ends suddenly leaves faint lines, about 40 dB weaker than it was, for some tenths of a second.
 - **What it costs a signal:** the suppression is a set of notches, one every 1.95 kHz at 12 MS/s, and each so narrow that a steady carrier 1 Hz beside it loses 1.2 dB, and one 3 Hz beside it nothing. Only a carrier that is exact to a fraction of a Hz can disappear.
 - At 2.5 MS/s the lines are of another kind, and stay. So do those that the tuner receives from the crystal, such as at 100 MHz.
 
@@ -212,7 +213,7 @@ What the DSP needs, measured with `imsdr_benchmark` on a much slower PC (Core i7
 | Front-end: conversion, level, DC block | 0.8%, 0.7% and 1.3% |
 | Decimation by 2 or 16 | 4.0% or 2.0%, and up to 0.9% more with a shift |
 | Real samples to IQ, and before that unpacking them and their level, for a span of 10 MHz | 2.3% and 0.3% |
-| Spur suppression, for a span of 10 MHz | About a sixth of the conversion to IQ. Only measured on a Ryzen 9 9950X3D: 0.15% |
+| Spur suppression, for a span of 10 MHz | About a sixth of the conversion to IQ. Only measured on a Ryzen 9 9950X3D: 0.16% |
 | IQ balancer without decimation | 5.6%, of which 2.5% for the estimate |
 | Fitting one radio's audio to the clock of the sound card | Less than 0.1% |
 
@@ -360,7 +361,7 @@ The player opens SigMF recordings and raw files, which have only samples of IQ. 
 ## Status bar
 
 - **Buffer**: the fullest queue or disk buffer, not counting the spectrum.
-- **Dropped**: how many times the HackRF, the RTL-SDR, a demodulator or the recorder lost samples. It counts gaps, not samples, because the HackRF's firmware reports only how many gaps there were and the longest one. This needs USB API 1.06 or newer. Of the Airspy only those are known that libairspy's queue had no room for. Blocks skipped by the spectrum don't count.
+- **Dropped**: how many times the HackRF, the RTL-SDR, a demodulator or the recorder lost samples. It counts gaps, not samples, because the HackRF's firmware reports only how many gaps there were and the longest one. This needs USB API 1.06 or newer. Of the Airspy only those are known that libairspy's queue had no room for, and they aren't counted yet. Blocks skipped by the spectrum don't count.
 - A gap counts only where it happened. Samples lost in the raw queue in front of the front-end are missing for every radio, but count once, for the SDR.
 - Once a gap was counted, both readouts are in the warning colour until the source starts again. That is the theme's `warn`, such as amber in Navy and orange in hax0r.
 - While either is hovered, a tooltip breaks both down per module (the plate `StatusTooltip` on the canvas): how full its queue is, and its gaps as "1 gap, 210 ms" or "2 gaps, longest 1.6 ms", the only length that the HackRF tells. A row's percentage and meter have the warning colour while its queue is full, its gaps once it has any. The SDR's row shows the raw queue in front of the front-end, with the gaps of the hardware counted in. Below a rule, in muted text, the spectrum's queue and how many blocks it skipped.

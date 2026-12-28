@@ -67,6 +67,39 @@ def test_pattern_with_losses(run_dsp, block):
 	check_like_reference(suppress(run_dsp, samples, block=block), expected)
 
 
+@pytest.mark.parametrize("per_second", [30, 60, 160])
+def test_lines_are_gone_soon_after_many_losses(run_dsp, per_second):
+	"""As while the dial is dragged with firmware that loses samples at each retune"""
+	count = 100 * WINDOW_SAMPLES
+	samples = np.resize(pattern(), count) + noise(count)
+	starts = np.arange(1_000_000, 4_000_000, RATE // per_second)
+	samples = to_ci16(np.delete(samples, (starts[:, None] + np.arange(2300)).ravel()))
+	end = starts[-1] - 2300 * (len(starts) - 1)
+	result = suppress(run_dsp, samples)
+	check_like_reference(result, PatternSuppressor(RATE).process(samples))
+	after = end + 4 * WINDOW_SAMPLES
+	assert db(lines(samples[after:after + WINDOW_SAMPLES]) / 16384).max() > -55
+	assert db(lines(result[after:after + WINDOW_SAMPLES]) / 16384).max() < -85
+
+
+@pytest.mark.parametrize("milliseconds, offset", [(10, 2_000_700), (50, 700), (50, 20_000)])
+def test_short_transmission_leaves_no_line(run_dsp, milliseconds, offset):
+	"""It is keyed at random and close to a strong line"""
+	count = 100 * WINDOW_SAMPLES
+	start, length = 2_000_000, milliseconds * RATE // 1000
+	keys = np.repeat(np.random.default_rng(1).random(length // 6000) > 0.5, 6000)
+	samples = np.resize(pattern(), count) + noise(count)
+	samples[start:start + length] += 500 * keys * np.exp(2j * np.pi * offset * np.arange(length) / RATE)
+	samples = to_ci16(samples)
+	reference = PatternSuppressor(RATE)
+	result = suppress(run_dsp, samples)
+	check_like_reference(result, reference.process(samples))
+	assert not any(window * WINDOW_SAMPLES < start + length for window in reference.restarts)
+	after = slice(start + length, start + length + WINDOW_SAMPLES)
+	assert db(lines(samples[after]) / 16384).max() > -55
+	assert db(lines(result[after]) / 16384).max() < -68
+
+
 @pytest.mark.parametrize("rate", [12e6, 10e6, 6e6])
 def test_pattern_disappears_and_noise_stays(run_dsp, rate):
 	count = 200 * WINDOW_SAMPLES
@@ -140,6 +173,9 @@ def test_strong_station_stays_as_it_is(run_dsp):
 		station = modulation.frequency_modulate(modulation.upsample(programme, count), RATE, 75_000)
 		samples = samples + 1300 * station * np.exp(2j * np.pi * frequency * np.arange(count) / RATE)
 	samples = to_ci16(samples)
+	reference = PatternSuppressor(RATE)
+	reference.process(samples)
+	assert reference.restarts == []
 	result = suppress(run_dsp, samples)
 	change = to_complex(result.astype(float) - samples)[count // 2:]
 	assert 10 * np.log10(np.mean(np.abs(change) ** 2) / np.mean(np.abs(to_complex(samples)) ** 2)) < -15

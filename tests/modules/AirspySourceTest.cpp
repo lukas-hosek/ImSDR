@@ -502,10 +502,11 @@ TEST(AirspyNoticesALossThatNobodyReports)
 	record.Close();
 	const std::vector<double> powers = BlockPowers(record.Runs()[0]);
 	const auto isBad = [](double power) { return power > kPowerWithSpurs; };
-	// Up to a window until it is noticed, and another one to learn the pattern again
+	// The loss can be anywhere in a window, and the next two have to agree before the pattern is learned afresh
+	constexpr int kBlocks = 3 * SpurTester::kWindow / (SpurTester::kTransferSamples / 2) + 1;
 	const auto badCount = std::ranges::count_if(powers | std::views::drop(SpurTester::kLearningBlocks), isBad);
 	CHECK(badCount >= 1);
-	CHECK(badCount <= 2 * SpurTester::kLearningBlocks);
+	CHECK(badCount <= kBlocks);
 	CHECK(powers.back() < 2 * kPowerOfNoise);
 }
 
