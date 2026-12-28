@@ -27,8 +27,10 @@ class Suppressor:
 	def __init__(self, rate, time_constant=0.3, limit=25):
 		self.weight = WINDOW * PERIOD / rate / time_constant
 		self.limit = limit
-		# Spreads the rounding errors evenly, and is the same in every language
-		self.dither = (np.arange(2 * PERIOD) * 0.6180339887498949 % 1 - 0.5).reshape(PERIOD, 2)
+		# The raw numbers of std::mt19937. Evenly spread ones, such as multiples of the golden ratio, make a line.
+		generator = np.random.MT19937()
+		generator._legacy_seeding(5489)
+		self.dither = (generator.random_raw(2 * PERIOD) / 2 ** 32 - 0.5).reshape(PERIOD, 2)
 		self.table = np.zeros((PERIOD, 2), np.int16)
 		self.windows = 0
 		self.restarts = [] # numbers of windows
@@ -38,7 +40,7 @@ class Suppressor:
 		"""The table stays until there is a new one"""
 		self.pattern = np.zeros((PERIOD, 2))
 		self.variance = np.zeros(SHORT)
-		self.misfit = SHORT / 2
+		self.misfit = SHORT # what it is on average while the pattern fits
 		self.count = 0
 
 	def lines(self, pattern):

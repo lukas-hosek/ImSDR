@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # ImSDR - copyright (c) 2026 Lukas Hosek
-"""One experiment with the suppressor: try_all.py <levels|remains|drift|start|losses|stations|steps|carriers|real_losses> [recording] [megasamples/s]"""
+"""One experiment with the suppressor: try_all.py <experiment> <recording> <megasamples/s>. The experiments are levels,
+remains, drift, start, losses, stations, steps, carriers and real_losses."""
 import sys
 
 import numpy as np
@@ -36,15 +37,18 @@ def remains(name, rate):
 	before, level = spectrum(samples[half:len(after)]), spectrum(after[half:])
 	frequency = (np.arange(98304) / 98304 - 0.5) * rate
 	usable = np.abs(frequency) < 0.475 * rate
-	peaks = [i for i in np.flatnonzero(usable) if level[i] == level[i - 200:i + 201].max() and level[i] > np.median(level) + 6]
+	peaks = [i for i in np.flatnonzero(usable)
+		if level[i] == level[i - 200:i + 201].max() and level[i] > np.median(level) + 6]
 	peaks.sort(key=lambda i: -level[i])
 	print(f"{name}: left", " ".join(f"{frequency[i]:+.3f}:{level[i]:.0f}" for i in peaks[:9]))
 	whole = 49152 + np.round(np.arange(-5, 6) * 98304 / rate).astype(int)
 	whole = whole[(np.abs(whole - 49152) < 0.475 * 98304)]
-	print("   whole MHz:", " ".join(f"{frequency[i]:+.0f}:{before[i - 1:i + 2].max():.0f}>{level[i - 1:i + 2].max():.0f}" for i in whole))
-	near = [i for i in np.flatnonzero(usable) if np.abs(frequency[i] * 1e6 / (rate * 1e6 / PERIOD) - round(frequency[i] * 1e6 / (rate * 1e6 / PERIOD))) < 0.01]
-	near = [i for i in near if np.abs(i - whole).min() > 3]
-	print(f"   between them, on multiples of {rate * 1e6 / PERIOD:.0f} Hz: strongest {before[near].max():.0f} > {level[near].max():.0f}")
+	print("   whole MHz:", " ".join(
+		f"{frequency[i]:+.0f}:{before[i - 1:i + 2].max():.0f}>{level[i - 1:i + 2].max():.0f}" for i in whole))
+	place = frequency * PERIOD / rate
+	near = usable & (np.abs(place - np.round(place)) < 0.01) & (np.abs(np.arange(98304)[:, None] - whole).min(1) > 3)
+	print(f"   between them, on multiples of {rate * 1e6 / PERIOD:.0f} Hz: strongest {before[near].max():.0f}"
+		f" > {level[near].max():.0f}")
 
 
 def drift(name, rate):
@@ -103,7 +107,8 @@ def stations(name, rate):
 	samples = to_iq(np.array(load(name)))[:12_000_000]
 	fs = rate * 1e6
 	frequency = (np.arange(98304) / 98304 - 0.5) * fs
-	for text, places in (("on the +2 MHz line", [2e6]), ("100 kHz beside it", [2.1e6]), ("on +2, 0 and -2", [2e6, 0, -2e6])):
+	for text, places in (
+			("on the +2 MHz line", [2e6]), ("100 kHz beside it", [2.1e6]), ("on +2, 0 and -2", [2e6, 0, -2e6])):
 		loud = np.rint(samples + sum(station(len(samples), fs, place, -12 - 4 * len(places), i)
 			for i, place in enumerate(places))).astype(np.int16)
 		suppressor = Suppressor(fs)
@@ -166,13 +171,15 @@ def real_losses(name, rate):
 	after = suppressor.process(samples)
 	size = WINDOW * PERIOD
 	usable = slice(int(0.025 * size), int(0.975 * size))
-	level = lambda part: np.array([spectrum(part[i:i + size], size)[usable].max() for i in range(0, len(after) - size + 1, size)])
-	before, left = level(samples), level(after)
+	before, left = (np.array([spectrum(part[i:i + size], size)[usable].max()
+		for i in range(0, len(after) - size + 1, size)]) for part in (samples, after))
 	print(name, len(after) // size, "windows, restarts at", suppressor.restarts)
-	print(f"windows with a line above -80 dBFS: {(before > -80).sum()} -> {(left > -80).sum()}, at", np.flatnonzero(left > -80)[:60])
+	print(f"windows with a line above -80 dBFS: {(before > -80).sum()} -> {(left > -80).sum()}, at",
+		np.flatnonzero(left > -80))
 	# By how much the pattern moved from one part between two gaps to the next, in real samples from 0 to 23
 	edges = [0] + suppressor.restarts + [len(after) // size]
-	folds = [samples[(a + 1) * size:(b - 2) * size].reshape(-1, SHORT, 2).mean(0) for a, b in zip(edges, edges[1:]) if b - a > 8]
+	folds = [samples[(a + 1) * size:(b - 2) * size].reshape(-1, SHORT, 2).mean(0)
+		for a, b in zip(edges, edges[1:]) if b - a > 8]
 	lines = [np.fft.fft(fold[:, 0] + 1j * fold[:, 1]) for fold in folds]
 	turn = np.exp(2j * np.pi * np.outer(np.arange(SHORT), np.arange(SHORT)) / SHORT)
 	print("moved by, in IQ samples of 12:", [int(np.abs(b - a * turn).sum(1).argmin()) for a, b in zip(lines, lines[1:])])

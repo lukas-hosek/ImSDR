@@ -17,7 +17,8 @@ def strongest_state(samples, period):
 
 def pauses(r2):
 	"""Stops this program now and then. The PC then takes no samples from USB, and the Airspy's buffer overflows."""
-	script = f"sleep 0.5; for i in 10 12 15 20 10 12 15 20; do kill -STOP {os.getpid()}; sleep 0.$i; kill -CONT {os.getpid()}; sleep 0.15; done"
+	me = os.getpid()
+	script = f"sleep 0.5; for i in 10 12 15 20 10 12 15 20; do kill -STOP {me}; sleep 0.$i; kill -CONT {me}; sleep 0.15; done"
 	subprocess.Popen(["sh", "-c", script])
 
 
