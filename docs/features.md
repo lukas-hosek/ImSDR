@@ -132,6 +132,10 @@ At the next start, everything is as it was left: the sources with their settings
 
 ## Planned
 
+### Spur suppression for the Airspy R2
+
+The Airspy R2 adds lines of its own to the spectrum, the strongest at 12 MS/s in the centre and 2 MHz beside it. ImSDR learns them while it receives and subtracts them, at 12, 10 and 6 MS/s, before the samples reach the radios and Baseband. A checkbox in the cog's popover switches it off. The canvas page "Airspy spur suppression · planned" shows it, and [its architecture](airspy-spur-suppression-architecture.md) has the details.
+
 ### Crimson look
 
 Borrowed from Tracker UI v2: its colours on imgui-bevel's bevels, Space Grotesk with Geist Mono for figures, choices as flat pills of which only the active one is raised, and a colour of its own for each radio and the slice. The canvas page "Crimson look · planned" has three variants, which can be mixed: A, slate pills and a small colour mark, closest to the tracker; B, each window in its own colour; C, crimson pills and tinted headers. Still open: which variant or mix, which fonts, whether it replaces imgui-bevel's Crimson or becomes a theme beside it, whether the pills change in every theme, as wifiscan uses them too, and the colour keys in the light themes.
