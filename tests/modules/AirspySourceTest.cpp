@@ -381,7 +381,7 @@ static std::vector<double> BlockPowers(const StreamCollector::Run& run)
 }
 
 // With the pattern of the fake Airspy, and only its noise
-constexpr double kPowerWithSpurs = 300;
+constexpr double kPowerWithSpurs = 75;
 constexpr double kPowerOfNoise = 4;
 
 // An Airspy whose transfers are as long as makes the pattern begin somewhere else in each one

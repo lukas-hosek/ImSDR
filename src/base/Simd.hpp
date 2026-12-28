@@ -39,10 +39,6 @@ public:
 		return FromIntegers(_mm256_cvtepi16_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(source))));
 	}
 
-	static Float8 Load(const int32_t* source)
-	{
-		return FromIntegers(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(source)));
-	}
 
 	// The same complex number four times
 	static Float8 Repeat(std::complex<float> value)
@@ -288,20 +284,6 @@ public:
 	Ints8() : _value(_mm256_setzero_si256()) {}
 	explicit Ints8(int32_t everywhere) : _value(_mm256_set1_epi32(everywhere)) {}
 	explicit Ints8(__m256i value) : _value(value) {}
-
-	// No alignment needed
-	static Ints8 Load(const int32_t* source)
-	{
-		return Ints8(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(source)));
-	}
-	static Ints8 Load(const int16_t* source)
-	{
-		return Ints8(_mm256_cvtepi16_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(source))));
-	}
-	void Store(int32_t* destination) const
-	{
-		_mm256_storeu_si256(reinterpret_cast<__m256i*>(destination), _value);
-	}
 
 	__m256i Value() const { return _value; }
 

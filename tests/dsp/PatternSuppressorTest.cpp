@@ -20,7 +20,7 @@ static std::vector<int16_t> PatternWithNoise(size_t count, uint32_t seed)
 	std::minstd_rand pattern(1);
 	std::vector<int16_t> period(2 * dsp::PatternSuppressor::kPeriod);
 	for (int16_t& value : period)
-		value = static_cast<int16_t>(static_cast<int>(pattern() % 2001) - 1000);
+		value = static_cast<int16_t>(static_cast<int>(pattern() % 201) - 100);
 	std::minstd_rand noise(seed);
 	std::vector<int16_t> samples(count);
 	for (size_t i = 0; i < count; ++i)

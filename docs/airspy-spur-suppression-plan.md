@@ -2,7 +2,7 @@
 
 Design: the canvas page "Airspy spur suppression · planned" and [airspy-spur-suppression-architecture.md](airspy-spur-suppression-architecture.md).
 
-**Progress:** 7 of 8 steps done, working on step 8. Then the trial goes on.
+**Progress:** all 8 steps done. The trial by the user goes on.
 
 ## Steps
 - [x] **1. `dsp::PatternSuppressor`.** It learns and subtracts the pattern, begins afresh after a loss that nobody reported, and moves on after one that was. With what it needs in `base/Simd.hpp`. `suppressor.py` moves from the prototypes to `tests/reference/`. Nothing uses the class yet.
@@ -30,12 +30,21 @@ Design: the canvas page "Airspy spur suppression · planned" and [airspy-spur-su
   Not fixed, but documented: a strong transmission that ends suddenly leaves faint lines, about 40 dB weaker than it was, for some tenths of a second, as the pattern learns a little of every signal.
 - [x] **7. Only the lines, and none of the signals.** The trial by the user showed that the pattern learns too much of the signals: after a drag, each station leaves a ghost at its old place. `PatternSuppressor` now learns each of the 6144 lines on its own, with how much noise and signals disturb it, and subtracts only those that are clear.
   *Tests:* against the reference, like before. New ones: stations stay as they are and leave nothing behind, a line under a station, a strong carrier, data after a tone on a line, weak carriers beside lines, drift with little noise. FFT sizes of 3 · 2ⁿ in `test_noise.py`, and the new SIMD functions in `test_base`. With the device: every rate, retunes, and a drag in the FM band.
-  *Done:* all tests pass, and those of the Airspy, `dsp` and `base` with ThreadSanitizer and AddressSanitizer too. The variants were compared with WFM, QPSK and FSK over recordings of the Airspy, and with real stations; the table is in the architecture file. The new one is never worse than no suppression, and within 0.3 dB of the best possible for signals that come when the lines are known. The former one limited strong stations to 35 dB of stereo sound. Ghosts, and the faint lines after short transmissions, are gone. The lines are as low as in step 4, and with the released firmware they flicker less while tuning. With the device, no samples were lost at any rate, and a drag in the app left no ghosts.
+  *Done:* all tests pass, and those of the Airspy, `dsp` and `base` with ThreadSanitizer and AddressSanitizer too. The variants were compared with WFM, QPSK and FSK over recordings of the Airspy, and with real stations; the table is in the architecture file. For those, the new one was not worse than no suppression, and within 0.3 dB of the best possible for signals that come when the lines are known. The former one limited strong stations to 35 dB of stereo sound. Ghosts, and the faint lines after short transmissions, are gone. The lines are as low as in step 4, and with the released firmware they flicker less while tuning. With the device, no samples were lost at any rate, and a drag in the app left no ghosts.
   A second review of the fixes in step 6 had found them right, and three things in what was left, which this step resolves:
   - Weak steady carriers beside several lines, or drift at low gain, made it learn afresh up to 71 times per second, which disturbed every station: 16 to 29 dB of stereo sound instead of 35.
   - Strong stations were limited to about 35 dB, which no document said.
   - The documents gave times after a loss that hold only at lower gains, and said that signals aren't harmed.
-- [ ] **8. Review** of step 7 by the `reviewer` agent, as the algorithm is another one than in step 6.
+- [x] **8. Review** of step 7 by the `reviewer` agent, as the algorithm is another one than in step 6.
+  *Done:* it found the C++ code, the FFT sizes, the memory and the long runs right, and could repeat the documented figures. But it refuted that the suppression is never worse than none. All of this is fixed:
+  - A steady carrier beside a line, or many weak ones, made the learning begin afresh for ever, which made weak signals nearby up to 30 dB worse. Now each half of a window has a triangular weight, so that a carrier leaks less onto the lines beside it, and each time that single lines make it begin afresh, twice as many have to be missing the next time.
+  - A known line was given up under narrow digital signals, up to 4.8 kBd. Now its own variance counts too, smoothed over windows, and it takes two windows to give up a line. QPSK with 2.4 kBd on the line at −2 MHz went from 2 to 34 dB.
+  - Carriers up to −50 dBFS were taken for lines everywhere, and an AM station right on one was destroyed. Now the limit is −68 dBFS, except at the 12 places where the Airspy's strong lines are.
+  - After a window of zeros, the lines were back for 0.8 s. Now it is 0.06 s.
+  - Some parts of the algorithm had no test that failed without them. There are 18 more cases now, and each part was taken out once to see that one fails. Only two parts that matter after a long time have none.
+  - The documents promised too much: nothing taken from anything with a modulation, and carriers on lines only by chance. They have new tables, with narrow signals and slow data.
+
+  Nothing was rejected. The price: a loss that nobody reports takes 1 or 2 windows longer to be noticed, and while tuning with the released firmware, the lines are there for up to 22 % of the time instead of 17 % with 60 retunes per second. The user had said that dragging matters less than clean reception. The lines are as low as before. With the device, no samples were lost at any rate, nor with 160 retunes per second. All tests pass, and those of the Airspy, `dsp` and `base` with ThreadSanitizer and AddressSanitizer too.
 
 ## Deviations from the plan
 | Step | The plan said | Done instead | Why |
@@ -43,7 +52,7 @@ Design: the canvas page "Airspy spur suppression · planned" and [airspy-spur-su
 | 1 | The results are checked in `test_dsp` | In `tests/test_pattern_suppressor.py`, with the code run by `imsdr_dsp_tool`. `test_dsp` checks that nothing is allocated, and that a new run begins as if new | All other DSP routines are tested like that, and numpy measures spectra more easily |
 | 5, 6 | The released firmware is tried before the review | The review came first | There was no answer about flashing yet. So the fix could be measured with the released firmware too |
 | 6 | – | Every C++ test program names the failed tests in its last line, and a test that crashes shows its name | The user asked for it, after a failure whose name had got lost |
-| 7 | At most 0.5 % of a core at 12 MS/s | 0.57 % | The FFTs of each window. It is still about half of the conversion to IQ, and saving more isn't worth the code |
+| 7, 8 | At most 0.5 % of a core at 12 MS/s | 0.62 % | The FFTs of each window. It is still about half of the conversion to IQ, and saving more isn't worth the code |
 | 7 | The pattern is the average of the samples | It is made of the lines that are clearly there | The trial: the average contains 3 % of each signal |
 
 ## Checks for the user

@@ -54,7 +54,7 @@ private:
 	void LearnLines();
 	void UpdateTable();
 
-	base::AlignedBuffer<int32_t> _sums{kLength}; // of the window
+	base::AlignedBuffer<float> _sums{kLength}; // of the window, with weights
 	base::AlignedBuffer<int16_t> _table{kLength}; // the pattern as it is subtracted
 	base::AlignedBuffer<float> _dither{kLength};
 	size_t _place = 0; // of the next component in the pattern
@@ -64,14 +64,18 @@ private:
 	base::AlignedBuffer<std::complex<float>> _halfLines{kPeriod}; // of the first half of the window
 	base::AlignedBuffer<std::complex<float>> _windowLines{kPeriod};
 	base::AlignedBuffer<float> _disturbances{kPeriod + 2 * kNeighbours}; // the variances of _windowLines
+	base::AlignedBuffer<float> _smoothedDisturbances{kPeriod};
 	base::AlignedBuffer<std::complex<float>> _lines{kPeriod}; // of the pattern
 	base::AlignedBuffer<float> _variances{kPeriod}; // of _lines
 	base::AlignedBuffer<float> _uncertainties{kPeriod}; // the higher, the more the next window counts for a line
 	base::AlignedBuffer<float> _doubts{kPeriod}; // whether a line is still there
+	base::AlignedBuffer<float> _highestPowers{kPeriod}; // that a line of the pattern can have
 	base::AlignedBuffer<std::complex<float>> _clearLines{kPeriod};
 	float _forgetting = 1; // the share of a window in a line that only noise disturbs
 	float _evidence = 0; // against the whole pattern
-	float _distrustedCount = 0; // lines that turned out not to be there, recently
+	float _missingCount = 0; // known lines that weren't in the windows, recently
+	float _missingStrongCount = 0;
+	float _mostMissing = 0; // for _missingCount, before the learning begins afresh
 };
 
 } // namespace dsp

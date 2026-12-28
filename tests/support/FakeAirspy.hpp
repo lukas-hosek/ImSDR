@@ -70,7 +70,7 @@ public:
 			std::minstd_rand random(1);
 			std::vector<int> pattern(kSpurPeriod);
 			for (int& value : pattern)
-				value = static_cast<int>(random() % 61) - 30;
+				value = static_cast<int>(random() % 31) - 15;
 			return pattern;
 		}();
 		std::minstd_rand random(static_cast<uint32_t>(number + 1));
