@@ -2,7 +2,7 @@
 
 Design: the canvas page "Airspy spur suppression · planned" and [airspy-spur-suppression-architecture.md](airspy-spur-suppression-architecture.md).
 
-**Progress:** 2 of 6 steps done, working on step 3.
+**Progress:** 3 of 6 steps done, working on step 4.
 
 ## Steps
 - [x] **1. `dsp::PatternSuppressor`.** It learns and subtracts the pattern, begins afresh after a loss that nobody reported, and moves on after one that was. With what it needs in `base/Simd.hpp`. `suppressor.py` moves from the prototypes to `tests/reference/`. Nothing uses the class yet.
@@ -11,8 +11,9 @@ Design: the canvas page "Airspy spur suppression · planned" and [airspy-spur-su
 - [x] **2. The Airspy uses it.** `AirspySettings::suppressesSpurs`, on by default, `CanSuppressAirspySpurs()`, the call in `AirspySession`, and "spurs suppressed" in the description of recordings. `imsdr_airspy_tool` gets an argument that switches it off. The fake Airspy can add a pattern, and lose samples without a word.
   *Tests:* `AirspySourceTest`: the DSP stream and the raw blocks are clean at 12, 10 and 6 MS/s, with and without decimation; every run learns afresh; a reported loss, a missing block and a silent loss; switching it off and on while receiving, also while the source is locked; nothing is changed at 2.5 MS/s or when it is off; the setting survives saving; no allocation. The existing tests that compare exact samples switch it off.
   *Done:* all tests pass, and those of the Airspy, `dsp` and `base` with ThreadSanitizer and AddressSanitizer too. The new ones notice each of four faults that were built in on purpose: a reported loss or a missing block that doesn't move the pattern, and a run or a switch that doesn't begin afresh.
-- [ ] **3. The checkbox.** The row Spurs in the cog's popover, as on the plate `PopAirspySpurs`.
+- [x] **3. The checkbox.** The row Spurs in the cog's popover, as on the plate `PopAirspySpurs`.
   *Tests:* `AirspyPanelTest`: the click, greyed out at 2.5 MS/s with its state kept, usable while Baseband records, and Reset. The app against the plate with the `gui-test` skill, whose SKILL.md gets the new row.
+  *Done:* all tests pass. In the app, the popover looks like the plate, also at 2.5 MS/s and while Baseband records, and Vulkan's validation is silent. With the real Airspy at 12 MS/s, the lines go and come with the box, and nothing else in the spectrum changes. `tests/long_run` needs no action for it, as it doesn't use the Airspy.
 - [ ] **4. With the device,** with the terminator on, without the Bias-T, and one program at a time.
   *Tests:* `imsdr_airspy_tool` at every rate: no lost samples, and the strongest line with and without the suppression, against the table in the architecture file. At 12 MS/s with several starts, so that both states of the clock are seen. Losses forced by stopping the program: the lines are gone again within about 10 ms. The app: a full-span recording that is clean when it is played, and one made while the box is switched. The CPU load with and without it. `airspy-investigation.md` gets what is new about the lines, their origin, the two states, USB and the wobble of the clock.
 - [ ] **5. The released firmware, only once the user says yes to flashing.** By the rules of the firmware project: the present firmware is read back and kept first, each image is compared after writing, and the present one is flashed again at the end. If there is no answer yet, step 6 comes first.

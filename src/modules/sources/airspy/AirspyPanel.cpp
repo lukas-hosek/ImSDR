@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <format>
 #include <imgui_bevel/Form.hpp>
+#include <imgui_bevel/GreyedOut.hpp>
 #include <imgui_bevel/Paragraph.hpp>
 
 namespace modules
@@ -26,6 +27,10 @@ constexpr AirspyGainModeKey kAirspyGainModeKeys[] = {
 	{AirspyGainMode::Linear, "For strong signals nearby"},
 	{AirspyGainMode::Manual, "Each stage by hand"},
 };
+
+constexpr const char* kSpursHelp = "Removes the lines that the Airspy's own clocks add at fixed places in the span, "
+	"whatever it is tuned to. It learns them while it receives.";
+constexpr const char* kNoSpursHelp = "Works at 12, 10 and 6 MS/s. The lines at 2.5 MS/s are of another kind.";
 
 static std::vector<bevel::KeySpec> MakeAirspyGainModeKeys()
 {
@@ -130,12 +135,24 @@ void AirspyPanel::DrawFilter(AirspySettings& settings)
 		std::format("{:.1f} MHz", width / 1e6), "Chosen by the rate and the decimation", IsLocked());
 }
 
+void AirspyPanel::DrawSpurs(AirspySettings& settings)
+{
+	const bool canSuppress = CanSuppressAirspySpurs(settings.sampleRate);
+	bevel::Form::Row("Spurs", kSettingsControlColumn);
+	{
+		const bevel::GreyedOut greyedOut(!canSuppress);
+		_spursBox.Render(settings.suppressesSpurs, "suppress");
+	}
+	bevel::Form::Info(canSuppress ? kSpursHelp : kNoSpursHelp);
+}
+
 void AirspyPanel::DrawSettings()
 {
 	AirspySettings settings = _source.Settings();
 	bevel::Form::Section("DEVICE");
 	SdrDeviceRows::RenderSerial(_source.SerialNumber());
 	_deviceRows.RenderPpm(settings.ppm, kAirspyMaxPpm, IsLocked());
+	DrawSpurs(settings);
 	if (_deviceRows.RenderFooter(FirmwareText(_source.Report().firmware.View()), IsLocked()))
 		settings = {};
 	if (settings != _source.Settings())

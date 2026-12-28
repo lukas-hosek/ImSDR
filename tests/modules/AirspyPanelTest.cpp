@@ -370,7 +370,7 @@ TEST(AirspyPanelHasTheSettingsOfTheDevice)
 	CHECK(text.contains("fw 1.0.0-rc10-6"));
 
 	const std::vector<ImVec2> fields = tester.gui.FindControls({140, 0}, {140, 400});
-	CHECK_EQUAL(fields.size(), 1u); // the PPM
+	CHECK_EQUAL(fields.size(), 2u); // the PPM, and the box for the spurs
 	AirspySettings expected = tester.Settings();
 	tester.gui.Click(fields[0]);
 	tester.gui.Type("-12.5");
@@ -383,6 +383,50 @@ TEST(AirspyPanelHasTheSettingsOfTheDevice)
 	tester.gui.Click(buttons.back());
 	CHECK(tester.Settings() == AirspySettings());
 	CHECK(tester.gui.ReadText().contains("All settings of this Airspy back to their defaults"));
+}
+
+TEST(AirspyPanelSwitchesTheSpurSuppression)
+{
+	AirspyPanelTester tester;
+	tester.isSettings = true;
+	const float row = tester.gui.FindControls({140, 0}, {140, 400}).at(1).y;
+	const ImVec2 box = tester.gui.FindControls({0, row}, {400, row}).at(0);
+	const auto readHelp = [&]
+	{
+		// The mark is 8 px right of the box with its caption, and has a diameter of 16
+		tester.gui.MoveTo({2 * box.x - modules::kSettingsControlColumn + 16, row});
+		for (int i = 0; i < 60; ++i) // tooltips wait a moment
+			tester.gui.Frame();
+		return tester.gui.ReadText();
+	};
+	CHECK(tester.gui.ReadText().contains("Spurs"));
+
+	AirspySettings expected = tester.Settings();
+	CHECK(expected.suppressesSpurs);
+	for (const bool isOn : {false, true, false})
+	{
+		tester.gui.Click(box);
+		expected.suppressesSpurs = isOn;
+		CHECK(tester.Settings() == expected);
+	}
+	CHECK(readHelp().contains("It learns them while it receives"));
+
+	// A recording can go on, as the samples aren't interrupted
+	tester.source.SetLock("Baseband");
+	tester.gui.Click(box);
+	CHECK(tester.Settings().suppressesSpurs);
+	tester.source.SetLock("");
+
+	// Greyed out where it can't work, but the setting stays
+	tester.source.SetSettings({.sampleRate = 2.5e6});
+	CHECK(!tester.gui.CanUse(box));
+	tester.gui.Click(box);
+	CHECK(tester.Settings() == AirspySettings{.sampleRate = 2.5e6});
+	CHECK(readHelp().contains("The lines at 2.5 MS/s are of another kind"));
+
+	tester.source.SetSettings({.suppressesSpurs = false});
+	tester.gui.Click(tester.gui.FindControls({310, 0}, {310, 400}).back()); // Reset
+	CHECK(tester.Settings() == AirspySettings());
 }
 
 TEST(AirspyPanelGreysOutWhatIsLocked)

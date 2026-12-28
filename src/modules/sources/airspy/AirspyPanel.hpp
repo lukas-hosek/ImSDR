@@ -12,6 +12,7 @@
 #include "modules/panels/SdrDeviceRows.hpp"
 #include "modules/sources/airspy/AirspySource.hpp"
 
+#include <imgui_bevel/Checkbox.hpp>
 #include <imgui_bevel/KeyGroup.hpp>
 #include <imgui_bevel/StopSlider.hpp>
 
@@ -39,6 +40,7 @@ private:
 	void DrawBiasTee(AirspySettings& settings);
 	void DrawSampleRate(AirspySettings& settings);
 	void DrawFilter(AirspySettings& settings);
+	void DrawSpurs(AirspySettings& settings);
 
 	AirspySource& _source;
 	bevel::KeyGroup _gainModeKeys;
@@ -54,6 +56,7 @@ private:
 	DecimationKeys _decimationKeys{kAirspyMaxDecimation};
 	FilterSlider _filterSlider;
 	SdrDeviceRows _deviceRows{"Airspy"};
+	bevel::Checkbox _spursBox{"spurs"};
 };
 
 void RegisterAirspy(ModuleRegistry& modules, PanelRegistry& panels);
