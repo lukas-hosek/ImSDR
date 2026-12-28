@@ -95,7 +95,7 @@ Everything that isn't a large feature: fixes and small changes, without a branch
 - **While the system disk is failing**, since 2026-12-19 and until the user says that it was replaced: build in `/dev/shm` (`cmake -S . -B /dev/shm/imsdr-build`), sanitizer builds too, and put test data there. No large writes without asking. If a recording loses samples, look for "hard resetting link" in `dmesg -T` first. Push finished work soon, once the user agrees
 
 ### Tests
-- One C++ test program per library in `src/`, and `panels` for the panels of all modules, with `TEST` and `CHECK` from `tests/support/Test.hpp`. `test_<library> <text>` runs only the tests whose names contain the text
+- One C++ test program per library in `src/`, and `panels` for the panels of all modules, with `TEST` and `CHECK` from `tests/support/Test.hpp`. `test_<library> <text>` runs only the tests whose names contain the text. Every test program names the tests that failed, also in its last line
 - DSP routines have no scalar C++ version. Their reference is numpy code in `tests/reference/`, compared with the C++ output through `imsdr_dsp_tool` (fixture `run_dsp`). Add every new routine to `imsdr_benchmark`
 - Compute shaders are tested the same way with `imsdr_gpu_tool` (fixture `run_gpu`), on the real GPU and on `llvmpipe`, with Vulkan's validation
 - In `tests/support/`: `AllocationCounter.hpp` checks that a processing thread doesn't allocate; `ImGuiTester.hpp` clicks, drags and types in ImGui without a window, also to test imgui-bevel's controls, which have no tests of their own; `FakeHackRf.hpp`, `FakeAirspy.hpp` and `FakeRtlSdr.hpp` stand in for the devices
