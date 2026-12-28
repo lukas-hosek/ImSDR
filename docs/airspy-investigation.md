@@ -22,7 +22,7 @@ What we found out about the Airspy R2, its firmware and libairspy while building
 | [libairspy's IQ has images near the edges](#from-real-samples-to-iq) | Own conversion |
 | [The first milliseconds are silence or garbage](#the-first-transfer) | Thrown away |
 | [Losses in the device aren't reported](#lost-samples) | **Can't be detected** |
-| [Lines of its own in the spectrum](#lines-of-its-own) | Left as they are |
+| [Lines of its own in the spectrum](#lines-of-its-own) | Learned and subtracted, but not at 2.5 MS/s |
 | [The Bias-T stays on after the program ends](#bias-t) | Switched off after every run |
 | [Below a limit that depends on the rate, the tuner doesn't lock](#lowest-frequency) | The range begins at 26.7 MHz |
 | [An Airspy Mini looks like an R2](#the-airspy-mini) | **Not handled** |
@@ -294,7 +294,7 @@ If one USB transfer fails or is incomplete, libairspy stops the stream without a
 - **On the PC:** libairspy takes the samples from USB in one thread and hands them over in another, with a queue of 8 transfers between them. If that is full, it says how many samples were lost.
   **In ImSDR:** the sample count goes on by as many, so everyone sees a gap of the true length, and it counts as Dropped.
 - **In the device or on USB: nobody says so.** The firmware counts such errors only in debug builds (source). At 12 MS/s without packing, 7 % were missing while libairspy reported none.
-  **Not detected in ImSDR.** The only sign is a sample rate that is too low.
+  **Not reported in ImSDR.** The signs are a sample rate that is too low, and a [pattern](#lines-of-its-own) that is suddenly at another place. The spur suppression notices the second and learns the pattern afresh, but it can't tell how many samples are missing.
 
 ### Bursts of garbage
 
@@ -307,18 +307,44 @@ On one day, bursts of about 8000 samples arrived as values near full scale, at 1
 
 ## Lines of its own
 
-Lines that stay at the same distance from the centre, whatever the Airspy is tuned to, come from the device. They are there with a terminator, at any gain, and with or without packing. Some change by several dB from start to start. As ImSDR shows them, relative to full scale:
+Lines that stay at the same distance from the centre, whatever the Airspy is tuned to, come from the device. They are there with a terminator, at any gain, and with or without packing. These are the strongest in the inner 95 % of the span, in dBFS as ImSDR shows them. At the lowest gain, the noise is at −119 dBFS in 122 Hz at 12 MS/s:
 
-| Rate | Strongest lines, from the centre | Others |
-|---|---|---|
-| 12 MS/s | −2 and +2 MHz: −69 to −77 dB. 0: −72 or −91 dB, depending on the start | 13, at most −89 dB, mostly at whole MHz |
-| 10 MS/s | 0: −89 dB | 2, at −102 dB |
-| 6 MS/s | −1 MHz: −71 to −74 dB | 35 or more, at most −89 dB |
-| 2.5 MS/s | +1.246 MHz, at the edge: −80 dB | About 30, at most −84 dB |
+| Rate | State | Strongest lines, from the centre | Strongest with ImSDR's suppression |
+|---|---|---|---|
+| 12 MS/s | A | 0: −72. −2 and +2 MHz: −73 | −105 |
+| | B | +2 MHz: −67 to −68. −2 MHz: −78. 0: −91 to −93 | −97 |
+| 10 MS/s | | 0: −92 | −107 |
+| 6 MS/s | Noisy | −1 MHz: −69 to −70 | −91 |
+| | Quiet | −1 MHz: −71 to −72 | −98 |
+| 2.5 MS/s | | +1.246 MHz, at the edge: −80. About 30 others, at most −84 | Not suppressed |
 
-At 10 MS/s the line at the centre has weaker neighbours every 4.88 kHz. That is a fixed pattern of about 0.3 steps of the converter, which repeats with every block of 4096 samples that the firmware sends. Without packing, a block has 8192, and the lines are 2.44 kHz apart. They only show where the antenna's noise is low, as with little VGA gain.
+This was measured with a development build of the firmware, `devel` d26c6aa.
 
-**In ImSDR:** left as they are. With 4× decimation or more, the strongest ones are outside of what is kept, as the device is [tuned lower](#the-filter-with-decimation). A DC block would remove only the one at the centre. Subtracting the averaged pattern removed all of them in a trial at 10 MS/s, but it isn't built in.
+### Where they come from
+
+At 12, 10 and 6 MS/s, something in the device adds a small pattern to the converter's samples, of up to 4 of its steps. It has several parts:
+
+| Part | Repeats every | Lines at 12 MS/s | Cause |
+|---|---|---|---|
+| The processor's clock of 20 MHz | 6 real samples | −2 and +2 MHz | Its harmonics are folded into the span, as the converter takes 24 million samples per second |
+| A quarter of the converter's rate | 4 | The centre | Not known |
+| The tuner's clock of 25 MHz | 24 | The other whole MHz, at most −88 dBFS | Like the processor's clock, we assume |
+| Sending a block over USB | 4096 | Beside the strong ones, 5.86 kHz apart, −86 to −103 dBFS | The converter reads up to 0.6 steps lower while the device sends |
+
+- **It repeats exactly.** All clocks come from one crystal, so the parts together repeat every 12,288 real samples, at each of the three rates. At 10 MS/s the first three repeat every 4 samples, so all their lines fall on the centre and the edges, which is why this rate looks so much cleaner. At 6 MS/s they repeat every 12.
+- **It doesn't depend on** the gain or the frequency, from 30 to 1700 MHz.
+- **Each start is different.** The pattern is shifted, and the converter's clock gets into one of two states whenever the rate is set. At 12 MS/s, these are A and B in the table above. At 6 MS/s, one of them has 7 dB more noise at the lowest gain. Nothing tells which state it is, and no setting chooses it.
+- **It drifts a little:** by up to 0.3 dB and 1.3° in 10 s.
+- **The dip while sending** is there with and without packing. It lasts as long as a block takes over USB, 130 µs packed and 370 µs not packed, whatever the rate. Without packing, a block has 8192 samples, so the lines are half as far apart.
+
+What isn't part of the pattern:
+- A few weak lines 5.5 to 5.7 MHz above the centre at 12 MS/s, and 2.6 to 2.8 MHz above it at 6. They are the strongest that the suppression leaves. Their cause isn't known.
+- Harmonics of the crystal that the tuner receives, such as at 100 MHz. They are real signals, and move with the tuning.
+- The lines at 2.5 MS/s, which are of another kind.
+
+**The converter's clock seems to wobble** at 12 MS/s, also with a period of 6 samples. That would give each strong station images 4 MHz beside it, by an estimate from the noise about 62 dB weaker than the station. They depend on the signal, so subtracting can't remove them. We haven't seen them on a real station yet.
+
+**In ImSDR:** `dsp::PatternSuppressor` learns the pattern while receiving and subtracts it, as [architecture.md](architecture.md) describes. It is on by default at 12, 10 and 6 MS/s, and the row Spurs behind the cog switches it off. The lines are there for the first 4 ms of a run, or 8 at 6 MS/s, and for about as long after a loss that nobody reported: with 12 forced ones at 12 MS/s, 8.2 ms at most. At 12 MS/s it makes no difference to the CPU load that could be measured.
 
 ## The rest of the hardware
 
@@ -352,6 +378,7 @@ It has the same USB ID and the same firmware project, but other tables (source):
 - Whether signals between 1750 and 1800 MHz appear at the right frequency
 - A long run at 12 MS/s, and the other [checks by hand](features.md#checks-by-hand)
 - Noticing samples that get lost in the device, for example by comparing the number of samples with the clock
+- Whether strong stations have images 4 MHz beside them at 12 MS/s, from the [wobble of the converter's clock](#where-they-come-from)
 
 ## Trying it out
 
@@ -359,4 +386,10 @@ It has the same USB ID and the same firmware project, but other tables (source):
 
 ```sh
 imsdr_airspy_tool 20 12e6 1 0 96.6e6 10 11.1e6
+```
+
+Two more arguments write the first second to a file, as cf32, and switch off the suppression of the [lines](#lines-of-its-own):
+
+```sh
+imsdr_airspy_tool 3 12e6 1 0 300e6 0 0 lines.cf32 0
 ```

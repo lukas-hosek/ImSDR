@@ -2,7 +2,7 @@
 
 Design: the canvas page "Airspy spur suppression · planned" and [airspy-spur-suppression-architecture.md](airspy-spur-suppression-architecture.md).
 
-**Progress:** 3 of 6 steps done, working on step 4.
+**Progress:** 4 of 6 steps done. Step 5 waits for the user's yes, so step 6 is next.
 
 ## Steps
 - [x] **1. `dsp::PatternSuppressor`.** It learns and subtracts the pattern, begins afresh after a loss that nobody reported, and moves on after one that was. With what it needs in `base/Simd.hpp`. `suppressor.py` moves from the prototypes to `tests/reference/`. Nothing uses the class yet.
@@ -14,8 +14,9 @@ Design: the canvas page "Airspy spur suppression · planned" and [airspy-spur-su
 - [x] **3. The checkbox.** The row Spurs in the cog's popover, as on the plate `PopAirspySpurs`.
   *Tests:* `AirspyPanelTest`: the click, greyed out at 2.5 MS/s with its state kept, usable while Baseband records, and Reset. The app against the plate with the `gui-test` skill, whose SKILL.md gets the new row.
   *Done:* all tests pass. In the app, the popover looks like the plate, also at 2.5 MS/s and while Baseband records, and Vulkan's validation is silent. With the real Airspy at 12 MS/s, the lines go and come with the box, and nothing else in the spectrum changes. `tests/long_run` needs no action for it, as it doesn't use the Airspy.
-- [ ] **4. With the device,** with the terminator on, without the Bias-T, and one program at a time.
+- [x] **4. With the device,** with the terminator on, without the Bias-T, and one program at a time.
   *Tests:* `imsdr_airspy_tool` at every rate: no lost samples, and the strongest line with and without the suppression, against the table in the architecture file. At 12 MS/s with several starts, so that both states of the clock are seen. Losses forced by stopping the program: the lines are gone again within about 10 ms. The app: a full-span recording that is clean when it is played, and one made while the box is switched. The CPU load with and without it. `airspy-investigation.md` gets what is new about the lines, their origin, the two states, USB and the wobble of the clock.
+  *Done:* no samples were lost at any rate, in 39 runs of 1 to 7 s. The strongest lines, in dBFS of the converter as in the architecture file, over 7 pairs of starts at 12 MS/s and 9 at 6: 12 MS/s in state A −66 → −98 to −100, in B −61 → −91; 10 MS/s −86 → −101 to −102; 6 MS/s in the noisy state −63 → −85, in the quiet one −65 → −92. So they are as low as the table says, within 1 dB. With 12 forced losses at 12 MS/s, the lines were back for 8.2 ms at most, and in 3 of them not at all. A recording of the full span, during which the box was off for 2.2 s, shows the lines only there when it is played. The CPU time at 12 MS/s was 5.2 % of a core with the suppression and 5.4 % without, so the difference is within the spread. The forced losses also showed an older fault that has nothing to do with this feature: what libairspy reports as lost isn't counted as Dropped. It was suggested to the user as a task of its own.
 - [ ] **5. The released firmware, only once the user says yes to flashing.** By the rules of the firmware project: the present firmware is read back and kept first, each image is compared after writing, and the present one is flashed again at the end. If there is no answer yet, step 6 comes first.
   *Tests:* the strongest line at 12, 10 and 6 MS/s, and `imsdr_airspy_tool` with many retunes per second: how often the pattern is learned afresh, and how long the lines are seen.
 - [ ] **6. Review** of the whole branch by the `reviewer` agent.
