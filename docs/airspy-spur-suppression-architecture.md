@@ -188,7 +188,7 @@ public:
 
 ## Interface
 
-The row **Spurs** with the checkbox "suppress", below PPM in the popover behind the cog, and an info mark that says what it does. At 2.5 MS/s the box is greyed out and keeps its state.
+The row **Spurs** with the checkbox "Kalman filter", below PPM in the popover behind the cog, and an info mark that says what it does. At 2.5 MS/s the box is greyed out and keeps its state.
 
 ## Tests
 

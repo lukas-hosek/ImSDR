@@ -141,7 +141,7 @@ void AirspyPanel::DrawSpurs(AirspySettings& settings)
 	bevel::Form::Row("Spurs", kSettingsControlColumn);
 	{
 		const bevel::GreyedOut greyedOut(!canSuppress);
-		_spursBox.Render(settings.suppressesSpurs, "suppress");
+		_spursBox.Render(settings.suppressesSpurs, "Kalman filter");
 	}
 	bevel::Form::Info(canSuppress ? kSpursHelp : kNoSpursHelp);
 }

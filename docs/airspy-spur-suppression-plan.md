@@ -54,6 +54,7 @@ Design: the canvas page "Airspy spur suppression · planned" and [airspy-spur-su
 | 6 | – | Every C++ test program names the failed tests in its last line, and a test that crashes shows its name | The user asked for it, after a failure whose name had got lost |
 | 7, 8 | At most 0.5 % of a core at 12 MS/s | 0.62 % | The FFTs of each window. It is still about half of the conversion to IQ, and saving more isn't worth the code |
 | 7 | The pattern is the average of the samples | It is made of the lines that are clearly there | The trial: the average contains 3 % of each signal |
+| – | The checkbox says "suppress", as on the plate `PopAirspySpurs` | It says "Kalman filter" | The user asked for it during the trial. The plate follows in the wrap-up |
 
 ## Checks for the user
 - [ ] With an antenna at 12 MS/s: whether the lines are gone beside real stations and inside weak ones, and whether anything looks or sounds worse than with the box off
