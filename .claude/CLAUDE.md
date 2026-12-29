@@ -92,7 +92,7 @@ Everything that isn't a large feature: fixes and small changes, without a branch
 - ThreadSanitizer crashes at startup on this kernel unless address randomisation is off. CTest sees to it; by hand, use `setarch -R`
 - `./build/imsdr --vulkan-validation` reports Vulkan mistakes on stderr. Run it after every change to Vulkan code: it must stay silent. It doesn't see missing barriers for buffers, which shaders reach by address
 - Use Python freely, in `.venv/bin/python`. Install packages without asking, and pin them in `requirements.txt`
-- **While the system disk is failing**, since 2026-12-19 and until the user says that it was replaced: build in `/dev/shm` (`cmake -S . -B /dev/shm/imsdr-build`), sanitizer builds too, and put test data there. No large writes without asking. If a recording loses samples, look for "hard resetting link" in `dmesg -T` first. Push finished work soon, once the user agrees
+- **The system disk is failing**, since 2026-12-19 and until the user says that it was replaced. It's nothing serious: everything is backed up, and a replacement is on its way. So build in `build/` and write to it as usual, large files too. Only if a recording loses samples, look for "hard resetting link" in `dmesg -T` first
 
 ### Tests
 - One C++ test program per library in `src/`, and `panels` for the panels of all modules, with `TEST` and `CHECK` from `tests/support/Test.hpp`. `test_<library> <text>` runs only the tests whose names contain the text. Every test program names the tests that failed, also in its last line

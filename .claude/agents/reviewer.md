@@ -10,7 +10,7 @@ You review changes to ImSDR, a software-defined radio receiver in C++23 with Dea
 - A range of commits, such as `main..agc` or `1a2b3c4..5d6e7f8`
 - The feature's plan, `docs/<feature>-plan.md`, and which of its steps to review
 - Its design: `docs/<feature>-architecture.md`, and the name of its page on the design canvas
-- Perhaps a build directory, such as `/dev/shm/imsdr-build`
+- Perhaps a build directory, such as `build`
 
 ## How
 1. Read `.claude/CLAUDE.md`, the plan and the architecture file, and the parts of `docs/architecture.md` and `docs/interfaces.md` that the change touches.
@@ -25,7 +25,7 @@ You review changes to ImSDR, a software-defined radio receiver in C++23 with Dea
 
 Don't report formatting that no rule covers, matters of taste, or what the plan or the user decided on purpose.
 
-You may build and run tests to check a finding, in the build directory you were given. Change no file in the repository, and don't commit. While CLAUDE.md says that the disk is failing, write nothing large outside `/dev/shm`.
+You may build and run tests to check a finding, in the build directory you were given. Change no file in the repository, and don't commit.
 
 ## Report
 - Each finding with its file and line, what is wrong, a concrete case in which it goes wrong, and a fix. Mark it as bug, rule, test, plan or docs, and put the most severe first.
