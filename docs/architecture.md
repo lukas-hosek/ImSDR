@@ -67,7 +67,9 @@ The Airspy R2 adds lines of its own to the spectrum, the strongest at 12 MS/s in
 - **Steady carriers beside lines** look a little like that, and would make it begin afresh for ever. So each time, twice as many lines have to be missing the next time, which falls back slowly.
 - **A steady carrier** right on a line can't be told from one. When it goes away or begins to carry data, the votes tell that this line isn't part of the pattern, and it is left alone until it is clear again.
 - **What it costs a signal:** a steady carrier within about 0.5 Hz of one of the lines, which are 1.95 kHz apart at 12 MS/s, if it isn't stronger than the limits above. One that is 1 Hz beside it keeps its level, except in the first half second. Nothing is taken from a modulation without a carrier.
-- At 2.5 MS/s the lines are of another kind, and stay. So do those that the tuner receives from the crystal, such as at 100 MHz.
+- At 2.5 MS/s the lines are of another kind, and stay. So do those that the tuner receives from the crystal, such as at 100 MHz. With firmware older than 1.0.0-rc6, which can't pack, the pattern is twice as long, so half of its weakest lines stay.
+
+Why it works like this, what it achieves, and what else was tried is in [the postmortem](airspy-spurs-postmortem.md).
 
 ### IQ balancer
 

@@ -1,6 +1,6 @@
 # Prototypes for the Airspy's spur suppression
 
-They measured what [airspy-spur-suppression-architecture.md](../../../docs/airspy-spur-suppression-architecture.md) says, with a 50 Ω terminator on the antenna port. The recordings go into `/dev/shm/airspy-spurs`, about 0.7 GB.
+They measured the Airspy's own lines and the first versions of the algorithm, with a 50 Ω terminator on the antenna port. What came out is in [the postmortem](../../../docs/airspy-spurs-postmortem.md). The recordings go into `/dev/shm/airspy-spurs`, about 0.7 GB.
 
 | File | What it does |
 |---|---|

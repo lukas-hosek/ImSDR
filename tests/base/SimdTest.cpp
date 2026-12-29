@@ -212,7 +212,8 @@ TEST(ElementsAreChosenByComparison)
 {
 	const std::array<float, 8> a = {1, 2, 3, 0, -1, 0, 5, std::nanf("")};
 	const std::array<float, 8> b = {2, 1, 3, 0, -2, 1, -5, 0};
-	const Float8 chosen = WhereHigher(Float8::Load(a.data()), Float8::Load(b.data()), Float8(7), Float8::Load(b.data()));
+	const Float8 other = Float8::Load(b.data());
+	const Float8 chosen = WhereHigher(Float8::Load(a.data()), other, Float8(7), other);
 	CHECK((ToArray(chosen) == std::array<float, 8>{2, 7, 3, 0, 7, 1, 7, 0}));
 }
 

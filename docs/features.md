@@ -20,7 +20,11 @@ With decimation, the filter is much narrower, such as 3.5 MHz at 10 MS/s with 4�
 
 The Airspy delivers real samples, and ImSDR makes IQ of them itself, because the conversion in libairspy leaves mirror images near the edges of the span. So it needs neither DC block nor IQ balancer.
 
+The Airspy also adds lines of its own to the spectrum, the strongest at 12 MS/s in the centre and 2 MHz beside it. At 12, 10 and 6 MS/s, ImSDR learns them while it receives, with a Kalman filter for each line, and subtracts them before the samples reach the radios and Baseband. Signals stay as they are, also with a line inside their channel. The box in the row Spurs of the cog's popover switches it off. [How it works, and what it can't do](airspy-spurs-postmortem.md).
+
 ![The Airspy R2's window while it receives with 4× decimation](features/airspy.png)
+
+![The popover behind the Airspy's cog, and the waterfall before and after its own lines were switched off](features/airspy-spurs.png)
 
 ### RTL-SDR
 
@@ -132,10 +136,6 @@ At the next start, everything is as it was left: the sources with their settings
 
 ## Planned
 
-### Spur suppression for the Airspy R2
-
-The Airspy R2 adds lines of its own to the spectrum, the strongest at 12 MS/s in the centre and 2 MHz beside it. ImSDR learns them while it receives and subtracts them, at 12, 10 and 6 MS/s, before the samples reach the radios and Baseband. A checkbox in the cog's popover switches it off. The canvas page "Airspy spur suppression · planned" shows it, and [its architecture](airspy-spur-suppression-architecture.md) has the details.
-
 ### Crimson look
 
 Borrowed from Tracker UI v2: its colours on imgui-bevel's bevels, Space Grotesk with Geist Mono for figures, choices as flat pills of which only the active one is raised, and a colour of its own for each radio and the slice. The canvas page "Crimson look · planned" has three variants, which can be mixed: A, slate pills and a small colour mark, closest to the tracker; B, each window in its own colour; C, crimson pills and tinted headers. Still open: which variant or mix, which fonts, whether it replaces imgui-bevel's Crimson or becomes a theme beside it, whether the pills change in every theme, as wifiscan uses them too, and the colour keys in the light themes.
@@ -200,6 +200,8 @@ What no automatic test can tell, and is still to be checked:
 - Whether strong stations just below the span leave visible images with the Airspy R2's automatic filter at 12 and 10 MS/s
 - The Airspy R2 with decimation and a strong station below the span that is left, or more than 0.5 MHz above it: whether the higher gain that is possible helps with weak stations
 - Whether the Airspy R2's automatic filter leaves the lower edge of the decimated span clean
+- The spur suppression of the Airspy R2 with an antenna at 12 MS/s: whether anything looks or sounds worse than with the box off, beside stations, inside weak ones, and at their old places while the dial is dragged
+- Digital signals such as DAB, DVB-T or data in the ISM bands with the Airspy R2: whether they decode at least as well as with the spur suppression off
 - Switch on the Bias-T of the RTL-SDR, with something on the antenna port that needs it. It has to be off again after Stop and after quitting
 - The feel of a drag with the right button with the RTL-SDR, which can be tuned only about ten times a second
 - HF with the RTL-SDR and an antenna made for it: stations below 14.4 MHz, and how much the mirrored ones disturb up to 26.5 MHz
