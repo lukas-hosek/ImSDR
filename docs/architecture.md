@@ -497,7 +497,7 @@ DSP stream -> module's thread: DownConverter to 14/3 MS/s, fills windows
                  +<- the windows in their order: frames, SNR, symbols
 ```
 
-- **Windows** have 32 frames, 75 ms. The outer 4 frames at each end only help with those between them, and belong to the windows before and after. So a window has nothing in common with the others, and there is no lock that a fade or a lost sample could end.
+- **Windows** have 33 frames, 77 ms, of which 27 are new. The outer 3 frames at each end only help with those between them, and belong to the windows before and after. So a window has nothing in common with the others, and there is no lock that a fade or a lost sample could end.
 - **The module's thread** needs only a few percent of a core at a steady pace. It hands the windows out in turns, and collects them in the same order: each has a flag that says when it is done. `MetopAhrptFrameRow` keeps each frame once, whichever of two windows had it, or both.
 - **If the decode threads are too late,** 10 windows are waiting for them or being decoded, more than half a second. The next one is thrown away, which `Health()` counts like the lost blocks of a queue. Nothing waits.
 - **At the end of a run,** what is still in the windows is decoded, and the module's thread waits for it. The decode threads (`MetopAhrptDecodeThreads`) stay for the next run: `rtkit` raises the priority of at most 25 threads in 20 seconds, and with new ones for each run, pressing Play often would use that up for the whole app.
@@ -506,9 +506,9 @@ DSP stream -> module's thread: DownConverter to 14/3 MS/s, fills windows
 
 `MetopAhrptDecoder` connects the blocks for [frames and symbols](#frames-and-symbols) and for [bits and frames](#bits-and-frames) with the numbers of this signal, for one window:
 
-1. It moves the carrier to 0 Hz, applies the matched filter, and looks for the markers. If those of no stretch are clearly better than the best places in noise, it tries the next candidate for the carrier. It takes at least three, as an impulse can look like a marker. Without any, there is no signal, and nothing is decoded.
+1. It moves the carrier to 0 Hz, applies the matched filter, and looks for the markers. If those of no stretch are clearly better than the best places in noise, it tries the next candidate for the carrier. It takes at least three markers, as an impulse can look like one. Without any, there is no signal, and nothing is decoded. Mostly there isn't even a candidate then, so waiting for the satellite takes little CPU.
 2. It reads each stretch on its own timing, learns the equalizer from the window itself, and follows the phase. The SNR comes from the markers alone, as their symbols are known.
-3. It decodes each frame from its marker to the next one, and those across a break from both sides. A frame that fails is tried once more as if a sample were missing in it.
+3. It decodes each frame from its marker to the next one, and those across a break from both sides. A frame that fails is tried once more as if a sample were missing in it, unless it has so many wrong bits that this is hopeless, and the noise explains them.
 4. A good frame also has the right version in its header. Nothing else in it is looked at.
 
 `MetopAhrptProcessor` connects the chain to the stream, the settings and the file, and `MetopAhrptMeter` makes the readings for the window:
@@ -559,7 +559,7 @@ The blocks that nearly all of the DSP's time goes into. Radios, the front-end, t
 
 ### Resampler
 
-`dsp::Resampler` changes the rate by any ratio. It is a windowed sinc filter, stored for 128 positions between two samples, with linear interpolation between them. Everything that would be folded onto the passband is at least 80 dB down. The position is an integer with 44 bits after the point, so it never drifts.
+`dsp::Resampler` changes the rate by any ratio. It is a windowed sinc filter, stored for 128 positions between two samples, with linear interpolation between them. Everything that would be folded onto the passband is at least 80 dB down, or as much as the caller asks for: MetOp AHRPT needs only 60 dB, with a shorter filter. The position is an integer with 44 bits after the point, so it never drifts.
 
 ### Speed
 
@@ -575,11 +575,11 @@ Rules that these blocks follow, and that a new one should too:
 
 Blocks of `dsp/` for signals that are sent in frames, each with the same marker at its beginning. They work on a whole window of the signal at once, with two samples for each symbol, and without any lock: there is none that a fade or a lost sample could end. What differs from signal to signal is a parameter.
 
-- `dsp::DesignRootRaisedCosine()` is the matched filter. `dsp::PowerNormalizer` then takes the fades out, with the average power around each sample.
-- `dsp::CarrierSearch` finds the frequency of the suppressed carrier of BPSK or QPSK, from the strongest line in the signal's second or fourth power. It adds up short spectra, so it also finds a signal that is there for only a part of the window. As a spur has such a line too, it returns three candidates.
-- `dsp::MarkerCorrelator` tells for each place how much more likely a marker is there than other data, whatever its phase. With a punctured code, the marker looks different depending on where in the puncturing it begins, so there can be several patterns.
+- `dsp::DesignRootRaisedCosine()` is the matched filter. `dsp::PowerNormalizer` then takes the fades out, with the average power around each sample. It calculates the gain for the start of every block, with a line in between.
+- `dsp::CarrierSearch` finds the frequency of the suppressed carrier of BPSK or QPSK, from the strongest line in the signal's second or fourth power. It adds up short spectra, so it also finds a signal that is there for only a part of the window. As a spur has such a line too, it returns up to three candidates, but only those that stand out from the noise. The power is taken before the rate is halved: a filter first would miss short signals.
+- `dsp::MarkerCorrelator` tells for each place how much more likely a marker is there than other data, whatever its phase. With a punctured code, the marker looks different depending on where in the puncturing it begins, so there can be several patterns. It adds up integers of 16 bits, which is exact enough.
 - `dsp::MarkerPath` finds the most likely row of markers by dynamic programming: from one frame to the next, the marker can stay where it is expected, slide by one sample, or jump anywhere if samples were lost. It then cuts the row into stretches between which samples are missing, and fits one line to each, all with the same slope: the sender's clock. A stretch ends where the signal does, as the best places in noise can lie on the same line for a while. So the place of every frame is known to a fraction of a sample, and also how many samples are missing between two stretches.
-- `dsp::Interpolator` reads the signal at any evenly spaced places, such as those of a stretch's symbols.
+- `dsp::Interpolator` reads the signal at any evenly spaced places, such as those of a stretch's symbols. The step is nearly a whole number of samples, so the same one of its filters serves many places in a row, side by side.
 - `dsp::SymbolEqualizer` filters it into symbols, and learns the filter by least squares: it brings the symbols closest to what was decided for them. A few rounds, each with the decisions of the one before, are enough, and all but the last can do with a part of the symbols. Those have to be blocks of neighbours: they all use the same samples, so learning from fewer of them saves little and costs frames. That makes up for the edges that a narrow span cuts off, and does nothing with a flat signal. The caller decides, so it works for any modulation.
 - `dsp::PhaseTracker` follows what is left of the carrier in BPSK or QPSK, from blocks of symbols before and after each one. Where the signal breaks off, only those on one side count.
 
@@ -590,7 +590,7 @@ For 32 frames of 1024 bytes at 3.5 Mbit/s, finding them takes 3 ms on a Ryzen 9 
 `bitstream/` has what comes after the symbols of a digital signal. It knows nothing of samples, and depends only on `base/`. Bits of data are packed into bytes, the first one highest. What differs from signal to signal is a parameter, and only the constructors allocate.
 
 - `bitstream::ConvolutionalCode` encodes, 64 bits at once, and puts what was received of a punctured code into its places.
-- `bitstream::ViterbiDecoder` works with soft decisions from −511 to 511 (`bitstream::SoftBits`) and K = 7. The state of the encoder can be known at either end, and so can any of the bits: then every path with another bit is impossible. The metrics have 16 bits. They are brought back to 0 every 32 bits, so a stretch can have any length.
+- `bitstream::ViterbiDecoder` works with soft decisions from −511 to 511 (`bitstream::SoftBits`) and K = 7. The state of the encoder can be known at either end, and so can any of the bits: then every path with another bit is impossible. The metrics have 16 bits. They are brought back to 0 every 32 bits, so a stretch can have any length. The way back through the decisions goes through four parts at once. Each begins a little beyond its end from any state, and is repeated where it didn't meet the next part's path.
 - `bitstream::ReedSolomon` corrects errors and erasures in codewords of 255 bytes, in any field and basis. All syndromes are calculated side by side.
 - `bitstream::Randomizer` has the sequence that is added to the data.
 - `bitstream::BrokenFrameDecoder` decodes frames of which bits are missing at one place, as after lost samples. It gets the soft bits twice, once with the timing and the phase from before the place and once with those from after it. The place itself isn't known: it is where the best path changes from one to the other. If the frame can't be corrected then, other places are tried all over it. With whole bytes missing close to a marker, a frame can be taken for the same one with its bytes rotated, which is made of valid codewords too. So such a frame is compared with its rotated forms, in the bits in which they differ, and doesn't count unless one of them is clearly right.

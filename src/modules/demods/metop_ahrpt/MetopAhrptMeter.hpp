@@ -61,7 +61,7 @@ public:
 
 private:
 	static constexpr int kMostCorrected = 16; // bytes in a codeword
-	static constexpr size_t kWindowsPerSecond = 18;
+	static constexpr size_t kWindowsPerSecond = 16;
 	static constexpr size_t kSnrWindows = kWindowsPerSecond / 2;
 
 	// What one window, and the frames that came with it, say

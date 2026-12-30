@@ -40,10 +40,13 @@ int main(int argc, char** argv)
 	const harness::Counters counters;
 	if (!counters.IsOpen())
 		std::puts("no counters: kernel.perf_event_paranoid has to be 1 or less");
-	const test::AhrptSignal signal(36 + 24 * kWindows);
+	const test::AhrptSignal signal(static_cast<size_t>(static_cast<double>(
+		MetopAhrptDecoder::kWindowSamples + (kWindows + 1) * MetopAhrptDecoder::kWindowStep) / MetopAhrptDecoder::kFrameSamples));
 	const auto decoder = std::make_unique<MetopAhrptDecoder>();
 	const auto result = std::make_unique<MetopAhrptDecoder::Result>();
-	std::printf("%-20s %9s %10s %10s %6s %14s %14s %7s\n", "for each window", "ms", "Mcycles", "Minstr", "IPC",
+	// So that windows of any size can be compared
+	constexpr double kScale = 262'144.0 / MetopAhrptDecoder::kWindowStep;
+	std::printf("%-20s %9s %10s %10s %6s %14s %14s %7s\n", "for 24 new frames", "ms", "Mcycles", "Minstr", "IPC",
 		"branch misses", "LLC misses", "frames");
 	for (int number = 0; number < static_cast<int>(std::size(kCases)); ++number)
 	{
@@ -96,8 +99,8 @@ int main(int argc, char** argv)
 		const double cycles = counted(harness::Counters::kCycles);
 		const double instructions = counted(harness::Counters::kInstructions);
 		std::printf("%-20s %9.2f %10.2f %10.2f %6.2f %14.0f %14.0f %7.1f\n", each.name,
-			middle([](const auto& cost) { return cost.first; }), cycles / 1e6, instructions / 1e6,
-			cycles > 0 ? instructions / cycles : 0, counted(harness::Counters::kBranchMisses),
-			counted(harness::Counters::kCacheMisses), static_cast<double>(frames) / kWindows);
+			kScale * middle([](const auto& cost) { return cost.first; }), kScale * cycles / 1e6, kScale * instructions / 1e6,
+			cycles > 0 ? instructions / cycles : 0, kScale * counted(harness::Counters::kBranchMisses),
+			kScale * counted(harness::Counters::kCacheMisses), kScale * static_cast<double>(frames) / kWindows);
 	}
 }

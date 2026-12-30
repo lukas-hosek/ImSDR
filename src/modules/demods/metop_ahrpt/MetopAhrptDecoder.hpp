@@ -38,10 +38,10 @@ class MetopAhrptDecoder final
 public:
 	static constexpr double kSampleRate = 14e6 / 3; // two samples for each symbol
 	static constexpr double kFrameSamples = MetopAhrptFrame::kSamples;
-	static constexpr size_t kWindowSamples = 349'525; // 32 frames
-	// At both ends of a window, 4 frames only help with those between them. They belong to the neighbouring windows.
-	static constexpr double kMarginSamples = 4 * kFrameSamples;
-	static constexpr size_t kWindowStep = 262'144; // from one window to the next: 24 frames
+	static constexpr size_t kWindowSamples = 360'448; // 33 frames
+	// At both ends of a window, 3 frames only help with those between them. They belong to the neighbouring windows.
+	static constexpr double kMarginSamples = 3 * kFrameSamples;
+	static constexpr size_t kWindowStep = 294'912; // from one window to the next: 27 frames
 	static constexpr size_t kSymbolCount = 512;
 	static constexpr int16_t kSymbolLevel = 8'192; // of the real and the imaginary part of a symbol without noise
 

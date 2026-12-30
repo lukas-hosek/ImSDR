@@ -8,10 +8,10 @@ using modules::MetopAhrptFrame;
 using modules::MetopAhrptMeter;
 using modules::MetopAhrptReadings;
 
-constexpr double kMeteredWindow = 24 * MetopAhrptDecoder::kFrameSamples / MetopAhrptDecoder::kSampleRate; // seconds
-constexpr double kMeteredFrameRate = 24 / kMeteredWindow;
+constexpr double kMeteredWindow = 27 * MetopAhrptDecoder::kFrameSamples / MetopAhrptDecoder::kSampleRate; // seconds
+constexpr double kMeteredFrameRate = 27 / kMeteredWindow;
 
-// Feeds a meter with windows of 24 frames each
+// Feeds a meter with windows of 27 frames each
 struct MeterTester
 {
 	void Window(bool hasSignal, float snr, int goodFrames, int failedFrames = 0, uint64_t lostBefore = 0)
@@ -53,7 +53,7 @@ TEST(AhrptMeterAveragesOverAShortTime)
 
 	tester.corrected = {4, 0, 0, 2};
 	tester.wrongBits = 20;
-	tester.Seconds(2, true, 8, 24);
+	tester.Seconds(2, true, 8, 27);
 	const MetopAhrptReadings& readings = tester.meter.Read();
 	CHECK(readings.hasSignal);
 	CHECK_NEAR(readings.snr, 8, 1e-5);
@@ -62,8 +62,8 @@ TEST(AhrptMeterAveragesOverAShortTime)
 	CHECK_NEAR(readings.correctedBytes, 1.5, 1e-5);
 
 	// Half a second later the SNR is all new, and the errors are half old
-	for (int i = 0; i < 9; ++i)
-		tester.Window(true, 4, 0, 24);
+	for (int i = 0; i < 8; ++i)
+		tester.Window(true, 4, 0, 27);
 	tester.meter.Read();
 	CHECK_NEAR(readings.snr, 4, 1e-5);
 	CHECK_NEAR(static_cast<double>(readings.wrongBits) / readings.receivedBits, (2e-3 + 0.1) / 2, 1e-6);
@@ -79,7 +79,7 @@ TEST(AhrptMeterAveragesOverAShortTime)
 	CHECK(!readings.hasSignal);
 	CHECK_EQUAL(readings.receivedBits, 0);
 
-	tester.Seconds(1, true, 6, 24);
+	tester.Seconds(1, true, 6, 27);
 	CHECK(tester.meter.Read().hasSignal);
 	tester.meter.EndRun();
 	CHECK(!tester.meter.Read().hasSignal);
@@ -106,10 +106,10 @@ TEST(AhrptHistoryBeginsWithTheFirstGoodFrame)
 	tester.meter.BeginRun(false);
 	const MetopAhrptReadings& readings = tester.meter.Read();
 	tester.Seconds(5, false, 0, 0);
-	tester.Seconds(5, true, 2, 0, 24);
+	tester.Seconds(5, true, 2, 0, 27);
 	CHECK_EQUAL(readings.seconds, 0u);
-	tester.Seconds(4, true, 7, 24);
-	tester.Seconds(3, true, 4, 12, 12);
+	tester.Seconds(4, true, 7, 27);
+	tester.Seconds(3, true, 4, 14, 13);
 	tester.Seconds(2, false, 0, 0);
 	CHECK(readings.seconds >= 8 && readings.seconds <= 9);
 	const MetopAhrptReadings::Second good = readings.history[1];
@@ -119,8 +119,8 @@ TEST(AhrptHistoryBeginsWithTheFirstGoodFrame)
 	CHECK_EQUAL(good.lost, 0.0f);
 	const MetopAhrptReadings::Second half = readings.history[5];
 	CHECK_NEAR(half.snr, 4, 1e-5);
-	CHECK_NEAR(half.received, 0.5, 0.03);
-	CHECK_NEAR(half.lost, 0.5, 0.03);
+	CHECK_NEAR(half.received, 0.5, 0.05); // to one window
+	CHECK_NEAR(half.lost, 0.5, 0.05);
 	// The signal may just have ended, so nothing is lost yet
 	const MetopAhrptReadings::Second none = readings.history[readings.seconds - 1];
 	CHECK(!none.hasSignal);
@@ -132,14 +132,14 @@ TEST(AhrptHistoryShowsADropoutOnceTheSignalIsBack)
 	MeterTester tester;
 	tester.meter.BeginRun(false);
 	const MetopAhrptReadings& readings = tester.meter.Read();
-	tester.Seconds(3, true, 7, 24);
+	tester.Seconds(3, true, 7, 27);
 	const int before = tester.windows;
-	tester.Window(true, 3, 0, 24);
+	tester.Window(true, 3, 0, 27);
 	tester.Seconds(4, false, 0, 0);
-	const auto lost = static_cast<uint64_t>(24 * (tester.windows - before));
+	const auto lost = static_cast<uint64_t>(27 * (tester.windows - before));
 	CHECK(readings.history[4].lost < 0.1f);
-	tester.Window(true, 7, 24, 0, lost);
-	tester.Seconds(3, true, 7, 24);
+	tester.Window(true, 7, 27, 0, lost);
+	tester.Seconds(3, true, 7, 27);
 	double sum = 0;
 	for (const MetopAhrptReadings::Second& second : std::span(readings.history).first(readings.seconds))
 	{
@@ -158,8 +158,8 @@ TEST(AhrptHistoryScrollsAndBeginsAgain)
 	MeterTester tester;
 	tester.meter.BeginRun(false);
 	const MetopAhrptReadings& readings = tester.meter.Read();
-	tester.Seconds(100, true, 5, 24);
-	tester.Seconds(899, true, 9, 24);
+	tester.Seconds(100, true, 5, 27);
+	tester.Seconds(899, true, 9, 27);
 	CHECK_EQUAL(readings.seconds, MetopAhrptReadings::kMostSeconds);
 	CHECK_NEAR(readings.history[1].snr, 5, 1e-5);
 	CHECK_NEAR(readings.history[2].snr, 9, 0.5);
@@ -170,7 +170,7 @@ TEST(AhrptHistoryScrollsAndBeginsAgain)
 	CHECK_EQUAL(readings.seconds, MetopAhrptReadings::kMostSeconds);
 	tester.Seconds(20, false, 0, 0);
 	CHECK_EQUAL(readings.seconds, 0u);
-	tester.Seconds(10, true, 6, 24);
+	tester.Seconds(10, true, 6, 27);
 	CHECK(readings.seconds >= 9 && readings.seconds <= 10);
 	CHECK_NEAR(readings.history[0].snr, 6, 1e-5);
 
@@ -178,15 +178,15 @@ TEST(AhrptHistoryScrollsAndBeginsAgain)
 	tester.meter.EndRun();
 	tester.time = 0;
 	tester.meter.BeginRun(true);
-	tester.Seconds(10, true, 7, 24);
+	tester.Seconds(10, true, 7, 27);
 	CHECK(readings.seconds >= 18 && readings.seconds <= 20);
 	tester.meter.EndRun();
 	const size_t secondsBefore = readings.seconds;
 	tester.time = 0;
 	tester.meter.BeginRun(false);
-	tester.Seconds(5, true, 2, 0, 24);
+	tester.Seconds(5, true, 2, 0, 27);
 	CHECK_EQUAL(readings.seconds, secondsBefore);
-	tester.Seconds(3, true, 8, 24);
+	tester.Seconds(3, true, 8, 27);
 	CHECK(readings.seconds >= 2 && readings.seconds <= 3);
 	CHECK_NEAR(readings.history[0].snr, 8, 1e-5);
 }

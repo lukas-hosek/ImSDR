@@ -227,8 +227,8 @@ TEST(AhrptRecordsOnlyWhileRecIsOn)
 	tester.Send(std::span(samples).subspan(2 * part));
 	const std::vector<size_t> numbers = tester.FrameNumbers(signal);
 	CHECK(IsRowOfNumbers(numbers));
-	// The decoder is a few windows behind at both ends
-	CHECK(numbers.size() > 90 && numbers.size() < 130);
+	// The decoder is a few windows behind at both ends, and each has 27 frames
+	CHECK(numbers.size() > 110 - 27 && numbers.size() < 110 + 27);
 	CHECK(numbers.front() > 70 && numbers.front() <= 111);
 	CHECK_EQUAL(tester.disk->openCount.load(), 1);
 	// The count stays until the next recording
@@ -279,7 +279,7 @@ TEST(AhrptRecordingEndsWithTheRun)
 	tester.Record(true);
 	tester.Send(MakeAhrptSamples(signal));
 	CHECK_EQUAL(tester.processor.LatestStatus().recording.requestId, 2u);
-	CHECK_NEAR(static_cast<double>(tester.processor.LatestStatus().receivedFrames), 100, 6);
+	CHECK_NEAR(static_cast<double>(tester.processor.LatestStatus().receivedFrames), 100, 27); // a window more or less
 }
 
 TEST(AhrptCountsWhatIsLostBetweenTheFramesOfAFile)

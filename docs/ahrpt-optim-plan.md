@@ -2,7 +2,7 @@
 
 The decoder takes about half a core of the laptop that is meant for receiving in the field. This is where its cycles go, and the steps to make it cheaper without losing frames. How the decoder works is in [ahrpt-postmortem.md](ahrpt-postmortem.md) and [architecture.md](architecture.md#metop-ahrpt). The work follows [the radio](optimization/radio-postmortem.md) and [the Airspy thread](optimization/airspy-postmortem.md).
 
-**Progress:** 9 of 12 steps done, working on step 10.
+**Progress:** 10 of 12 steps done, working on step 11.
 
 ## The profile
 
@@ -123,8 +123,18 @@ The caches aren't the main problem: the cycles that wait for memory are 9 % at 1
   *Done:* the interpolator 1099 → 417 µs for a window. The sender's clock is off by a few ppm only, so the nearest of its 256 filters stays the same for dozens to thousands of samples. For such a run it is an ordinary filter with 32 results side by side. All frames are the same as before. In Mcycles for a window: 10 dB 34.2 → 33.0, 4 dB 62.0 → 58.3.
   The resampler of the rate conversion was then the largest routine, with 13 % of the cycles in the recorded pass. For AHRPT it now suppresses what is folded onto the signal by 60 dB instead of 86, with 32 instead of 48 coefficients. One resampling instead of two isn't possible: the markers have to be found before the timing is known. Not done: a table without interpolation for ratios such as 7/9, which would save another 3 %, in a second kind of resampler.
   The recorded pass: 342,491 frames instead of 342,498, all between 32 and 800 s the same. **One limit of a test was loosened:** the places of the frames have to be right to 0.5 samples instead of 0.4. With the new delay of the filter, the windows begin elsewhere, and one of the signals with phase noise had 3 of its 96 frames beyond 0.4. Over 800 such signals, the errors are spread as before: 99.89 % below 0.4 instead of 99.91 %, 99.95 % below 0.5 in both, and before the change such a signal turned up too.
-- [ ] **10. Windows.** Longer ones waste less: with 64 frames, an eighth is done twice instead of a quarter. In the prototype, they found as many frames. But they need twice the memory, and the L3 cache has only 6 MB. Measured last, as it depends on what the steps before leave.
+- [x] **10. Windows.** Longer ones waste less: with 64 frames, an eighth is done twice instead of a quarter. In the prototype, they found as many frames. But they need twice the memory, and the L3 cache has only 6 MB. Measured last, as it depends on what the steps before leave.
   *Tests:* the whole recorded pass, retunes, jumps, and how late the frames come.
+  *Done:* 33 frames with margins of 3, instead of 32 with margins of 4. That is 27 new ones instead of 24, with the same memory. All variants of the table got as many frames, of 54,720 for each. Margins of 2 may be too short: in the first 720 frames at 8 dB with single samples lost, 4 were missing that all others had.
+
+  | Frames in a window | Margin | New ones | 10 s of the pass, in 10⁹ cycles | Windows in a second |
+  |---|---|---|---|---|
+  | 32 | 4 | 24 | 7.6 | 17.8 |
+  | **33** | **3** | **27** | **7.1** | **15.8** |
+  | 48 | 3 | 42 | 6.9 | 10.2 |
+  | 63 | 3 | 57 | 6.1 | 7.5 |
+
+  63 frames would save another 13 %, about 3 % of a core. But the SNR and the constellation come once for each window, and they are what the antenna is pointed by. So that is for the user to decide.
 - [ ] **11. The whole decoder.** Profile it again, look for what is now the largest part, and measure the recorded pass from beginning to end, in the app too. All tests, also with both sanitizers.
 - [ ] **12. Review** of the whole branch by the `reviewer` agent.
 
@@ -136,7 +146,9 @@ The order follows the share of the cycles at 10 dB. If a step moves the shares, 
 | 2, 3 | Two steps | Done together, in one commit | Both change how the equalizer keeps its samples |
 | 5 | Scores as exact as before, 1e-4 | 0.1 | Integers and the polynomial. The place of a marker still comes from floats |
 | 8 | 8-bit metrics, AVX-512 | Neither | 8 bits gain too little for a second kernel, and AVX-512 would need another one, for a part that is now a tenth of the decoder |
+| 10 | 64 frames in a window | 33 | The display would follow the antenna only 7 times a second |
 | 2 | Learn from fewer symbols | From fewer blocks, but from every symbol in them | Fewer symbols in a block lost frames |
 
 ## Checks for the user
+- [ ] Whether windows of 63 frames are worth it, see step 10.
 - [ ] A live pass, on battery.

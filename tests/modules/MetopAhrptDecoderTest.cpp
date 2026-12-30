@@ -47,9 +47,9 @@ TEST(FramesOfAWindowAreDecodedWithoutAllocating)
 	CHECK(result.hasSignal);
 	CHECK_NEAR(result.snr, 10, 0.3);
 	CHECK_NEAR(result.pace, MetopAhrptDecoder::kFrameSamples, 0.05);
-	// A frame that begins just inside the margin of 4 frames at the end is there too
-	constexpr size_t kFirst = 4;
-	constexpr size_t kCount = 25;
+	// A frame that begins just inside the margin of 3 frames at the end is there too
+	constexpr size_t kFirst = 3;
+	constexpr size_t kCount = 28;
 	CHECK_EQUAL(result.frames.Frames().size(), kCount);
 	for (size_t i = 0; i < std::min(kCount, result.frames.Frames().size()); ++i)
 	{

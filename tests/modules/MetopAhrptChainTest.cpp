@@ -347,7 +347,7 @@ TEST(WindowsAreThrownAwayWhenTheDecodersAreTooLate)
 {
 	constexpr double kRate = MetopAhrptDecoder::kSampleRate;
 	constexpr size_t kBlockSamples = 65'536;
-	const AhrptSignal signal(360, 6);
+	const AhrptSignal signal(390, 6);
 	const ChainSamples samples = signal.Samples(kRate, 10);
 	areDecodersHeldUp = true;
 	base::InstallThreadSetup(HoldUpDecoders);
@@ -355,13 +355,13 @@ TEST(WindowsAreThrownAwayWhenTheDecodersAreTooLate)
 	MetopAhrptDecodeThreads threads;
 	MetopAhrptChain chain(ChainStream(kRate, kBlockSamples), threads, output);
 	ChainFeeder feeder(chain, kRate, kBlockSamples, 0);
-	const std::span<const std::complex<float>> first = std::span(samples).first(PlaceInSamples(330, kRate));
+	const std::span<const std::complex<float>> first = std::span(samples).first(PlaceInSamples(360, kRate));
 	for (size_t i = 0; i < first.size(); i += kBlockSamples)
 		feeder.SendBlock(first.subspan(i, std::min(kBlockSamples, first.size() - i)));
 	CHECK(output.frames.empty());
 	CHECK_EQUAL(chain.Health().gaps, 1u);
 	CHECK_EQUAL(chain.Health().fill, 1.0f);
-	constexpr double kWindowSeconds = 24 / AhrptSignal::kFrameRate;
+	constexpr double kWindowSeconds = 27 / AhrptSignal::kFrameRate;
 	CHECK_NEAR(chain.Health().lostSeconds, 3 * kWindowSeconds, 0.001);
 	CHECK_NEAR(chain.Health().longestGap, 3 * kWindowSeconds, 0.001);
 
@@ -377,7 +377,7 @@ TEST(WindowsAreThrownAwayWhenTheDecodersAreTooLate)
 	CHECK_EQUAL(chain.Health().gaps, 1u);
 	CHECK(output.frames.back().number == signal.Frames().size() - 1);
 	// The outer frames of the lost windows are in the ones beside them
-	CHECK_NEAR(static_cast<double>(output.frames.size()), 360 - 3 * 24, 9);
+	CHECK_NEAR(static_cast<double>(output.frames.size()), 390 - 3 * 27, 9);
 }
 
 TEST(ChainCanCloseWhileWindowsAreDecoded)

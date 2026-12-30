@@ -52,7 +52,7 @@ constexpr size_t kPhaseBlock = 64; // symbols
 constexpr size_t kPhaseReach = 4; // blocks
 constexpr size_t kMostFramesInBreak = 7;
 constexpr size_t kMostFramesBesideBreak = 6;
-constexpr size_t kMostStretches = 33;
+constexpr size_t kMostStretches = 34; // one for each marker of a window
 // The filter makes symbols whose parts are 1. Without it, they are those of a signal with a power of 1.
 constexpr float kSoftLevel = 128;
 constexpr float kSymbolLimit = 4; // times the level of a symbol

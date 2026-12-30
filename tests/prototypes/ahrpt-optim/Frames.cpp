@@ -76,8 +76,11 @@ int main(int argc, char** argv)
 	const unsigned parts = argc > 3 ? static_cast<unsigned>(std::atoi(argv[3])) : 1;
 	const bool isMarginalOnly = argc > 4;
 	base::FlushTinyNumbersToZero();
-	constexpr size_t kWindows = 3;
-	constexpr size_t kFrames = 36 + 24 * (kWindows - 1);
+	// For decoders with any windows: as many as it takes, and only frames count that all of them have
+	constexpr size_t kFrames = 108, kFirstCounted = 6, kEndOfCounted = 96;
+	constexpr double kEnd = kEndOfCounted * MetopAhrptDecoder::kFrameSamples * 1.001 + MetopAhrptDecoder::kFrameSamples;
+	constexpr size_t kWindows = static_cast<size_t>((kEnd + MetopAhrptDecoder::kMarginSamples - MetopAhrptDecoder::kWindowSamples)
+		/ MetopAhrptDecoder::kWindowStep) + 2;
 	const auto decoder = std::make_unique<MetopAhrptDecoder>();
 	const auto result = std::make_unique<MetopAhrptDecoder::Result>();
 	for (unsigned seed = 1; seed <= seeds; ++seed)
@@ -127,12 +130,15 @@ int main(int argc, char** argv)
 					if (!frame.isGood)
 						continue;
 					if (const auto number = signal.NumberOf(frame.bytes))
-						good.insert(*number);
+					{
+						if (*number >= kFirstCounted && *number < kEndOfCounted)
+							good.insert(*number);
+					}
 					else
 						++wrong;
 				}
 			}
-			std::printf("%s %u %zu %zu %016lx", each.name, seed, kFrames, wrong, static_cast<unsigned long>(all));
+			std::printf("%s %u %zu %zu %016lx", each.name, seed, kEndOfCounted - kFirstCounted, wrong, static_cast<unsigned long>(all));
 			for (const size_t number : good)
 				std::printf(" %zu", number);
 			std::puts("");

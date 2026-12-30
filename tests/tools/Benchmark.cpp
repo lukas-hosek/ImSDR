@@ -265,13 +265,13 @@ static void MeasureBroadcast()
 		[&] { rdsDecoder.Process(rdsDemodulator.Process(multiplex.Span())); });
 }
 
-// What finds the frames in a window of 32 of Metop's AHRPT, and makes symbols of them. The data doesn't matter: noise
+// What finds the frames in a window of 33 of Metop's AHRPT, and makes symbols of them. The data doesn't matter: noise
 // takes as long as a signal.
 static void MeasureMarkersAndSymbols()
 {
 	constexpr double kRate = 14e6 / 3; // two samples for each symbol
 	constexpr double kFrameSamples = 8192 * 4 / 3.0;
-	constexpr int kSamples = static_cast<int>(32 * kFrameSamples);
+	constexpr int kSamples = static_cast<int>(33 * kFrameSamples);
 	std::minstd_rand random;
 	std::normal_distribution<float> noise(0, std::sqrt(0.5f));
 	base::AlignedBuffer<Complex> samples(kSamples);
