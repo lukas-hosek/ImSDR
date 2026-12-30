@@ -30,7 +30,9 @@ void MetopAhrptProcessor::StreamStarted(const dsp::StreamInfo& stream)
 {
 	// Here, as only this class knows that it is one
 	IMetopAhrptOutput& output = *this;
-	_chain.emplace(stream, output);
+	if (!_decodeThreads)
+		_decodeThreads.emplace();
+	_chain.emplace(stream, *_decodeThreads, output);
 	_spanWidth = stream.sampleRate;
 	_meter.BeginRun(_isRestarting);
 	_status.isRunning = true;

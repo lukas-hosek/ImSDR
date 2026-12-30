@@ -394,6 +394,34 @@ TEST(AhrptGoesOnWithAnotherSampleRate)
 	CHECK_EQUAL(tester.disk->openCount.load(), 1);
 }
 
+static std::atomic<int> decodeThreadCount = 0;
+
+static void CountDecodeThreads(std::string_view name, base::ThreadPriority)
+{
+	decodeThreadCount += name.starts_with("ahrpt decode") ? 1 : 0;
+}
+
+// The system raises the priority of only so many new threads in a while
+TEST(AhrptKeepsItsDecodeThreadsFromRunToRun)
+{
+	const AhrptSignal signal(60, 4);
+	const AhrptSamples samples = MakeAhrptSamples(signal);
+	decodeThreadCount = 0;
+	base::InstallThreadSetup(CountDecodeThreads);
+	{
+		AhrptProcessorTester tester;
+		for (int run = 0; run < 3; ++run)
+		{
+			tester.Begin();
+			tester.Send(samples);
+			CHECK(tester.processor.LatestStatus().readings.hasSignal);
+			tester.processor.StreamEnded(dsp::RunEnd::Stopped);
+		}
+	}
+	base::InstallThreadSetup(nullptr);
+	CHECK_EQUAL(decodeThreadCount.load(), 2);
+}
+
 TEST(AhrptAllocatesNothingWhileItReceives)
 {
 	const AhrptSignal signal(150);

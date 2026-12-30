@@ -24,7 +24,8 @@ class CcsdsFrameDecoder final
 {
 public:
 	static constexpr std::array<uint8_t, 4> kMarker = {0x1a, 0xcf, 0xfc, 0x1d};
-	static constexpr size_t kMarkerBits = 8 * kMarker.size();
+	static constexpr size_t kMarkerBytes = kMarker.size();
+	static constexpr size_t kMarkerBits = 8 * kMarkerBytes;
 	static constexpr size_t kMostCodewords = 8;
 	static constexpr int kFailed = -1;
 
@@ -61,6 +62,11 @@ public:
 
 	// The coded bits of a frame that isn't randomized, and then those of the marker after it
 	void Encode(std::span<const uint8_t> frame, std::span<uint8_t> first, std::span<uint8_t> second);
+
+	// The frame for which, between the markers, the same bytes would be sent, but each so many places later, the last
+	// ones first, and perhaps inverted. Its codewords are right too, as those of Reed-Solomon and the randomizer stay
+	// valid when they are rotated or inverted.
+	void Rotate(std::span<const uint8_t> frame, size_t bytes, bool isInverted, std::span<uint8_t> rotated);
 
 private:
 	struct Comparison

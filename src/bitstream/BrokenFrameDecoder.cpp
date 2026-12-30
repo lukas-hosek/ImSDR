@@ -4,18 +4,41 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cstdlib>
+#include <limits>
+#include <numeric>
+#include <utility>
 
 namespace bitstream
 {
 
 constexpr size_t kMarkerBits = CcsdsFrameDecoder::kMarkerBits;
-constexpr size_t kMarkerBytes = CcsdsFrameDecoder::kMarker.size();
+constexpr size_t kMarkerBytes = CcsdsFrameDecoder::kMarkerBytes;
 constexpr size_t kTailBits = ConvolutionalCode::kMemory; // of the marker after the last frame, which is known
 // Reed-Solomon corrects 64 wrong bytes in a row, so one break of so many bytes will do
 constexpr size_t kTriedBytes = 32;
 // A few missing bytes are corrected like wrong ones, which costs no more than telling where they are
 constexpr size_t kMostUnmarkedBits = 16;
 constexpr size_t kDoubtfulBits = 4; // on both sides of the break, as its place isn't found exactly
+// So many more bits have to contradict a frame than the same one rotated until it is clear which is right. At 4 dB,
+// noise makes the wrong one look so much better only at 6 sigma.
+constexpr int64_t kClearBits = 4;
+
+// Of the bits of which something was received
+static int64_t MeanLevel(const SoftBits& received)
+{
+	int64_t sum = 0;
+	int64_t count = 0;
+	for (const std::span<const int16_t> bits : {received.first, received.second})
+	{
+		for (const int soft : bits)
+		{
+			sum += std::abs(soft);
+			count += soft != 0 ? 1 : 0;
+		}
+	}
+	return sum / std::max<int64_t>(count, 1);
+}
 
 BrokenFrameDecoder::BrokenFrameDecoder(const ConvolutionalCode& code, size_t codewords, size_t maxFrames)
 	: _code(code), _viterbi(code, maxFrames * 8 * (kMarkerBytes + codewords * ReedSolomon::kCodewordBytes) + 8),
@@ -30,6 +53,8 @@ BrokenFrameDecoder::BrokenFrameDecoder(const ConvolutionalCode& code, size_t cod
 		_secondCoded.at(side).Reset(bytes + kMarkerBytes);
 	}
 	_shifted.Reset(_frameDecoder.FrameBytes());
+	_rotated.Reset(_frameDecoder.FrameBytes());
+	_bestRotated.Reset(_frameDecoder.FrameBytes());
 	_firstSoft.Reset(_frameDecoder.FrameBits() + kMarkerBits);
 	_secondSoft.Reset(_firstSoft.Size());
 }
@@ -66,33 +91,53 @@ void BrokenFrameDecoder::Begin(const SoftBits& before, const SoftBits& after, si
 		_code.Encode(decoded, 0, first, second);
 		return CodedSide{.first = first, .second = second, .end = count};
 	};
-	const CodedSide codedBefore = encode(decodedBefore, 0);
-	const CodedSide codedAfter = encode(decodedAfter, 1);
-	_likelyBreak = FindBreak(codedBefore, codedAfter);
+	_likelyBreak = FindBreak({.before = encode(decodedBefore, 0), .after = encode(decodedAfter, 1)});
 }
 
-// How well what was received of one bit fits to the coded ones
-int BrokenFrameDecoder::Fit(const SoftBits& received, const CodedSide& side, size_t bit)
+BrokenFrameDecoder::BitFit BrokenFrameDecoder::FitOf(const SoftBits& received, const CodedSide& side, size_t bit)
 {
 	const size_t coded = static_cast<size_t>(static_cast<ptrdiff_t>(bit) + side.offset);
 	if (coded < side.begin || coded >= side.end)
-		return 0;
-	const auto withSign = [coded](int soft, std::span<const uint8_t> bits)
+		return {};
+	BitFit fit = {.isKnown = true};
+	const auto add = [coded, &fit](int soft, std::span<const uint8_t> bits)
 	{
-		return (bits[coded / 8] >> (7 - coded % 8) & 1) != 0 ? -soft : soft;
+		fit.level += std::abs(soft);
+		fit.contradiction += std::max((bits[coded / 8] >> (7 - coded % 8) & 1) != 0 ? soft : -soft, 0);
 	};
-	return withSign(received.first[bit], side.first) + withSign(received.second[bit], side.second);
+	add(received.first[bit], side.first);
+	add(received.second[bit], side.second);
+	return fit;
 }
 
-// Up to the break, the one side fits better, and from there on the other
-size_t BrokenFrameDecoder::FindBreak(const CodedSide& before, const CodedSide& after) const
+// Of a frame that has the bits missing somewhere, and of the markers beside it
+BrokenFrameDecoder::CodedSides BrokenFrameDecoder::EncodeSides(size_t number, std::span<const uint8_t> frame,
+	size_t buffer)
+{
+	const std::span<uint8_t> first = _firstCoded.at(buffer).Span().first(frame.size() + kMarkerBytes);
+	const std::span<uint8_t> second = _secondCoded.at(buffer).Span().first(frame.size() + kMarkerBytes);
+	_frameDecoder.Encode(frame, first, second);
+	const size_t frameBits = _frameDecoder.FrameBits();
+	const CodedSide before = {.first = first, .second = second, .offset = -static_cast<ptrdiff_t>(number * frameBits),
+		.begin = ConvolutionalCode::kMemory, .end = frameBits + kMarkerBits};
+	CodedSide after = before;
+	after.offset += static_cast<ptrdiff_t>(_missing);
+	return {.before = before, .after = after};
+}
+
+// Up to the break, the one side fits better, and from there on the other. Returns how many bits come before it.
+size_t BrokenFrameDecoder::FindBreak(const CodedSides& sides) const
 {
 	int64_t advantage = 0;
 	int64_t highest = 0;
 	size_t place = 1;
 	for (size_t bit = 0; bit < _received; ++bit)
 	{
-		advantage += Fit(_before, before, bit) - Fit(_after, after, bit);
+		const BitFit before = FitOf(_before, sides.before, bit);
+		const BitFit after = FitOf(_after, sides.after, bit);
+		advantage += 2 * (after.contradiction - before.contradiction);
+		if (before.isKnown && after.isKnown)
+			advantage += before.level - after.level;
 		if (bit > 0 && advantage <= highest)
 			continue;
 		highest = advantage;
@@ -101,15 +146,28 @@ size_t BrokenFrameDecoder::FindBreak(const CodedSide& before, const CodedSide& a
 	return place;
 }
 
+// Of all that was received, but for what is skipped
+int64_t BrokenFrameDecoder::Contradiction(const CodedSides& sides, size_t breakPlace, BitRange skipped) const
+{
+	int64_t sum = 0;
+	for (size_t bit = 0; bit < _received; ++bit)
+	{
+		if (bit >= skipped.first && bit < skipped.end)
+			continue;
+		const BitFit fit = bit < breakPlace ? FitOf(_before, sides.before, bit) : FitOf(_after, sides.after, bit);
+		sum += fit.contradiction;
+	}
+	return sum;
+}
+
 CcsdsFrameDecoder::Result BrokenFrameDecoder::Decode(size_t number, std::span<uint8_t> frame)
 {
-	const CcsdsFrameDecoder::Result result = DecodeWithBreak(number, _likelyBreak, frame);
+	const CcsdsFrameDecoder::Result result = DecodeAndCompare(number, _likelyBreak, frame);
 	if (result.isGood)
 		return result;
 	// Some losses look like nothing but a few other bits, such as one of exactly two symbols. So the break is tried at
 	// many places. Where Reed-Solomon can correct the frame, it tells the exact place itself.
-	const size_t frameBits = _frameDecoder.FrameBits();
-	const size_t start = number * frameBits;
+	const size_t start = number * _frameDecoder.FrameBits();
 	const size_t missingBytes = _missing > kMostUnmarkedBits ? (_missing + 7) / 8 : 0;
 	ShiftDecodedAfter(start);
 	for (size_t byte = 0; byte <= frame.size() && start + 8 * byte <= _received; byte += kTriedBytes)
@@ -119,18 +177,66 @@ CcsdsFrameDecoder::Result BrokenFrameDecoder::Decode(size_t number, std::span<ui
 		std::ranges::copy(_shifted.Span().subspan(byte), frame.begin() + std::ssize(head));
 		if (!_frameDecoder.Correct(frame, {.first = byte, .count = missingBytes}))
 			continue;
-		const std::span<uint8_t> first = _firstCoded.front().Span().first(frame.size() + kMarkerBytes);
-		const std::span<uint8_t> second = _secondCoded.front().Span().first(frame.size() + kMarkerBytes);
-		_frameDecoder.Encode(frame, first, second);
-		const CodedSide side = {.first = first, .second = second, .offset = -static_cast<ptrdiff_t>(start),
-			.begin = kMarkerBits, .end = frameBits};
-		CodedSide sideAfter = side;
-		sideAfter.offset += static_cast<ptrdiff_t>(_missing);
-		const CcsdsFrameDecoder::Result corrected = DecodeWithBreak(number, FindBreak(side, sideAfter), frame);
+		const CcsdsFrameDecoder::Result corrected =
+			DecodeAndCompare(number, FindBreak(EncodeSides(number, frame, 0)), frame);
 		if (corrected.isGood)
 			return corrected;
 	}
 	return result;
+}
+
+// If whole bytes are missing close to one end of a frame, it can be taken for one that has them missing close to the
+// other end. All bytes between the two are then out of place by as many, which is a valid frame too, and it contradicts
+// what was received only where Reed-Solomon corrects it. So the better one of the two counts, or none if that isn't
+// clear.
+CcsdsFrameDecoder::Result BrokenFrameDecoder::DecodeAndCompare(size_t number, size_t breakPlace,
+	std::span<uint8_t> frame)
+{
+	CcsdsFrameDecoder::Result result = DecodeWithBreak(number, breakPlace, frame);
+	// The puncturing has to be right too. And the number of missing bits can be wrong by one, as it is rounded.
+	const size_t step = std::lcm(size_t{8}, _code.PeriodBits());
+	const size_t rotation = (_missing + step / 2) / step * step / 8; // in bytes
+	const bool isWhole = _missing + 1 >= 8 * rotation && _missing <= 8 * rotation + 1;
+	const size_t circle = frame.size() - kMarkerBytes;
+	if (!result.isGood || !isWhole || rotation == 0 || rotation >= circle)
+		return result;
+
+	const CodedSides sides = EncodeSides(number, frame, 0);
+	const size_t place = FindBreak(sides);
+	const int64_t clearAdvantage = kClearBits * MeanLevel(_before);
+	const size_t start = number * _frameDecoder.FrameBits();
+	const size_t firstSame = start + kMarkerBits + ConvolutionalCode::kMemory;
+	const size_t endOfSame = start + _frameDecoder.FrameBits() - _missing;
+	int64_t leastAdvantage = std::numeric_limits<int64_t>::max();
+	size_t otherPlace = 0;
+	for (const bool isLater : {false, true})
+	{
+		// The phase before the break can be the opposite of that after it
+		for (const bool isInverted : {false, true})
+		{
+			_frameDecoder.Rotate(frame, isLater ? rotation : circle - rotation, isInverted, _rotated.Span());
+			const CodedSides rotated = EncodeSides(number, _rotated.Span(), 1);
+			const size_t rotatedPlace = FindBreak(rotated);
+			// Between their breaks, both have the same bytes for what was received, but on the timing of different
+			// sides. That one side is better there says nothing about the frame.
+			const BitRange same = {.first = std::max(isLater ? rotatedPlace : place, firstSame),
+				.end = std::min(isLater ? place : rotatedPlace, endOfSame)};
+			const int64_t advantage =
+				Contradiction(rotated, rotatedPlace, same) - Contradiction(sides, place, same);
+			if (advantage >= leastAdvantage)
+				continue;
+			leastAdvantage = advantage;
+			otherPlace = rotatedPlace;
+			std::swap(_rotated, _bestRotated);
+		}
+	}
+	if (leastAdvantage >= clearAdvantage)
+		return result;
+	result.isGood = false;
+	if (leastAdvantage > -clearAdvantage)
+		return result;
+	const CcsdsFrameDecoder::Result other = DecodeWithBreak(number, otherPlace, frame);
+	return std::ranges::equal(frame, _bestRotated.Span()) ? other : result;
 }
 
 // The bits that were decoded on the timing after the break, at the places in a frame where they would be sent

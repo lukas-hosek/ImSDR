@@ -32,9 +32,11 @@ constexpr size_t kCarrierFftSize = 32'768;
 constexpr size_t kMatchedTaps = 33;
 constexpr float kMarkerLevel = 3.5f; // of the correlation, in a weak signal
 // The best places in noise have about this score. The markers of a signal together have to exceed it by kSignalScore,
-// which happens in noise once in many hours. A strong signal does so with three markers in a row.
+// which happens in noise once in many hours. A strong signal does so with three markers in a row. Fewer never do,
+// whatever their score, as an impulse can have a high one too.
 constexpr double kNoiseScore = 3;
 constexpr double kSignalScore = 28;
+constexpr double kMostScore = kNoiseScore + kSignalScore / 2; // of one marker
 constexpr size_t kInterpolatorLength = 16;
 constexpr size_t kEqualizerReach = 6; // symbols
 constexpr int kLearningRounds = 5;
@@ -133,7 +135,9 @@ void MetopAhrptDecoder::Decode(std::span<const Complex> window, Result& result)
 		}
 		for (size_t i = 0; i + 1 < _stretches.size(); ++i)
 			DecodeBreak(_stretches[i], _stretches[i + 1], result);
-		result.snr = static_cast<float>(10 * std::log10(std::max(_signalPower, 1e-9) / _noisePower));
+		constexpr double kLeastPower = 1e-9; // of the noise too, or the SNR could be infinite
+		const double ratio = std::max(_signalPower, kLeastPower) / std::max(_noisePower, kLeastPower);
+		result.snr = static_cast<float>(10 * std::log10(ratio));
 		result.pace = _stretches.front().pace;
 	}
 	CopySymbols(result);
@@ -180,10 +184,13 @@ void MetopAhrptDecoder::FindMarkers()
 bool MetopAhrptDecoder::HasSignal() const
 {
 	return std::ranges::any_of(_stretches,
-		[](const Stretch& stretch)
+		[this](const Stretch& stretch)
 		{
-			const auto markers = static_cast<double>(stretch.last - stretch.first + 1);
-			return markers * (stretch.score - kNoiseScore) > kSignalScore;
+			double sum = 0;
+			for (const dsp::MarkerPath::Marker& marker :
+				_markers.subspan(stretch.first, stretch.last - stretch.first + 1))
+				sum += std::min<double>(marker.score, kMostScore) - kNoiseScore;
+			return sum > kSignalScore;
 		});
 }
 
@@ -392,7 +399,11 @@ void MetopAhrptDecoder::DecodeBreak(const Stretch& left, const Stretch& right, R
 	const bool isComplete = DecodeBetween(left, right, 0, result);
 	if (!isComplete)
 	{
-		if (const std::optional<Stretch> middle = FindMarkerBetween(left, right))
+		const std::optional<Stretch> middle = FindMarkerBetween(left, right);
+		// With a false one, more frames seem to be lost than without it
+		if (middle && CountFrames(left, left.last, *middle, middle->first)
+				+ CountFrames(*middle, middle->last, right, right.first)
+			== CountFrames(left, left.last, right, right.first))
 		{
 			DecodeBetween(left, *middle, 0, result);
 			DecodeBetween(*middle, right, 0, result);
@@ -419,13 +430,7 @@ bool MetopAhrptDecoder::DecodeBetween(const Stretch& left, const Stretch& right,
 	const double received = (end - begin) / left.pace; // frames
 	if (received < 0.05 || received > 2.2 + 2 * static_cast<double>(margin))
 		return false;
-	// How many were sent: the puncturing tells it modulo 3
-	const size_t firstPattern = PatternOf(left, static_cast<ptrdiff_t>(firstMarker));
-	const size_t lastPattern = PatternOf(right, static_cast<ptrdiff_t>(lastMarker));
-	constexpr double kUncertainty = 0.02;
-	size_t count = std::max<size_t>(1, static_cast<size_t>(std::ceil(received - kUncertainty)));
-	while (MetopAhrptFrame::PatternAfter(firstPattern, count) != lastPattern)
-		++count;
+	const size_t count = CountFrames(left, firstMarker, right, lastMarker);
 	const double missing = std::round((static_cast<double>(count) - received) * static_cast<double>(kFrameBits));
 	const size_t missingBits = static_cast<size_t>(std::max(missing, 0.0));
 	const size_t receivedBits = count * kFrameBits - missingBits;
@@ -458,7 +463,7 @@ bool MetopAhrptDecoder::DecodeBetween(const Stretch& left, const Stretch& right,
 			_frame.place = begin + afterMarker(firstBit);
 		else
 			_frame.place = begin + afterMarker(std::max(breakPlace, firstBit - std::min(firstBit, missingBits)));
-		_frame.pattern = MetopAhrptFrame::PatternAfter(firstPattern, number);
+		_frame.pattern = PatternOf(left, leftMarker + static_cast<ptrdiff_t>(number));
 		isComplete = AddFrame(decoded, result) && isComplete;
 	}
 	return isComplete;
@@ -479,6 +484,21 @@ void MetopAhrptDecoder::ReadSide(const Stretch& stretch, ptrdiff_t firstFrame, p
 	const Complex phase =
 		MarkerPhase(symbols.subspan(markerBit / kPeriodBits * kPeriodSymbols), markerBit % kPeriodBits);
 	ReadSoftBits(symbols, phase, firstBit + skippedBits, first, second);
+}
+
+// How many were sent between two markers, if no more were lost than has to be. The puncturing tells it modulo 3.
+size_t MetopAhrptDecoder::CountFrames(const Stretch& left, size_t firstMarker, const Stretch& right,
+	size_t lastMarker)
+{
+	const double begin = left.PlaceOf(static_cast<double>(firstMarker));
+	const double received = (right.PlaceOf(static_cast<double>(lastMarker)) - begin) / left.pace;
+	constexpr double kUncertainty = 0.02;
+	const size_t firstPattern = PatternOf(left, static_cast<ptrdiff_t>(firstMarker));
+	const size_t lastPattern = PatternOf(right, static_cast<ptrdiff_t>(lastMarker));
+	size_t count = static_cast<size_t>(std::max(std::ceil(received - kUncertainty), 1.0));
+	while (MetopAhrptFrame::PatternAfter(firstPattern, count) != lastPattern)
+		++count;
+	return count;
 }
 
 // The best marker between two stretches, as one of its own. It wasn't clear enough to be believed without a frame that

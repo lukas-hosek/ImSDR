@@ -46,9 +46,32 @@ private:
 		size_t end = 0;
 	};
 
-	static int Fit(const SoftBits& received, const CodedSide& side, size_t bit);
-	size_t FindBreak(const CodedSide& before, const CodedSide& after) const;
+	struct CodedSides
+	{
+		CodedSide before;
+		CodedSide after;
+	};
+
+	// Of what was received of one bit to the coded ones
+	struct BitFit
+	{
+		bool isKnown = false; // the coded ones are
+		int level = 0; // of both soft bits
+		int contradiction = 0; // the part of it with the wrong sign
+	};
+
+	struct BitRange // of the received ones
+	{
+		size_t first = 0;
+		size_t end = 0;
+	};
+
+	static BitFit FitOf(const SoftBits& received, const CodedSide& side, size_t bit);
+	CodedSides EncodeSides(size_t number, std::span<const uint8_t> frame, size_t buffer);
+	size_t FindBreak(const CodedSides& sides) const;
+	int64_t Contradiction(const CodedSides& sides, size_t breakPlace, BitRange skipped) const;
 	CcsdsFrameDecoder::Result DecodeWithBreak(size_t number, size_t breakPlace, std::span<uint8_t> frame);
+	CcsdsFrameDecoder::Result DecodeAndCompare(size_t number, size_t breakPlace, std::span<uint8_t> frame);
 	void ShiftDecodedAfter(size_t start);
 
 	ConvolutionalCode _code;
@@ -63,9 +86,11 @@ private:
 	size_t _breakPlace = 0;
 	base::AlignedBuffer<uint8_t> _decodedBefore;
 	base::AlignedBuffer<uint8_t> _decodedAfter;
-	std::array<base::AlignedBuffer<uint8_t>, 2> _firstCoded; // of both sides
+	std::array<base::AlignedBuffer<uint8_t>, 2> _firstCoded; // of both sides, or of two frames
 	std::array<base::AlignedBuffer<uint8_t>, 2> _secondCoded;
 	base::AlignedBuffer<uint8_t> _shifted; // what was decoded after the break, at its places in one frame
+	base::AlignedBuffer<uint8_t> _rotated; // a frame that the decoded one could be mistaken for
+	base::AlignedBuffer<uint8_t> _bestRotated; // the one of them that fits best
 	base::AlignedBuffer<int16_t> _firstSoft; // of one frame
 	base::AlignedBuffer<int16_t> _secondSoft;
 };

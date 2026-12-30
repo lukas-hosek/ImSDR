@@ -112,6 +112,15 @@ def test_carriers(run_dsp, case_name, size, power):
 	assert result == pytest.approx(expected, abs=1e-12)
 
 
+@pytest.mark.parametrize("level", [1e-7, 1e5])
+def test_carrier_at_any_level(run_dsp, level):
+	x = receive("good", "ahrpt").x
+	expected = metop_ahrpt.find_carriers(x, 4, CARRIER_REACH, 32768)
+	result = run_dsp("find_carriers", (x * level).astype(np.complex64), np.float64, power=4, reach=CARRIER_REACH,
+		size=32768)
+	assert result[0] == pytest.approx(expected[0], abs=1e-12)
+
+
 @pytest.mark.parametrize("frequency", [-0.05, 0.02, 0.0501])
 def test_carrier_of_bpsk(run_dsp, frequency):
 	"""A line of the spectrum is 1 / 8192 of the sample rate"""

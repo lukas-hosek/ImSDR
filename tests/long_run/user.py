@@ -480,7 +480,11 @@ class User:
 			lambda: self._ui.is_record_key_on(controls.RECORD_X, y) != before, LONG_PATIENCE)
 
 	def _remove_decoder(self):
-		self._ui.click(controls.REMOVE_X, radio_y(len(self.radios)))
+		y = radio_y(len(self.radios))
+		# With more radios, the open window brings a scroll bar, and the × is elsewhere
+		if len(self.radios) <= 2 and self._random.random() < 0.5 and not self._set_open(y, True):
+			return
+		self._ui.click(controls.REMOVE_X, y)
 		self._expect("the decoder isn't removed", lambda: not self._app.decoders(), LONG_PATIENCE)
 
 	# Recordings

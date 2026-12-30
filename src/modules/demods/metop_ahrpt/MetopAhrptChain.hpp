@@ -3,24 +3,19 @@
 #pragma once
 
 #include "base/AlignedBuffer.hpp"
-#include "base/SpscQueue.hpp"
 #include "dsp/DownConverter.hpp"
 #include "dsp/StreamReader.hpp"
+#include "modules/demods/metop_ahrpt/MetopAhrptDecodeThreads.hpp"
 #include "modules/demods/metop_ahrpt/MetopAhrptDecoder.hpp"
 #include "modules/demods/metop_ahrpt/MetopAhrptFrames.hpp"
 
 #include <array>
-#include <atomic>
 #include <chrono>
 #include <complex>
 #include <cstddef>
 #include <cstdint>
-#include <memory>
 #include <optional>
-#include <semaphore>
 #include <span>
-#include <string>
-#include <thread>
 #include <vector>
 
 namespace modules
@@ -42,11 +37,12 @@ public:
 };
 
 // Receives Metop's AHRPT from one run of a stream. The calling thread cuts the signal into windows, which overlap, and
-// two more threads decode them. All methods are for the calling thread.
+// the decode threads work on them. All methods are for the calling thread.
 class MetopAhrptChain final
 {
 public:
-	MetopAhrptChain(const dsp::StreamInfo& stream, IMetopAhrptOutput& output); // the only place that allocates
+	// The only place that allocates. The threads are for this chain alone as long as it exists.
+	MetopAhrptChain(const dsp::StreamInfo& stream, MetopAhrptDecodeThreads& threads, IMetopAhrptOutput& output);
 	~MetopAhrptChain(); // gives up on what isn't decoded yet
 
 	MetopAhrptChain(const MetopAhrptChain&) = delete;
@@ -56,7 +52,8 @@ public:
 	// decode threads are too late, a window is thrown away.
 	void Process(std::span<const std::complex<float>> samples, double offset,
 		std::chrono::system_clock::time_point time);
-	void SamplesLost(uint64_t count); // known to be missing before the next ones
+	// Known to be missing before the next ones, or since the last second if the source is late to know
+	void SamplesLost(uint64_t count);
 	void Jump(); // what comes next is from another time
 	// Decodes everything that is still there, and waits for it. Nothing may follow.
 	void Finish();
@@ -68,30 +65,14 @@ private:
 	using Complex = std::complex<float>;
 	using Time = std::chrono::system_clock::time_point;
 
-	static constexpr size_t kWorkers = 2;
-	// Each can work on one while four are waiting, and another one is being filled
-	static constexpr size_t kWindows = 5 * kWorkers + 1;
+	static constexpr size_t kWindows = MetopAhrptDecodeThreads::kMostWindows + 1; // another one is being filled
 
-	struct Window
+	struct Window : MetopAhrptDecodeThreads::Window
 	{
-		base::AlignedBuffer<Complex> samples;
 		double start = 0; // the place of its first sample in the run, at the rate of the decoder
 		// A place whose time is known
 		double timedPlace = 0;
 		Time time;
-		MetopAhrptDecoder::Result result;
-		std::atomic<bool> isDone = false;
-	};
-
-	struct Worker
-	{
-		MetopAhrptDecoder decoder;
-		base::SpscQueue<Window*> windows{kWindows}; // so a push never fails
-		std::counting_semaphore<> wake{0}; // once for each window, and once more to end
-		std::atomic<bool> isClosing = false;
-		std::jthread thread; // last, so that it ends before anything it uses
-
-		void Run(const std::string& name);
 	};
 
 	// Where something happened to the samples before they came here
@@ -109,6 +90,7 @@ private:
 	void Deliver(double end, const Window& window);
 	uint64_t CountLost(const MetopAhrptFrame& frame);
 
+	MetopAhrptDecodeThreads& _threads;
 	IMetopAhrptOutput& _output;
 	double _rateRatio; // of the decoder's rate to that of the stream
 	dsp::DownConverter _converter;
@@ -116,10 +98,9 @@ private:
 
 	std::array<Window, kWindows> _windows;
 	std::vector<Window*> _free;
-	std::vector<Window*> _sent; // to the workers, in the order of the signal
+	std::vector<Window*> _sent; // to the threads, in the order of the signal
 	Window* _current = nullptr; // is being filled
 	size_t _filled = 0;
-	size_t _nextWorker = 0;
 	double _received = 0; // samples of the run, at the rate of the decoder
 
 	MetopAhrptFrameRow _frames{256}; // with their places in the run
@@ -130,13 +111,14 @@ private:
 	size_t _lastPattern = 0;
 	double _missing = 0;
 	bool _hasJumped = false;
+	// Frames that the markers show to be missing, but no report yet, and where the first of them were
+	double _unreported = 0;
+	double _unreportedPlace = 0;
 
 	uint32_t _gaps = 0; // windows in a row that were thrown away
 	double _lostSeconds = 0;
 	double _currentGap = 0;
 	double _longestGap = 0;
-
-	std::array<Worker, kWorkers> _workers; // last, so that they end before anything they use
 };
 
 } // namespace modules

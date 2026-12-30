@@ -12,7 +12,7 @@ How ImSDR is to receive the AHRPT signal of the Metop satellites and write its f
 - **Lost samples cost only the frames that they hit,** and up to about 1300 of them at 6 MS/s, 0.2 ms, usually not even that one.
 - **On the recorded pass** it decodes 342,525 frames. From 32 s to 800 s, all 328,150 arrive, without a single gap.
 - **The lead over a good receiver with loops** is small in an ordinary pass, about 0.1 % of the frames. It is 7 to 8 % along the limit of the code, and with a loss every 8 frames, 99 % of the frames arrive instead of 82 %.
-- **No wrong frames:** each frame is encoded again and compared with what was received. In all experiments with the final version, none was wrong.
+- **No wrong frames:** each frame is encoded again and compared with what was received, and one with missing bytes also with the frames that it could be mistaken for. Tested with 180,000 simulated losses, more than half of them close to a marker, where this is hardest: no frame was wrong.
 
 ## Contents
 
@@ -39,7 +39,7 @@ How ImSDR is to receive the AHRPT signal of the Metop satellites and write its f
 | Clock | Up to ±100 ppm off as well, which is half a symbol in each frame. It doesn't follow from the carrier's error: the satellite's two clocks differ, and the user may have corrected only the frequency with PPM |
 | Narrow span | An RTL-SDR at 2.4 MS/s cuts off nearly half of the signal's width |
 
-So the decoder never relies on what a source says about lost samples. It has to find them itself, by the bit.
+So the decoder never relies on what a source says about lost samples. It has to find them itself, by the bit. Only the count of lost frames uses it, for losses of more than three frames.
 
 ## The approach
 
@@ -75,7 +75,7 @@ DSP stream -> DownConverter -> 2 samples per symbol -> windows of 32 frames, 24 
 
 **3. Carrier.** The fourth power of a QPSK signal has a line at four times the carrier's frequency. It is searched within ±250 kHz of the tuned frequency, in the sum of short spectra of 32,768 samples. They also find a signal that fills only a tenth of the window, as after a dropout, which one long FFT misses in a fifth of the cases. A spur makes such a line too, so the three best candidates are tried until one of them has markers.
 
-A window has a signal if some stretch of step 7 is better than what noise has. The best places in noise have a score of about 3, so its markers together have to exceed that by 28. In half an hour of noise, the most was 23, while three or four markers in a row of a strong signal are enough, and about ten at 0 dB. A spur inside the signal costs nothing up to half of the signal's power, which is about 30 dB above it in a spectrum with lines of 1 kHz. One as strong as the whole signal hides it.
+A window has a signal if some stretch of step 7 is better than what noise has. The best places in noise have a score of about 3, so its markers together have to exceed that by 28. In half an hour of noise, the most was 23, while three or four markers in a row of a strong signal are enough, and about ten at 0 dB. No marker counts for more than half of the 28, whatever its score: an impulse in the noise, as from a switch, can look like a very clear one. A spur inside the signal costs nothing up to half of the signal's power, which is about 30 dB above it in a spectrum with lines of 1 kHz. One as strong as the whole signal hides it.
 
 **4. Matched filter.** A root raised cosine with a roll-off of 0.6, 33 coefficients. The power is evened out over a quarter of a frame, so that a fade doesn't change the scale.
 
@@ -95,17 +95,18 @@ A window has a signal if some stretch of step 7 is better than what noise has. T
 - **If only some codewords can be corrected, their bits are now certain,** and the Viterbi decoder runs again with them, up to 6 times. As the codewords are interleaved byte by byte, certain bytes lie between the doubtful ones. This is worth about 0.12 dB.
 - **If a frame still fails,** it is decoded once more as if a sample were missing in it, with the timing of each side taken from its own marker alone. A single lost sample shifts the timing by only 0.4 symbols, which can go unnoticed in a weak signal.
 
-**11. Frames with a break.** The number of missing bits is known, but not their place. Both sides are decoded with their own timing and phase, each beyond the break. The change is where the left side stops to fit and the right one begins to. If that fails, every 32nd byte is tried as the place, and Reed-Solomon decides: it corrects 64 wrong bytes in a row, so one of them is close enough. The missing bytes count as erasures, at most 24 in each codeword, which is 9 % of a frame. If there are two breaks close to each other, the best marker in between is tried as well.
+**11. Frames with a break.** The number of missing bits is known, but not their place. Both sides are decoded with their own timing and phase, each beyond the break. The change is where the left side stops to fit and the right one begins to. In frames that are tried, bits that contradict what was received count, while those that lie in a gap or in another frame don't. If that fails, every 32nd byte is tried as the place, and Reed-Solomon decides: it corrects 64 wrong bytes in a row, so one of them is close enough. The missing bytes count as erasures, at most 24 in each codeword, which is 9 % of a frame. If there are two breaks close to each other, the best marker in between is tried as well, but only if no more frames seem to be lost with it than without it. A false one nearly always fails that.
 
 **12. The check.** A frame counts only if it passes all of this:
 
-- **Encoded again,** it fits the received signal at most 3 % worse than the best path of the Viterbi decoder. True frames are within 1.5 % even at 3 dB, wrong ones at least 4.7 % off.
+- **Encoded again,** it fits the received signal at most 3 % worse than the best path of the Viterbi decoder. True frames are within 1.5 % even at 3 dB, and those that come from noise or from a wrong place at least 4.7 % off.
+- **It is better than the same frame, rotated.** If whole bytes are missing, and as many bits as whole periods of the puncturing have, which is any multiple of 24, a frame can be taken for a wrong one: with the gap at its other end, and all bytes between the two ends out of place by as many. Codewords stay valid when they are rotated, and so does the sequence of the randomizer. Such a frame contradicts what was received only between the gap and the marker, which can be a few bits, and Reed-Solomon corrects them. So each frame with such a gap is compared with its rotated forms, also upside down. Only the bits count in which they differ, and the better one is taken. If there are fewer than 4 bits between them, it is none: that happens when the gap is within about 10 bits of a marker.
 - **Both markers are clearly there,** the one at its beginning and the one after it: their known bits agree with what was received by 75 % or more. True ones reach 97 % at 4 dB, while noise that looks like a marker gets to about 70 %. This keeps out frames that are shifted or turned by 180°, which are valid codewords too. A marker that fell into a gap doesn't count, but then the other has to be complete.
 - **Its version field is right.** It has the same two bits in every frame of this format. Nothing else in the frame is looked at.
 - **At most 24 erasures** in each codeword. With more, Reed-Solomon turns nearly anything into a codeword.
 - **Its bits don't repeat every 96 bits.** Such patterns are valid codewords. They come from a strong carrier, or from nothing at all.
 
-All of this was added because the experiments produced such wrong frames, see [Reed-Solomon](metop-ahrpt-stream.md#reed-solomon). The shifted and the turned frames appeared only on the recorded pass, with 8500 losses in it: they came from a false marker beside a break.
+All of this was added because such wrong frames turned up, see [Reed-Solomon](metop-ahrpt-stream.md#reed-solomon). The rotated ones were found only by the review: with random losses, one of about 6000 gave one. The shifted and the turned frames appeared only on the recorded pass, with 8500 losses in it: they came from a false marker beside a break.
 
 ## Results
 
@@ -301,6 +302,7 @@ DSP stream -> [queue 0.25 s] -> module's thread: DownConverter, fills windows
 - Windows are handed out in turns, and the results are collected in turns. So the frames stay in order without any sorting. Each queue is a `base::SpscQueue`, and the decode threads wait on a semaphore as the disk threads do. A flag in each window says when it is done, so the results need no queues. There is no lock.
 - Each decode thread has 112 ms for a window and needs about 15 to 30 ms. If 10 windows are waiting or being decoded, the next one is thrown away. Its frames count as lost, and nothing else suffers.
 - The memory: 11 windows of 2.8 MB, and about 12 MB for each decoder. All of it is allocated in `StreamStarted()`.
+- The decode threads stay from the first run on until the module is closed. `rtkit` raises the priority of at most 25 threads in 20 seconds. With new ones for each run, pressing Play nine times in that time would use it up, and then the USB thread wouldn't get its priority either.
 - The decode threads have raised priority, like the radios. With the normal one, windows were thrown away in four places while all of ImSDR's tests ran beside it, as the threads then waited 13 % of the time instead of 1.5 %. The radios don't suffer: two of them beside the decoder, on only two cores, lose nothing, and their queues stay nearly empty.
 
 A pool with more threads isn't needed: two have at least a fourfold reserve on a fast PC, and a twofold one on the slow one.
@@ -358,7 +360,8 @@ The same pattern as the radio, and all that is special about this signal:
 |---|---|
 | `MetopAhrptDecoder` | One window: connects the blocks of `dsp/` and `bitstream/`, with the numbers of AHRPT, and checks the version field |
 | `MetopAhrptFrameRow` | Frames in the order of their places, each of them once: those that a decoder tried several times, and later those that two windows have |
-| `MetopAhrptChain` | From the DSP stream to frames in order: front-end, windows, decode threads, frames that two windows both have, counting |
+| `MetopAhrptDecodeThreads` | Two threads with a `MetopAhrptDecoder` each, for one chain after the other |
+| `MetopAhrptChain` | From the DSP stream to frames in order: front-end, windows, frames that two windows both have, counting |
 | `MetopAhrptMeter` | The readings of the window: averages, the history and the latest symbols |
 | `MetopAhrptProcessor` | `IBlockProcessor`: connects the chain to settings, recording and status |
 | `MetopAhrptModule` | `IDemodulator`, `ITunable`, `IRecordable` |
@@ -452,6 +455,7 @@ decode thread: 512 symbols, 16-bit I and Q -> status -> panel -> gpu::Constellat
 - **REC released** ends the file with the last frame that is decoded by then, about 0.2 s behind the signal. **The source stopping** first decodes what is still in the windows.
 - **Received** counts the good frames in the file. **Lost** counts the places between two good frames where one should be: the distance of their places, divided by the length of a frame, both as measured. So a dropout counts once the signal is back, and nothing is added after the satellite has set.
 - **Lost samples** that the source reports go into the places. If it doesn't know how many, as with the HackRF, the markers tell, but only up to three frames, 7 ms: the place in the puncturing repeats after three. A longer loss then counts as up to three frames.
+- **An RTL-SDR reports a loss 0.75 s too late,** when the markers have counted it already. So where nothing seems to be missing, a report counts only for what goes beyond the losses that the markers showed in the last 1.5 s and nobody reported, and in steps of three frames. Then longer losses are right too.
 
 | Event | What happens |
 |---|---|
@@ -480,7 +484,7 @@ All of them come from the decoder's results, 18 times a second, and work without
 - **Each part against numpy** through `imsdr_dsp_tool`: Viterbi, Reed-Solomon and the randomizer bit by bit; correlators, best path, equalizer and phase within a tolerance. Each also with the numbers of a second signal.
 - **`test_bitstream`** for what needs no numpy: more errors than the code can correct, erasures, and a stretch of millions of bits.
 - **The constellation** against numpy through `imsdr_gpu_tool`, on the real GPU and on `llvmpipe`, with Vulkan's validation: dots at the edge and outside, the ages, the colours.
-- **The whole decoder:** the frames of synthetic signals. Weak ones, single lost samples, chunks, both together, fades, narrow spans, a wrong clock, a spur. Each has a least share of frames that must arrive, a little below that of the prototype, and **never a wrong one**. Noise alone, a carrier alone and silence must give no frame.
+- **The whole decoder:** the frames of synthetic signals. Weak ones, single lost samples, chunks, both together, fades, narrow spans, a wrong clock, a spur. Each has a least share of frames that must arrive, a little below that of the prototype, and **never a wrong one**. Noise alone, with impulses, a carrier alone and silence must give no frame. Gaps of whole bytes are tried in many places around the markers.
 - **The recorded pass,** if the file is there, as it isn't in the repository: the same frames as the prototype.
 - **The module:** lost blocks, a full queue, `Restarting`, REC before and during a signal, a full disk, and closing while windows are being decoded. No allocation on its threads after `StreamStarted()`, and all of it with the thread sanitizer.
 - **`imsdr_benchmark`** gets every new routine and the whole decoder, with a good and with a weak signal.

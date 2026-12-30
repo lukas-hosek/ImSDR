@@ -30,7 +30,7 @@ public:
 	std::array<double, kCandidates> Find(std::span<const std::complex<float>> samples);
 
 private:
-	void AddSpectrum(const std::complex<float>* samples);
+	void AddSpectrum(const std::complex<float>* samples, float scale);
 
 	int _power;
 	ptrdiff_t _reach; // in lines of the spectrum, on both sides

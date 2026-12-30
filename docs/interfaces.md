@@ -1301,17 +1301,28 @@ struct MetopAhrptReadings
 	uint32_t batchCount = 0;
 };
 
-// All the DSP: from one run of the DSP stream to frames in order. It has two threads of its own.
+// Two threads that decode windows, for one chain after the other
+class MetopAhrptDecodeThreads final
+{
+public:
+	struct Window { base::AlignedBuffer<std::complex<float>> samples; MetopAhrptDecoder::Result result;
+		std::atomic<bool> isDone; };
+
+	void Decode(Window& window); // at most kMostWindows until they are done
+	void GiveUp(); // on all windows. Once it returns, none of them is used any more.
+};
+
+// All the DSP: from one run of the DSP stream to frames in order
 class MetopAhrptChain final
 {
 public:
-	MetopAhrptChain(const dsp::StreamInfo& stream, IMetopAhrptOutput& output);
+	MetopAhrptChain(const dsp::StreamInfo& stream, MetopAhrptDecodeThreads& threads, IMetopAhrptOutput& output);
 	void Process(std::span<const std::complex<float>> samples, double offset,
 		std::chrono::system_clock::time_point time); // never waits
-	void SamplesLost(uint64_t count);
+	void SamplesLost(uint64_t count); // before the next ones, or within the last second if the source is late to know
 	void Jump(); // what comes next is from another time
 	void Finish(); // decodes what is still there, and waits for it
-	dsp::QueueHealth Health() const; // of the windows that wait for its threads
+	dsp::QueueHealth Health() const; // of the windows that wait for the threads
 };
 
 // Gets what the chain finds, on the thread that calls the chain
@@ -1333,7 +1344,7 @@ class MetopAhrptPanel final;   // IModulePanel: the display, the texts of the he
 }
 ```
 
-- **The chain exists only while a run is going,** as its memory and threads depend on it. `StreamStarted()` makes it. `StreamEnded()` first has it decode what is left, which still goes into the file.
+- **The chain exists only while a run is going,** as its memory depends on it. `StreamStarted()` makes it, and the first time the decode threads too, which then stay. `StreamEnded()` first has it decode what is left, which still goes into the file.
 - **The status is as of the last block.** It has 22 kB, most of it the history, and is published with every block.
 - **Between REC and the first good frame** no file exists, and the recording is `Armed`. The SDR is locked already, as long as the source is running, and `CanTune()` is false. Frequency and converter stay as they are until the file is finished, whatever the control says.
 - **`Restarting`** continues the file and the history. Any other end finishes the file, releases REC, and the next run begins a new history.

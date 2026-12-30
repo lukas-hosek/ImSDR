@@ -516,10 +516,7 @@ class Window:
 		between = (right.at(b) - left.at(a)) / left.pace  # frames that are there
 		if not 0.05 < between < 2.2 + 2 * margin:
 			return
-		# How many were sent: the puncturing tells it modulo 3
-		frames = max(1, int(np.ceil(between - 0.02)))
-		while (left.shift(a) + 2 * frames - right.shift(b)) % 3:
-			frames += 1
+		frames = count_frames(left, a, right, b)
 		hole = max(0, int(round((frames - between) * FRAME_BITS)))  # bits
 		present = frames * FRAME_BITS - hole
 		span = int(np.ceil(present / FRAME_BITS))
@@ -566,6 +563,14 @@ class Window:
 		curve = min(power[0] - 2 * power[1] + power[2], -1e-9)
 		place = at + np.clip(0.5 * (power[0] - power[2]) / curve, -1, 1) + shift * BIT
 		return Run(k, k, (shift - 2 * k) % 3, place - k * left.pace, left.pace, self.score[shift, at])
+
+
+def count_frames(left, a, right, b):
+	"""How many were sent between two markers, if no more were lost than has to be. The puncturing tells it modulo 3."""
+	frames = max(1, int(np.ceil((right.at(b) - left.at(a)) / left.pace - 0.02)))
+	while (left.shift(a) + 2 * frames - right.shift(b)) % 3:
+		frames += 1
+	return frames
 
 
 def soft_bits(y, shift, count):
@@ -615,7 +620,12 @@ def receive_window(x, rate, options=Options()):
 		is_complete = all(frame.data is not None for _, frame in frames)
 		if not is_complete:
 			middle = window.marker_between(left, right)
-			for a, b in ((left, middle), (middle, right)) if middle else ():
+			parts = [(left, middle), (middle, right)] if middle else []
+			# With a false one, more frames seem to be lost than without it
+			sent = count_frames(left, left.last, right, right.first)
+			if sum(count_frames(a, a.last, b, b.first) for a, b in parts) != sent:
+				parts = []
+			for a, b in parts:
 				frames += window.decode_break(a, b, 0)
 		# If a frame beside the break failed too, its marker may have been counted to the wrong side
 		if not (is_complete and all(run.last == run.first or found.has(k)

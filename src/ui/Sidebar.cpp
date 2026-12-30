@@ -115,6 +115,7 @@ std::vector<ModuleWindow*> Sidebar::UpperWindows() const
 
 void Sidebar::Render(float height, const ImRect& popoverArea)
 {
+	RemoveClicked();
 	FollowModules();
 	if (_isFolded)
 		RenderRail(height, popoverArea);
@@ -134,7 +135,6 @@ void Sidebar::RenderColumn(float height, const ImRect& popoverArea)
 {
 	const float scale = bevel::DpiScale();
 	float width = std::round(_width * scale);
-	const ModuleWindow* removed = nullptr;
 	if (_column.Begin("RECEIVER", ImVec2(width, height), _isFolded))
 	{
 		if (_sourceWindow != nullptr)
@@ -145,7 +145,7 @@ void Sidebar::RenderColumn(float height, const ImRect& popoverArea)
 		for (const std::unique_ptr<ModuleWindow>& window : _demodulatorWindows)
 		{
 			if (RenderWindow(*window, popoverArea).isRemoveClicked)
-				removed = window.get();
+				_removedWindow = window.get();
 			// It may lie below the end of a full column
 			if (window.get() == _addedWindow)
 			{
@@ -164,8 +164,6 @@ void Sidebar::RenderColumn(float height, const ImRect& popoverArea)
 	if (_splitter.Render(width, std::round(kMinWidth * scale), std::round(kMaxWidth * scale),
 			std::round(kDefaultWidth * scale), height))
 		_width = width / scale;
-	if (removed != nullptr)
-		Remove(*removed);
 }
 
 void Sidebar::RenderRail(float height, const ImRect& popoverArea)
@@ -240,15 +238,15 @@ void Sidebar::RenderAddList(const ImRect& area, ImVec2 anchor)
 	_addList.End();
 }
 
-void Sidebar::Remove(const ModuleWindow& window)
+void Sidebar::RemoveClicked()
 {
-	const modules::IModule* const module = &window.Module();
-	if (_flownOutWindow == &window)
-		_flownOutWindow = nullptr;
-	std::erase_if(_demodulatorWindows, [&window](const std::unique_ptr<ModuleWindow>& each)
-	{
-		return each.get() == &window;
-	});
+	const auto window = std::ranges::find(_demodulatorWindows, std::exchange(_removedWindow, nullptr),
+		&std::unique_ptr<ModuleWindow>::get);
+	if (window == _demodulatorWindows.end())
+		return;
+	const modules::IModule* const module = &(*window)->Module();
+	// The window goes first, as it refers to the module
+	_demodulatorWindows.erase(window);
 	const std::span<const std::unique_ptr<modules::IDemodulator>> demodulators = _receiver.Demodulators();
 	const auto found = std::ranges::find_if(demodulators, [module](const std::unique_ptr<modules::IDemodulator>& each)
 	{

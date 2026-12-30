@@ -268,6 +268,7 @@ TOLERANCE = 0.03  # how much worse than the best path a frame may be
 MARKER_AGREEMENT = 0.75  # from -1 to 1. True markers have 0.97 at 4 dB, noise that looks like one up to 0.7
 # With more erasures, a codeword would turn up for any bytes at all, as too few check symbols are left to contradict it
 MOST_ERASURES = 24
+CLEAR_BITS = 4  # that have to contradict a frame more than the same one rotated, until it is clear which is right
 
 
 @numba.njit(cache=True)
@@ -321,8 +322,8 @@ def modulate(frames, code=AHRPT):
 
 
 def frame_signs(data):
-	"""What is sent for a frame and for the first 6 bits of the next one: 1 for a 0 and -1 for a 1."""
-	return 1 - 2 * np.array(encode(np.r_[np.unpackbits(randomize(data)), ASM[:6]])).astype(int)
+	"""What is sent for a frame and for the marker after it: 1 for a 0 and -1 for a 1."""
+	return 1 - 2 * np.array(encode(np.r_[np.unpackbits(randomize(data)), ASM])).astype(int)
 
 
 @dataclasses.dataclass
@@ -377,7 +378,7 @@ def solve_frame(soft, erased, codewords=4, code=AHRPT, rounds=ROUNDS):
 	data[:4] = MARKER
 	if solved.all() and not is_periodic(data):
 		# Coded again, it has to be about as close to what was received as the best path was
-		signs = frame_signs(data)
+		signs = frame_signs(data)[:, :bits.size]
 		if best - (soft * signs)[:, 32:].sum() < TOLERANCE * np.abs(soft[:, 32:]).sum():
 			result.data = data
 			result.measure(soft, signs)
@@ -399,10 +400,25 @@ def solve_broken(before, after, frames, codewords=4, code=AHRPT, rounds=ROUNDS, 
 	viterbi(ends[0][0, 32:], ends[0][1, 32:], ASM_END, -1, decoded[0, 32:])
 	viterbi(ends[1][0], ends[1][1], -1, ASM_BEGIN, decoded[1])
 
+	def signs_of_frame(n, data):
+		"""What was sent on both sides if this is a frame, with the markers beside it. 0 beyond them"""
+		signs = np.zeros((2, 2, present + 6), int)
+		for side, offset in enumerate((-n * size, hole - n * size)):
+			inside = (index + offset >= 6) & (index + offset < size + 32)
+			signs[side][:, inside] = frame_signs(data)[:, index[inside] + offset]
+		return signs
+
+	def contradict(signs):
+		"""How much was received on both sides that contradicts what was sent, for each bit"""
+		return [np.maximum(-end * sign, 0).sum(0)[:present] for end, sign in zip(ends, signs)]
+
 	def find_change(signs):
 		"""Up to there the one side fits better, and from there on the other"""
-		fit = (ends[0] * signs[0] - ends[1] * signs[1]).sum(0)
-		return int(np.argmax(np.cumsum(fit)[:present])) + 1
+		against = contradict(signs)
+		levels = [np.abs(end).sum(0)[:present] for end in ends]
+		both_known = np.all([sign.any(0)[:present] for sign in signs], 0)
+		advantage = 2 * (against[1] - against[0]) + np.where(both_known, levels[0] - levels[1], 0)
+		return int(np.argmax(np.cumsum(advantage))) + 1
 
 	def solve_part(n, change):
 		first, last = n * size, (n + 1) * size
@@ -411,8 +427,44 @@ def solve_broken(before, after, frames, codewords=4, code=AHRPT, rounds=ROUNDS, 
 		missing[max(0, change - 4):change + hole + 4] = True
 		return solve_frame(soft[:, first:last + 32], np.packbits(missing[first:last]) != 0, codewords, code, rounds)
 
+	def solve_and_compare(n, change):
+		"""If whole bytes are missing near one end of a frame, it can be taken for one that has them missing near the
+		other end, with all bytes between them out of place. That is a valid frame too, see rotate(). The better one of
+		the two counts, or none if that isn't clear"""
+		solved = solve_part(n, change)
+		step = np.lcm(8, len(code.places))
+		by = (hole + step // 2) // step * step // 8
+		if solved.data is None or by == 0 or abs(hole - 8 * by) > 1 or by >= size // 8 - 4:
+			return solved, change
+		signs = signs_of_frame(n, solved.data)
+		own, own_change = contradict(signs), find_change(signs)
+		clear = CLEAR_BITS * int(np.abs(before).sum() // np.count_nonzero(before))
+		at = index[:present]
+		others, changes, advantages = [], [], []
+		for places in (-by, by):
+			for inverted in (False, True):
+				others.append(rotate(solved.data, places, inverted))
+				signs = signs_of_frame(n, others[-1])
+				other = contradict(signs)
+				changes.append(find_change(signs))
+				# Between their changes, both have the same bytes for what was received, but on the timing of different
+				# sides. That one side is better there says nothing about the frame
+				first, last = (own_change, changes[-1]) if places < 0 else (changes[-1], own_change)
+				differs = (at < max(first, n * size + 38)) | (at >= min(last, (n + 1) * size - hole))
+				advantages.append(int(np.where(at < changes[-1], *other)[differs].sum()
+					- np.where(at < own_change, *own)[differs].sum()))
+		best = int(np.argmin(advantages))
+		if advantages[best] >= clear:
+			return solved, change
+		if advantages[best] <= -clear:
+			other = solve_part(n, changes[best])
+			if other.data is not None and np.array_equal(other.data, others[best]):
+				return other, changes[best]
+		solved.data = None
+		return solved, change
+
 	change = find_change([1 - 2 * np.array(encode(side)).astype(int) for side in decoded])
-	found = [(solve_part(n, change), change) for n in range(frames)]
+	found = [solve_and_compare(n, change) for n in range(frames)]
 	# Some losses look like nothing but a few other bits, such as one of exactly two symbols. Reed-Solomon corrects 64
 	# bytes in a row, so it is enough to try a change at every 32nd
 	for n in range(frames):
@@ -427,16 +479,19 @@ def solve_broken(before, after, frames, codewords=4, code=AHRPT, rounds=ROUNDS, 
 				continue
 			# The frame itself then tells where exactly it is
 			data[:4] = MARKER
-			signs = np.zeros((2, 2, present + 6), int)
-			for side, offset in enumerate((-first, hole - first)):
-				inside = (index + offset >= 32) & (index + offset < size)
-				signs[side][:, inside] = frame_signs(data)[:, index[inside] + offset]
-			change = find_change(signs)
-			solved = solve_part(n, change)
-			if solved.data is not None:
-				found[n] = solved, change
+			solved = solve_and_compare(n, find_change(signs_of_frame(n, data)))
+			if solved[0].data is not None:
+				found[n] = solved
 				break
 	return found
+
+
+def rotate(data, by, inverted):
+	"""The frame for which the same bytes would be sent, but each so many places later, the last ones first, and perhaps
+	inverted. Its codewords are right too, as those of Reed-Solomon and the randomizer stay valid like this."""
+	sent = randomize(data)
+	sent[4:] = np.roll(sent[4:], by) ^ (255 if inverted else 0)
+	return randomize(sent)
 
 
 def is_periodic(data):

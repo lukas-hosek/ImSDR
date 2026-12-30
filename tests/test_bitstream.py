@@ -348,6 +348,43 @@ def test_broken_frames(run_dsp, frames, codewords, name, missing, es_n0):
 				assert frame is not None
 
 
+@pytest.mark.parametrize("is_inverted", [False, True])
+@pytest.mark.parametrize("missing", [24, 48, 168, 360, 696])
+@pytest.mark.parametrize("es_n0", [5, 10])
+def test_missing_bytes_near_a_marker(run_dsp, missing, es_n0, is_inverted):
+	"""With whole periods of the puncturing missing, the signal looks right on both timings, up to its sign. Without a
+	comparison, a frame is then taken for the same one rotated, which is wrong only where Reed-Solomon corrects it."""
+	rng = np.random.default_rng(1000 * es_n0 + missing + is_inverted)
+	size = bitstream.CADU_BITS
+	for near in (-20, -2, 0, 3, 8, 14, 40, 100, 160, 200, 240):  # bits between the gap and the marker
+		# After the first marker, and before and after the second one
+		begin, end = 32 + near, size - missing - near
+		for frames, place in (1, begin), (1, end), (2, end), (2, size + begin):
+			if place < 32:
+				continue
+			sent = bitstream.make_cadus(frames, rng)
+			bits = np.r_[np.unpackbits(bitstream.randomize(sent).ravel()), bitstream.ASM]
+			count = bits.size
+			whole = soft_bits(np.r_[bits, np.zeros(-count % 3, np.uint8)], 0, bitstream.AHRPT, noise_for(es_n0), rng)
+			before = np.concatenate([whole[:, :place], whole[:, place + missing:count]], axis=1)
+			after = before.copy()
+			if is_inverted:
+				before[:, place:] *= -1
+				after[:, :place] *= -1
+			# From a marker's place that is a little wrong, one bit more or less seems to be missing
+			for error in (0, 1, -1):
+				ends = [before, after]
+				if error == 1:
+					ends = [before[:, :-1], after[:, 1:]]
+				elif error == -1:
+					ends = [np.c_[before, before[:, -1:]], np.c_[after[:, :1], after]]
+				found = solve_broken(run_dsp, *ends, frames, 4, bitstream.AHRPT)
+				for own, frame in zip(sent, found):
+					assert frame is None or np.array_equal(frame, own)
+				# Closer to a marker, both can fit equally well. And 696 bits are nearly the most that can be missing
+				assert near < 14 or missing == 696 or all(frame is not None for frame in found)
+
+
 @pytest.mark.parametrize("polynomial", [0x1A9, 0x11D])
 def test_randomizer(run_dsp, polynomial):
 	data = np.random.default_rng(9).integers(0, 256, 1020, np.uint8)

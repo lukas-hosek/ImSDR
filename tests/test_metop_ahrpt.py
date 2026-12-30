@@ -151,7 +151,10 @@ def test_no_frames_without_a_signal(decode, measure):
 		return (rng.standard_normal(size, np.float32) + 1j * rng.standard_normal(size, np.float32)) * 0.2
 
 	carrier = np.exp(2j * np.pi * 31e3 / RATE * np.arange(size)) + noise(100) * 0.05
-	others = [np.zeros(size), np.full(size, 0.5), carrier]
+	impulses = noise(101) * 0.05
+	impulses[200_000::600_000] += 0.3 + 0.15j
+	impulses[200_001::600_000] += 0.3 + 0.15j
+	others = [np.zeros(size), np.full(size, 0.5), carrier, impulses]
 
 	def check(x):
 		windows = measure(x, RATE)

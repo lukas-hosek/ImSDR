@@ -60,8 +60,9 @@ private:
 	[[nodiscard]] std::unique_ptr<ModuleWindow> MakeWindow(modules::IModule& module, int number = 0) const;
 	// In the column. A click on its header selects the module.
 	ModuleWindowClicks RenderWindow(ModuleWindow& window, const ImRect& popoverArea);
-	// Its window goes first, as it refers to the module
-	void Remove(const ModuleWindow& window);
+	// Removes the demodulator whose × key was clicked in the last frame, and its window. That frame still showed the
+	// images of the window, so they couldn't go right after the click.
+	void RemoveClicked();
 	// All but the recorder's, which stands apart: the source's window, if it has one, then those of the demodulators
 	[[nodiscard]] std::vector<ModuleWindow*> UpperWindows() const;
 
@@ -73,6 +74,7 @@ private:
 	std::vector<std::unique_ptr<ModuleWindow>> _demodulatorWindows; // in the order of the demodulators
 	const std::unique_ptr<ModuleWindow> _recorderWindow;
 	const ModuleWindow* _addedWindow = nullptr; // scrolled into view once
+	const ModuleWindow* _removedWindow = nullptr; // from the click on its × key to the next frame
 	ModuleWindow* _flownOutWindow = nullptr; // beside the rail
 
 	bool _isFolded = false;

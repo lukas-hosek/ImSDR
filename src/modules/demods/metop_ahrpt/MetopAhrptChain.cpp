@@ -2,13 +2,9 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "modules/demods/metop_ahrpt/MetopAhrptChain.hpp"
 
-#include "base/Simd.hpp"
-#include "base/Thread.hpp"
-
 #include <algorithm>
 #include <cassert>
 #include <cmath>
-#include <format>
 #include <limits>
 
 namespace modules
@@ -16,27 +12,14 @@ namespace modules
 
 constexpr double kPassband = 1.95e6; // Hz, on both sides: a little more than the signal has
 constexpr size_t kMostBreaks = 256;
+// An RTL-SDR only knows of a loss when 0.75 s have passed
+constexpr double kLatestReport = 1.5 * MetopAhrptDecoder::kSampleRate;
 constexpr size_t kOverlap = MetopAhrptDecoder::kWindowSamples - MetopAhrptDecoder::kWindowStep;
 constexpr auto kSilentStart = static_cast<size_t>(MetopAhrptDecoder::kMarginSamples);
 
-void MetopAhrptChain::Worker::Run(const std::string& name)
-{
-	base::SetUpCurrentThread(name, base::ThreadPriority::Raised);
-	base::FlushTinyNumbersToZero();
-	for (;;)
-	{
-		wake.acquire();
-		const std::optional<Window*> window = windows.TryPop();
-		if (!window || isClosing)
-			return;
-		decoder.Decode((*window)->samples.Span(), (*window)->result);
-		(*window)->isDone = true;
-		(*window)->isDone.notify_one();
-	}
-}
-
-MetopAhrptChain::MetopAhrptChain(const dsp::StreamInfo& stream, IMetopAhrptOutput& output)
-	: _output(output), _rateRatio(MetopAhrptDecoder::kSampleRate / stream.sampleRate),
+MetopAhrptChain::MetopAhrptChain(const dsp::StreamInfo& stream, MetopAhrptDecodeThreads& threads,
+	IMetopAhrptOutput& output)
+	: _threads(threads), _output(output), _rateRatio(MetopAhrptDecoder::kSampleRate / stream.sampleRate),
 	  _converter(stream.sampleRate, MetopAhrptDecoder::kSampleRate, kPassband, stream.maxBlockSamples),
 	  _converted(static_cast<size_t>(_converter.MaxOutputSamples()))
 {
@@ -54,21 +37,11 @@ MetopAhrptChain::MetopAhrptChain(const dsp::StreamInfo& stream, IMetopAhrptOutpu
 	std::ranges::fill(_current->samples.Span().first(kSilentStart), Complex());
 	_current->start = -static_cast<double>(kSilentStart);
 	_filled = kSilentStart;
-
-	for (size_t i = 0; i < kWorkers; ++i)
-	{
-		Worker& worker = _workers[i];
-		worker.thread = std::jthread([&worker, name = std::format("ahrpt decode {}", i + 1)] { worker.Run(name); });
-	}
 }
 
 MetopAhrptChain::~MetopAhrptChain()
 {
-	for (Worker& worker : _workers)
-	{
-		worker.isClosing = true;
-		worker.wake.release();
-	}
+	_threads.GiveUp();
 }
 
 void MetopAhrptChain::Process(std::span<const Complex> samples, double offset, Time time)
@@ -152,7 +125,7 @@ void MetopAhrptChain::PassBreaks(double place)
 	_breaks.erase(_breaks.begin(), end);
 }
 
-// Hands a full window to the next worker, and begins another one with the end of it
+// Hands a full window to the threads, and begins another one with the end of it
 void MetopAhrptChain::SendWindow()
 {
 	Collect(false);
@@ -179,15 +152,11 @@ void MetopAhrptChain::SendWindow()
 	next->time = _current->time;
 
 	_sent.push_back(_current);
-	Worker& worker = _workers[_nextWorker];
-	_nextWorker = (_nextWorker + 1) % kWorkers;
-	Window* sent = _current;
-	static_cast<void>(worker.windows.TryPush(std::move(sent)));
-	worker.wake.release();
+	_threads.Decode(*_current);
 	_current = next;
 }
 
-// What the workers have finished, but only in the order of the signal
+// What the threads have finished, but only in the order of the signal
 void MetopAhrptChain::Collect(bool shouldWait)
 {
 	while (!_sent.empty())
@@ -244,11 +213,34 @@ uint64_t MetopAhrptChain::CountLost(const MetopAhrptFrame& frame)
 		// At least so many, as more samples can be missing than anyone knows. The puncturing tells the number modulo
 		// 3. Beside a break, a place is only roughly known, and after a dropout, the pace may have changed.
 		constexpr double kMostChange = 25e-6; // by the Doppler effect in a pass
-		const double distance = (frame.place - *_lastPlace + _missing) / _pace;
-		const double least = distance - std::min(0.2 + kMostChange * distance, 1.5);
-		auto number = static_cast<uint64_t>(std::max(1.0, std::ceil(least)));
-		while (MetopAhrptFrame::PatternAfter(_lastPattern, number) != frame.pattern)
-			++number;
+		const double received = (frame.place - *_lastPlace) / _pace; // frames
+		const double reported = _missing / _pace;
+		const double uncertainty = std::min(0.2 + kMostChange * received, 1.5);
+		const auto count = [&](double distance)
+		{
+			auto number = static_cast<uint64_t>(std::max(1.0, std::ceil(distance - uncertainty)));
+			while (MetopAhrptFrame::PatternAfter(_lastPattern, number) != frame.pattern)
+				++number;
+			return number;
+		};
+		uint64_t number = count(received);
+		if (frame.place - _unreportedPlace > kLatestReport)
+			_unreported = 0;
+		if (static_cast<double>(number) - received > uncertainty)
+		{
+			number = count(received + reported);
+			if (_unreported == 0)
+				_unreportedPlace = frame.place;
+			_unreported += std::max(static_cast<double>(number) - received - reported, 0.0);
+		}
+		else
+		{
+			// Nothing seems to be missing here. So the report is late, and most of its samples were counted before, or
+			// they were three whole frames, or six.
+			const double known = std::min(reported, _unreported);
+			_unreported -= known;
+			number += 3 * static_cast<uint64_t>(std::llround((reported - known) / 3));
+		}
 		lost = number - 1;
 	}
 	_lastPlace = frame.place;

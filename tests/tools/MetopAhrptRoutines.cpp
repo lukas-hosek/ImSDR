@@ -49,7 +49,8 @@ static void Receive(const Arguments& arguments, modules::IMetopAhrptOutput& outp
 		left = static_cast<size_t>(arguments.Number("count"));
 	}
 	const dsp::StreamInfo stream = {.sampleRate = arguments.Number("rate"), .maxBlockSamples = kReadSamples};
-	MetopAhrptChain chain(stream, output);
+	modules::MetopAhrptDecodeThreads threads;
+	MetopAhrptChain chain(stream, threads, output);
 	for (auto samples = ReadSignal(file, left); !samples.empty(); samples = ReadSignal(file, left))
 	{
 		chain.Process(samples, arguments.Number("offset"), {});

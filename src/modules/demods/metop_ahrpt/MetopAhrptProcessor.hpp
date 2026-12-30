@@ -6,6 +6,7 @@
 #include "modules/IBlockProcessor.hpp"
 #include "modules/RecordingSwitch.hpp"
 #include "modules/demods/metop_ahrpt/MetopAhrptChain.hpp"
+#include "modules/demods/metop_ahrpt/MetopAhrptDecodeThreads.hpp"
 #include "modules/demods/metop_ahrpt/MetopAhrptMeter.hpp"
 
 #include <chrono>
@@ -69,6 +70,7 @@ private:
 
 	RecordingWriter& _writer;
 	RecordingFollower _recording;
+	std::optional<MetopAhrptDecodeThreads> _decodeThreads; // from the first run on
 	std::optional<MetopAhrptChain> _chain; // while a run is going. Last, as it uses the others.
 };
 

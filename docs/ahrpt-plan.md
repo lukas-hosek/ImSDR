@@ -2,7 +2,7 @@
 
 Design: the canvas page "MetOp AHRPT · planned" and [ahrpt-architecture.md](ahrpt-architecture.md). The signal is described in [metop-ahrpt-stream.md](metop-ahrpt-stream.md).
 
-**Progress:** 12 of 13 steps done, working on step 13.
+**Progress:** 13 of 13 steps done.
 
 The order is from the inside out: first the algorithm, checked against the prototype (1 to 5), then the module without UI (6 to 8), then what is seen (9 to 11), and at last everything together (12 and 13). Up to step 10, the app stays as it is.
 
@@ -37,7 +37,7 @@ The order is from the inside out: first the algorithm, checked against the proto
   | Noise, a carrier alone, silence | No frame |
 
   The SNR is right to 0.3 dB from 4 to 16 dB with a full span. The recorded pass, if the file is there: at most 0.05 % fewer frames than the 342,525 of the prototype, all 328,150 from 32 to 800 s, and each the same as there. The whole decoder goes into the benchmark: at most 25 % of a core with a good signal, and 40 % with a weak one, on a Ryzen 9 9950X3D.
-  *Done:* all of these limits are met, with 570 frames for each case, no wrong frame, and none twice. Over 1344 frames each, the C++ decoder gets as many as the prototype within the statistical error, and mostly a few more. A minute of noise has no frame and no window with a signal, and neither had a quarter of an hour, tried by hand. The SNR is right to 0.1 dB from 4 to 10 dB. The recorded pass gives 342,485 frames, 40 fewer than the prototype, all from 32 s to 800 s that the prototype has, and each the same. A good signal takes 23 % of a core, and one at 4 dB takes 32 %, or 37 % with lost samples.
+  *Done:* all of these limits are met, with 570 frames for each case, no wrong frame, and none twice. (The review found wrong ones after all, with losses in certain places, see step 13.) Over 1344 frames each, the C++ decoder gets as many as the prototype within the statistical error, and mostly a few more. A minute of noise has no frame and no window with a signal, and neither had a quarter of an hour, tried by hand. The SNR is right to 0.1 dB from 4 to 10 dB. The recorded pass gives 342,485 frames, 40 fewer than the prototype, all from 32 s to 800 s that the prototype has, and each the same. A good signal takes 23 % of a core, and one at 4 dB takes 32 %, or 37 % with lost samples.
   A spur inside the signal costs nothing up to half of the signal's power. One as strong as the whole signal hides it.
 - [x] **6. `MetopAhrptChain`:** the front-end, the windows, the two decode threads, the frames in order, and counting what was received and lost.
   *Tests:* `test_modules`, with a synthetic signal: the same frames in the same order as from one thread, whatever the size of the blocks. Each frame once, though two windows have it. Losses with a known and an unknown length, more than three frames too; a retune; a jump in a file; another sample rate. When the decode threads are held up, windows are thrown away, counted, and nothing waits. Closing while windows are being decoded. No allocation on any of the threads after the stream has started. With ThreadSanitizer and AddressSanitizer.
@@ -75,7 +75,18 @@ The order is from the inside out: first the algorithm, checked against the proto
   - The decoder takes 22 % of a core at 10 MS/s without a signal, and 27 % at 20 MS/s with one. The load of the GPU can't be read until the computer is restarted, as its driver was updated; step 9 has the time that the constellation takes.
   - With all tests running beside the app, the decode threads came too late in four places. They have a raised priority now, see the deviations.
   - All tests pass, also with both sanitizers, where the whole pass is left out: it would take a quarter of an hour. The new action of `tests/long_run` was tried 28 times by itself.
-- [ ] **13. Review** of the whole branch by the `reviewer` agent, which also gets the rule not to look at SatDump's code.
+- [x] **13. Review** of the whole branch by the `reviewer` agent, which also gets the rule not to look at SatDump's code.
+  *Done:* it found four bugs, a smaller one and a broken rule. All six are fixed, and nothing was rejected. Each bug has a test that fails with the old code:
+  - **A crash:** removing the decoder with its window open freed the image of the constellation while the frame that was being drawn still used it. The sidebar now removes a module at the start of the next frame.
+  - **Wrong frames,** one for every 6000 or so losses at random places. If the missing bits are a multiple of 24 and lie close to a marker, a frame could be taken for the same one with its bytes rotated, which is made of valid codewords too. Such frames are now compared with their rotated forms, see step 12 of [the chain](ahrpt-architecture.md#the-chain). In 100,000 losses close to a marker and 80,000 at random places, from 4.5 to 12 dB, no frame is wrong, and as many arrive as before. In one of the wrong ones, a false marker between two breaks was believed; such a marker may not add lost frames any more.
+  - **Losses of an RTL-SDR counted twice under "lost",** as it reports them 0.75 s after the markers have shown them. Such a report now counts only for what the markers haven't shown.
+  - **Impulses in noise passed for a signal,** once with an SNR of "inf". At least three markers are needed now, whatever their score, and the SNR is always a number.
+  - **Smaller: nothing was decoded at levels above about 20,000,** as a file with another scale can have: the search for the carrier exceeded a float. A level below 1e-6 still counts as silence.
+  - **The rule:** two constants were defined in two files of `bitstream/`.
+
+  The review also had the long run remove the decoder with its window open. That showed one more mistake, of step 12: with new decode threads for each run, pressing Play nine times in 20 seconds used up the raised priorities that the system grants, for the USB thread too. The threads now stay from run to run.
+
+  The recorded pass gives 342,498 frames now, 13 more than in step 5. A good signal takes 23 % of a core, and a weak one with lost samples 37 %, as before. All tests pass, also with both sanitizers. Only `test_slice_holds_the_same_signals` at 10 MS/s, an older test that records in real time, loses samples with the address sanitizer while other tests keep the computer busy. Alone it passes, and so does the normal build under full load.
 
 ## Deviations from the plan
 | Step | The plan said | Done instead | Why |
@@ -91,6 +102,7 @@ The order is from the inside out: first the algorithm, checked against the proto
 | 11 | The tooltip of an amber strip asks for at least 2.4 MHz | It says 2.2 MHz | That is where the strip turns amber, and the overlay takes it from the band rather than from what an RTL-SDR offers. The plate follows at the wrap-up |
 | 12 | The decode threads have normal priority (in the architecture file) | Raised, like the radios | With all cores busy, windows were thrown away. Now they aren't, and two radios beside the decoder lose nothing even on two cores |
 | 12 | 10 minutes with the HackRF and the RTL-SDR | The Airspy R2 at 10 MS/s, and a file at 20 MS/s | Neither was plugged in. They are among the checks for the user |
+| 13 | The chain has the decode threads | `MetopAhrptDecodeThreads`, which the processor keeps | The system grants a raised priority to only so many new threads in a while |
 
 ## Checks for the user
 - [ ] The HackRF at 20 MS/s for 10 minutes on 1701.3 MHz, and an RTL-SDR at 2.4 MS/s: whether anything shows under Dropped. This needs no satellite

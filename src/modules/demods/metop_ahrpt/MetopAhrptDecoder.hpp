@@ -97,6 +97,7 @@ private:
 	bool DecodeBetween(const Stretch& left, const Stretch& right, size_t margin, Result& result);
 	void ReadSide(const Stretch& stretch, ptrdiff_t firstFrame, ptrdiff_t lastFrame, ptrdiff_t marker,
 		dsp::PhaseTracker::Sides sides, size_t skippedBits, std::span<int16_t> first, std::span<int16_t> second);
+	static size_t CountFrames(const Stretch& left, size_t firstMarker, const Stretch& right, size_t lastMarker);
 	std::optional<Stretch> FindMarkerBetween(const Stretch& left, const Stretch& right) const;
 
 	static bool IsWanted(double place);

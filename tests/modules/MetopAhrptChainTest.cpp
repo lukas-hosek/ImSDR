@@ -20,6 +20,7 @@
 #include <vector>
 
 using modules::MetopAhrptChain;
+using modules::MetopAhrptDecodeThreads;
 using modules::MetopAhrptDecoder;
 using modules::MetopAhrptFrame;
 using test::AhrptSignal;
@@ -135,7 +136,8 @@ TEST(EachFrameArrivesOnceAndInOrderWhateverTheBlocks)
 	for (const size_t blockSamples : {1'000, 131'072, 500'000})
 	{
 		FrameCollector output(signal);
-		MetopAhrptChain chain(ChainStream(kRate, blockSamples), output);
+		MetopAhrptDecodeThreads threads;
+		MetopAhrptChain chain(ChainStream(kRate, blockSamples), threads, output);
 		ChainFeeder feeder(chain, kRate, blockSamples, 40e3);
 		feeder.Send(samples);
 		chain.Finish();
@@ -159,7 +161,8 @@ TEST(FramesArriveAtOtherSampleRates)
 	{
 		constexpr size_t kBlockSamples = 65'536;
 		FrameCollector output(signal);
-		MetopAhrptChain chain(ChainStream(rate, kBlockSamples), output);
+		MetopAhrptDecodeThreads threads;
+		MetopAhrptChain chain(ChainStream(rate, kBlockSamples), threads, output);
 		ChainFeeder(chain, rate, kBlockSamples, -100e3).Send(signal.Samples(rate, 10, -100e3));
 		chain.Finish();
 		CHECK_EQUAL(output.frames.size(), signal.Frames().size());
@@ -170,7 +173,8 @@ TEST(FramesArriveAtOtherSampleRates)
 	{
 		constexpr size_t kBlockSamples = 4'096;
 		FrameCollector output(signal);
-		MetopAhrptChain chain(ChainStream(rate, kBlockSamples), output);
+		MetopAhrptDecodeThreads threads;
+		MetopAhrptChain chain(ChainStream(rate, kBlockSamples), threads, output);
 		ChainFeeder(chain, rate, kBlockSamples, 0).Send(ChainSamples(static_cast<size_t>(rate / 5), {0.1f, 0.0f}));
 		chain.Finish();
 		CHECK(output.frames.empty());
@@ -193,7 +197,8 @@ TEST(LostFramesAreCounted)
 	const std::vector<Loss> losses = {{20.3, 50 * kSample, false}, {30.6, 700 * kSample, true}, {40.5, 0.05, false},
 		{40.99, 0.05, true}, {50.2, 0.8, false}, {60.5, 2.4, false}, {70.3, 5.3, true}, {90.8, 25.9, true}};
 	FrameCollector output(signal);
-	MetopAhrptChain chain(ChainStream(kRate, kBlockSamples), output);
+	MetopAhrptDecodeThreads threads;
+	MetopAhrptChain chain(ChainStream(kRate, kBlockSamples), threads, output);
 	ChainFeeder feeder(chain, kRate, kBlockSamples, 40e3);
 	size_t next = 0;
 	for (const Loss& loss : losses)
@@ -213,6 +218,65 @@ TEST(LostFramesAreCounted)
 	CHECK_EQUAL(output.frames.size(), signal.Frames().size() - 2 - 3 - 6 - 27);
 }
 
+// Close to a marker, a frame can then be taken for a wrong one, which Reed-Solomon can't tell from the right one. With
+// other losses, or in another place, it doesn't come to that.
+TEST(NoFrameIsWrongWhenWholeBytesAreLost)
+{
+	constexpr double kRate = 6e6;
+	constexpr double kCarrier = 20e3;
+	constexpr size_t kBlockSamples = 65'536;
+	struct Loss
+	{
+		unsigned seed = 0;
+		double place = 0; // in frames
+		size_t samples = 0;
+	};
+	for (const Loss& loss : {Loss{70744, 12.0156, 1193}, Loss{70970, 12.954, 288}, Loss{72549, 12.9542, 329},
+			Loss{72780, 12.0048, 905}, Loss{5109, 12.97, 288}, Loss{5376, 12.97, 288}})
+	{
+		const AhrptSignal signal(24, loss.seed);
+		const ChainSamples samples = signal.Samples(kRate, 6, kCarrier);
+		const size_t place = PlaceInSamples(loss.place, kRate);
+		FrameCollector output(signal); // checks the frames
+		MetopAhrptDecodeThreads threads;
+		MetopAhrptChain chain(ChainStream(kRate, kBlockSamples), threads, output);
+		ChainFeeder feeder(chain, kRate, kBlockSamples, kCarrier);
+		feeder.Send(std::span(samples).first(place));
+		feeder.Send(std::span(samples).subspan(place + loss.samples));
+		chain.Finish();
+		CHECK(output.frames.size() >= signal.Frames().size() - 1);
+	}
+}
+
+// As the RTL-SDR does
+TEST(LossesThatAreReportedLateCountOnce)
+{
+	constexpr double kRate = 4e6;
+	constexpr size_t kBlockSamples = 16'384;
+	const AhrptSignal signal(420, 6);
+	const ChainSamples samples = signal.Samples(kRate, 10);
+	for (const double lostFrames : {0.45, 1.3, 2.6, 3.0, 4.4, 10.3})
+	{
+		FrameCollector output(signal);
+		MetopAhrptDecodeThreads threads;
+		MetopAhrptChain chain(ChainStream(kRate, kBlockSamples), threads, output);
+		ChainFeeder feeder(chain, kRate, kBlockSamples, 0);
+		const size_t first = PlaceInSamples(40.5, kRate);
+		const size_t last = PlaceInSamples(40.5 + lostFrames, kRate);
+		const size_t report = last + static_cast<size_t>(0.75 * kRate);
+		feeder.Send(std::span(samples).first(first));
+		feeder.Send(std::span(samples).subspan(last, report - last));
+		// By the clock, it isn't known exactly
+		chain.SamplesLost(last - first + static_cast<size_t>(0.5e-3 * kRate));
+		feeder.Send(std::span(samples).subspan(report));
+		chain.Finish();
+		uint64_t counted = 0;
+		for (const FrameCollector::Received& frame : output.frames)
+			counted += frame.lostBefore;
+		CHECK_EQUAL(counted, signal.Frames().size() - output.frames.size());
+	}
+}
+
 TEST(SignalGoesOnAfterARetune)
 {
 	constexpr double kRate = 6e6;
@@ -227,7 +291,8 @@ TEST(SignalGoesOnAfterARetune)
 		samples[i] *= std::polar(1.0f, static_cast<float>(2 * std::numbers::pi * (turns - std::floor(turns))));
 	}
 	FrameCollector output(signal);
-	MetopAhrptChain chain(ChainStream(kRate, kBlockSamples), output);
+	MetopAhrptDecodeThreads threads;
+	MetopAhrptChain chain(ChainStream(kRate, kBlockSamples), threads, output);
 	ChainFeeder feeder(chain, kRate, kBlockSamples, 40e3);
 	feeder.Send(std::span(samples).first(place));
 	feeder.offset += kStep;
@@ -244,7 +309,8 @@ TEST(FramesOverAJumpAreNotLost)
 	const AhrptSignal signal(120, 5);
 	const ChainSamples samples = signal.Samples(kRate, 10);
 	FrameCollector output(signal);
-	MetopAhrptChain chain(ChainStream(kRate, kBlockSamples), output);
+	MetopAhrptDecodeThreads threads;
+	MetopAhrptChain chain(ChainStream(kRate, kBlockSamples), threads, output);
 	ChainFeeder feeder(chain, kRate, kBlockSamples, 0);
 	const auto send = [&](double first, double last)
 	{
@@ -286,7 +352,8 @@ TEST(WindowsAreThrownAwayWhenTheDecodersAreTooLate)
 	areDecodersHeldUp = true;
 	base::InstallThreadSetup(HoldUpDecoders);
 	FrameCollector output(signal);
-	MetopAhrptChain chain(ChainStream(kRate, kBlockSamples), output);
+	MetopAhrptDecodeThreads threads;
+	MetopAhrptChain chain(ChainStream(kRate, kBlockSamples), threads, output);
 	ChainFeeder feeder(chain, kRate, kBlockSamples, 0);
 	const std::span<const std::complex<float>> first = std::span(samples).first(PlaceInSamples(330, kRate));
 	for (size_t i = 0; i < first.size(); i += kBlockSamples)
@@ -320,10 +387,11 @@ TEST(ChainCanCloseWhileWindowsAreDecoded)
 	const AhrptSignal signal(200, 7);
 	const ChainSamples samples = signal.Samples(kRate, 4);
 	std::minstd_rand random;
+	MetopAhrptDecodeThreads threads;
 	for (int round = 0; round < (test::kHasSanitizer ? 6 : 30); ++round)
 	{
 		FrameCollector output(signal);
-		MetopAhrptChain chain(ChainStream(kRate, kBlockSamples), output);
+		MetopAhrptChain chain(ChainStream(kRate, kBlockSamples), threads, output);
 		ChainFeeder feeder(chain, kRate, kBlockSamples, 0);
 		const size_t end = random() % samples.size();
 		for (size_t i = 0; i + kBlockSamples < end; i += kBlockSamples)
@@ -341,7 +409,8 @@ TEST(NoThreadOfTheChainAllocates)
 	const AhrptSignal signal(150, 8);
 	const ChainSamples samples = signal.Samples(kRate, 5, 10e3);
 	FrameCollector output(signal);
-	MetopAhrptChain chain(ChainStream(kRate, kBlockSamples), output);
+	MetopAhrptDecodeThreads threads;
+	MetopAhrptChain chain(ChainStream(kRate, kBlockSamples), threads, output);
 	ChainFeeder feeder(chain, kRate, kBlockSamples, 10e3);
 	// Until both threads have certainly started
 	const size_t first = PlaceInSamples(70, kRate);

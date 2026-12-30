@@ -17,13 +17,13 @@ constexpr int kRandomizerPolynomial = 0x1a9; // x^8 + x^7 + x^5 + x^3 + 1
 constexpr int kMostRounds = 6;
 // With more missing bytes in it, nearly anything becomes a codeword
 constexpr size_t kMostErasures = 24;
-// How much worse than the best path a frame may fit. True ones are within 1.5% even at 3 dB, wrong ones at least 4.7%.
+// How much worse than the best path a frame may fit. True ones are within 1.5% even at 3 dB, and those that come from
+// noise or from a wrong place at least 4.7%. Only a frame with missing bytes can be wrong and fit much better, see
+// BrokenFrameDecoder.
 constexpr double kFitTolerance = 0.03;
 // From -1 to 1. A true marker reaches 0.97 at 4 dB, and noise that looks like one about 0.7.
 constexpr double kMarkerAgreement = 0.75;
 
-constexpr size_t kMarkerBytes = CcsdsFrameDecoder::kMarker.size();
-constexpr size_t kMarkerBits = CcsdsFrameDecoder::kMarkerBits;
 constexpr size_t kMemoryBits = ConvolutionalCode::kMemory; // of the next marker, which end the last bits of a frame
 // The states of the encoder after the marker, and after the first bits of the next one
 constexpr ViterbiDecoder::Ends kFrameEnds = {
@@ -173,6 +173,19 @@ void CcsdsFrameDecoder::Encode(std::span<const uint8_t> frame, std::span<uint8_t
 {
 	SetSent(frame);
 	_code.Encode(_sent.Span(), 0, first, second);
+}
+
+void CcsdsFrameDecoder::Rotate(std::span<const uint8_t> frame, size_t bytes, bool isInverted,
+	std::span<uint8_t> rotated)
+{
+	SetSent(frame);
+	const std::span<const uint8_t> sent = _sent.Span().subspan(kMarkerBytes, frame.size() - kMarkerBytes);
+	std::ranges::copy(kMarker, rotated.begin());
+	const std::span<uint8_t> data = rotated.subspan(kMarkerBytes);
+	std::ranges::rotate_copy(sent, sent.end() - static_cast<ptrdiff_t>(bytes), data.begin());
+	for (uint8_t& byte : data)
+		byte ^= isInverted ? 0xff : 0;
+	_randomizer.Apply(data);
 }
 
 // Of what was received after the marker with the frame in _sent

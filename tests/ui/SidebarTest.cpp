@@ -457,6 +457,26 @@ TEST(SidebarLimitsAStateFromAFile)
 	CHECK_EQUAL(tester.sidebar.GetState().width, 300);
 }
 
+TEST(SidebarRemovesADecoderWithItsWindowOpen)
+{
+	SidebarTester tester;
+	engine::Receiver& receiver = tester.receiver;
+	ImGui::GetIO().DisplaySize.y = 1000;
+	tester.height = 900;
+	receiver.AddDemodulator(modules::MetopAhrptModule::kTypeId);
+	tester.gui.Frame();
+	CHECK(tester.gui.ReadText().contains("Reed-Sol."));
+	const std::vector<ImVec2> keys = tester.RightKeys();
+	CHECK(keys.size() >= 4);
+	if (keys.size() < 4)
+		return;
+	tester.gui.Click(keys[3]);
+	tester.gui.Frame();
+	CHECK(receiver.Demodulators().empty());
+	CHECK(!tester.gui.ReadText().contains("Reed-Sol."));
+	CHECK_EQUAL(tester.host.constellationsDestroyedTooEarly, 0);
+}
+
 TEST(SidebarOffersASatelliteDecoder)
 {
 	SidebarTester tester;
