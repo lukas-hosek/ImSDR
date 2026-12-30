@@ -1,0 +1,68 @@
+# MetOp AHRPT: plan
+
+Design: the canvas page "MetOp AHRPT · planned" and [ahrpt-architecture.md](ahrpt-architecture.md). The signal is described in [metop-ahrpt-stream.md](metop-ahrpt-stream.md).
+
+**Progress:** 0 of 13 steps done.
+
+The order is from the inside out: first the algorithm, checked against the prototype (1 to 5), then the module without UI (6 to 8), then what is seen (9 to 11), and at last everything together (12 and 13). Up to step 10, the app stays as it is.
+
+"Never a wrong one" below means that a decoded frame is always one that was sent, byte by byte. A single wrong frame fails the test.
+
+## Steps
+- [ ] **1. The library `bitstream/`,** with `ConvolutionalCode`, `ViterbiDecoder`, `ReedSolomon` and `Randomizer`. `codec.py` moves from the prototypes to `tests/reference/bitstream.py`. Nothing uses the library yet.
+  *Tests:* `test_bitstream.py` against numpy, through `imsdr_dsp_tool`: every routine bit by bit, also with noise, unknown and known states at both ends, bits that are known already, erasures, and the code of LRPT, which has no puncturing. `test_bitstream`: as many errors and erasures as the code can correct, and more; millions of bits in one stretch; no allocation after the constructor. Lines in `imsdr_benchmark`: Viterbi at most 60 µs and the syndromes at most 2 µs, for a frame and a codeword.
+- [ ] **2. `bitstream::CcsdsFrameDecoder`.** From the soft bits between two markers to a checked frame: the rounds with codewords that are certain, and all checks but that of the version field.
+  *Tests:* against the reference, with the same frames and the same numbers of corrected bytes and wrong bits, from 3 to 8 dB. Each kind of invented frame that the prototype produced is refused: shifted, turned by 180°, repeating every 96 bits, too many erasures, and noise. Also with one codeword and another frame length. No allocation.
+- [ ] **3. Finding the signal, in `dsp/`:** `DesignRootRaisedCosine()`, `CarrierSearch`, `MarkerCorrelator` and `MarkerPath`. `anchors.py` moves to `tests/reference/metop_ahrpt.py`, and `channel.py` to `tests/signals/`. The prototypes that stay use them from there.
+  *Tests:* against numpy, through `imsdr_dsp_tool`: correlations and likelihoods within 1e-4, the same path and the same stretches. With losses of 1 to 40,000 samples, a clock off by ±100 ppm, a carrier off by ±250 kHz, a signal in only a tenth of the window, and only noise. Each also with the numbers of LRPT. No allocation, and lines in the benchmark.
+- [ ] **4. From the signal to clean symbols, in `dsp/`:** `SymbolEqualizer` and `PhaseTracker`.
+  *Tests:* against numpy: coefficients, symbols and phase within a tolerance, with a full span, as an RTL-SDR at 2.88 and 2.4 MS/s, with phase noise of 30 Hz, and with a break in the middle. The equalizer changes nothing with a full span. No allocation, and lines in the benchmark.
+- [ ] **5. `MetopAhrptDecoder`,** in `modules/demods/metop_ahrpt/`: a whole window, with the frames that have a break, and the check of the version field. `imsdr_dsp_tool` decodes a file with it.
+  *Tests:* `test_metop_ahrpt.py`, with at least 500 synthetic frames for each case, and never a wrong one:
+
+  | Signal | At least |
+  |---|---|
+  | 4.5 dB; 5.0 dB | 97 %; 99.5 % |
+  | 10 dB, a loss of 1, 5 or 100 samples every 8 frames | 97 % |
+  | 10 dB, 1000 samples lost every 8 frames | 96 % |
+  | 4.5 dB, 100 samples lost every 8 frames | 93 % |
+  | Fades from 8 dB to 1 dB, with 100 samples lost every 8 frames | 1.5 points less than the prototype with the same signal |
+  | RTL-SDR, 2.88 MS/s at 5 dB; 2.4 MS/s at 5.5 dB | 99 % |
+  | RTL-SDR, 2.4 MS/s, 100 kHz beside the signal, 7 dB | 99 % |
+  | Clock and carrier off by ±100 ppm, 5 dB | 99 % |
+  | Noise, a carrier alone, silence | No frame |
+
+  The SNR is right to 0.3 dB from 4 to 16 dB with a full span. The recorded pass, if the file is there: at most 0.05 % fewer frames than the 342,525 of the prototype, all 328,150 from 32 to 800 s, and each the same as there. The whole decoder goes into the benchmark: at most 25 % of a core with a good signal, and 40 % with a weak one, on a Ryzen 9 9950X3D.
+- [ ] **6. `MetopAhrptChain`:** the front-end, the windows, the two decode threads, the frames in order, and counting what was received and lost.
+  *Tests:* `test_modules`, with a synthetic signal: the same frames in the same order as from one thread, whatever the size of the blocks. Each frame once, though two windows have it. Losses with a known and an unknown length, more than three frames too; a retune; a jump in a file; another sample rate. When the decode threads are held up, windows are thrown away, counted, and nothing waits. Closing while windows are being decoded. No allocation on any of the threads after the stream has started. With ThreadSanitizer and AddressSanitizer.
+- [ ] **7. CADU files.** `io::FileFormat::Cadu` with its writer, and recordings that count in units other than samples: here 1024 bytes, 427.25 times a second.
+  *Tests:* `test_io` and `RecordingWriterTest`: the file has exactly the frames that were written, and time, size and name are right. A full disk, and a file that fails. All earlier tests of WAV and SigMF recordings pass unchanged.
+- [ ] **8. The module:** `MetopAhrptProcessor` and `MetopAhrptModule`, with settings, recording and the readings of the window. `modules::Band` says which part of it has to stay inside the span, and bookmarks go by that too. The module isn't in the registry yet, so the app doesn't show it.
+  *Tests:* `MetopAhrptTest`: REC before a signal, during one, and without one, which leaves no file. The file begins with the first good frame and ends with the last one. The source stops while it records. The SDR is locked from REC on. Thrown-away windows are in `Health()`. Settings survive saving, and damaged ones get their defaults.
+  `test_engine`, with a band that needs ±1.1 MHz: at 2.4 MS/s, tuning by 100 kHz leaves the SDR, and further takes it along just as far as needed. The SDR's dial, a new rate and the offset lock; below 2.2 MHz; bookmarks near the edge of a file and of a locked span. The rules for radios and the slice stay as they are.
+- [ ] **9. The constellation on the GPU:** `gpu::Constellation` with its two shaders, `ui::ConstellationView`, and `IPanelHost::CreateConstellationView()`.
+  *Tests:* `test_constellation.py` against numpy, through `imsdr_gpu_tool`, on the real GPU and on `llvmpipe`, with Vulkan's validation: dots at the edge and outside, the ages, sizes, scales and colours. `test_ui`: it is drawn again only for new symbols, another size or another theme. The time for one drawing goes into the benchmark's output.
+- [ ] **10. The window and its settings:** `MetopAhrptPanel`, as on the plates `AhrptWindow`, `AhrptStates` and `PopAhrpt`. The module goes into the registry, so + offers it. The satellite for the folded sidebar, and bookmarks of this kind.
+  *Tests:* `MetopAhrptPanelTest`, without a GPU: every state of `AhrptStates`, REC, folding, the cog's popover, the time and size beside the name at the narrowest sidebar with a scroll bar, and the graph after 15 minutes. `test_ui`: the menu of +, the key in the folded sidebar, saving and applying a bookmark. The app against the plates with the `gui-test` skill, whose SKILL.md gets the new window, and Vulkan's validation.
+- [ ] **11. The band in the spectrum:** the strips and tags where the span cuts it, in the spectrum and the waterfall, as on `AhrptMain`, `AhrptWide` and `AhrptSpectrum`.
+  *Tests:* `BandOverlayTest`: no strips with a wide span; both, or only one; the number of kHz; amber from 1.1 MHz on; their tooltips; zoomed in, a strip only where the end of the span is visible. A drag stops where the engine stops the band. Radios and the slice look as before. The app against the plates.
+- [ ] **12. Everything together,** in the app.
+  *Tests:*
+  - The recorded pass, played and recorded with REC from before the signal to after it: the file has the same frames as in step 5, and "received" and "lost" agree with it.
+  - SatDump, only run as a finished program, reads the file and makes pictures from it.
+  - The HackRF at 20 MS/s for 10 minutes on whatever 1701.3 MHz has here, without the Bias-T: no sample lost, no window thrown away, no frame. The same at 2.4 MS/s with the RTL-SDR. CPU and GPU load with and without the decoder.
+  - Two radios and a baseband recording beside the decoder, from the recorded pass.
+  - All tests, also with both sanitizers.
+
+  `tests/long_run` gets the new controls, and an action that adds the decoder, tunes it, records and removes it. architecture.md, interfaces.md and features.md are complete.
+- [ ] **13. Review** of the whole branch by the `reviewer` agent, which also gets the rule not to look at SatDump's code.
+
+## Deviations from the plan
+| Step | The plan said | Done instead | Why |
+|---|---|---|---|
+
+## Checks for the user
+- [ ] A real pass with the HackRF, recorded as CADU and as baseband at the same time: whether SatDump makes good pictures from both
+- [ ] A real pass with an RTL-SDR at 2.88 or 2.4 MS/s. So far, its span was only simulated, and its own noise at 1.7 GHz isn't known
+- [ ] Whether the SNR and the constellation help with pointing the antenna: whether they follow quickly enough, and are calm enough to read
+- [ ] The window during a whole pass: whether the graph, "received" and "lost" say what one wants to know

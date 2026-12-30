@@ -160,6 +160,8 @@ Another source, with the same two streams as the other SDRs. The Airspy HF+ corr
 
 LRPT, HRPT and LRIT/HRIT, as further kinds of demodulators with a window, a popover and a band in the spectrum. One that must not lose a sample, such as HRPT, takes the SDR lock like the baseband recorder. Still open is where their pictures are shown. Preferred: a tab of their own in the window's title bar, see below. The other options are a split pane right of the spectrum with a tab per decoder, tabs over the main area, the picture in place of the waterfall, or floating windows.
 
+The first is designed and planned: "MetOp AHRPT", for the signal of the Metop satellites, decoded to a CADU file for SatDump and other programs, without pictures. Its window is on the canvas page "MetOp AHRPT · planned", the parameters of the signal are in [metop-ahrpt-stream.md](metop-ahrpt-stream.md), the internals in [ahrpt-architecture.md](ahrpt-architecture.md), and the steps in [ahrpt-plan.md](ahrpt-plan.md).
+
 ### Title bar with tabs
 
 The app draws its own title bar, as Firefox does: the logo, the tabs SDR and Visualizer, and the keys of the window. It is an optional part of imgui-bevel that depends on SDL3: a borderless window whose bar `SDL_SetWindowHitTest` makes draggable, with rounded top corners where the compositor allows them. It is on the canvas page "Title bar with tabs · planned", and the app is kept ready for it.

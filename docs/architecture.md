@@ -99,7 +99,7 @@ Every independent consumer of samples has its own thread and its own queue. A sl
 USB thread --+-- raw --------------> recorder -> disk buffer -> disk thread
              +-> front-end --+-----> recorder (slice or decimated)
                              +-----> radio 1 -> audio queue -> SDL audio
-                             +-----> AHRPT (later) -> own decode/write threads
+                             +-----> MetOp AHRPT (later) -> own decode/write threads
                              +-----> spectrum (skips if late)
 Device control thread, one per kind of SDR: tuning, gain, loss counter
 Main thread: UI, spectrum FFT, drawing
