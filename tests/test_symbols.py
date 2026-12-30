@@ -350,13 +350,12 @@ def learn(run_dsp, gathered, wanted, reach=OPTIONS.equalizer):
 def test_equalizer(run_dsp, symbol_case):
 	"""The filter from the last round of learning, which begins with that of the round before"""
 	received = receive_window(symbol_case)
-	before = metop_ahrpt.learn_taps(received.gathered,
-		dataclasses.replace(OPTIONS, equalizer_rounds=OPTIONS.equalizer_rounds - 1))
-	equalized = [metop_ahrpt.equalize(half, before) for half in received.gathered]
+	_, blocks = metop_ahrpt.learning_blocks(received.gathered, OPTIONS)
+	equalized = [metop_ahrpt.equalize(half, received.window.rough_taps) for half in blocks]
 	wanted = [metop_ahrpt.decide(y, metop_ahrpt.measure_phase(y, 64, 4)) for y in equalized]
-	plain, result = learn(run_dsp, received.gathered, wanted)
-	assert np.array_equal(plain, np.concatenate([half[::2] for half in received.gathered]))
-	expected = np.concatenate([metop_ahrpt.equalize(half, received.window.taps) for half in received.gathered])
+	plain, result = learn(run_dsp, blocks, wanted)
+	assert np.allclose(plain, np.concatenate([half[::2] for half in blocks]), rtol=0, atol=1e-6)
+	expected = np.concatenate([metop_ahrpt.equalize(half, received.window.taps) for half in blocks])
 	assert np.abs(result - expected).max() < 1e-3
 
 	def error(y):

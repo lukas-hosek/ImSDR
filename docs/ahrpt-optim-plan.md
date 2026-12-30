@@ -2,7 +2,7 @@
 
 The decoder takes about half a core of the laptop that is meant for receiving in the field. This is where its cycles go, and the steps to make it cheaper without losing frames. How the decoder works is in [ahrpt-postmortem.md](ahrpt-postmortem.md) and [architecture.md](architecture.md#metop-ahrpt). The work follows [the radio](optimization/radio-postmortem.md) and [the Airspy thread](optimization/airspy-postmortem.md).
 
-**Progress:** 0 of 12 steps done. The profile is made, and nothing in `src/` has changed.
+**Progress:** 3 of 12 steps done, working on step 4.
 
 ## The profile
 
@@ -84,16 +84,20 @@ The caches aren't the main problem: the cycles that wait for memory are 9 % at 1
 
 ## Steps
 
-- [ ] **1. Reference and tools.** The frames and symbols of today's decoder for all signals above and the recorded pass, as what everything is compared with. A harness for variants, from that of the radio, and one program that compares the frames of two builds.
+- [x] **1. Reference and tools.** The frames and symbols of today's decoder for all signals above and the recorded pass, as what everything is compared with. A harness for variants, from that of the radio, and one program that compares the frames of two builds.
   *Tests:* the tool finds no difference between two runs, and does find one that is made on purpose.
-- [ ] **2. Learning the equalizer.** The largest part: 5 of the 6 passes of the filter, 10 of the 11 of the phase, and all of `AddSymbols` and `AddSamples`.
+  *Done:* `frames.sh` gets the frames of 17 kinds of signal, with 32 seeds each in under a minute, and `compare.py` compares two builds of the decoder on the same signals: how many frames only one of them has, and how many standard deviations that is. `pass.py` does the same with the whole recorded pass in 3 minutes. Two runs are identical in every window, and with a small change in none. `Harness.hpp` measures variants against each other. The decoder before the changes gets exactly 342,498 frames of the pass.
+- [x] **2. Learning the equalizer.** The largest part: 5 of the 6 passes of the filter, 10 of the 11 of the phase, and all of `AddSymbols` and `AddSamples`.
   *High level:* equalize only the symbols that it learns from; fewer of them in the first rounds; stop when the filter no longer changes; shorter filters while it is still rough.
   *Low level:* several sums side by side in `AddSymbols` and `AddSamples`; all steps of a round in one pass that stays in the L1 cache.
   *Tests:* narrow spans, which need the equalizer most, 2.4 and 2.88 MS/s; `test_symbols.py`.
-- [ ] **3. The equalizer's filter,** for the pass that remains.
+  *Done:* 3 rounds on a quarter of the window, in blocks of 1024 symbols, and the last one on half of it, instead of 5 rounds on everything. It learns from every symbol of a block instead of every fourth one. With only every fourth, each way to use less of the window lost frames, by 3.6 to 14 standard deviations; with all of them, marginal signals even give 0.9 % more frames (8857 → 8935 of 48 seeds, 2.3 standard deviations). `AddSymbols`: 26.3 → 8.5 cycles for a symbol, by making 6 coefficients at once. `AddSamples`: 28.0 → 12.9, with 5 distances at once.
+- [x] **3. The equalizer's filter,** for the pass that remains.
   *High level:* only the frames that are wanted; multiplying spectra.
   *Low level:* real and imaginary parts apart, a vector of symbols at once instead of adding up inside a vector, coefficients broadcast, AVX-512.
   *Tests:* against numpy, at both edges.
+  *Done:* 18.7 → 8.3 cycles for a symbol, by splitting the samples into even and odd ones, so that 4 vectors of symbols are made side by side and nothing is added up inside a vector. A third of that came from the machine code: GCC loaded each vector of samples twice, once for each of the two multiplications, which took the ports for loading. Not better: 6 vectors (8.2), real and imaginary parts apart (8.8), AVX-512 (9.0).
+  *Steps 2 and 3 together,* in Mcycles for a window: 10 dB 85.2 → 54.4, 4 dB 121.8 → 91.5, 4 dB with losses 137.7 → 106.8. No wrong frame in any of the 17 cases, and none is worse than by 1.4 standard deviations. The recorded pass: 342,498 → 342,521 frames.
 - [ ] **4. Phase tracker.** *High level:* one turn instead of back and again; measuring and turning in one pass. *Low level:* sines for several blocks at once, by a polynomial or a table; the angle too.
   *Tests:* against numpy, with drift and phase noise.
 - [ ] **5. Marker correlation,** the largest part without a signal.
@@ -118,6 +122,8 @@ The order follows the share of the cycles at 10 dB. If a step moves the shares, 
 ## Deviations from the plan
 | Step | The plan said | Done instead | Why |
 |---|---|---|---|
+| 2, 3 | Two steps | Done together, in one commit | Both change how the equalizer keeps its samples |
+| 2 | Learn from fewer symbols | From fewer blocks, but from every symbol in them | Fewer symbols in a block lost frames |
 
 ## Checks for the user
 - [ ] A live pass, on battery.

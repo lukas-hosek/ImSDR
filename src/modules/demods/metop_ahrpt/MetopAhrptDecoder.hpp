@@ -86,6 +86,8 @@ private:
 	std::span<const Complex> SamplesOf(const Row& row) const;
 	std::span<Complex> SymbolsOf(const Row& row);
 	void LearnFilter();
+	template <class Use>
+	void ForLearningBlocks(size_t first, size_t step, const Use& use);
 	void AddToSnr(const Row& row);
 	Complex MarkerPhase(std::span<const Complex> symbols, size_t pattern) const;
 	void ReadSoftBits(std::span<const Complex> symbols, Complex markerPhase, size_t firstBit, std::span<int16_t> first,

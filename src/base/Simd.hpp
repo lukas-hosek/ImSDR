@@ -39,6 +39,16 @@ public:
 		return FromIntegers(_mm256_cvtepi16_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(source))));
 	}
 
+	// For a vector that is multiplied more than once: GCC would load it again for each of the multiplications
+	static Float8 LoadOnce(const std::complex<float>* source)
+	{
+		__m256 value = _mm256_loadu_ps(reinterpret_cast<const float*>(source));
+#ifdef __GNUC__
+		__asm__("" : "+x"(value));
+#endif
+		return Float8(value);
+	}
+
 	// Four numbers, each twice in a row: what four complex numbers are multiplied by
 	static Float8 RepeatPairs(const float* source)
 	{

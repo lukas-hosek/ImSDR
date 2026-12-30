@@ -74,8 +74,9 @@ class Options:
 	phase_block: int = 64  # symbols
 	phase_reach: int = 4  # blocks on each side that count for the phase of one
 	equalizer: int = 6  # symbols on each side, 0 for none
-	equalizer_rounds: int = 5
-	equalizer_skip: int = 4  # it learns from every so many symbols
+	equalizer_rounds: int = 3  # on a quarter of the signal, before the last one on half of it
+	equalizer_block: int = 1024  # symbols that it learns from in a row
+	equalizer_least: int = 32768  # symbols in the first rounds, if there are so many
 	cuts: int = 32  # bytes between the places where a break is tried, if it can't be seen
 	rounds: int = bitstream.ROUNDS  # of decoding again with the codewords that are solved already
 
@@ -407,22 +408,28 @@ def decide(y, turn):
 	return (np.sign(steady.real) + 1j * np.sign(steady.imag)) * np.exp(1j * turn)
 
 
-def learn_taps(gathered, options):
-	"""The filter that brings the symbols of some signals closest to their own decisions."""
-	reach, step = 2 * options.equalizer, 2 * options.equalizer_skip
-	taps = np.ones(1, np.complex64)
-	for _ in range(options.equalizer_rounds):
-		covariance, target = np.zeros((2 * reach + 1,) * 2, np.complex128), np.zeros(2 * reach + 1, np.complex128)
-		for half in gathered:
-			y = equalize(half, taps)
-			wanted = decide(y, measure_phase(y, options.phase_block, options.phase_reach))
-			windows = np.lib.stride_tricks.sliding_window_view(half, 2 * reach + 1)[::step]
-			windows = windows[:(half.size - 2 * reach) // step].astype(np.complex128)
-			covariance += windows.conj().T @ windows
-			target += windows.conj().T @ wanted[reach // 2::step // 2][:len(windows)]
-		covariance += 1e-3 * np.trace(covariance).real / len(covariance) * np.eye(len(covariance))
-		taps = np.linalg.solve(covariance, target).astype(np.complex64)
-	return taps
+def learning_blocks(gathered, options):
+	"""The parts of some signals that the equalizer learns from: those for the first rounds, and those for the last"""
+	size = 2 * options.equalizer_block
+	blocks = [half[i:i + size] for half in gathered for i in range(0, half.size - size + 1, size)]
+	symbols = sum(half.size for half in gathered) // 2
+	step = next(step for step in (4, 2, 1) if symbols >= step * options.equalizer_least or step == 1)
+	return blocks[::step], blocks[::max(1, step // 2)]
+
+
+def learn_taps(blocks, taps, options):
+	"""The filter that brings the symbols of some signals closest to what is decided for them with another filter"""
+	reach = 2 * options.equalizer
+	covariance, target = np.zeros((2 * reach + 1,) * 2, np.complex128), np.zeros(2 * reach + 1, np.complex128)
+	for half in blocks:
+		y = equalize(half, taps)
+		wanted = decide(y, measure_phase(y, options.phase_block, options.phase_reach))
+		windows = np.lib.stride_tricks.sliding_window_view(half, 2 * reach + 1)[::2]
+		windows = windows[:len(windows) // 4 * 4].astype(np.complex128)
+		covariance += windows.conj().T @ windows
+		target += windows.conj().T @ wanted[reach // 2:][:len(windows)]
+	covariance += 1e-3 * np.trace(covariance).real / len(covariance) * np.eye(len(covariance))
+	return np.linalg.solve(covariance, target).astype(np.complex64)
 
 
 @dataclasses.dataclass
@@ -474,7 +481,10 @@ class Window:
 	def learn_equalizer(self):
 		gathered = [self.halves(run, run.first, run.last) for run in self.runs if run.last > run.first]
 		if sum(half.size for half in gathered) >= 8 * FRAME:
-			self.taps = learn_taps(gathered, self.options)
+			rough, last = learning_blocks(gathered, self.options)
+			for _ in range(self.options.equalizer_rounds):
+				self.taps = learn_taps(rough, self.taps, self.options)
+			self.rough_taps, self.taps = self.taps, learn_taps(last, self.taps, self.options)
 
 	def snr(self):
 		"""Es/N0 in dB, from the markers. Unlike that of the frames, it is right however weak the signal is."""

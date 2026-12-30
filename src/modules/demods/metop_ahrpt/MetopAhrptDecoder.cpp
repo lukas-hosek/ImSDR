@@ -39,7 +39,11 @@ constexpr double kSignalScore = 28;
 constexpr double kMostScore = kNoiseScore + kSignalScore / 2; // of one marker
 constexpr size_t kInterpolatorLength = 16;
 constexpr size_t kEqualizerReach = 6; // symbols
-constexpr int kLearningRounds = 5;
+// The equalizer learns from whole blocks of so many symbols, evenly spread. Its first rounds only have to get the
+// decisions right, for which a quarter of a window is enough. In the last one, the noise in the filter counts.
+constexpr size_t kLearningBlock = 1024;
+constexpr int kRoughRounds = 3;
+constexpr size_t kRoughSymbols = 32'768; // at least
 constexpr double kLeastLearningFrames = 8;
 constexpr size_t kPhaseBlock = 64; // symbols
 constexpr size_t kPhaseReach = 4; // blocks
@@ -253,22 +257,47 @@ void MetopAhrptDecoder::LearnFilter()
 	if (static_cast<double>(samples) < kLeastLearningFrames * kFrameSamples)
 		return;
 	_symbolLevel = 1;
-	for (const Row& row : _rows)
-		_equalizer.AddSamples(SamplesOf(row));
-	for (int round = 0; round < kLearningRounds; ++round)
+	const size_t symbols = samples / dsp::SymbolEqualizer::kSamplesPerSymbol;
+	const size_t roughStep = symbols >= 4 * kRoughSymbols ? 4 : symbols >= 2 * kRoughSymbols ? 2 : 1;
+	const size_t lastStep = (roughStep + 1) / 2;
+	const auto addSamples = [this](std::span<const Complex> block, std::span<Complex>) { _equalizer.AddSamples(block); };
+	const auto addDecisions = [this](std::span<const Complex> block, std::span<Complex> decided)
 	{
-		for (const Row& row : _rows)
-		{
-			const std::span<Complex> symbols = SymbolsOf(row);
-			_equalizer.Equalize(SamplesOf(row), symbols);
-			_phase.Measure(symbols, {});
-			_phase.TurnBack(symbols);
-			for (Complex& symbol : symbols)
-				symbol = {std::copysign(1.0f, symbol.real()), std::copysign(1.0f, symbol.imag())};
-			_phase.TurnAgain(symbols);
-			_equalizer.AddSymbols(SamplesOf(row), symbols);
-		}
+		_equalizer.Equalize(block, decided);
+		_phase.Measure(decided, {});
+		_phase.TurnBack(decided);
+		for (Complex& symbol : decided)
+			symbol = {std::copysign(1.0f, symbol.real()), std::copysign(1.0f, symbol.imag())};
+		_phase.TurnAgain(decided);
+		_equalizer.AddSymbols(block, decided);
+	};
+	ForLearningBlocks(0, roughStep, addSamples);
+	for (int round = 0; round < kRoughRounds; ++round)
+	{
+		ForLearningBlocks(0, roughStep, addDecisions);
 		_equalizer.Learn();
+	}
+	if (lastStep < roughStep)
+		ForLearningBlocks(lastStep, roughStep, addSamples);
+	ForLearningBlocks(0, lastStep, addDecisions);
+	_equalizer.Learn();
+}
+
+// Calls use(samples, symbols) for every so many blocks of all rows, counted from the first one on
+template <class Use>
+void MetopAhrptDecoder::ForLearningBlocks(size_t first, size_t step, const Use& use)
+{
+	constexpr size_t kBlockSamples = kLearningBlock * dsp::SymbolEqualizer::kSamplesPerSymbol;
+	size_t number = 0;
+	for (const Row& row : _rows)
+	{
+		const std::span<const Complex> samples = SamplesOf(row);
+		const std::span<Complex> symbols = SymbolsOf(row);
+		for (size_t i = 0; i < symbols.size() / kLearningBlock; ++i, ++number)
+		{
+			if (number % step == first)
+				use(samples.subspan(i * kBlockSamples, kBlockSamples), symbols.subspan(i * kLearningBlock, kLearningBlock));
+		}
 	}
 }
 
