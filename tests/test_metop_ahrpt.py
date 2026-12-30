@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # ImSDR - copyright (c) 2026 Lukas Hosek
 """The whole decoder of Metop's AHRPT: how many frames it gets from synthetic signals, and from a recorded pass. Docs:
-docs/ahrpt-architecture.md"""
+docs/ahrpt-postmortem.md"""
 import dataclasses
 import functools
 import os

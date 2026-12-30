@@ -88,6 +88,16 @@ AM, USB, LSB and CW have an AGC, in the same popover. Its keys Slow and Fast set
 
 ![A USB radio, and the AGC in its settings](features/radio-agc.png)
 
+### MetOp AHRPT
+
+A decoder for the live signal of the weather satellites Metop-B and Metop-C, at 1701.3 MHz. + adds it like a radio. REC writes the frames that it receives to a CADU file, from which SatDump and other programs make pictures. ImSDR makes none itself. The file has only correct frames, already derandomized, begins with the first one, and ends when REC is released. While it records, the SDR is locked, as with the baseband recorder.
+
+The window shows the signal-to-noise ratio, large enough to point an antenna by, with a mark at the 4.5 dB that it takes, its course over 15 minutes with the lost frames below it, the constellation, the share of wrong bits, and how much Reed-Solomon had to correct. While it records, it counts the frames received and lost, and its header has the time and the size. The cog's popover has the folder and the name of the file, the label and "Snap to".
+
+It decodes weak signals, and goes on at once after a fade or lost samples. The signal is 3.73 MHz wide, but a narrower span does too: an RTL-SDR needs 0.2 dB more signal at 2.88 MS/s and 0.6 dB more at 2.4 MS/s. The spectrum marks where the span cuts the signal off, in the warning colour where it cuts off much. [How it works, and how it performs](ahrpt-postmortem.md).
+
+![The decoder during a recorded pass of Metop-C](features/metop-ahrpt.png)
+
 ### Recording a radio
 
 REC in a radio's header records its audio as WAV, 16-bit stereo at 48 kHz, and as RF64 beyond 4 GB. The header shows the time and the size. With "record when open", it leaves out what the squelch keeps closed. The folder and the name, a pattern such as `{date} {time} {mode} {freq}`, are set in the radio's popover. REC pressed while the source is stopped arms the recording for the next Play. An existing file is never overwritten, and stopping, closing the radio or quitting always finishes the file.
@@ -108,7 +118,7 @@ The first bookmark key in the top bar adds one of the selected module, named aft
 
 ### Sidebar
 
-The window of the source comes first, then the radios, and the baseband recorder at the bottom. Each window folds to its header, which shows a recording's time and size, and warnings, whether the window is folded or open. The whole sidebar folds to a rail of keys, which fly the same windows out beside it, and a red dot on a key says that its module records. The splitter sets the sidebar's width, and windows that don't fit scroll together.
+The window of the source comes first, then the radios and decoders, and the baseband recorder at the bottom. Each window folds to its header, which shows a recording's time and size, and warnings, whether the window is folded or open. The whole sidebar folds to a rail of keys, which fly the same windows out beside it, and a red dot on a key says that its module records. The splitter sets the sidebar's width, and windows that don't fit scroll together.
 
 ![The sidebar folded to the rail, with a radio's window flown out](features/rail.png)
 
@@ -160,7 +170,7 @@ Another source, with the same two streams as the other SDRs. The Airspy HF+ corr
 
 LRPT, HRPT and LRIT/HRIT, as further kinds of demodulators with a window, a popover and a band in the spectrum. One that must not lose a sample, such as HRPT, takes the SDR lock like the baseband recorder. Still open is where their pictures are shown. Preferred: a tab of their own in the window's title bar, see below. The other options are a split pane right of the spectrum with a tab per decoder, tabs over the main area, the picture in place of the waterfall, or floating windows.
 
-The first is built and being tried out: "MetOp AHRPT", for the signal of the Metop satellites, decoded to a CADU file for SatDump and other programs, without pictures. Its window is on the canvas page "MetOp AHRPT · planned", the parameters of the signal are in [metop-ahrpt-stream.md](metop-ahrpt-stream.md), the internals in [ahrpt-architecture.md](ahrpt-architecture.md), and the steps in [ahrpt-plan.md](ahrpt-plan.md).
+The first one, for Metop's AHRPT, is [implemented](#metop-ahrpt), without pictures.
 
 ### Title bar with tabs
 
@@ -211,6 +221,11 @@ What no automatic test can tell, and is still to be checked:
 - The RTL-SDR on a USB hub or a slower PC: Dropped stays at 0
 - The system's file dialog shows raw files too, under "Baseband recordings"
 - Recordings of SatDump in `.cs16` and `.cf32`. Only one in `.cs8` was tried
+- MetOp AHRPT with the HackRF at 20 MS/s for 10 minutes at 1701.3 MHz, and with an RTL-SDR at 2.4 MS/s: whether anything shows under Dropped. This needs no satellite
+- MetOp AHRPT during a real pass with the HackRF, recorded as CADU and as baseband at the same time: whether SatDump makes good pictures from both
+- MetOp AHRPT during a real pass with an RTL-SDR at 2.88 or 2.4 MS/s. So far, its span was only simulated, and its own noise at 1.7 GHz isn't known
+- Whether the SNR and the constellation of MetOp AHRPT help with pointing the antenna: whether they follow quickly enough, and are calm enough to read
+- The window of MetOp AHRPT during a real pass: whether the graph, "received" and "lost" say what one wants to know
 - The feel of tuning, clicking and dragging in the spectrum, zooming, panning and the wheel over the digits
 - With the offset lock on, the feel of a drag with the right button: the 6 px before it begins, and the jumps of 100 kHz when zoomed in. And whether the audio sounds as expected meanwhile
 - A real converter

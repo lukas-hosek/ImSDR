@@ -1,6 +1,6 @@
 # Prototypes for the MetOp AHRPT decoder
 
-They found the parameters of the signal and compared ways to receive it. What came out is in [metop-ahrpt-stream.md](../../../docs/metop-ahrpt-stream.md) and [ahrpt-architecture.md](../../../docs/ahrpt-architecture.md). The recording is `test-recordings/2026-05-09_09-00-24_6000000SPS_1701300000Hz.cs8`, a whole pass of Metop-C.
+They found the parameters of the signal and compared ways to receive it. What came out is in [metop-ahrpt-stream.md](../../../docs/metop-ahrpt-stream.md) and [the postmortem](../../../docs/ahrpt-postmortem.md). The recording is `test-recordings/2026-05-09_09-00-24_6000000SPS_1701300000Hz.cs8`, a whole pass of Metop-C.
 
 | File | What it does |
 |---|---|
@@ -12,7 +12,7 @@ They found the parameters of the signal and compared ways to receive it. What ca
 | `off_center.py` | What the decoder gets through a narrow span, also when the SDR is tuned beside the signal |
 
 What the tests need too is there:
-- [reference/metop_ahrpt.py](../../reference/metop_ahrpt.py): **the receiver that ImSDR has**, in windows of 32 frames, from the markers of the frames. It also decodes a piece of a recording to CADUs. In the comparisons, it is called "anchors"
+- [reference/metop_ahrpt.py](../../reference/metop_ahrpt.py): **the receiver that ImSDR has**, in windows of 32 frames, from the markers of the frames. It also decodes a piece of a recording to CADUs. In the comparisons, it is called "anchors", and "Markers" in the postmortem
 - [reference/bitstream.py](../../reference/bitstream.py): the codes, in both directions
 - [signals/metop_ahrpt.py](../../signals/metop_ahrpt.py): makes signals with known frames: weak, fading, with lost samples, with errors of the clock and the carrier, or through a narrow span
 

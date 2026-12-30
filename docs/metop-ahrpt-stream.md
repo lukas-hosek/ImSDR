@@ -1,6 +1,6 @@
 # Metop AHRPT: the stream
 
-What Metop-B and Metop-C send on 1701.3 MHz, from the radio signal down to the CADU, the 1024-byte frame that ImSDR's decoder is to deliver. Images and other products are not a goal. This describes only the signal. How ImSDR is to receive and decode it is in [ahrpt-architecture.md](ahrpt-architecture.md).
+What Metop-B and Metop-C send on 1701.3 MHz, from the radio signal down to the CADU, the 1024-byte frame that ImSDR's decoder delivers. Images and other products are not a goal. This describes only the signal. How ImSDR receives and decodes it is in [architecture.md](architecture.md#metop-ahrpt), and why it does it that way in [the postmortem](ahrpt-postmortem.md).
 
 **What this is based on**, in this order of trust:
 1. **Published specifications**, listed under [Sources](#sources). The slides **[SLD]** by EUMETSAT are the only published source for the details of the modulation. They are marked as an example, so everything taken from them was checked.
@@ -70,7 +70,7 @@ The signal is 1.6 × 2.333 = 3.73 MHz wide, plus about ±0.04 MHz of Doppler. A 
 | 289 s | 17.1 dB, 426 | 13.2 dB, 426 | 16.8 dB, 426 | 10.2 dB, 426 | 15.3 dB, 426 |
 
 - With an equalizer, a weak signal loses 0.1 to 0.2 dB at 2.88 MS/s and 0.7 to 0.8 dB at 2.4 MS/s. Without one, it is 0.6 to 0.9 dB and 1.3 to 2.1 dB. The decoder should therefore have one
-- Below 2.33 MHz, this first receiver fails, as the line at the symbol rate that gives the timing is gone. With 2.2 MHz, at most 29 of the 426 frames were good, even at 289 s. The [decoder that ImSDR gets](ahrpt-architecture.md#narrow-spans) doesn't need that line, and still receives strong signals through 2.0 MHz
+- Below 2.33 MHz, this first receiver fails, as the line at the symbol rate that gives the timing is gone. With 2.2 MHz, at most 29 of the 426 frames were good, even at 289 s. [ImSDR's decoder](ahrpt-postmortem.md#narrow-spans) doesn't need that line, and still receives strong signals through 2.0 MHz
 - This shows only what the span does. The samples came from a HackRF, and no RTL-SDR was tried: its own noise at 1.7 GHz comes on top. A stick without a TCXO can also be off by more than the ±80 kHz in which the carrier is searched: 50 ppm are 85 kHz
 
 `tests/prototypes/ahrpt/narrow_span.py` makes these numbers.

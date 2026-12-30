@@ -486,7 +486,7 @@ The FM demodulator of WFM gives the multiplex at 384 kHz: the sum of both channe
 
 ## MetOp AHRPT
 
-The signal of the Metop satellites at 1701.3 MHz: 2.33 million symbols of QPSK in a second, in frames of 1024 bytes. What is known of it is in [metop-ahrpt-stream.md](metop-ahrpt-stream.md).
+The signal of the Metop satellites at 1701.3 MHz: 2.33 million symbols of QPSK in a second, in frames of 1024 bytes. What is known of it is in [metop-ahrpt-stream.md](metop-ahrpt-stream.md). Why the decoder works like this, how it performs, and what else was tried is in [the postmortem](ahrpt-postmortem.md).
 
 `MetopAhrptChain` makes frames of one run of the DSP stream:
 
