@@ -1,36 +1,65 @@
 # SPDX-License-Identifier: MIT
 # ImSDR - copyright (c) 2026 Lukas Hosek
-"""A receiver for Metop's AHRPT without loops and without a lock.
+"""Reference for src/modules/demods/metop_ahrpt/ and for what it uses of src/dsp/: a receiver for Metop's AHRPT without
+loops and without a lock.
 
 The sync marker of each frame, coded, always gives the same 17 symbols. They are found before anything is decoded, and
 tell everything about the frame between two of them: its position, its phase, the place in the puncturing, and how many
 samples are missing. The signal is worked off in windows of some 30 frames, and each begins from nothing. So there is no
 state that a fade or a lost sample could spoil.
 
-	.venv/bin/python tests/prototypes/ahrpt/anchors.py RECORDING.cs8 [--start 60] [--seconds 10] [--output FILE.cadu]
+	.venv/bin/python -m tests.reference.metop_ahrpt RECORDING.cs8 [--start 60] [--seconds 10] [--output FILE.cadu]
 
 Places count half symbols at the nominal symbol rate, from the start of the window. Two samples for each symbol are all
 that is left of the signal after the first step.
 """
 import argparse
 import dataclasses
-import sys
-from pathlib import Path
 
 import numba
 import numpy as np
 from scipy.special import i0e
 
-import decode
+from . import bitstream
 
-sys.path.insert(0, str(Path(__file__).parents[3]))
-from tests.reference import bitstream
-
+SYMBOL_RATE = 7e6 / 3
+ROLL_OFF = 0.6
+HALF_RATE = 2 * SYMBOL_RATE
 FRAME_BITS = bitstream.CADU_BITS
-FRAME = FRAME_BITS * 4 / 3  # half symbols
-BIT = 4 / 3  # half symbols
-HALF_RATE = 2 * decode.SYMBOL_RATE
 VERSION = 1  # the first two bits after the marker, in every frame of this format
+
+
+# The markers of a format, and where they can be
+
+@dataclasses.dataclass(frozen=True)
+class Format:
+	"""patterns: for each place in the puncturing where a frame can begin, the symbols of the coded marker that don't
+	depend on the bits before it, from the first symbol of the period on. offsets: how far from there the frame begins,
+	in half symbols. step: the frame after one of pattern k has pattern k + step. frame: its length, in half symbols."""
+	patterns: np.ndarray
+	offsets: np.ndarray
+	step: int
+	frame: float
+
+
+def make_format(code):
+	"""Of frames of 1024 bytes in QPSK, whose I and Q take the bits in turns."""
+	period, per_bit = len(code.places), code.sent_bits / len(code.places)  # half symbols
+	patterns = np.zeros((period, int(np.ceil((period + 31) / period)) * code.sent_bits // 2), np.complex64)
+	for shift in range(period):
+		for t in range(6, 32):
+			for sign, place in zip(bitstream.MARKER_SIGNS[:, t], code.places[(shift + t) % period]):
+				if place >= 0:
+					at = (shift + t) // period * code.sent_bits + place
+					patterns[shift, at // 2] += sign * 1j ** (at % 2)
+	return Format(patterns, np.arange(period) * per_bit, FRAME_BITS % period, FRAME_BITS * per_bit)
+
+
+AHRPT = make_format(bitstream.AHRPT)
+LRPT = make_format(bitstream.PLAIN)
+FRAME = AHRPT.frame
+BIT = 4 / 3  # half symbols
+PATTERNS = AHRPT.patterns
 
 
 @dataclasses.dataclass
@@ -52,6 +81,19 @@ class Options:
 
 
 # Filters
+
+def root_raised_cosine(t, roll_off):
+	"""The pulse at the times t, in symbols."""
+	t = np.where(np.abs(t) < 1e-6, 1e-6, t)
+	x = 4 * roll_off * t
+	singular = np.abs(np.abs(x) - 1) < 1e-5
+	with np.errstate(divide="ignore", invalid="ignore"):
+		pulse = (np.sin(np.pi * t * (1 - roll_off)) + x * np.cos(np.pi * t * (1 + roll_off))) \
+			/ (np.pi * t * (1 - x * x))
+	angle = np.pi / 4 / roll_off
+	limit = roll_off / np.sqrt(2) * ((1 + 2 / np.pi) * np.sin(angle) + (1 - 2 / np.pi) * np.cos(angle))
+	return np.where(singular, limit, pulse)
+
 
 def _windowed_sinc(t, passband, stopband, reach):
 	"""A low-pass filter at the times t in samples. passband, stopband: as shares of the sample rate."""
@@ -92,40 +134,45 @@ def resampling_bank(rate):
 	return filter_bank(passband / rate, stopband / rate, reach)
 
 
-MATCHED = (decode.root_raised_cosine(np.arange(-16, 17) / 2, decode.ROLL_OFF) / 2).astype(np.float32)
+MATCHED = (root_raised_cosine(np.arange(-16, 17) / 2, ROLL_OFF) / 2).astype(np.float32)
 BETWEEN = filter_bank(0.41, 0.59, 8)
+
+
+# Carrier
+
+def find_carriers(x, power, reach, size, count=3):
+	"""Where the carrier may be, as shares of the sample rate, the best guess first. The signal to a power has a line at
+	so many times its frequency, but so does a spur. The sum of short spectra also finds a signal that is there for only
+	a part of the window. reach: how far from 0 it is searched."""
+	shape = np.hanning(size + 1)[:-1].astype(np.float32)
+	spectrum = np.zeros(size, np.float32)
+	for start in range(0, x.size - size + 1, size // 2):
+		spectrum += np.abs(np.fft.fft(x[start:start + size] ** power * shape)) ** 2
+	line = np.fft.fftfreq(size, 1 / size).astype(int)
+	spectrum[np.abs(line) > power * reach * size] = 0
+	found = []
+	for _ in range(count):
+		peak = int(np.argmax(spectrum))
+		found.append(line[peak] / size / power)
+		spectrum[np.abs(line - line[peak]) < 3] = 0
+	return found
 
 
 # The markers
 
-def _marker_patterns():
-	"""The symbols of the coded marker that don't depend on the bits before it, for the three places in the puncturing
-	where it can begin. Index 0 is the first symbol of the puncturing's period."""
-	patterns = np.zeros((3, 24), np.complex64)
-	for shift in range(3):
-		for t in range(6, 32):
-			first, place = 2 * ((shift + t) // 3), (shift + t) % 3
-			if place == 0:
-				patterns[shift, first] = bitstream.MARKER_SIGNS[0][t] + 1j * bitstream.MARKER_SIGNS[1][t]
-			elif place == 1:
-				patterns[shift, first + 1] += 1j * bitstream.MARKER_SIGNS[1][t]
-			else:
-				patterns[shift, first + 1] += bitstream.MARKER_SIGNS[0][t]
-	return patterns
-
-
-PATTERNS = _marker_patterns()
+MARKER_LEVEL = 3.5  # the correlation of one in a weak signal, where that of other data has an average power of 1
 
 
 @numba.njit(parallel=True, fastmath=True, cache=True)
 def correlate(y, patterns):
 	"""Every pattern at every half symbol. For a y with an average power of 1, other data gives an average power of
 	1."""
-	out = np.zeros((3, y.size), np.complex64)
-	for shift in range(3):
+	out = np.zeros((len(patterns), y.size), np.complex64)
+	for shift in range(len(patterns)):
 		places = np.flatnonzero(patterns[shift])
+		reach = 2 * places[-1]
 		scale = 1 / np.sqrt(np.sum(np.abs(patterns[shift]) ** 2))
-		for n in numba.prange(y.size - 48):
+		for n in numba.prange(max(0, y.size - reach)):
 			value = 0j
 			for k in places:
 				value += y[n + 2 * k] * np.conj(patterns[shift, k])
@@ -133,42 +180,49 @@ def correlate(y, patterns):
 	return out
 
 
-@numba.njit(fastmath=True, cache=True)
-def best_path(score, pace, slide_cost, jump_cost):
+def likelihood(correlation):
+	"""How much more likely each place is a marker than other data, in nats"""
+	z = 2 * MARKER_LEVEL * np.abs(correlation).astype(np.float64)
+	return (z + np.log(i0e(z)) - MARKER_LEVEL ** 2).astype(np.float32)
+
+
+@numba.njit(cache=True)
+def best_path(score, offsets, step, pace, slide_cost, jump_cost):
 	"""The most likely places of the markers. From frame to frame, the place can stay, slide by one half symbol, or jump
 	anywhere if samples were lost. score: for [shift, half symbol], in nats. pace: half symbols in a frame. For each
 	frame the shift and the place."""
+	lanes = len(offsets)
 	width = int(np.ceil(pace))
 	count = int((score.shape[1] - 4) / pace)
-	value = np.zeros((3, width), np.float32)
-	moves = np.zeros((count, 3, width), np.int8)
+	value = np.zeros((lanes, width), np.float32)
+	moves = np.zeros((count, lanes, width), np.int8)
 	origin = np.zeros(count, np.int32)
 	for k in range(count):
 		origin[k] = value.argmax()
-		jump = value.flat[origin[k]] - jump_cost
+		jump = np.float32(value.flat[origin[k]] - np.float32(jump_cost))
 		new = np.empty_like(value)
-		for lane in range(3):
-			shift = (lane + 2 * k) % 3
-			begin = int(k * pace) - int(np.round(shift * BIT))
+		for lane in range(lanes):
+			shift = (lane + step * k) % lanes
+			begin = int(k * pace) - int(np.round(offsets[shift]))
 			for q in range(width):
 				top, move = value[lane, q], 0
-				if q > 0 and value[lane, q - 1] - slide_cost > top:
-					top, move = value[lane, q - 1] - slide_cost, -1
-				if q + 1 < width and value[lane, q + 1] - slide_cost > top:
-					top, move = value[lane, q + 1] - slide_cost, 1
+				if q > 0 and np.float32(value[lane, q - 1] - np.float32(slide_cost)) > top:
+					top, move = np.float32(value[lane, q - 1] - np.float32(slide_cost)), -1
+				if q + 1 < width and np.float32(value[lane, q + 1] - np.float32(slide_cost)) > top:
+					top, move = np.float32(value[lane, q + 1] - np.float32(slide_cost)), 1
 				if jump > top:
 					top, move = jump, 2
 				at = begin + q
-				new[lane, q] = top + (score[shift, at] if 0 <= at < score.shape[1] else 0)
+				new[lane, q] = np.float32(top + (score[shift, at] if 0 <= at < score.shape[1] else np.float32(0)))
 				moves[k, lane, q] = move
 		value = new
 	place = value.argmax()
 	path = np.empty((count, 2), np.int64)
 	for k in range(count - 1, -1, -1):
 		lane, q = place // width, place % width
-		shift = (lane + 2 * k) % 3
+		shift = (lane + step * k) % lanes
 		path[k, 0] = shift
-		path[k, 1] = int(k * pace) - int(np.round(shift * BIT)) + q
+		path[k, 1] = int(k * pace) - int(np.round(offsets[shift])) + q
 		move = moves[k, lane, q]
 		place = origin[k] if move == 2 else place + move
 	return path
@@ -207,12 +261,98 @@ class Run:
 	place: float
 	pace: float
 	evidence: float
+	lanes: int = 3
+	step: int = 2
 
 	def at(self, frame):
 		return self.place + frame * self.pace
 
 	def shift(self, frame):
-		return (self.lane + 2 * frame) % 3
+		return (self.lane + self.step * frame) % self.lanes
+
+
+def refine(power, shift, at):
+	"""How far the true places are from those of the path, from the powers of the correlation there and beside it."""
+	a, b, c = (power[shift, at + d] for d in (-1, 0, 1))
+	return np.clip(0.5 * (a - c) / np.minimum(a - 2 * b + c, -1e-9), -1, 1)
+
+
+def find_runs(shift, place, evidence, form, break_cost):
+	"""The stretches without a loss. place: of the markers themselves."""
+	# The clock, first from pairs of markers, then from all stretches together
+	lanes = len(form.offsets)
+	k = np.arange(len(place))
+	pace, noise = form.frame, 0.2
+	for lag in (1, 4, 16):
+		step = place[lag:] - place[:-lag] - lag * pace
+		if not step.size:
+			break
+		# Most neighbours have no loss between them, so what most of them have in common is the clock
+		quiet = np.abs(step - (np.median(step) if lag == 1 else 0)) < 0.7
+		if quiet.sum() > 5:
+			pace += np.median(step[quiet]) / lag
+			if lag == 1:
+				spread = np.median(np.abs(step[quiet] - np.median(step[quiet])))
+				noise = np.clip(spread / 0.6745 / np.sqrt(2), 0.11, 0.3)
+	# The clearer a marker is, the less likely it is at a wrong place
+	outlier_costs = np.clip(3 * (evidence.astype(np.float64) - 4), 4, 40)
+	for _ in range(2):
+		rest = place - k * pace
+		level = best_levels(rest / noise, break_cost, outlier_costs)
+		edges = np.r_[0, np.flatnonzero(np.diff(level)) + 1, len(place)]
+		stretches = []
+		for first, last in zip(edges, edges[1:]):
+			frames = np.arange(first, last)
+			own = (shift[frames] - form.step * frames) % lanes
+			lane = int(np.bincount(own, weights=np.maximum(evidence[frames], 0.01), minlength=lanes).argmax())
+			on = frames[(own == lane) & (np.abs(rest[frames] - rest[level[first]]) < 5 * noise)]
+			if on.size:
+				stretches.append((on, lane, np.clip(evidence[on], 0.01, 10)))
+		moment = scatter = 0.0
+		for on, _, weight in stretches:
+			d = on - np.average(on, weights=weight)
+			moment += (weight * d * rest[on]).sum()
+			scatter += (weight * d * d).sum()
+		if scatter > 100:
+			pace += moment / scatter
+	runs = []
+	for on, lane, weight in stretches:
+		mean = evidence[on[0]:on[-1] + 1].mean()
+		if mean > (2 if on.size > 2 else 4):
+			start = np.average(place[on] - on * pace, weights=weight)
+			runs.append(Run(int(on[0]), int(on[-1]), lane, start, pace, mean, lanes, form.step))
+	return runs
+
+
+def without_carrier(x, carrier):
+	"""x after the matched filter, with an average power of 1. carrier: as a share of the sample rate."""
+	turn = np.exp(-2j * np.pi * carrier * np.arange(x.size)).astype(np.complex64)
+	y = np.convolve(x * turn, MATCHED, mode="same")
+	length = int(FRAME) // 4
+	power = np.convolve(np.abs(y) ** 2, np.ones(length, np.float32) / length, mode="same")
+	return (y / np.sqrt(np.maximum(power, 1e-12))).astype(np.complex64)
+
+
+@dataclasses.dataclass
+class Markers:
+	"""The best place for each frame's marker, and what follows from them. score: for [shift, half symbol]. shift, at:
+	where the pattern begins. places: where the frame begins."""
+	score: np.ndarray
+	shift: np.ndarray
+	at: np.ndarray
+	places: np.ndarray
+	evidence: np.ndarray
+	runs: list
+
+
+def find_markers(y, form, options):
+	match = correlate(y, form.patterns)
+	score = likelihood(match)
+	shift, at = best_path(score, form.offsets, form.step, form.frame, options.slide_cost, options.jump_cost).T
+	at = np.clip(at, 1, y.size - 2)
+	places = at + refine(np.abs(match) ** 2, shift, at) + form.offsets[shift]
+	evidence = score[shift, at]
+	return Markers(score, shift, at, places, evidence, find_runs(shift, places, evidence, form, options.break_cost))
 
 
 @dataclasses.dataclass
@@ -232,90 +372,18 @@ class Window:
 		self.x = interpolate(x, resampling_bank(rate), np.arange(count) * (rate / HALF_RATE))
 		self.taps = np.ones(1, np.complex64)
 		self.runs = []
-		for carrier in self.carriers():
-			self.look_for_markers(carrier)
+		for carrier in find_carriers(self.x, 4, options.carrier_range / HALF_RATE, options.carrier_fft):
+			self.look_for_markers(carrier * HALF_RATE)
 			if self.runs:
 				break
 		if self.runs and options.equalizer:
 			self.learn_equalizer()
 
-	def carriers(self):
-		"""Where the carrier may be, the best guess first. The fourth power has a line at four times its frequency, but
-		so does a spur. The sum of short spectra also finds a signal that is there for only a part of the window."""
-		size = self.options.carrier_fft
-		shape = np.hanning(size).astype(np.float32)
-		spectrum = np.zeros(size, np.float32)
-		for start in range(0, self.x.size - size + 1, size // 2):
-			spectrum += np.abs(np.fft.fft(self.x[start:start + size] ** 4 * shape)) ** 2
-		frequency = np.fft.fftfreq(size, 1 / HALF_RATE)
-		spectrum[np.abs(frequency) > 4 * self.options.carrier_range] = 0
-		for _ in range(3):
-			peak = int(np.argmax(spectrum))
-			yield frequency[peak] / 4
-			spectrum[np.abs(frequency - frequency[peak]) < 3 * HALF_RATE / size] = 0
-
 	def look_for_markers(self, carrier):
 		self.carrier = carrier
-		turn = np.exp(-2j * np.pi * carrier / HALF_RATE * np.arange(self.x.size)).astype(np.complex64)
-		y = np.convolve(self.x * turn, MATCHED, mode="same")
-		length = int(FRAME) // 4
-		power = np.convolve(np.abs(y) ** 2, np.ones(length, np.float32) / length, mode="same")
-		self.y = y = (y / np.sqrt(np.maximum(power, 1e-12))).astype(np.complex64)
-		match = correlate(y, PATTERNS)
-		# How much more likely each place is a marker than other data. A marker's correlation is about 3.5
-		z = 7 * np.abs(match)
-		score = (z + np.log(i0e(z)) - 3.5 ** 2).astype(np.float32)
-		path = best_path(score, FRAME, self.options.slide_cost, self.options.jump_cost)
-		self.find_runs(path, np.abs(match) ** 2, score)
-
-	def find_runs(self, path, power, score):
-		shift, at = path.T
-		at = np.clip(at, 1, power.shape[1] - 2)
-		a, b, c = (power[shift, at + d] for d in (-1, 0, 1))
-		curve = np.minimum(a - 2 * b + c, -1e-9)
-		self.score = score
-		self.places = place = at + np.clip(0.5 * (a - c) / curve, -1, 1) + shift * BIT
-		self.evidence = evidence = score[shift, at]
-
-		# The clock, first from pairs of markers, then from all stretches together
-		k = np.arange(len(place))
-		pace, noise = FRAME, 0.2
-		for lag in (1, 4, 16):
-			step = place[lag:] - place[:-lag] - lag * pace
-			# Most neighbours have no loss between them, so what most of them have in common is the clock
-			quiet = np.abs(step - (np.median(step) if lag == 1 else 0)) < 0.7
-			if quiet.sum() > 5:
-				pace += np.median(step[quiet]) / lag
-				if lag == 1:
-					spread = np.median(np.abs(step[quiet] - np.median(step[quiet])))
-					noise = np.clip(spread / 0.6745 / np.sqrt(2), 0.11, 0.3)
-		# The clearer a marker is, the less likely it is at a wrong place
-		outlier_costs = np.clip(3 * (evidence - 4), 4, 40)
-		for _ in range(2):
-			rest = place - k * pace
-			level = best_levels(rest / noise, self.options.break_cost, outlier_costs)
-			edges = np.r_[0, np.flatnonzero(np.diff(level)) + 1, len(place)]
-			stretches = []
-			for first, last in zip(edges, edges[1:]):
-				frames = np.arange(first, last)
-				lanes = (shift[frames] - 2 * frames) % 3
-				lane = int(np.bincount(lanes, weights=np.maximum(evidence[frames], 0.01), minlength=3).argmax())
-				on = frames[(lanes == lane) & (np.abs(rest[frames] - rest[level[first]]) < 5 * noise)]
-				if on.size:
-					stretches.append((on, lane, np.clip(evidence[on], 0.01, 10)))
-			moment = scatter = 0.0
-			for on, _, weight in stretches:
-				d = on - np.average(on, weights=weight)
-				moment += (weight * d * rest[on]).sum()
-				scatter += (weight * d * d).sum()
-			if scatter > 100:
-				pace += moment / scatter
-		self.runs = []
-		for on, lane, weight in stretches:
-			mean = evidence[on[0]:on[-1] + 1].mean()
-			if mean > (2 if on.size > 2 else 4):
-				start = np.average(place[on] - on * pace, weights=weight)
-				self.runs.append(Run(int(on[0]), int(on[-1]), lane, start, pace, mean))
+		self.y = without_carrier(self.x, carrier / HALF_RATE)
+		markers = find_markers(self.y, AHRPT, self.options)
+		self.score, self.places, self.runs = markers.score, markers.places, markers.runs
 
 	# Symbols
 
@@ -586,6 +654,11 @@ def receive(x, rate, options=Options()):
 	return result
 
 
+def read_cs8(path, start, count, sample_rate):
+	raw = np.fromfile(path, np.int8, 2 * count, offset=2 * round(start * sample_rate)).astype(np.float32)
+	return (raw[::2] + 1j * raw[1::2]).astype(np.complex64)
+
+
 def main():
 	parser = argparse.ArgumentParser(description="Decodes a recording of Metop's AHRPT to CADUs")
 	parser.add_argument("recording", help="8-bit I and Q, as the HackRF delivers them")
@@ -594,7 +667,7 @@ def main():
 	parser.add_argument("--seconds", type=float, default=1)
 	parser.add_argument("--output", help="writes the good frames, derandomized and corrected")
 	arguments = parser.parse_args()
-	x = decode.read_cs8(arguments.recording, arguments.start, int(arguments.seconds * arguments.rate), arguments.rate)
+	x = read_cs8(arguments.recording, arguments.start, int(arguments.seconds * arguments.rate), arguments.rate)
 	frames = receive(x, arguments.rate)
 	good = [frame for frame in frames if frame.data is not None]
 	es_n0, errors = np.array([(frame.es_n0, frame.errors) for frame in frames]).reshape(-1, 2).T

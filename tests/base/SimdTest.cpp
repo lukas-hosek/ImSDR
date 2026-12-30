@@ -219,6 +219,24 @@ TEST(ElementsAreChosenByComparison)
 	CHECK((ToArray(chosen) == std::array<float, 8>{2, 7, 3, 0, 7, 1, 7, 0}));
 }
 
+TEST(PairsAreRepeated)
+{
+	CHECK((ToArray(Float8::RepeatPairs(kCounting.data())) == std::array<float, 8>{1, 1, 2, 2, 3, 3, 4, 4}));
+}
+
+TEST(HigherElementsBecomeBits)
+{
+	CHECK_EQUAL(HigherBits(Float8::Load(kCounting.data()), Float8(6)), 0b11000000u);
+}
+
+TEST(TableIsLookedUpBetweenItsValues)
+{
+	const std::array<float, 5> table = {10, 20, 0, 4, 5};
+	const std::array<float, 8> positions = {0, 0.5f, 1, 1.25f, 2, 2.75f, 3, 3.5f};
+	const std::array<float, 8> expected = {10, 15, 20, 15, 0, 3, 4, 4.5f};
+	CHECK(ToArray(LookUpBetween(table.data(), Float8::Load(positions.data()))) == expected);
+}
+
 TEST(PowersOfComplexNumbersAreInOrder)
 {
 	const std::array<float, 8> first = {1, 0, 0, 2, 3, 4, -1, -1};

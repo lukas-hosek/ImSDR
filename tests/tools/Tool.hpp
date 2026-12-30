@@ -70,6 +70,16 @@ std::vector<Sample> ReadBlock(size_t length)
 	return block;
 }
 
+// Everything on stdin
+template <class Sample>
+std::vector<Sample> ReadAll()
+{
+	std::vector<Sample> all;
+	for (auto block = ReadBlock<Sample>(1 << 20); !block.empty(); block = ReadBlock<Sample>(1 << 20))
+		all.insert(all.end(), block.begin(), block.end());
+	return all;
+}
+
 template <class Sample>
 void WriteBlock(std::span<const Sample> samples)
 {

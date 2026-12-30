@@ -8,35 +8,20 @@ It works on whole blocks instead of with loops: a piece of about a second at a t
 """
 import argparse
 import collections
+import sys
+from pathlib import Path
 
 import numpy as np
 from scipy.signal import oaconvolve
 
-SYMBOL_RATE = 7e6 / 3
-ROLL_OFF = 0.6
+sys.path.insert(0, str(Path(__file__).parents[3]))
+from tests.reference.metop_ahrpt import ROLL_OFF, SYMBOL_RATE, read_cs8, root_raised_cosine
+
 ASM = np.unpackbits(np.frombuffer(bytes.fromhex("1ACFFC1D"), np.uint8))
 CADU_BITS = 8192
 
 
-def read_cs8(path, start, count, sample_rate):
-	raw = np.fromfile(path, np.int8, 2 * count, offset=2 * round(start * sample_rate)).astype(np.float32)
-	return (raw[::2] + 1j * raw[1::2]).astype(np.complex64)
-
-
 # Demodulation
-
-def root_raised_cosine(t, roll_off):
-	"""The pulse at the times t, in symbols."""
-	t = np.where(np.abs(t) < 1e-6, 1e-6, t)
-	x = 4 * roll_off * t
-	singular = np.abs(np.abs(x) - 1) < 1e-5
-	with np.errstate(divide="ignore", invalid="ignore"):
-		pulse = (np.sin(np.pi * t * (1 - roll_off)) + x * np.cos(np.pi * t * (1 + roll_off))) \
-			/ (np.pi * t * (1 - x * x))
-	angle = np.pi / 4 / roll_off
-	limit = roll_off / np.sqrt(2) * ((1 + 2 / np.pi) * np.sin(angle) + (1 - 2 / np.pi) * np.cos(angle))
-	return np.where(singular, limit, pulse)
-
 
 def strongest_line(signal, rate, center, span):
 	"""The frequency of the strongest spectral line within span of center."""

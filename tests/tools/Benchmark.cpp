@@ -10,12 +10,15 @@
 #include "bitstream/ReedSolomon.hpp"
 #include "bitstream/ViterbiDecoder.hpp"
 #include "dsp/BandFilter.hpp"
+#include "dsp/CarrierSearch.hpp"
 #include "dsp/DcBlock.hpp"
 #include "dsp/Decimator.hpp"
 #include "dsp/Fft.hpp"
 #include "dsp/FrequencyShifter.hpp"
 #include "dsp/IqBalancer.hpp"
 #include "dsp/IqImbalanceEstimator.hpp"
+#include "dsp/MarkerCorrelator.hpp"
+#include "dsp/MarkerPath.hpp"
 #include "dsp/NoiseBlanker.hpp"
 #include "dsp/PatternSuppressor.hpp"
 #include "dsp/PeakFilter.hpp"
@@ -250,6 +253,35 @@ static void MeasureBroadcast()
 		[&] { rdsDecoder.Process(rdsDemodulator.Process(multiplex.Span())); });
 }
 
+// What finds the frames in a window of 32 of Metop's AHRPT. The data doesn't matter: noise takes as long as a signal.
+static void MeasureMarkers()
+{
+	constexpr double kRate = 14e6 / 3; // two samples for each symbol
+	constexpr double kFrameSamples = 8192 * 4 / 3.0;
+	constexpr int kSamples = static_cast<int>(32 * kFrameSamples);
+	std::minstd_rand random;
+	std::normal_distribution<float> noise(0, std::sqrt(0.5f));
+	base::AlignedBuffer<Complex> samples(kSamples);
+	for (Complex& sample : samples.Span())
+		sample = {noise(random), noise(random)};
+
+	dsp::CarrierSearch search(4, 0.0536, 32'768);
+	Measure("carrier search in a window", kRate, kSamples, [&] { search.Find(samples.Span()); });
+	const std::vector<dsp::MarkerCorrelator::Pattern> patterns(3, dsp::MarkerCorrelator::Pattern(18, {1, -1}));
+	const dsp::MarkerCorrelator correlator(patterns, 3.5f);
+	base::AlignedBuffer<float> scores(3 * kSamples);
+	Measure("correlation with three markers", kRate, kSamples,
+		[&]
+		{
+			for (size_t i = 0; i < patterns.size(); ++i)
+				correlator.Score(samples.Span(), i, scores.Span().subspan(i * kSamples, kSamples));
+		});
+	dsp::MarkerPath path({.frameSamples = kFrameSamples, .offsets = {0, 4 / 3.0, 8 / 3.0}, .patternStep = 2}, kSamples);
+	std::span<dsp::MarkerPath::Marker> markers;
+	Measure("path of the markers", kRate, kSamples, [&] { markers = path.Find(scores.Span()); });
+	Measure("stretches of the markers", kRate, kSamples, [&] { path.FindStretches(markers); });
+}
+
 // The codes of a satellite's frames, at the rate of Metop's AHRPT: 427 frames in a second, with four codewords each
 static void MeasureBitstream()
 {
@@ -330,5 +362,6 @@ int main()
 	tools::MeasureNoiseFilters();
 	tools::MeasureBroadcast();
 	tools::MeasureAudio();
+	tools::MeasureMarkers();
 	tools::MeasureBitstream();
 }

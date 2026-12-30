@@ -313,10 +313,10 @@ def randomize(frames):
 	return frames
 
 
-def modulate(frames):
-	"""The symbols of whole frames of AHRPT, whose number is a multiple of 3."""
+def modulate(frames, code=AHRPT):
+	"""The symbols of whole frames in QPSK. For AHRPT, their number is a multiple of 3."""
 	coded = encode(np.unpackbits(randomize(frames).ravel()))
-	sent = 1 - 2 * puncture(*coded, AHRPT).astype(np.float32)
+	sent = 1 - 2 * puncture(*coded, code).astype(np.float32)
 	return (sent[::2] + 1j * sent[1::2]).astype(np.complex64)
 
 

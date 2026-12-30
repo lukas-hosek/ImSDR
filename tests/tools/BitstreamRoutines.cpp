@@ -25,16 +25,6 @@ static bitstream::ConvolutionalCode ParseCode(const Arguments& arguments)
 	return {generator("first"), generator("second"), places};
 }
 
-// Everything on stdin
-template <class T>
-static std::vector<T> ReadAll()
-{
-	std::vector<T> all;
-	for (auto block = ReadBlock<T>(1 << 20); !block.empty(); block = ReadBlock<T>(1 << 20))
-		all.insert(all.end(), block.begin(), block.end());
-	return all;
-}
-
 void EncodeConvolutional(const Arguments& arguments)
 {
 	const std::vector<uint8_t> bits = ReadAll<uint8_t>();

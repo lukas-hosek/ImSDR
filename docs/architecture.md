@@ -254,7 +254,7 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 
 - **CPU**: our own SIMD library in `dsp/`, with no external DSP dependency. The minimum CPU has AVX2 and FMA; there is no run-time choice of instruction set.
 - `base/` has a small wrapper around the SIMD types. Algorithms use only that, never raw intrinsics.
-- What comes after the symbols, such as error correction, is in `bitstream/`, see [Bits and frames](#bits-and-frames).
+- What finds the frames of a digital signal is in `dsp/`, see [Finding frames](#finding-frames). What comes after the symbols, such as error correction, is in `bitstream/`, see [Bits and frames](#bits-and-frames).
 - There are no scalar C++ versions. The reference implementations are written in Python with numpy, and tests compare the C++ output with them.
 - **GPU**: our own FFT as a Vulkan compute shader. It does forward transforms of power-of-two sizes with the Stockham algorithm. Twiddle factors are precomputed, because Vulkan doesn't guarantee accurate `sin` and `cos`. Tests compare it with numpy, on the real GPU and on `llvmpipe`, a Vulkan driver that runs on the CPU.
 - Shaders are GLSL in `gpu/shaders/`. The build compiles them with `glslc` and embeds them in the program. They reach all buffers through addresses in their push constants, so compute shaders need no descriptors.
@@ -530,6 +530,17 @@ Rules that these blocks follow, and that a new one should too:
 - **Loads that cross a page of 4 KB are slow:** about 36 cycles on Haswell. A filter reads each sample many times from places that aren't aligned, so its samples lie in a buffer of one page (`base::kPageSize`), and it works in pieces of a few hundred.
 - Distances and factors that are known when compiling, as template parameters: up to a third faster than as variables.
 - `std::copy_n` for complex samples: with GCC 13, `std::ranges::copy` from a `std::span<const std::complex<float>>` moves them one float at a time.
+
+## Finding frames
+
+Blocks of `dsp/` for signals that are sent in frames, each with the same marker at its beginning. They work on a whole window of the signal at once, with two samples for each symbol, and without any lock: there is none that a fade or a lost sample could end. What differs from signal to signal is a parameter.
+
+- `dsp::DesignRootRaisedCosine()` is the matched filter.
+- `dsp::CarrierSearch` finds the frequency of the suppressed carrier of BPSK or QPSK, from the strongest line in the signal's second or fourth power. It adds up short spectra, so it also finds a signal that is there for only a part of the window. As a spur has such a line too, it returns three candidates.
+- `dsp::MarkerCorrelator` tells for each place how much more likely a marker is there than other data, whatever its phase. With a punctured code, the marker looks different depending on where in the puncturing it begins, so there can be several patterns.
+- `dsp::MarkerPath` finds the most likely row of markers by dynamic programming: from one frame to the next, the marker can stay where it is expected, slide by one sample, or jump anywhere if samples were lost. It then cuts the row into stretches between which samples are missing, and fits one line to each, all with the same slope: the sender's clock. So the place of every frame is known to a fraction of a sample, and also how many samples are missing between two stretches.
+
+For 32 frames of 1024 bytes at 3.5 Mbit/s, all of it takes 3 ms on a Ryzen 9 9950X3D.
 
 ## Bits and frames
 

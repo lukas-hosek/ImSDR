@@ -1,18 +1,12 @@
 # SPDX-License-Identifier: MIT
 # ImSDR - copyright (c) 2026 Lukas Hosek
 """A receiver for Metop's AHRPT as in the textbooks: feedback loops for the timing and the carrier, a Viterbi decoder
-that runs all the time, and a search for the sync marker in its output. It is here to be compared with anchors.py."""
-import sys
-from pathlib import Path
-
+that runs all the time, and a search for the sync marker in its output. It is here to be compared with ImSDR's own."""
 import numba
 import numpy as np
 
-import anchors
 import decode
-
-sys.path.insert(0, str(Path(__file__).parents[3]))
-from tests.reference import bitstream
+from tests.reference import bitstream, metop_ahrpt
 
 STEPS = 128  # positions of the matched filter between two samples
 
@@ -104,7 +98,7 @@ def track(x, rate, timing_bandwidth=1e-3, carrier_bandwidth=2e-3, carrier=None):
 def decode_stream(y, solver=False, block=4096):
 	"""Frames that Reed-Solomon accepts. The case of phase and puncturing is chosen afresh for every block, with some
 	inertia: that is the quickest that a decoder can notice a slip. solver: each frame that is found gets the rounds and
-	the checks of anchors.py, so that only the ways to find the symbols differ."""
+	the checks of metop_ahrpt.py, so that only the ways to find the symbols differ."""
 	cases = [(turns, shift) for turns in (0, 1) for shift in (0, 1)]
 	streams, scores, inputs = [], [], []
 	for turns, shift in cases:
@@ -143,7 +137,7 @@ def decode_stream(y, solver=False, block=4096):
 				soft = np.zeros((2, bitstream.CADU_BITS + 32), np.float32)
 				received = inputs[choice[first]][:, at:at + soft.shape[1]]
 				soft[:, :received.shape[1]] = received * np.sign(match[start])
-				frame = anchors.solve_frame(soft, np.zeros(1024, bool), anchors.Options())
+				frame = metop_ahrpt.solve_frame(soft, np.zeros(1024, bool), metop_ahrpt.Options())
 				if frame.data is not None:
 					good.append(frame.data)
 			else:

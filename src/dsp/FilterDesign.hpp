@@ -26,4 +26,8 @@ std::vector<float> DesignHalfband(double passband, double stopbandDb);
 // makes this one short. Its length is even, and a multiple of lengthStep.
 std::vector<double> DesignDecimation(int factor, double passband, size_t lengthStep);
 
+// The matched filter for symbols with this pulse, sent as well as received: a root raised cosine. An odd length, and an
+// output as strong as the input at 0 Hz.
+std::vector<float> DesignRootRaisedCosine(double rollOff, double samplesPerSymbol, size_t length);
+
 } // namespace dsp

@@ -3,21 +3,16 @@
 """Makes baseband recordings of Metop's AHRPT with known frames, and damages them like a pass, an SDR and a USB
 cable."""
 import dataclasses
-import sys
-from pathlib import Path
 
 import numba
 import numpy as np
 
-import decode
+from ..reference import bitstream
+from ..reference.metop_ahrpt import ROLL_OFF, SYMBOL_RATE, root_raised_cosine
 
-sys.path.insert(0, str(Path(__file__).parents[3]))
-from tests.reference import bitstream
-
-SYMBOL_RATE = decode.SYMBOL_RATE
 REACH = 10  # symbols on each side of a pulse
 STEPS = 512  # of the pulse's table, for each symbol
-PULSE = decode.root_raised_cosine(np.arange(-REACH * STEPS, REACH * STEPS + 2) / STEPS, decode.ROLL_OFF)
+PULSE = root_raised_cosine(np.arange(-REACH * STEPS, REACH * STEPS + 2) / STEPS, ROLL_OFF)
 PULSE = PULSE.astype(np.float32)
 
 
@@ -52,12 +47,12 @@ class Signal:
 
 
 def transmit(count, rng, rate=6e6, es_n0=10.0, offset=20e3, drift=-341.0, clock_ppm=5.0, linewidth=0.0, span=None,
-		quantize=True):
+		quantize=True, code=bitstream.AHRPT):
 	"""count frames, a multiple of 3. es_n0: dB, or an array of them, spread evenly over the time. offset: Hz. drift:
-	Hz/s. linewidth: Hz, of the oscillators' phase noise as a random walk. span: as in narrow_span.narrow(), for 6 MS/s
-	only."""
+	Hz/s. linewidth: Hz, of the oscillators' phase noise as a random walk. span: as in narrow(), for 6 MS/s
+	only. code: that of another satellite, at the same symbol rate."""
 	frames = bitstream.make_cadus(count, rng)
-	symbols = bitstream.modulate(frames) / np.sqrt(2).astype(np.float32)
+	symbols = bitstream.modulate(frames, code) / np.sqrt(2).astype(np.float32)
 	per_sample = SYMBOL_RATE * (1 + clock_ppm * 1e-6) / rate
 	lead = rng.random() * 20 + 40
 	size = int((symbols.size + 2 * lead) / per_sample)
@@ -74,8 +69,7 @@ def transmit(count, rng, rate=6e6, es_n0=10.0, offset=20e3, drift=-341.0, clock_
 	noise = rng.standard_normal(size, np.float32) + 1j * rng.standard_normal(size, np.float32)
 	x += (noise * sigma).astype(np.complex64)
 	if span:
-		import narrow_span
-		x = narrow_span.narrow(x, span)
+		x = narrow(x, span)
 		if span.startswith("rtl-"):
 			new = float(span[4:]) * 1e6
 			before = x.size
@@ -84,9 +78,35 @@ def transmit(count, rng, rate=6e6, es_n0=10.0, offset=20e3, drift=-341.0, clock_
 	if quantize:
 		scale = 30 / np.sqrt(np.mean(np.abs(x) ** 2) / 2)
 		x = (np.clip(np.round(x.real * scale), -127, 127) + 1j * np.clip(np.round(x.imag * scale), -127, 127)) / 128
-	start = (lead + np.arange(count) * bitstream.CADU_BITS * 2 / 3) / per_sample
+	start = (lead + np.arange(count) * symbols.size / count) / per_sample
 	carrier = None if span else (phase % (2 * np.pi)).astype(np.float32)
 	return Signal(x.astype(np.complex64), rate, frames, start, carrier=carrier)
+
+
+# The RTL-SDR with its tuner's filter at 2.8 MHz, from docs/rtl-sdr-investigation.md: the distance from the centre in
+# MHz, and the level in dB. What is more than half the rate away folds into the span
+RTL_SDR = {
+	2.4: ([0, 0.5, 0.91, 1.01, 1.08, 1.2, 1.32, 1.39, 1.49, 1.6, 3],
+		[0, -0.3, -1.5, -2.5, -4, -9, -18, -28, -39, -60, -90]),
+	2.88: ([0, 0.7, 1.0, 1.09, 1.21, 1.3, 1.44, 1.58, 1.67, 1.79, 3],
+		[0, -0.3, -1.5, -2.5, -4.5, -8, -14, -22, -30, -37, -90])}
+
+
+def narrow(x, span):
+	"""x with only what the span lets through, still at the old rate. "rtl-2.4", or a width in MHz for an ideal
+	filter."""
+	spectrum = np.fft.fft(x)
+	frequency = np.fft.fftfreq(x.size, 1 / 6e6)
+	if not span.startswith("rtl-"):
+		spectrum[np.abs(frequency) > float(span) * 1e6 / 2] = 0
+		return np.fft.ifft(spectrum).astype(np.complex64)
+	rate = float(span[4:])
+	spectrum *= 10 ** (np.interp(np.abs(frequency) / 1e6, *RTL_SDR[rate]) / 20)
+	size = round(x.size * rate * 1e6 / 6e6)
+	line = np.fft.fftfreq(x.size, 1 / x.size).astype(int)
+	folded = np.zeros(x.size, complex)
+	np.add.at(folded, ((line + size // 2) % size - size // 2) % x.size, spectrum)
+	return np.fft.ifft(folded).astype(np.complex64)
 
 
 def resample_exactly(x, rate, new_rate):
@@ -96,6 +116,13 @@ def resample_exactly(x, rate, new_rate):
 	half = size // 2
 	kept = np.concatenate([spectrum[:size - half], spectrum[-half:]])
 	return (np.fft.ifft(kept) * size / x.size).astype(np.complex64)
+
+
+def places(signal):
+	"""Where each frame begins in the samples that are still there"""
+	if signal.kept is None:
+		return signal.start
+	return np.interp(signal.start, np.arange(signal.kept.size), np.cumsum(signal.kept) - 1.0)
 
 
 def drop(signal, losses):
@@ -124,33 +151,3 @@ def score(signal, decoded):
 		else:
 			good[i] = True
 	return good, wrong
-
-
-def decode_ideally(signal, rounds=1):
-	"""What a receiver gets that knows the place and the phase of every symbol, and which samples are missing. rounds:
-	more than one also uses the codewords that are solved already to solve the others."""
-	import anchors
-	import loops
-	x = signal.x
-	if signal.kept is not None:
-		x = np.zeros(signal.kept.size, np.complex64)
-		x[signal.kept] = signal.x
-	x = x * np.exp(-1j * signal.carrier).astype(np.complex64)
-	options = anchors.Options(rounds=rounds)
-	bank = loops.filter_bank(signal.rate)
-	per_bit = (signal.start[-1] - signal.start[0]) / (len(signal.start) - 1) / bitstream.CADU_BITS
-	good = np.zeros(len(signal.frames), bool)
-	for k in range(len(signal.frames) - 1):
-		shift = 2 * k % 3
-		position = signal.start[k] + (np.arange(5500) * 1.5 - shift) * per_bit
-		y = loops.sample(x, bank, position)
-		unknown = np.zeros(bitstream.CADU_BITS, bool)
-		if signal.kept is not None:
-			missing = ~signal.kept[np.clip(position.astype(int), 0, signal.kept.size - 1)]
-			y[missing] = 0
-			bit = np.arange(bitstream.CADU_BITS) + shift
-			unknown = missing[bit // 3 * 2 + (bit % 3 > 0)]
-		soft = anchors.soft_bits(y, shift, bitstream.CADU_BITS + 32)
-		frame = anchors.solve_frame(soft, np.packbits(unknown) != 0, options)
-		good[k] = frame.data is not None and np.array_equal(frame.data, signal.frames[k])
-	return good

@@ -40,6 +40,13 @@ public:
 	}
 
 
+	// Four numbers, each twice in a row: what four complex numbers are multiplied by
+	static Float8 RepeatPairs(const float* source)
+	{
+		const __m128 four = _mm_loadu_ps(source);
+		return Float8(_mm256_setr_m128(_mm_unpacklo_ps(four, four), _mm_unpackhi_ps(four, four)));
+	}
+
 	// The same complex number four times
 	static Float8 Repeat(std::complex<float> value)
 	{
@@ -84,6 +91,11 @@ public:
 	friend Float8 WhereHigher(Float8 a, Float8 b, Float8 value, Float8 otherwise)
 	{
 		return Float8(_mm256_blendv_ps(otherwise._value, value._value, _mm256_cmp_ps(a._value, b._value, _CMP_GT_OQ)));
+	}
+	// Bit i is 1 where element i of a is higher than that of b
+	friend uint32_t HigherBits(Float8 a, Float8 b)
+	{
+		return static_cast<uint32_t>(_mm256_movemask_ps(_mm256_cmp_ps(a._value, b._value, _CMP_GT_OQ)));
 	}
 	friend Float8 Sqrt(Float8 value) { return Float8(_mm256_sqrt_ps(value._value)); }
 
@@ -265,6 +277,16 @@ inline Float8 Angle(Float8 real, Float8 imaginary)
 	const Float8 upper(
 		_mm256_blendv_ps(fromRight.Value(), (Float8(std::numbers::pi_v<float>) - fromRight).Value(), isLeft));
 	return Float8(_mm256_or_ps(upper.Value(), _mm256_and_ps(imaginary.Value(), signBit)));
+}
+
+// The values of a function at eight positions, from 0 on. table: its values at whole numbers, one more than the highest
+// position. Between them, it is taken as a line.
+inline Float8 LookUpBetween(const float* table, Float8 positions)
+{
+	const __m256i indices = _mm256_cvttps_epi32(positions.Value());
+	const Float8 before(_mm256_i32gather_ps(table, indices, sizeof(float)));
+	const Float8 after(_mm256_i32gather_ps(table + 1, indices, sizeof(float)));
+	return MultiplyAdd(after - before, positions - Float8(_mm256_cvtepi32_ps(indices)), before);
 }
 
 // For the calling thread: numbers too small for the normal format become zero. Filters produce them as they fade out

@@ -329,7 +329,7 @@ A pool with more threads isn't needed: two have at least a fourfold reserve on a
 | `DesignRootRaisedCosine()` in `FilterDesign` | Roll-off, samples per symbol, length | For `FirFilter` |
 | `CarrierSearch` | Power (2 for BPSK, 4 for QPSK), range, FFT size | The strongest lines of the signal's power |
 | `MarkerCorrelator` | One or several known rows of symbols | How much more likely is a marker at each place than other data? |
-| `MarkerPath` | Frame length, which marker can follow which, costs of a slip and of a loss | The best path through the markers, and the stretches without a loss. Works for every signal with a marker at fixed distances |
+| `MarkerPath` | Frame length, which marker can follow which | The best path through the markers, and the stretches without a loss. Works for every signal with a marker at fixed distances |
 | `SymbolEqualizer` | Length, rounds | Learns from the decisions and filters. Two samples for each symbol in, one out |
 | `PhaseTracker` | Power, block size, reach | The phase from the blocks before and after |
 

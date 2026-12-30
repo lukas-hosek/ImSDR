@@ -33,6 +33,7 @@
 #include "modules/demods/radio/RadioChain.hpp"
 #include "modules/demods/radio/RadioSettingsJson.hpp"
 #include "tools/BitstreamRoutines.hpp"
+#include "tools/SymbolRoutines.hpp"
 #include "tools/Tool.hpp"
 
 #include <algorithm>
@@ -572,6 +573,10 @@ static const Routines kRoutines = {
 	{"encode_convolutional", EncodeConvolutional},
 	{"estimate_imbalance", EstimateImbalance},
 	{"fft", Transform},
+	{"find_carriers", FindCarriers},
+	{"find_marker_offsets", FindMarkerOffsets},
+	{"find_marker_path", FindMarkerPath},
+	{"find_marker_stretches", FindMarkerStretches},
 	{"measure_level", Measure<Complex>},
 	{"measure_real_level", Measure<int16_t>},
 	{"peak_filter", FilterPeak},
@@ -582,6 +587,8 @@ static const Routines kRoutines = {
 	{"receive", Receive},
 	{"receive_rds", ReceiveRds},
 	{"resample", Resample},
+	{"root_raised_cosine", WriteRootRaisedCosine},
+	{"score_markers", ScoreMarkers},
 	{"shift", Shift},
 	{"spectral_filter", FilterSpectrum},
 	{"suppress_pattern", SuppressPattern},

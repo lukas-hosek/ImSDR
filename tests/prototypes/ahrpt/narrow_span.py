@@ -14,33 +14,9 @@ from numpy.lib.stride_tricks import sliding_window_view
 from scipy.signal import oaconvolve
 
 import decode
+from tests.signals import metop_ahrpt as signals
 
 RATE = 6e6
-
-# The RTL-SDR with its tuner's filter at 2.8 MHz, from docs/rtl-sdr-investigation.md: the distance from the centre in
-# MHz, and the level in dB. What is more than half the rate away folds into the span
-RTL_SDR = {
-	2.4: ([0, 0.5, 0.91, 1.01, 1.08, 1.2, 1.32, 1.39, 1.49, 1.6, 3],
-		[0, -0.3, -1.5, -2.5, -4, -9, -18, -28, -39, -60, -90]),
-	2.88: ([0, 0.7, 1.0, 1.09, 1.21, 1.3, 1.44, 1.58, 1.67, 1.79, 3],
-		[0, -0.3, -1.5, -2.5, -4.5, -8, -14, -22, -30, -37, -90])}
-
-
-def narrow(x, span):
-	"""x with only what the span lets through, still at the old rate. "rtl-2.4", or a width in MHz for an ideal
-	filter."""
-	spectrum = np.fft.fft(x)
-	frequency = np.fft.fftfreq(x.size, 1 / RATE)
-	if not span.startswith("rtl-"):
-		spectrum[np.abs(frequency) > float(span) * 1e6 / 2] = 0
-		return np.fft.ifft(spectrum).astype(np.complex64)
-	rate = float(span[4:])
-	spectrum *= 10 ** (np.interp(np.abs(frequency) / 1e6, *RTL_SDR[rate]) / 20)
-	size = round(x.size * rate * 1e6 / RATE)
-	line = np.fft.fftfreq(x.size, 1 / x.size).astype(int)
-	folded = np.zeros(x.size, complex)
-	np.add.at(folded, ((line + size // 2) % size - size // 2) % x.size, spectrum)
-	return np.fft.ifft(folded).astype(np.complex64)
 
 
 def demodulate_halves(x):
@@ -109,7 +85,7 @@ def main():
 	parser.add_argument("--span", default="rtl-2.4", help="rtl-2.4, rtl-2.88, or the width of an ideal filter in MHz")
 	arguments = parser.parse_args()
 	x = decode.read_cs8(arguments.recording, arguments.start, int(RATE), RATE)
-	y = demodulate_halves(narrow(x - x.mean(), arguments.span))
+	y = demodulate_halves(signals.narrow(x - x.mean(), arguments.span))
 	print(f"{arguments.start:g} s, {arguments.span}: {describe(y[::2])}; equalized {describe(equalize(y))}")
 
 

@@ -183,4 +183,30 @@ std::vector<double> DesignDecimation(int factor, double passband, size_t lengthS
 	return coefficients;
 }
 
+std::vector<float> DesignRootRaisedCosine(double rollOff, double samplesPerSymbol, size_t length)
+{
+	assert(length % 2 == 1 && rollOff > 0);
+	const auto pulse = [rollOff](double t) // in symbols
+	{
+		constexpr double kPi = std::numbers::pi;
+		const double x = 4 * rollOff * t;
+		if (std::abs(t) < 1e-6)
+			return 1 - rollOff + 4 * rollOff / kPi;
+		if (std::abs(std::abs(x) - 1) < 1e-5) // 0 / 0 in the formula below
+		{
+			const double angle = kPi / 4 / rollOff;
+			return rollOff / std::numbers::sqrt2
+				* ((1 + 2 / kPi) * std::sin(angle) + (1 - 2 / kPi) * std::cos(angle));
+		}
+		return (std::sin(kPi * t * (1 - rollOff)) + x * std::cos(kPi * t * (1 + rollOff))) / (kPi * t * (1 - x * x));
+	};
+	std::vector<float> coefficients(length);
+	for (size_t i = 0; i < length; ++i)
+	{
+		const double distance = static_cast<double>(i) - static_cast<double>(length / 2);
+		coefficients[i] = static_cast<float>(pulse(distance / samplesPerSymbol) / samplesPerSymbol);
+	}
+	return coefficients;
+}
+
 } // namespace dsp

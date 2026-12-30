@@ -19,10 +19,10 @@ from concurrent.futures import ProcessPoolExecutor
 import numba
 import numpy as np
 
-import anchors
-import channel
 import decode
 import loops
+from tests.reference import metop_ahrpt
+from tests.signals import metop_ahrpt as channel
 
 RATE = 6e6
 OVERLAP = 0.1  # s
@@ -42,7 +42,7 @@ def job(arguments):
 		for first, count in channel.random_losses(x.size, every * RATE, lose, rng):
 			kept[first:first + count] = False
 		x = x[kept]
-	frames = anchors.receive(x, RATE)
+	frames = metop_ahrpt.receive(x, RATE)
 	good = [(start + frame.where / RATE, frame.data.tobytes()) for frame in frames if frame.data is not None]
 	others = [frame.tobytes() for frame in loops.receive(x, RATE, solver=True)] if with_loops else []
 	return start, good, others, np.nanmedian([f.es_n0 for f in frames]) if frames else np.nan

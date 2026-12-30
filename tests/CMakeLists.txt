@@ -25,8 +25,8 @@ imsdr_add_test(base
 		base/SnapshotTest.cpp base/AlignedBufferTest.cpp base/SimdTest.cpp
 	LIBRARIES imsdr_base)
 imsdr_add_test(dsp
-	SOURCES dsp/ConverterTest.cpp dsp/BlockPoolTest.cpp dsp/BlockStreamTest.cpp dsp/PatternSuppressorTest.cpp
-		dsp/RdsTest.cpp support/AllocationCounter.cpp
+	SOURCES dsp/ConverterTest.cpp dsp/BlockPoolTest.cpp dsp/BlockStreamTest.cpp dsp/MarkerTest.cpp
+		dsp/PatternSuppressorTest.cpp dsp/RdsTest.cpp support/AllocationCounter.cpp
 	LIBRARIES imsdr_dsp)
 imsdr_add_test(bitstream
 	SOURCES bitstream/BitstreamTest.cpp support/AllocationCounter.cpp
@@ -84,7 +84,7 @@ target_compile_definitions(test_platform PRIVATE IMSDR_DATA_DIR="${CMAKE_SOURCE_
 imsdr_add_test(app SOURCES app/SessionTest.cpp LIBRARIES imsdr_app)
 
 # Runs one DSP routine over a file, so that pytest can compare it with the numpy reference
-add_executable(imsdr_dsp_tool tools/BitstreamRoutines.cpp tools/DspTool.cpp)
+add_executable(imsdr_dsp_tool tools/BitstreamRoutines.cpp tools/DspTool.cpp tools/SymbolRoutines.cpp)
 target_link_libraries(imsdr_dsp_tool PRIVATE imsdr_test_support imsdr_bitstream imsdr_io imsdr_radio glaze)
 imsdr_set_compile_options(imsdr_dsp_tool)
 

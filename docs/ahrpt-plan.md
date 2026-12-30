@@ -2,7 +2,7 @@
 
 Design: the canvas page "MetOp AHRPT · planned" and [ahrpt-architecture.md](ahrpt-architecture.md). The signal is described in [metop-ahrpt-stream.md](metop-ahrpt-stream.md).
 
-**Progress:** 2 of 13 steps done, working on step 3.
+**Progress:** 3 of 13 steps done, working on step 4.
 
 The order is from the inside out: first the algorithm, checked against the prototype (1 to 5), then the module without UI (6 to 8), then what is seen (9 to 11), and at last everything together (12 and 13). Up to step 10, the app stays as it is.
 
@@ -15,8 +15,9 @@ The order is from the inside out: first the algorithm, checked against the proto
 - [x] **2. `bitstream::CcsdsFrameDecoder`.** From the soft bits between two markers to a checked frame: the rounds with codewords that are certain, and all checks but that of the version field.
   *Tests:* against the reference, with the same frames and the same numbers of corrected bytes and wrong bits, from 3 to 8 dB. Each kind of invented frame that the prototype produced is refused: shifted, turned by 180°, repeating every 96 bits, too many erasures, and noise. Also with one codeword and another frame length. No allocation.
   *Done:* the same frames, corrected bytes and wrong bits as the reference in all cases, with 1, 4, 5 and 8 codewords, which also set the length of the frame, and with and without puncturing. All invented frames are refused. A frame takes 45 µs. A soft bit that was received must never be 0, as this stands for one that wasn't: rounding can make a 0, so whoever makes the soft bits has to avoid it. The prototype has its frame decoder from the reference now, and finds the same frames as before.
-- [ ] **3. Finding the signal, in `dsp/`:** `DesignRootRaisedCosine()`, `CarrierSearch`, `MarkerCorrelator` and `MarkerPath`. `anchors.py` moves to `tests/reference/metop_ahrpt.py`, and `channel.py` to `tests/signals/`. The prototypes that stay use them from there.
+- [x] **3. Finding the signal, in `dsp/`:** `DesignRootRaisedCosine()`, `CarrierSearch`, `MarkerCorrelator` and `MarkerPath`. `anchors.py` moves to `tests/reference/metop_ahrpt.py`, and `channel.py` to `tests/signals/`. The prototypes that stay use them from there.
   *Tests:* against numpy, through `imsdr_dsp_tool`: correlations and likelihoods within 1e-4, the same path and the same stretches. With losses of 1 to 40,000 samples, a clock off by ±100 ppm, a carrier off by ±250 kHz, a signal in only a tenth of the window, and only noise. Each also with the numbers of LRPT. No allocation, and lines in the benchmark.
+  *Done:* scores within 1e-4 of numpy, and the same path and the same stretches in all of these cases, also with random scores and random markers, for AHRPT and for LRPT. The places also agree with what was sent, to 0.35 samples. A window takes 3 ms, about 5 % of a core: 2.0 ms for the correlations, 0.8 ms for the carrier and 0.2 ms for the path. The prototypes that stay give the same numbers as before.
 - [ ] **4. From the signal to clean symbols, in `dsp/`:** `SymbolEqualizer` and `PhaseTracker`.
   *Tests:* against numpy: coefficients, symbols and phase within a tolerance, with a full span, as an RTL-SDR at 2.88 and 2.4 MS/s, with phase noise of 30 Hz, and with a break in the middle. The equalizer changes nothing with a full span. No allocation, and lines in the benchmark.
 - [ ] **5. `MetopAhrptDecoder`,** in `modules/demods/metop_ahrpt/`: a whole window, with the frames that have a break, and the check of the version field. `imsdr_dsp_tool` decodes a file with it.
