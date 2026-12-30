@@ -176,8 +176,7 @@ void MetopAhrptDecoder::RemoveCarrier(std::span<const Complex> window, double fr
 
 void MetopAhrptDecoder::FindMarkers()
 {
-	for (size_t pattern = 0; pattern < kPeriodBits; ++pattern)
-		_correlator.Score(_signal, pattern, _scores.Span().subspan(pattern * kWindowSamples, kWindowSamples));
+	_correlator.Score(_signal, _scores.Span());
 	const std::span<dsp::MarkerPath::Marker> markers = _path.Find(_scores.Span());
 	for (dsp::MarkerPath::Marker& marker : markers)
 		marker.place += _correlator.FindOffset(_signal, marker.pattern, marker.patternPlace);

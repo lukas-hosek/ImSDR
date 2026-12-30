@@ -485,11 +485,20 @@ private:
 	__m256i _value;
 };
 
+// Each pair is a complex number, which is multiplied by i
+inline Shorts16 TimesI(Shorts16 value)
+{
+	const __m256i swapped = _mm256_or_si256(_mm256_slli_epi32(value.Value(), 16), _mm256_srli_epi32(value.Value(), 16));
+	return Shorts16(_mm256_sign_epi16(swapped, _mm256_set1_epi32(0x0001ffff)));
+}
+
 // Multiplies element by element, and adds up the two products of each pair
 inline Ints8 MultiplyAddPairs(Shorts16 a, Shorts16 b)
 {
 	return Ints8(_mm256_madd_epi16(a.Value(), b.Value()));
 }
+
+inline Float8 ToFloats(Ints8 value) { return Float8(_mm256_cvtepi32_ps(value.Value())); }
 
 // New pairs from the first numbers of those in a and in b
 inline Shorts16 JoinFirst(Shorts16 a, Shorts16 b)

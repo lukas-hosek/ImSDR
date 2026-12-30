@@ -132,10 +132,14 @@ def test_carrier_of_bpsk(run_dsp, frequency):
 	assert result[0] == pytest.approx(frequency, abs=0.6 / 8192)
 
 
+# In nats. The decoder calculates with integers, and with a polynomial for the likelihood. A marker has about 12.
+SCORE_ERROR = 0.1
+
+
 def test_scores(run_dsp, case_name, form_name):
 	form, received = FORMATS[form_name][0], receive(case_name, form_name)
 	result = correlate(run_dsp, "score_markers", np.float32, form, received.y)
-	assert np.abs(result - received.markers.score).max() < 1e-4
+	assert np.abs(result - received.markers.score).max() < SCORE_ERROR
 
 
 @pytest.mark.parametrize("length", [10, 40, 47, 48, 49, 63, 64, 65, 80, 200])
@@ -145,7 +149,7 @@ def test_scores_of_few_samples(run_dsp, form_name, length):
 	rng = np.random.default_rng(length)
 	y = (rng.standard_normal(length) + 1j * rng.standard_normal(length)).astype(np.complex64)
 	expected = metop_ahrpt.likelihood(metop_ahrpt.correlate(y, form.patterns))
-	assert np.abs(correlate(run_dsp, "score_markers", np.float32, form, y) - expected).max() < 1e-4
+	assert np.abs(correlate(run_dsp, "score_markers", np.float32, form, y) - expected).max() < SCORE_ERROR
 
 
 def test_offsets(run_dsp, form_name):

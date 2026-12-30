@@ -40,14 +40,11 @@ static dsp::MarkerCorrelator ReadPatterns(const Arguments& arguments)
 
 void ScoreMarkers(const Arguments& arguments)
 {
-	const dsp::MarkerCorrelator correlator = ReadPatterns(arguments);
+	dsp::MarkerCorrelator correlator = ReadPatterns(arguments);
 	const std::vector<Complex> samples = ReadAll<Complex>();
-	std::vector<float> scores(samples.size());
-	for (size_t pattern = 0; pattern < correlator.PatternCount(); ++pattern)
-	{
-		correlator.Score(samples, pattern, scores);
-		WriteBlock<float>(scores);
-	}
+	std::vector<float> scores(samples.size() * correlator.PatternCount());
+	correlator.Score(samples, scores);
+	WriteBlock<float>(scores);
 }
 
 void FindMarkerOffsets(const Arguments& arguments)

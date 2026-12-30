@@ -289,14 +289,10 @@ static void MeasureMarkersAndSymbols()
 	dsp::CarrierSearch search(4, 0.0536, 32'768);
 	Measure("carrier search in a window", kRate, kSamples, [&] { search.Find(samples.Span()); });
 	const std::vector<dsp::MarkerCorrelator::Pattern> patterns(3, dsp::MarkerCorrelator::Pattern(18, {1, -1}));
-	const dsp::MarkerCorrelator correlator(patterns, 3.5f);
+	dsp::MarkerCorrelator correlator(patterns, 3.5f);
 	base::AlignedBuffer<float> scores(3 * kSamples);
 	Measure("correlation with three markers", kRate, kSamples,
-		[&]
-		{
-			for (size_t i = 0; i < patterns.size(); ++i)
-				correlator.Score(samples.Span(), i, scores.Span().subspan(i * kSamples, kSamples));
-		});
+		[&] { correlator.Score(samples.Span(), scores.Span()); });
 	dsp::MarkerPath path({.frameSamples = kFrameSamples, .offsets = {0, 4 / 3.0, 8 / 3.0}, .patternStep = 2}, kSamples);
 	std::span<dsp::MarkerPath::Marker> markers;
 	Measure("path of the markers", kRate, kSamples, [&] { markers = path.Find(scores.Span()); });

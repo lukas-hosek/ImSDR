@@ -2,7 +2,7 @@
 
 The decoder takes about half a core of the laptop that is meant for receiving in the field. This is where its cycles go, and the steps to make it cheaper without losing frames. How the decoder works is in [ahrpt-postmortem.md](ahrpt-postmortem.md) and [architecture.md](architecture.md#metop-ahrpt). The work follows [the radio](optimization/radio-postmortem.md) and [the Airspy thread](optimization/airspy-postmortem.md).
 
-**Progress:** 4 of 12 steps done, working on step 5.
+**Progress:** 5 of 12 steps done, working on step 6.
 
 ## The profile
 
@@ -101,10 +101,11 @@ The caches aren't the main problem: the cycles that wait for memory are 9 % at 1
 - [x] **4. Phase tracker.** *High level:* one turn instead of back and again; measuring and turning in one pass. *Low level:* sines for several blocks at once, by a polynomial or a table; the angle too.
   *Tests:* against numpy, with drift and phase noise.
   *Done:* measuring 3.0 → 1.3 cycles for a symbol, with real and imaginary parts apart, two sums side by side and the angles of 8 blocks at once. Turning back 5.0 → 2.1, by making each factor from its place with a polynomial: before, each one was made from the one before, and waited for it. `Decide()` replaces turning back, taking the signs and turning again, 10.9 → 2.8. One sine for each block instead of five was only as fast as before when the sums stayed one behind the other (4.0 to 6.7). In Mcycles for a window: 10 dB 54.4 → 51.7. All frames are the same as before, in the 17 cases and in the whole recorded pass.
-- [ ] **5. Marker correlation,** the largest part without a signal.
+- [x] **5. Marker correlation,** the largest part without a signal.
   *High level:* the parts that the three patterns share; giving up a wrong candidate of the carrier after a part of the window.
   *Low level:* additions instead of multiplications, as the symbols are ±1; 16-bit integers; the likelihood without a table lookup or a root.
   *Tests:* the scores against numpy; weak and short signals, spurs, and noise, in which no signal may be found.
+  *Done:* 29.9 → 13.0 cycles for a sample and all three markers, in the benchmark 3356 → 1446 µs for a window. Each symbol only turns a sample by a quarter turn, so the correlation needs additions only: with 16-bit integers, 4 vectors side by side, and the sums of two neighbouring symbols shared by the three patterns. The terms are sorted by what is done with them, so that no sum leaves its register: that alone was a third. The likelihood is a polynomial instead of a root and a table. Not better: additions of floats (36.8), integers without shared sums (29.7), a root and a table at the end (15.3). In Mcycles for a window: 10 dB 51.7 → 45.9, 4 dB 91.1 → 81.7, no signal 71.9 → 51.9. The scores are now exact to 0.1 nats, where a marker has 12: a few frames of 30,000 at the limit differ, as many more as fewer. The recorded pass: 342,521 → 342,523 frames, and all the same ones where the signal is good.
 - [ ] **6. Carrier search.** *High level:* only ±1 MHz of the fourth power is looked at, so halve the rate first and use a smaller FFT; less overlap. *Low level:* an FFT that stays in the L1 cache, squares and window in one loop.
   *Tests:* a signal that fills a tenth of the window, and spurs.
 - [ ] **7. Preparing.** *High level:* shift, matched filter and normalizer in one pass, piece by piece. *Low level:* the sliding sum with several sums side by side, a reciprocal root instead of a root and a division.
@@ -124,6 +125,7 @@ The order follows the share of the cycles at 10 dB. If a step moves the shares, 
 | Step | The plan said | Done instead | Why |
 |---|---|---|---|
 | 2, 3 | Two steps | Done together, in one commit | Both change how the equalizer keeps its samples |
+| 5 | Scores as exact as before, 1e-4 | 0.1 | Integers and the polynomial. The place of a marker still comes from floats |
 | 2 | Learn from fewer symbols | From fewer blocks, but from every symbol in them | Fewer symbols in a block lost frames |
 
 ## Checks for the user

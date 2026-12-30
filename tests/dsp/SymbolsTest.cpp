@@ -76,12 +76,12 @@ TEST(MarkersAreFoundWithoutAllocating)
 	samples.erase(samples.begin(), samples.begin() + static_cast<ptrdiff_t>(kFrameSamples - kFirstMarker));
 	samples.resize(kFrames * kFrameSymbols * 2 + 100);
 	const std::vector<dsp::MarkerCorrelator::Pattern> patterns = {MakeMarker()};
-	const dsp::MarkerCorrelator correlator(patterns, 3.5f);
+	dsp::MarkerCorrelator correlator(patterns, 3.5f);
 	dsp::MarkerPath path({.frameSamples = kFrameSamples, .offsets = {0}, .patternStep = 0}, samples.size());
 	std::vector<float> scores(samples.size());
 
 	const uint64_t before = test::AllocationCount();
-	correlator.Score(samples, 0, scores);
+	correlator.Score(samples, scores);
 	const std::span<dsp::MarkerPath::Marker> markers = path.Find(scores);
 	for (dsp::MarkerPath::Marker& marker : markers)
 		marker.place += correlator.FindOffset(samples, marker.pattern, marker.patternPlace);
