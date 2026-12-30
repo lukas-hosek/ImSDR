@@ -1,0 +1,123 @@
+# Optimizing the MetOp AHRPT decoder: plan
+
+The decoder takes about half a core of the laptop that is meant for receiving in the field. This is where its cycles go, and the steps to make it cheaper without losing frames. How the decoder works is in [ahrpt-postmortem.md](ahrpt-postmortem.md) and [architecture.md](architecture.md#metop-ahrpt). The work follows [the radio](optimization/radio-postmortem.md) and [the Airspy thread](optimization/airspy-postmortem.md).
+
+**Progress:** 0 of 12 steps done. The profile is made, and nothing in `src/` has changed.
+
+## The profile
+
+**Laptop:** Core i5-1035G1, Ice Lake, 4 cores, up to 3.6 GHz, 48 KB L1 and 512 KB L2 for each core, 6 MB L3 for all. GCC 13.3 with `-O3`, AVX2 and FMA.
+
+**Measured with** `tests/prototypes/ahrpt-optim/Windows.cpp`: four different windows for each kind of signal, on one pinned core, medians of 8 rounds. A window brings 56 ms of new signal, so 56 ms would be a whole core.
+
+| Signal | ms per window | Of a core | Mcycles | IPC |
+|---|---|---|---|---|
+| 10 dB | 24.0 | 43 % | 85.2 | 2.66 |
+| 5 dB | 24.0 | 43 % | 85.2 | 2.67 |
+| 4 dB | 34.5 | 61 % | 121.8 | 2.85 |
+| 10 dB with losses | 23.3 | 41 % | 82.5 | 2.74 |
+| 4 dB with losses | 38.9 | 69 % | 137.7 | 2.93 |
+| No signal | 19.7 | 35 % | 69.2 | 2.02 |
+
+**The recorded pass,** 10 s from each place, with the rate conversion before the decoder: 1.77 to 1.87 G cycles for each second of signal at 24, 60 and 400 s, which is half a core at 3.6 GHz. From 0 s, where the signal is too weak for a single frame, 2.36 G.
+
+**In the app,** on the real display, at the strongest part of the recorded pass. In % of a core, over 10 s:
+
+| | One radio | With the decoder |
+|---|---|---|
+| The two decode threads | – | 60.4 |
+| The module's thread, with the rate conversion | – | 5.2 |
+| Main thread | 7.2 | 8.4 |
+| The radio | 2.2 | 2.5 |
+| **All** | **13.6** | **80.8** |
+
+So the decode threads are nine tenths of what the decoder adds. The cores ran at 2.7 to 3.3 GHz.
+
+### Hotspots
+
+The share of the decoder's cycles. The rate conversion isn't in it, as it runs on the module's own thread.
+
+| | 10 dB | 4 dB | No signal | IPC |
+|---|---|---|---|---|
+| **Equalizer: its filter,** 6 times over all symbols | 19.8 % | 16.1 % | – | 3.65 |
+| **Equalizer: learning,** `AddSymbols` and `AddSamples` | 13.2 % | 9.2 % | – | 2.05 |
+| **Phase tracker,** with its sines | 14.8 % | about 12 % | – | 1.7 to 3.5 |
+| **Marker correlation** | 11.8 % | 8.1 % | 42.6 % | 2.2 |
+| **Carrier search,** with its FFT | about 12 % | about 8 % | about 15 % | 1.5 to 2.0 |
+| **Preparing:** shift, matched filter, power normalizer | 7.7 % | about 5 % | 28.5 % | 1.0 to 2.9 |
+| **Viterbi, Reed-Solomon,** breaks | about 9 % | about 28 % | – | 2.1 to 4.1 |
+| **Interpolator** | 3.7 % | 6.0 % | – | 4.2 |
+| **Best path of the markers** | about 2 % | about 2 % | 7.4 % | 1.8 to 2.8 |
+
+The resampler of the rate conversion comes on top: 5 to 8 % of the cycles in the recorded pass.
+
+### What limits them
+
+| Routine | Measured | Calculated | What it means |
+|---|---|---|---|
+| `Equalize` | 16 cycles for a symbol, 59 instructions | 14 FMAs, at least 7 cycles | It doesn't wait: IPC 3.65. **Only fewer instructions help** |
+| `AddSymbols` | 27.7 cycles for a learned symbol | 7 vectors, each waiting 4 cycles for its last sum: 28 | **It only waits for its own additions** |
+| `AddSamples` | 119 cycles for a learned symbol | 25 distances of 4 cycles: 100 | The same, and a quarter of a split load per cycle |
+| `PowerNormalizer` | 9.3 cycles for a sample | 2 additions in a row: 8 | The same. IPC 1.1 |
+| `MarkerCorrelator` | 9.6 cycles for a place | 17 or 18 symbols: 4.5 | Half is the arithmetic, the rest is roots, table and split loads |
+| Sines of the phase tracker | 5 % of all cycles | 5 calls for each block of 64 symbols, 11 times | Most can be shared or replaced |
+| `FindPaths` of Viterbi | 16.7 cycles for a bit | – | IPC 2.8, no waiting |
+| Tracing back in Viterbi | 11.3 cycles for a bit | – | One bit at a time, each needs the one before |
+
+The caches aren't the main problem: the cycles that wait for memory are 9 % at 10 dB and 15 % without a signal. The FFT, the shift and copying are the exceptions.
+
+**What is done more often than needed:**
+
+- The learning equalizes all symbols in each of 5 rounds, but learns from every fourth one.
+- Without a signal, all three candidates of the carrier are filtered and correlated before the window is given up.
+- A window has 32 frames, of which 24 are new. So a quarter of nearly all work is done twice.
+
+## The rules
+
+- **For each hotspot:** profile it to the instruction, calculate the least it could take, build at least three variants that differ in kind, first of the algorithm and then of the instructions, measure them against each other, combine the best, and measure the result again in `src/`.
+- **Measured** as before: variants take turns on one pinned core, medians, cycles and instructions from the CPU's counters, with input that changes and is larger than the L2 cache. Never beside another load.
+- **Correct** has two meanings:
+  - A change of the instructions gives the same output, up to rounding, and the same frames.
+  - A change of the algorithm finds no fewer frames. Compared on the same signals: 3.8 to 5 dB, losses, narrow spans, spurs, and the whole recorded pass, where the decoder gets 342,498 frames. Differences have to be within the statistical error. **There must be no wrong frame.**
+- **Kept** only if it is worth its complexity. What didn't work is written down too.
+- **AVX-512:** this CPU has it, but it begins as many FMAs of 32 bytes as two of its units can take, or one of 64 bytes, so floats gain little beyond fewer instructions and more registers. Integers, as in Viterbi, may gain more. ImSDR has one instruction set for all, so AVX-512 needs a choice at run time. It is measured in the prototypes, and goes into `src/` only if the user agrees.
+
+## Steps
+
+- [ ] **1. Reference and tools.** The frames and symbols of today's decoder for all signals above and the recorded pass, as what everything is compared with. A harness for variants, from that of the radio, and one program that compares the frames of two builds.
+  *Tests:* the tool finds no difference between two runs, and does find one that is made on purpose.
+- [ ] **2. Learning the equalizer.** The largest part: 5 of the 6 passes of the filter, 10 of the 11 of the phase, and all of `AddSymbols` and `AddSamples`.
+  *High level:* equalize only the symbols that it learns from; fewer of them in the first rounds; stop when the filter no longer changes; shorter filters while it is still rough.
+  *Low level:* several sums side by side in `AddSymbols` and `AddSamples`; all steps of a round in one pass that stays in the L1 cache.
+  *Tests:* narrow spans, which need the equalizer most, 2.4 and 2.88 MS/s; `test_symbols.py`.
+- [ ] **3. The equalizer's filter,** for the pass that remains.
+  *High level:* only the frames that are wanted; multiplying spectra.
+  *Low level:* real and imaginary parts apart, a vector of symbols at once instead of adding up inside a vector, coefficients broadcast, AVX-512.
+  *Tests:* against numpy, at both edges.
+- [ ] **4. Phase tracker.** *High level:* one turn instead of back and again; measuring and turning in one pass. *Low level:* sines for several blocks at once, by a polynomial or a table; the angle too.
+  *Tests:* against numpy, with drift and phase noise.
+- [ ] **5. Marker correlation,** the largest part without a signal.
+  *High level:* the parts that the three patterns share; giving up a wrong candidate of the carrier after a part of the window.
+  *Low level:* additions instead of multiplications, as the symbols are ±1; 16-bit integers; the likelihood without a table lookup or a root.
+  *Tests:* the scores against numpy; weak and short signals, spurs, and noise, in which no signal may be found.
+- [ ] **6. Carrier search.** *High level:* only ±1 MHz of the fourth power is looked at, so halve the rate first and use a smaller FFT; less overlap. *Low level:* an FFT that stays in the L1 cache, squares and window in one loop.
+  *Tests:* a signal that fills a tenth of the window, and spurs.
+- [ ] **7. Preparing.** *High level:* shift, matched filter and normalizer in one pass, piece by piece. *Low level:* the sliding sum with several sums side by side, a reciprocal root instead of a root and a division.
+  *Tests:* against numpy; fades, silence, and levels from 1e-6 to 1e5.
+- [ ] **8. Frames,** which matter in a weak signal. *High level:* what tells early that a frame is hopeless; decoding again only the parts that changed. *Low level:* 8-bit metrics, two bits per step, a faster way back, AVX-512.
+  *Tests:* against the reference decoder; frames at 3.8 to 4.4 dB; the 180,000 simulated losses, with no wrong frame.
+- [ ] **9. Interpolator and rate conversion.** *High level:* one resampling instead of two in a row; a pace that is constant for a stretch. *Low level:* as for the resampler of the radio.
+  *Tests:* against numpy, with errors of the clock of ±100 ppm.
+- [ ] **10. Windows.** Longer ones waste less: with 64 frames, an eighth is done twice instead of a quarter. In the prototype, they found as many frames. But they need twice the memory, and the L3 cache has only 6 MB. Measured last, as it depends on what the steps before leave.
+  *Tests:* the whole recorded pass, retunes, jumps, and how late the frames come.
+- [ ] **11. The whole decoder.** Profile it again, look for what is now the largest part, and measure the recorded pass from beginning to end, in the app too. All tests, also with both sanitizers.
+- [ ] **12. Review** of the whole branch by the `reviewer` agent.
+
+The order follows the share of the cycles at 10 dB. If a step moves the shares, the next ones are put into a new order.
+
+## Deviations from the plan
+| Step | The plan said | Done instead | Why |
+|---|---|---|---|
+
+## Checks for the user
+- [ ] A live pass, on battery.
