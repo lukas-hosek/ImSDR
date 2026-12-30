@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
+#include "bitstream/BrokenFrameDecoder.hpp"
 #include "bitstream/CcsdsFrameDecoder.hpp"
 #include "bitstream/ConvolutionalCode.hpp"
 #include "bitstream/Randomizer.hpp"
@@ -148,6 +149,64 @@ TEST(FrameIsDecodedWithoutAllocating)
 	CHECK_EQUAL(again.wrongBits, result.wrongBits);
 	CHECK(again.corrected == result.corrected);
 	CHECK(std::ranges::all_of(result.corrected, [](int bytes) { return bytes >= -1 && bytes <= 16; }));
+}
+
+// Two frames of zeros. Before the break, the one row is right, and after it the other.
+TEST(BrokenFramesAreDecodedWithoutAllocating)
+{
+	constexpr size_t kMissing = 100;
+	constexpr size_t kBreak = 5'000;
+	const ConvolutionalCode code(0171, 0133, kNoPuncturing);
+	bitstream::CcsdsFrameDecoder encoder(code, 4);
+	std::vector<uint8_t> sent(encoder.FrameBytes());
+	std::ranges::copy(bitstream::CcsdsFrameDecoder::kMarker, sent.begin());
+	std::vector<uint8_t> first(sent.size() + 4);
+	std::vector<uint8_t> second(sent.size() + 4);
+	encoder.Encode(sent, first, second);
+	const auto makeRow = [&](const std::vector<uint8_t>& coded, int amplitude)
+	{
+		// The marker after the first frame is the one before the second
+		const std::vector<int16_t> one = ToSoftBits(coded, amplitude);
+		std::vector<int16_t> row(one.begin(), one.end() - 32);
+		row.insert(row.end(), one.begin(), one.end());
+		return row;
+	};
+	const std::vector<int16_t> firstRow = makeRow(first, 37);
+	const std::vector<int16_t> secondRow = makeRow(second, 41);
+	const size_t received = firstRow.size() - kMissing;
+	std::minstd_rand random(9);
+	const auto randomSign = [&random] { return random() / 7 % 2 == 0 ? 1 : -1; };
+	const auto beforeBreak = [&](const std::vector<int16_t>& row)
+	{
+		std::vector<int16_t> part(row.begin(), row.begin() + static_cast<ptrdiff_t>(received));
+		for (size_t i = kBreak; i < received; ++i)
+			part[i] = static_cast<int16_t>(part[i] * randomSign());
+		return part;
+	};
+	const auto afterBreak = [&](const std::vector<int16_t>& row)
+	{
+		std::vector<int16_t> part(row.begin() + kMissing, row.end());
+		for (size_t i = 0; i < kBreak; ++i)
+			part[i] = static_cast<int16_t>(part[i] * randomSign());
+		return part;
+	};
+	const std::vector<int16_t> firstBefore = beforeBreak(firstRow);
+	const std::vector<int16_t> secondBefore = beforeBreak(secondRow);
+	const std::vector<int16_t> firstAfter = afterBreak(firstRow);
+	const std::vector<int16_t> secondAfter = afterBreak(secondRow);
+
+	bitstream::BrokenFrameDecoder decoder(code, 4, 2);
+	std::array<std::vector<uint8_t>, 2> frames;
+	frames.fill(std::vector<uint8_t>(sent.size()));
+	const uint64_t before = test::AllocationCount();
+	decoder.Begin({firstBefore, secondBefore}, {firstAfter, secondAfter}, 2);
+	const bool isFirstGood = decoder.Decode(0, frames[0]).isGood;
+	const size_t place = decoder.BreakPlace();
+	const bool isSecondGood = decoder.Decode(1, frames[1]).isGood;
+	CHECK_EQUAL(test::AllocationCount(), before);
+	CHECK(isFirstGood && isSecondGood);
+	CHECK(place + 4 >= kBreak && place <= kBreak + 4);
+	CHECK(frames[0] == sent && frames[1] == sent);
 }
 
 TEST(BytesOfAFrameAreCorrectedWithoutTheirSoftBits)

@@ -2,7 +2,7 @@
 
 Design: the canvas page "MetOp AHRPT · planned" and [ahrpt-architecture.md](ahrpt-architecture.md). The signal is described in [metop-ahrpt-stream.md](metop-ahrpt-stream.md).
 
-**Progress:** 4 of 13 steps done, working on step 5.
+**Progress:** 5 of 13 steps done, working on step 6.
 
 The order is from the inside out: first the algorithm, checked against the prototype (1 to 5), then the module without UI (6 to 8), then what is seen (9 to 11), and at last everything together (12 and 13). Up to step 10, the app stays as it is.
 
@@ -21,7 +21,7 @@ The order is from the inside out: first the algorithm, checked against the proto
 - [x] **4. From the signal to clean symbols, in `dsp/`:** `SymbolEqualizer` and `PhaseTracker`.
   *Tests:* against numpy: coefficients, symbols and phase within a tolerance, with a full span, as an RTL-SDR at 2.88 and 2.4 MS/s, with phase noise of 30 Hz, and with a break in the middle. The equalizer changes nothing with a full span. No allocation, and lines in the benchmark.
   *Done:* symbols and phase within 1e-4 of numpy, and the equalized symbols within 1e-3, in all of these cases, also for BPSK, other block sizes and other lengths of the filter. With a full span, the equalizer changes less than 1 % of the symbols' power. For a window, reading the symbols takes 0.4 ms, equalizing 0.5 ms, the phase 0.2 ms, and learning 1.0 ms and 0.2 ms more for each round.
-- [ ] **5. `MetopAhrptDecoder`,** in `modules/demods/metop_ahrpt/`: a whole window, with the frames that have a break, and the check of the version field. `imsdr_dsp_tool` decodes a file with it.
+- [x] **5. `MetopAhrptDecoder`,** in `modules/demods/metop_ahrpt/`: a whole window, with the frames that have a break, and the check of the version field. `imsdr_dsp_tool` decodes a file with it.
   *Tests:* `test_metop_ahrpt.py`, with at least 500 synthetic frames for each case, and never a wrong one:
 
   | Signal | At least |
@@ -37,6 +37,8 @@ The order is from the inside out: first the algorithm, checked against the proto
   | Noise, a carrier alone, silence | No frame |
 
   The SNR is right to 0.3 dB from 4 to 16 dB with a full span. The recorded pass, if the file is there: at most 0.05 % fewer frames than the 342,525 of the prototype, all 328,150 from 32 to 800 s, and each the same as there. The whole decoder goes into the benchmark: at most 25 % of a core with a good signal, and 40 % with a weak one, on a Ryzen 9 9950X3D.
+  *Done:* all of these limits are met, with 570 frames for each case, no wrong frame, and none twice. Over 1344 frames each, the C++ decoder gets as many as the prototype within the statistical error, and mostly a few more. A minute of noise has no frame and no window with a signal, and neither had a quarter of an hour, tried by hand. The SNR is right to 0.1 dB from 4 to 10 dB. The recorded pass gives 342,485 frames, 40 fewer than the prototype, all from 32 s to 800 s that the prototype has, and each the same. A good signal takes 23 % of a core, and one at 4 dB takes 32 %, or 37 % with lost samples.
+  A spur inside the signal costs nothing up to half of the signal's power. One as strong as the whole signal hides it.
 - [ ] **6. `MetopAhrptChain`:** the front-end, the windows, the two decode threads, the frames in order, and counting what was received and lost.
   *Tests:* `test_modules`, with a synthetic signal: the same frames in the same order as from one thread, whatever the size of the blocks. Each frame once, though two windows have it. Losses with a known and an unknown length, more than three frames too; a retune; a jump in a file; another sample rate. When the decode threads are held up, windows are thrown away, counted, and nothing waits. Closing while windows are being decoded. No allocation on any of the threads after the stream has started. With ThreadSanitizer and AddressSanitizer.
 - [ ] **7. CADU files.** `io::FileFormat::Cadu` with its writer, and recordings that count in units other than samples: here 1024 bytes, 427.25 times a second.
@@ -65,6 +67,10 @@ The order is from the inside out: first the algorithm, checked against the proto
 | Step | The plan said | Done instead | Why |
 |---|---|---|---|
 | 4 | `SymbolEqualizer` and `PhaseTracker` | `dsp::Interpolator` too | The equalizer needs samples at the places of the symbols. `dsp::Resampler` can't begin at any place, as it works on a stream |
+| 5 | Frames with a break are the decoder's | `bitstream::BrokenFrameDecoder` | Nothing in it is special about Metop, and it can be tested on its own |
+| 5 | The power is evened out by the decoder | `dsp::PowerNormalizer` | The same |
+| 5 | A stretch ends only at a break | Also where the signal ends | The best places in noise can go on in the same line for a while. They dragged the average of the real markers so far down that some stretches were thrown away |
+| 5 | Two markers in a row are a signal | Its markers together must exceed those of noise by 28 nats | In noise, 93 % of the windows had two in a row, so the window would have shown an SNR of nothing |
 
 ## Checks for the user
 - [ ] A real pass with the HackRF, recorded as CADU and as baseband at the same time: whether SatDump makes good pictures from both

@@ -21,6 +21,8 @@ constexpr float kJumpCost = 14;
 constexpr float kSlideCost = 3; // by one sample, as the sender's clock drifts
 // Of a break between two stretches, in units of the variance of the markers' places
 constexpr double kBreakCost = 10;
+// In nats: how much has to speak against markers in a row until a signal has ended
+constexpr double kEndCost = 14;
 constexpr double kUsualNoise = 0.2; // of the markers' places, in samples
 constexpr double kMostQuietStep = 0.7; // between markers with no loss between them
 constexpr double kLeastWeight = 0.01; // of a marker, which is its score
@@ -62,6 +64,7 @@ MarkerPath::MarkerPath(Format format, size_t maxSamples)
 	_isOnLine.resize(frames);
 	_laneWeights.resize(_laneCount);
 	_stretches.reserve(frames);
+	_parts.reserve(frames);
 }
 
 size_t MarkerPath::LaneOf(size_t pattern, size_t frame) const
@@ -210,31 +213,62 @@ std::span<const MarkerPath::Stretch> MarkerPath::FindStretches(std::span<const M
 		CorrectPace(markers);
 	}
 
-	size_t kept = 0;
-	for (Stretch& stretch : _stretches)
+	_parts.clear();
+	for (const Stretch& stretch : _stretches)
+		AddPartsWithSignal(stretch, markers);
+	return _parts;
+}
+
+// The line of a stretch goes on through silence and noise, where any marker is as good as another
+void MarkerPath::AddPartsWithSignal(const Stretch& stretch, std::span<const Marker> markers)
+{
+	size_t k = stretch.first;
+	while (k <= stretch.last)
 	{
-		double weights = 0;
-		double sum = 0;
-		double scores = 0;
-		size_t count = 0;
-		for (size_t k = stretch.first; k <= stretch.last; ++k)
+		if (!_isOnLine[k] || markers[k].score <= 0)
 		{
-			scores += markers[k].score;
+			++k;
+			continue;
+		}
+		Stretch part = {.first = k, .last = k, .pattern = stretch.pattern};
+		double sum = 0;
+		double highest = 0;
+		for (; k <= stretch.last && sum > highest - kEndCost && sum >= 0; ++k)
+		{
 			if (!_isOnLine[k])
 				continue;
-			const double weight = WeightOfMarker(markers[k]);
-			weights += weight;
-			sum += weight * (markers[k].place - static_cast<double>(k) * _pace);
-			++count;
+			sum += markers[k].score;
+			if (sum <= highest)
+				continue;
+			highest = sum;
+			part.last = k;
 		}
-		stretch.place = sum / weights;
-		stretch.pace = _pace;
-		stretch.score = scores / static_cast<double>(stretch.last - stretch.first + 1);
-		if (stretch.score > (count > 2 ? kLeastScore : kLeastScoreOfFew))
-			_stretches[kept++] = stretch;
+		k = part.last + 1;
+		AddPart(part, markers);
 	}
-	_stretches.resize(kept);
-	return _stretches;
+}
+
+void MarkerPath::AddPart(Stretch& part, std::span<const Marker> markers)
+{
+	double weights = 0;
+	double sum = 0;
+	double scores = 0;
+	size_t count = 0;
+	for (size_t k = part.first; k <= part.last; ++k)
+	{
+		scores += markers[k].score;
+		if (!_isOnLine[k])
+			continue;
+		const double weight = WeightOfMarker(markers[k]);
+		weights += weight;
+		sum += weight * (markers[k].place - static_cast<double>(k) * _pace);
+		++count;
+	}
+	part.place = sum / weights;
+	part.pace = _pace;
+	part.score = scores / static_cast<double>(part.last - part.first + 1);
+	if (part.score > (count > 2 ? kLeastScore : kLeastScoreOfFew))
+		_parts.push_back(part);
 }
 
 // The pace and the noise, from pairs of markers. Most neighbours have no loss between them, so what most of them have

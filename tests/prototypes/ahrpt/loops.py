@@ -137,7 +137,7 @@ def decode_stream(y, solver=False, block=4096):
 				soft = np.zeros((2, bitstream.CADU_BITS + 32), np.float32)
 				received = inputs[choice[first]][:, at:at + soft.shape[1]]
 				soft[:, :received.shape[1]] = received * np.sign(match[start])
-				frame = metop_ahrpt.solve_frame(soft, np.zeros(1024, bool), metop_ahrpt.Options())
+				frame = metop_ahrpt.as_frame(bitstream.solve_frame(soft, np.zeros(1024, bool)))
 				if frame.data is not None:
 					good.append(frame.data)
 			else:

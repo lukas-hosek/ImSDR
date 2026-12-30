@@ -24,5 +24,8 @@ void Randomize(const Arguments& arguments);
 // first missing byte and their number. For each of them, 32-bit numbers: whether it is good, the bytes corrected in
 // each codeword, the wrong and the received bits. Then the frame itself.
 void DecodeCcsdsFrames(const Arguments& arguments);
+// So many frames in a row, in whose middle bits are missing. The received bits with the timing before the break come
+// first, and then those with the timing after it. Each result ends with the place of the break, as a 32-bit number.
+void DecodeBrokenFrames(const Arguments& arguments);
 
 } // namespace tools

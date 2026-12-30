@@ -75,13 +75,15 @@ DSP stream -> DownConverter -> 2 samples per symbol -> windows of 32 frames, 24 
 
 **3. Carrier.** The fourth power of a QPSK signal has a line at four times the carrier's frequency. It is searched within ±250 kHz of the tuned frequency, in the sum of short spectra of 32,768 samples. They also find a signal that fills only a tenth of the window, as after a dropout, which one long FFT misses in a fifth of the cases. A spur makes such a line too, so the three best candidates are tried until one of them has markers.
 
+A window has a signal if some stretch of step 7 is better than what noise has. The best places in noise have a score of about 3, so its markers together have to exceed that by 28. In half an hour of noise, the most was 23, while three or four markers in a row of a strong signal are enough, and about ten at 0 dB. A spur inside the signal costs nothing up to half of the signal's power, which is about 30 dB above it in a spectrum with lines of 1 kHz. One as strong as the whole signal hides it.
+
 **4. Matched filter.** A root raised cosine with a roll-off of 0.6, 33 coefficients. The power is evened out over a quarter of a frame, so that a fade doesn't change the scale.
 
 **5. Markers.** The three correlators run at every half symbol. Their results become log likelihoods: how much more likely is a marker at this place than other data?
 
 **6. Best path.** A dynamic programme finds the most likely row of places, from frame to frame. For each frame the place can stay, move by one half symbol, as the clock drifts, or jump anywhere, if samples were lost. A jump costs 14 nats, which is about the chance of a loss times the 32,768 places where the next marker can be. So a single noise peak never makes one, but a few clear markers do. It works on all places at once, so it needs no lock and no search.
 
-**7. Stretches.** The places are measured more finely, to about 0.2 half symbols. They have to lie on a line, whose slope is the error of the clock. Where the line breaks, samples are missing. The window becomes stretches without a loss, and each has one line for the timing. Markers that are clearly off are ignored.
+**7. Stretches.** The places are measured more finely, to about 0.2 half symbols. They have to lie on a line, whose slope is the error of the clock. Where the line breaks, samples are missing. The window becomes stretches without a loss, and each has one line for the timing. Markers that are clearly off are ignored. A stretch ends where 14 nats speak against a signal, as the row of the best places goes on through noise and silence.
 
 **8. Equalizer.** A filter of 25 complex coefficients at half symbols. It is learned by least squares from the window itself, as the one that brings the symbols closest to their own decisions, in 5 rounds. It makes up for the edges that a narrow span cuts off, and for the analog filters. With a full span it changes nothing.
 
@@ -263,20 +265,20 @@ What a cut costs grows quickly once the span ends less than about 1.1 MHz from t
 
 ## Threads and data flow
 
-What the parts cost, measured with a first C++ version of the most expensive ones on a Ryzen 9 9950X3D, and estimated for the others from the benchmarks of similar code:
+What the parts cost for a window, which has 56 ms of new signal, on a Ryzen 9 9950X3D:
 
-| | Of a core |
-|---|---|
-| Front-end: 6 MS/s to 14/3 MS/s | 2 % |
-| Carrier, matched filter | 4 % |
-| Marker correlators, measured: 1.2 ms for a window | 2.2 % |
-| Best path (measured 0.3 %) and stretches | 2 % |
-| Equalizer: learning (measured 4 %, can use fewer symbols) and applying it | 4 to 8 % |
-| Timing and phase | 2 % |
-| Viterbi, measured: 48 µs for a frame, 1.25 times for each | 2.6 % |
-| Reed-Solomon (syndromes measured: 1.1 µs for a codeword) and encoding again | 1 to 2 % |
-| **A good signal** | **about 20 to 25 %** |
-| Between 1 and 4 dB, where everything is tried and fails: 5 Viterbi and 43 Reed-Solomon attempts for each frame | about 15 % more |
+| | ms | Of a core |
+|---|---|---|
+| Front-end: 6 MS/s to 14/3 MS/s | 1.1 | 2 % |
+| Carrier, matched filter, power | 1.8 | 3 % |
+| Marker correlators | 2.0 | 3.6 % |
+| Best path and stretches | 0.2 | 0.3 % |
+| Reading the symbols, the equalizer with 5 rounds of learning, and the phase | 7 | 12 % |
+| Frames | 1.5 | 3 % |
+| **A good signal, without the front-end** | **12.7** | **23 %** |
+| The same with 100 samples lost every 8 frames | 12.2 | 22 % |
+| At 4 dB, where many frames are tried again and again; the same with losses | 18; 21 | 32 %; 37 % |
+| No signal, with all three candidates for the carrier | 10 | 18 % |
 
 On a much slower PC, such as the Core i7-5820K that ImSDR's other numbers are from, it may be 2 to 2.5 times as much: close to a whole core with a weak signal.
 
@@ -330,6 +332,7 @@ A pool with more threads isn't needed: two have at least a fourfold reserve on a
 | `CarrierSearch` | Power (2 for BPSK, 4 for QPSK), range, FFT size | The strongest lines of the signal's power |
 | `MarkerCorrelator` | One or several known rows of symbols | How much more likely is a marker at each place than other data? |
 | `MarkerPath` | Frame length, which marker can follow which | The best path through the markers, and the stretches without a loss. Works for every signal with a marker at fixed distances |
+| `PowerNormalizer` | Reach | Takes the fades out, with the average power around each sample |
 | `Interpolator` | Length | The signal at the places of its symbols, between its samples |
 | `SymbolEqualizer` | Length, rounds | Learns from the decisions and filters. Two samples for each symbol in, one out |
 | `PhaseTracker` | Power, block size, reach | The phase from the blocks before and after |
@@ -345,6 +348,7 @@ A new library, `imsdr_bitstream` with `namespace bitstream`, for what comes afte
 | `ReedSolomon` | Field, first root and step, check symbols, basis | Corrects errors and erasures |
 | `Randomizer` | Polynomial | The sequence that repeats, and applying it |
 | `CcsdsFrameDecoder` | Frame length, interleaving, the code | From the soft bits between two markers to a checked frame: steps 10 and 12 of [the chain](#the-chain), except for the version field. The same scheme is used by LRPT and HRIT |
+| `BrokenFrameDecoder` | The code, interleaving, most frames in a row | Step 11: one or several frames with bits missing at one place, which is found by decoding |
 
 ### In `modules/demods/metop_ahrpt/`
 
@@ -352,7 +356,8 @@ The same pattern as the radio, and all that is special about this signal:
 
 | Class | |
 |---|---|
-| `MetopAhrptDecoder` | One window: connects the blocks of `dsp/` and `bitstream/`, with the numbers of AHRPT. Frames with a break (step 11), and the check of the version field |
+| `MetopAhrptDecoder` | One window: connects the blocks of `dsp/` and `bitstream/`, with the numbers of AHRPT, and checks the version field |
+| `MetopAhrptFrameRow` | Frames in the order of their places, each of them once: those that a decoder tried several times, and later those that two windows have |
 | `MetopAhrptChain` | From the DSP stream to frames in order: front-end, windows, decode threads, frames that two windows both have, counting |
 | `MetopAhrptProcessor` | `IBlockProcessor`: connects the chain to settings, recording and status |
 | `MetopAhrptModule` | `IDemodulator`, `ITunable`, `IRecordable` |
@@ -364,23 +369,16 @@ class MetopAhrptDecoder final
 {
 public:
 	static constexpr double kSampleRate = 14e6 / 3; // two samples for each symbol
-	static constexpr int kWindowFrames = 32;
-	static constexpr int kMarginFrames = 4; // at each end: they belong to the neighbouring windows
-	static constexpr int kFrameBytes = 1024;
-
-	struct Frame
-	{
-		double place = 0; // of its first symbol, in samples from the start of the window
-		bool isGood = false;
-		int corrected = 0; // symbols in all four codewords
-		int wrongBits = 0; // on the channel, of about 10,923
-		std::array<uint8_t, kFrameBytes> bytes; // corrected and not randomized
-	};
+	static constexpr size_t kWindowSamples = 349'525; // 32 frames
+	static constexpr double kMarginSamples = 4 * kFrameSamples; // at each end: they belong to the neighbouring windows
+	static constexpr size_t kWindowStep = 262'144; // from one window to the next: 24 frames
 
 	struct Result
 	{
-		std::vector<Frame> frames; // without the margins, good or not; has room for all from the beginning
-		bool hasSignal = false; // markers were found
+		// Good or not: the place in samples, the bytes, the corrected ones in each codeword, and the wrong bits. Up to
+		// half a frame of the margins is there too, so that none is missing in both of two windows
+		MetopAhrptFrameRow frames;
+		bool hasSignal = false; // there are markers in a row
 		float snr = 0; // Es/N0 in dB, from the markers
 		double pace = 0; // samples from one frame to the next
 		std::array<std::complex<int16_t>, 512> symbols; // for the constellation

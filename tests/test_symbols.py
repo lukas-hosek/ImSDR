@@ -194,7 +194,7 @@ def test_stretches(run_dsp, case_name, form_name):
 		clear = [k for k in range(int(first), int(last) + 1) if markers.evidence[k] > 4]
 		is_right = [np.abs(received.places - (place + k * pace)).min() < 0.35 for k in clear]
 		found += sum(is_right)
-		assert all(is_right) or last == first  # other data can look like a marker or two, but not in a row
+		assert all(is_right) or len(clear) < 3  # other data can look like a marker or two in a row
 	assert found >= CASES[case_name].markers
 
 
@@ -307,6 +307,19 @@ def test_phase_of_known_symbols(run_dsp, power, block, reach, count):
 	# All decisions are right, but for a turn that is the same for all
 	turns = np.round(np.angle(steady * np.conj(symbols)) / (2 * np.pi / power)) % power
 	assert np.all(turns == turns[0])
+
+
+@pytest.mark.parametrize("count, reach", [(1, 3), (10, 30), (11, 2), (4097, 100), (50_000, 1365)])
+def test_power(run_dsp, count, reach):
+	"""A signal that fades, with silence inside"""
+	rng = np.random.default_rng(count)
+	x = rng.standard_normal(count) + 1j * rng.standard_normal(count)
+	x *= 10 ** (3 * np.sin(np.linspace(0, 10, count)))
+	x[count // 2:count // 2 + 3 * reach] = 0
+	result = run_dsp("normalize_power", x.astype(np.complex64), np.complex64, reach=reach)
+	power = np.convolve(np.abs(x) ** 2, np.ones(2 * reach + 1) / (2 * reach + 1))[reach:reach + count]
+	assert np.all(result[x == 0] == 0)
+	assert np.allclose(result, x / np.sqrt(np.maximum(power, 1e-12)), rtol=1e-4, atol=1e-6)
 
 
 def learn(run_dsp, gathered, wanted, reach=OPTIONS.equalizer):

@@ -318,11 +318,35 @@ def find_runs(shift, place, evidence, form, break_cost):
 			pace += moment / scatter
 	runs = []
 	for on, lane, weight in stretches:
-		mean = evidence[on[0]:on[-1] + 1].mean()
-		if mean > (2 if on.size > 2 else 4):
-			start = np.average(place[on] - on * pace, weights=weight)
-			runs.append(Run(int(on[0]), int(on[-1]), lane, start, pace, mean, lanes, form.step))
+		for first, last in with_signal(on, evidence):
+			part = (on >= first) & (on <= last)
+			mean = evidence[first:last + 1].mean()
+			if mean > (2 if part.sum() > 2 else 4):
+				start = np.average(place[on[part]] - on[part] * pace, weights=weight[part])
+				runs.append(Run(first, last, lane, start, pace, mean, lanes, form.step))
 	return runs
+
+
+def with_signal(on, evidence, end_cost=14):
+	"""The parts of a stretch in which there is a signal: the line of its markers goes on through silence and noise.
+	on: its markers. end_cost: how much has to speak against markers in a row until the signal has ended."""
+	is_on = np.zeros(on[-1] + 1, bool)
+	is_on[on] = True
+	parts, k = [], on[0]
+	while k <= on[-1]:
+		if not is_on[k] or evidence[k] <= 0:
+			k += 1
+			continue
+		first, total, highest = k, 0.0, 0.0
+		last = k
+		while k <= on[-1] and total > highest - end_cost and total >= 0:
+			total += evidence[k] if is_on[k] else 0
+			if total > highest and is_on[k]:
+				highest, last = total, k
+			k += 1
+		parts.append((int(first), int(last)))
+		k = last + 1
+	return parts
 
 
 def without_carrier(x, carrier):
@@ -481,7 +505,7 @@ class Window:
 			# Both markers have a say, in case one is weak
 			turn = np.round(np.angle(markers[i] + markers[i + 1]) * 2 / np.pi)
 			soft = soft_bits((y[begins[i]:] * 1j ** -turn).astype(np.complex64), run.shift(k), FRAME_BITS + 32)
-			yield k, solve_frame(soft, np.zeros(1024, bool), self.options)
+			yield k, as_frame(bitstream.solve_frame(soft, np.zeros(1024, bool), rounds=self.options.rounds))
 
 	def decode_break(self, left, right, margin):
 		"""The frames around the break between two runs, from the last marker of one to the first of the other. margin:
@@ -510,9 +534,9 @@ class Window:
 		turn = np.round(np.angle(np.vdot(PATTERNS[right.shift(b)], y[begin:begin + 24])) * 2 / np.pi)
 		after = soft_bits((y * 1j ** -turn).astype(np.complex64), right.shift(b - span), span * FRAME_BITS + 32)
 		after = after[:, span * FRAME_BITS - present:]
-		for n, frame in enumerate(join(before, after, frames, hole, self.options)):
-			yield a + n / frames * (b - a), frame
-
+		solved = bitstream.solve_broken(before, after, frames, rounds=self.options.rounds, cuts=self.options.cuts)
+		for n, (frame, change) in enumerate(solved):
+			yield a + n / frames * (b - a), as_frame(frame, f"broken, {hole} bits missing after {change}")
 
 	def decode_apart(self, run, frame):
 		"""A frame once more, with the timing of each side taken from its own marker alone. A single lost sample, or one
@@ -548,60 +572,10 @@ def soft_bits(y, shift, count):
 	return bitstream.depuncture(y.view(np.float32), shift, count, bitstream.AHRPT)
 
 
-def solve_frame(soft, unknown, options, kind="whole"):
-	"""soft: the bits of a frame and of the marker after it, 0 where nothing was received. unknown: flags for the bytes
-	that are missing."""
-	solved = bitstream.solve_frame(soft, unknown, rounds=options.rounds)
+def as_frame(solved, kind="whole"):
 	data = solved.data if solved.data is not None and solved.data[4] >> 6 == VERSION else None
 	return Frame(0, kind, data, solved.corrected, solved.es_n0,
 		solved.wrong / solved.received if solved.received else np.nan)
-
-
-def join(before, after, frames, hole, options):
-	"""The frames of a break, from the same bits on the timing of each side: the change is where the one stops to fit to
-	the best path through it, and the other begins to. hole: the bits that are missing there."""
-	present = before.shape[1] - 32
-	index = np.arange(present + 6)
-	ends = before[:, :present + 6], after[:, :present + 6]
-	decoded = np.zeros((2, present + 6), np.uint8)
-	decoded[0, :32] = bitstream.ASM
-	bitstream.viterbi(ends[0][0, 32:], ends[0][1, 32:], bitstream.ASM_END, -1, decoded[0, 32:])
-	bitstream.viterbi(ends[1][0], ends[1][1], -1, bitstream.ASM_BEGIN, decoded[1])
-	signs = [1 - 2 * np.array(bitstream.encode(side)).astype(int) for side in decoded]
-	fit = (ends[0] * signs[0] - ends[1] * signs[1]).sum(0)
-	change = int(np.argmax(np.cumsum(fit)[:present])) + 1
-	found = [part(before, after, change, hole, n, options) for n in range(frames)]
-	# Some losses look like nothing but a few other bits, such as one of exactly two symbols. Reed-Solomon corrects 64
-	# bytes in a row, so it is enough to try a change at every 32nd
-	for n in range(frames):
-		first, last = n * FRAME_BITS, (n + 1) * FRAME_BITS
-		for cut in range(first, min(last, present) + 1, 8 * options.cuts) if found[n].data is None else ():
-			moved = np.r_[decoded[0, :cut], np.zeros(hole, np.uint8), decoded[1, cut:]]
-			missing = np.zeros(moved.size, bool)
-			missing[cut:cut + hole] = hole > 16
-			data = bitstream.randomize(np.packbits(moved[first:last]))
-			unknown = np.packbits(missing[first:last]) != 0
-			if bitstream.rs_correct_frame(data, unknown, np.zeros(4, int)):
-				# The frame itself then tells where exactly it is
-				signs = np.zeros((2, 2, present + 6), np.float32)
-				for side, offset in enumerate((-first, hole - first)):
-					inside = (index + offset >= 32) & (index + offset < FRAME_BITS)
-					signs[side][:, inside] = bitstream.frame_signs(data)[:, index[inside] + offset]
-				change = int(np.argmax(np.cumsum((ends[0] * signs[0] - ends[1] * signs[1]).sum(0))[:present])) + 1
-				found[n] = part(before, after, change, hole, n, options)
-				if found[n].data is not None:
-					break
-	return found
-
-
-def part(before, after, change, hole, n, options):
-	"""Frame n of a break, with the change after so many bits."""
-	first, last = n * FRAME_BITS, (n + 1) * FRAME_BITS
-	soft = np.concatenate([before[:, :change], np.zeros((2, hole), np.float32), after[:, change:]], axis=1)
-	missing = np.zeros(soft.shape[1], bool)
-	missing[max(0, change - 4):change + hole + 4] = True
-	kind = f"broken, {hole} bits missing after {change}"
-	return solve_frame(soft[:, first:last + 32], np.packbits(missing[first:last]) != 0, options, kind)
 
 
 class Found:

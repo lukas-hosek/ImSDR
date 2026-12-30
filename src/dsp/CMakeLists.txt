@@ -6,10 +6,10 @@ imsdr_add_library(dsp
 		DownConverter.cpp Fader.cpp FastConvolver.cpp Fft.cpp FilterDesign.cpp FirFilter.cpp FmDemodulator.cpp
 		FrequencyShifter.cpp HalfbandDecimator.cpp Interpolator.cpp IqBalancer.cpp IqImbalanceEstimator.cpp
 		MarkerCorrelator.cpp MarkerPath.cpp NfmDemodulator.cpp NoiseBlanker.cpp PatternSuppressor.cpp
-		PeakFilter.cpp PhaseLockedLoop.cpp PhaseTracker.cpp RdsDecoder.cpp RdsDemodulator.cpp
-		RealToIqConverter12Bit.cpp RealToIqFilter12Bit.cpp Resampler.cpp SampleConversion.cpp SignalLevel.cpp
-		SlidingMinimum.cpp SpectralFilter.cpp Squelch.cpp StereoDecoder.cpp StreamReader.cpp SymbolEqualizer.cpp
-		ToneSquelch.cpp WfmDemodulator.cpp Window.cpp
+		PeakFilter.cpp PhaseLockedLoop.cpp PhaseTracker.cpp PowerNormalizer.cpp RdsDecoder.cpp
+		RdsDemodulator.cpp RealToIqConverter12Bit.cpp RealToIqFilter12Bit.cpp Resampler.cpp SampleConversion.cpp
+		SignalLevel.cpp SlidingMinimum.cpp SpectralFilter.cpp Squelch.cpp StereoDecoder.cpp StreamReader.cpp
+		SymbolEqualizer.cpp ToneSquelch.cpp WfmDemodulator.cpp Window.cpp
 	PUBLIC imsdr_base)
 
 # At -O3, GCC keeps what this filter has loaded for the next step, and then runs out of registers: a quarter slower

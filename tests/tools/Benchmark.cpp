@@ -24,6 +24,7 @@
 #include "dsp/PatternSuppressor.hpp"
 #include "dsp/PeakFilter.hpp"
 #include "dsp/PhaseTracker.hpp"
+#include "dsp/PowerNormalizer.hpp"
 #include "dsp/RdsDecoder.hpp"
 #include "dsp/RdsDemodulator.hpp"
 #include "dsp/RealToIqConverter12Bit.hpp"
@@ -34,7 +35,9 @@
 #include "dsp/StereoDecoder.hpp"
 #include "dsp/SymbolEqualizer.hpp"
 #include "dsp/ToneSquelch.hpp"
+#include "modules/demods/metop_ahrpt/MetopAhrptDecoder.hpp"
 #include "modules/demods/radio/RadioChain.hpp"
+#include "support/AhrptSignal.hpp"
 
 #include <algorithm>
 #include <array>
@@ -42,9 +45,11 @@
 #include <complex>
 #include <cstdio>
 #include <format>
+#include <memory>
 #include <numbers>
 #include <random>
 #include <span>
+#include <vector>
 
 namespace tools
 {
@@ -269,6 +274,14 @@ static void MeasureMarkersAndSymbols()
 	for (Complex& sample : samples.Span())
 		sample = {noise(random), noise(random)};
 
+	base::AlignedBuffer<Complex> faded(kSamples);
+	dsp::PowerNormalizer normalizer(1'365, kSamples);
+	Measure("power normalizer", kRate, kSamples,
+		[&]
+		{
+			std::ranges::copy(samples.Span(), faded.Data());
+			normalizer.Process(faded.Span());
+		});
 	dsp::CarrierSearch search(4, 0.0536, 32'768);
 	Measure("carrier search in a window", kRate, kSamples, [&] { search.Find(samples.Span()); });
 	const std::vector<dsp::MarkerCorrelator::Pattern> patterns(3, dsp::MarkerCorrelator::Pattern(18, {1, -1}));
@@ -377,6 +390,32 @@ static void MeasureBitstream()
 		std::printf("  but it couldn't be decoded, so it took longer\n");
 }
 
+static void MeasureMetopAhrpt()
+{
+	using modules::MetopAhrptDecoder;
+	const test::AhrptSignal signal(36);
+	const auto decoder = std::make_unique<MetopAhrptDecoder>();
+	MetopAhrptDecoder::Result result;
+	const auto measure = [&](const char* name, double esN0, ptrdiff_t lossEvery)
+	{
+		std::vector<Complex> samples = signal.Samples(MetopAhrptDecoder::kSampleRate, esN0, 20e3);
+		constexpr ptrdiff_t kMissing = 100;
+		const ptrdiff_t end = lossEvery > 0 ? std::ssize(samples) - 100'000 : 0;
+		for (ptrdiff_t place = lossEvery / 3; place < end; place += lossEvery)
+			samples.erase(samples.begin() + place, samples.begin() + place + kMissing);
+		samples.resize(MetopAhrptDecoder::kWindowSamples);
+		// A window overlaps with the next one
+		Measure(name, MetopAhrptDecoder::kSampleRate, MetopAhrptDecoder::kWindowStep,
+			[&] { decoder->Decode(samples, result); });
+	};
+	measure("MetOp AHRPT, 10 dB", 10, 0);
+	measure("MetOp AHRPT, 5 dB", 5, 0);
+	measure("MetOp AHRPT, 4 dB", 4, 0);
+	measure("MetOp AHRPT, 10 dB with losses", 10, 88'000);
+	measure("MetOp AHRPT, 4 dB with losses", 4, 88'000);
+	measure("MetOp AHRPT, no signal", -30, 0);
+}
+
 } // namespace tools
 
 int main()
@@ -389,4 +428,5 @@ int main()
 	tools::MeasureAudio();
 	tools::MeasureMarkersAndSymbols();
 	tools::MeasureBitstream();
+	tools::MeasureMetopAhrpt();
 }

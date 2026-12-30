@@ -291,6 +291,63 @@ def test_repeating_bits_are_refused(run_dsp, period):
 	assert solve(run_dsp, soft[None, :, :8224]) == [None]
 
 
+def break_frames(sent, missing, place, noise, rng, code):
+	"""What is received of a row of frames without some bits in the middle, with the timing before and after that. With
+	the wrong timing, the signal is nothing but noise."""
+	bits = np.r_[np.unpackbits(bitstream.randomize(sent).ravel()), bitstream.ASM]
+	count = bits.size
+	bits = np.r_[bits, np.zeros(-count % len(code.places), np.uint8)]
+	whole = soft_bits(bits, 0, code, noise, rng)[:, :count]
+	other = np.clip(np.round(128 * np.hypot(1, noise) * rng.standard_normal(whole.shape)), -MOST, MOST).astype(np.int16)
+	other = np.where(whole == 0, 0, np.where(other == 0, 1, other))
+	# On each side, the places in the puncturing are those of its own timing
+	before = np.concatenate([whole[:, :place], other[:, place:count - missing]], axis=1)
+	after = np.concatenate([other[:, missing:place + missing], whole[:, place + missing:]], axis=1)
+	return before, after
+
+
+def solve_broken(run_dsp, before, after, frames, codewords, code):
+	"""The good frames, None for the others, after a comparison of everything with the reference"""
+	size = 4 + 255 * codewords
+	result = run_dsp("decode_broken_frames", np.concatenate([before, after]).astype(np.int16), np.uint8,
+		codewords=codewords, frames=frames, **code_arguments(code)).reshape(frames, -1)
+	numbers = np.hstack([result[:, :4 * (3 + codewords)], result[:, -4:]]).copy().view(np.int32)
+	expected = bitstream.solve_broken(before.astype(int), after.astype(int), frames, codewords, code)
+	found = []
+	for row, frame, (solved, change) in zip(numbers, result[:, 4 * (3 + codewords):-4], expected):
+		assert (row[0] == 1) == (solved.data is not None)
+		assert list(row[1:-3]) == list(solved.corrected)
+		assert (row[-3], row[-2]) == (solved.wrong, solved.received)
+		if row[0]:
+			assert row[-1] == change
+			assert np.array_equal(frame, solved.data)
+		found.append(frame if row[0] else None)
+	return found
+
+
+@pytest.mark.parametrize("frames, codewords, name", [(1, 4, "ahrpt"), (2, 4, "ahrpt"), (4, 4, "ahrpt"), (1, 5, "plain"),
+	(3, 1, "ahrpt")])
+@pytest.mark.parametrize("missing", [0, 1, 7, 16, 17, 200, 650, 760, 3000])
+@pytest.mark.parametrize("es_n0", [5, 8])
+def test_broken_frames(run_dsp, frames, codewords, name, missing, es_n0):
+	"""Bits are missing at any place, also at the ends. Up to 96 bytes in a row can be corrected."""
+	rng = np.random.default_rng(100 * frames + missing + es_n0)
+	code, size = CODES[name], 8 * (4 + 255 * codewords)
+	most = 8 * 24 * codewords - 24  # with the uncertain bits beside the gap, and the bytes it only has a part of
+	for where in (0.5, rng.random(), 40 / size, 1 - 40 / size):
+		sent = bitstream.make_cadus(frames, rng, codewords)
+		place = int((frames * size - missing) * where)
+		before, after = break_frames(sent, missing, place, noise_for(es_n0), rng, code)
+		found = solve_broken(run_dsp, before, after, frames, codewords, code)
+		for n, (own, frame) in enumerate(zip(sent, found)):
+			is_hit = place + missing > n * size - 32 and place < (n + 1) * size + 32
+			assert frame is None or np.array_equal(frame, own)
+			assert frame is not None or is_hit
+			if where in (0.5, 40 / size, 1 - 40 / size) and missing <= most and es_n0 == 8 and codewords == 4 \
+					and 32 < place % size < size - 32 - missing:
+				assert frame is not None
+
+
 @pytest.mark.parametrize("polynomial", [0x1A9, 0x11D])
 def test_randomizer(run_dsp, polynomial):
 	data = np.random.default_rng(9).integers(0, 256, 1020, np.uint8)

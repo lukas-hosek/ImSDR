@@ -33,6 +33,7 @@
 #include "modules/demods/radio/RadioChain.hpp"
 #include "modules/demods/radio/RadioSettingsJson.hpp"
 #include "tools/BitstreamRoutines.hpp"
+#include "tools/MetopAhrptRoutines.hpp"
 #include "tools/SymbolRoutines.hpp"
 #include "tools/Tool.hpp"
 
@@ -560,7 +561,9 @@ static const Routines kRoutines = {
 	{"blank_noise", BlankNoise},
 	{"de_emphasis", RemoveEmphasis},
 	{"decimate", Decimate},
+	{"decode_broken_frames", DecodeBrokenFrames},
 	{"decode_ccsds_frames", DecodeCcsdsFrames},
+	{"decode_metop_ahrpt", DecodeMetopAhrpt},
 	{"decode_rds", DecodeRds},
 	{"decode_stereo", DecodeStereo},
 	{"decode_viterbi", DecodeViterbi},
@@ -571,6 +574,7 @@ static const Routines kRoutines = {
 	{"depuncture", Depuncture},
 	{"down_convert", DownConvert},
 	{"encode_convolutional", EncodeConvolutional},
+	{"normalize_power", NormalizePower},
 	{"equalize_symbols", EqualizeSymbols},
 	{"estimate_imbalance", EstimateImbalance},
 	{"interpolate", Interpolate},
@@ -580,6 +584,7 @@ static const Routines kRoutines = {
 	{"find_marker_path", FindMarkerPath},
 	{"find_marker_stretches", FindMarkerStretches},
 	{"measure_level", Measure<Complex>},
+	{"measure_metop_ahrpt", MeasureMetopAhrpt},
 	{"measure_real_level", Measure<int16_t>},
 	{"peak_filter", FilterPeak},
 	{"randomize", Randomize},

@@ -16,7 +16,7 @@ import numba
 import numpy as np
 
 import loops
-from tests.reference import metop_ahrpt
+from tests.reference import bitstream, metop_ahrpt
 from tests.signals import metop_ahrpt as channel
 
 FRAMES = 258
@@ -61,7 +61,8 @@ def decode_ideally(signal, rounds=1):
 			bit = np.arange(metop_ahrpt.FRAME_BITS) + shift
 			unknown = missing[bit // 3 * 2 + (bit % 3 > 0)]
 		soft = metop_ahrpt.soft_bits(y, shift, metop_ahrpt.FRAME_BITS + 32)
-		frame = metop_ahrpt.solve_frame(soft, np.packbits(unknown) != 0, options)
+		frame = metop_ahrpt.as_frame(
+			bitstream.solve_frame(soft, np.packbits(unknown) != 0, rounds=options.rounds))
 		good[k] = frame.data is not None and np.array_equal(frame.data, signal.frames[k])
 	return good
 

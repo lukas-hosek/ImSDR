@@ -39,12 +39,14 @@ imsdr_add_test(io
 	LIBRARIES imsdr_io)
 imsdr_add_test(modules
 	SOURCES modules/AirspySourceTest.cpp modules/BasebandRecorderTest.cpp modules/FileEnvelopeTest.cpp
-		modules/FrontEndProcessorTest.cpp modules/HackRfSourceTest.cpp modules/PlayerSourceTest.cpp modules/ProcessingThreadStressTest.cpp
+		modules/FrontEndProcessorTest.cpp modules/HackRfSourceTest.cpp modules/MetopAhrptDecoderTest.cpp
+		modules/PlayerSourceTest.cpp modules/ProcessingThreadStressTest.cpp
 		modules/ProcessingThreadTest.cpp modules/RadioTest.cpp modules/RecordingSwitchTest.cpp
 		modules/RecordingWriterTest.cpp modules/RtlSdrLibraryTest.cpp modules/RtlSdrLossMeterTest.cpp
 		modules/RtlSdrSourceTest.cpp modules/SourcePipelineTest.cpp
 		support/AllocationCounter.cpp
-	LIBRARIES imsdr_modules imsdr_airspy imsdr_hackrf imsdr_player imsdr_radio imsdr_recorder imsdr_rtlsdr)
+	LIBRARIES imsdr_modules imsdr_airspy imsdr_hackrf imsdr_metop_ahrpt imsdr_player imsdr_radio imsdr_recorder
+		imsdr_rtlsdr)
 imsdr_add_test(panels
 	SOURCES modules/AirspyPanelTest.cpp modules/BasebandPanelTest.cpp modules/HackRfPanelTest.cpp
 		modules/PlayerPanelTest.cpp modules/RadioPanelTest.cpp modules/RecordingTextTest.cpp
@@ -84,8 +86,10 @@ target_compile_definitions(test_platform PRIVATE IMSDR_DATA_DIR="${CMAKE_SOURCE_
 imsdr_add_test(app SOURCES app/SessionTest.cpp LIBRARIES imsdr_app)
 
 # Runs one DSP routine over a file, so that pytest can compare it with the numpy reference
-add_executable(imsdr_dsp_tool tools/BitstreamRoutines.cpp tools/DspTool.cpp tools/SymbolRoutines.cpp)
-target_link_libraries(imsdr_dsp_tool PRIVATE imsdr_test_support imsdr_bitstream imsdr_io imsdr_radio glaze)
+add_executable(imsdr_dsp_tool tools/BitstreamRoutines.cpp tools/DspTool.cpp tools/MetopAhrptRoutines.cpp
+	tools/SymbolRoutines.cpp)
+target_link_libraries(imsdr_dsp_tool PRIVATE imsdr_test_support imsdr_bitstream imsdr_io imsdr_metop_ahrpt imsdr_radio
+	glaze)
 imsdr_set_compile_options(imsdr_dsp_tool)
 
 # Records a known signal, for the tests that kill it or fill its disk, and what the player plays
@@ -114,7 +118,8 @@ else()
 endif()
 
 add_executable(imsdr_benchmark tools/Benchmark.cpp)
-target_link_libraries(imsdr_benchmark PRIVATE imsdr_bitstream imsdr_dsp imsdr_radio)
+target_link_libraries(imsdr_benchmark PRIVATE imsdr_test_support imsdr_bitstream imsdr_dsp imsdr_metop_ahrpt
+	imsdr_radio)
 imsdr_set_compile_options(imsdr_benchmark)
 
 # Receive with the SDR that is plugged in. They aren't tests, as they need the hardware

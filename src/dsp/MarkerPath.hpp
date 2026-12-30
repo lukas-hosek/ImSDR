@@ -83,6 +83,8 @@ private:
 	void CutIntoLevels(std::span<const Marker> markers);
 	void CollectStretches(std::span<const Marker> markers);
 	void CorrectPace(std::span<const Marker> markers);
+	void AddPartsWithSignal(const Stretch& stretch, std::span<const Marker> markers);
+	void AddPart(Stretch& part, std::span<const Marker> markers);
 
 	Format _format;
 	size_t _laneCount; // one for each pattern that frame 0 can have, with the patterns that follow from it
@@ -107,6 +109,7 @@ private:
 	std::vector<uint8_t> _isOnLine;
 	std::vector<double> _laneWeights;
 	std::vector<Stretch> _stretches;
+	std::vector<Stretch> _parts; // of them, with a signal
 };
 
 } // namespace dsp

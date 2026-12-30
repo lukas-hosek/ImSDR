@@ -6,6 +6,7 @@ imsdr_add_library(modules
 	PUBLIC imsdr_audio imsdr_dsp imsdr_io)
 
 add_subdirectory(panels)
+add_subdirectory(demods/metop_ahrpt)
 add_subdirectory(demods/radio)
 add_subdirectory(recorder)
 add_subdirectory(sources/sdr)

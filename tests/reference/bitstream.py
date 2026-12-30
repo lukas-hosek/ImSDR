@@ -384,6 +384,61 @@ def solve_frame(soft, erased, codewords=4, code=AHRPT, rounds=ROUNDS):
 	return result
 
 
+def solve_broken(before, after, frames, codewords=4, code=AHRPT, rounds=ROUNDS, cuts=32):
+	"""Frames between two markers when bits are missing between them, all at one place. before, after: C1 and C2 of the
+	same bits, those that were received from the first marker to the last one, that one included. The one has the right
+	timing before the break, and the other after it. frames: how many were sent. For each of them what was solved, and
+	how many of the received bits come before the break."""
+	size = 8 * (4 + 255 * codewords)
+	present = before.shape[1] - 32
+	hole = frames * size - present
+	index = np.arange(present + 6)
+	ends = before[:, :present + 6], after[:, :present + 6]
+	decoded = np.zeros((2, present + 6), np.uint8)
+	decoded[0, :32] = ASM
+	viterbi(ends[0][0, 32:], ends[0][1, 32:], ASM_END, -1, decoded[0, 32:])
+	viterbi(ends[1][0], ends[1][1], -1, ASM_BEGIN, decoded[1])
+
+	def find_change(signs):
+		"""Up to there the one side fits better, and from there on the other"""
+		fit = (ends[0] * signs[0] - ends[1] * signs[1]).sum(0)
+		return int(np.argmax(np.cumsum(fit)[:present])) + 1
+
+	def solve_part(n, change):
+		first, last = n * size, (n + 1) * size
+		soft = np.concatenate([before[:, :change], np.zeros((2, hole), before.dtype), after[:, change:]], axis=1)
+		missing = np.zeros(soft.shape[1], bool)
+		missing[max(0, change - 4):change + hole + 4] = True
+		return solve_frame(soft[:, first:last + 32], np.packbits(missing[first:last]) != 0, codewords, code, rounds)
+
+	change = find_change([1 - 2 * np.array(encode(side)).astype(int) for side in decoded])
+	found = [(solve_part(n, change), change) for n in range(frames)]
+	# Some losses look like nothing but a few other bits, such as one of exactly two symbols. Reed-Solomon corrects 64
+	# bytes in a row, so it is enough to try a change at every 32nd
+	for n in range(frames):
+		first, last = n * size, (n + 1) * size
+		for cut in range(first, min(last, present) + 1, 8 * cuts) if found[n][0].data is None else ():
+			moved = np.r_[decoded[0, :cut], np.zeros(hole, np.uint8), decoded[1, cut:]]
+			missing = np.zeros(moved.size, bool)
+			missing[cut:cut + hole] = hole > 16
+			data = randomize(np.packbits(moved[first:last]))
+			unknown = np.packbits(missing[first:last]) != 0
+			if not rs_correct_frame(data, unknown, np.zeros(codewords, int)):
+				continue
+			# The frame itself then tells where exactly it is
+			data[:4] = MARKER
+			signs = np.zeros((2, 2, present + 6), int)
+			for side, offset in enumerate((-first, hole - first)):
+				inside = (index + offset >= 32) & (index + offset < size)
+				signs[side][:, inside] = frame_signs(data)[:, index[inside] + offset]
+			change = find_change(signs)
+			solved = solve_part(n, change)
+			if solved.data is not None:
+				found[n] = solved, change
+				break
+	return found
+
+
 def is_periodic(data):
 	"""Whether the bits that were sent repeat after 96. Most such patterns are codewords without any errors, for example
 	when all of a codeword's symbols are the same. No signal at all gives bits that repeat after 1, and a strong

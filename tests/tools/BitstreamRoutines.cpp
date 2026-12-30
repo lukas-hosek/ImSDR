@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "tools/BitstreamRoutines.hpp"
 
+#include "bitstream/BrokenFrameDecoder.hpp"
 #include "bitstream/CcsdsFrameDecoder.hpp"
 #include "bitstream/ConvolutionalCode.hpp"
 #include "bitstream/Randomizer.hpp"
@@ -106,6 +107,15 @@ void Randomize(const Arguments& arguments)
 	WriteBlock<uint8_t>(bytes);
 }
 
+static void WriteResult(const bitstream::CcsdsFrameDecoder::Result& result, size_t codewords,
+	std::span<const uint8_t> frame)
+{
+	WriteBlock<int32_t>(std::array{result.isGood ? 1 : 0});
+	WriteBlock<int32_t>(std::span(result.corrected).first(codewords));
+	WriteBlock<int32_t>(std::array{result.wrongBits, result.receivedBits});
+	WriteBlock<uint8_t>(frame);
+}
+
 void DecodeCcsdsFrames(const Arguments& arguments)
 {
 	const size_t codewords = static_cast<size_t>(arguments.Integer("codewords"));
@@ -122,10 +132,24 @@ void DecodeCcsdsFrames(const Arguments& arguments)
 		};
 		const bitstream::CcsdsFrameDecoder::Result result =
 			decoder.Decode({rows.first(rowBits), rows.subspan(rowBits, rowBits)}, missing, frame);
-		WriteBlock<int32_t>(std::array{result.isGood ? 1 : 0});
-		WriteBlock<int32_t>(std::span(result.corrected).first(codewords));
-		WriteBlock<int32_t>(std::array{result.wrongBits, result.receivedBits});
-		WriteBlock<uint8_t>(frame);
+		WriteResult(result, codewords, frame);
+	}
+}
+
+void DecodeBrokenFrames(const Arguments& arguments)
+{
+	const std::vector<int16_t> all = ReadAll<int16_t>();
+	const size_t bits = all.size() / 4;
+	const auto row = [&](size_t number) { return std::span(all).subspan(number * bits, bits); };
+	const size_t codewords = static_cast<size_t>(arguments.Integer("codewords"));
+	const size_t frames = static_cast<size_t>(arguments.Integer("frames"));
+	bitstream::BrokenFrameDecoder decoder(ParseCode(arguments), codewords, frames);
+	std::vector<uint8_t> frame(4 + codewords * bitstream::ReedSolomon::kCodewordBytes);
+	decoder.Begin({row(0), row(1)}, {row(2), row(3)}, frames);
+	for (size_t number = 0; number < frames; ++number)
+	{
+		WriteResult(decoder.Decode(number, frame), codewords, frame);
+		WriteBlock<int32_t>(std::array{static_cast<int32_t>(decoder.BreakPlace())});
 	}
 }
 

@@ -26,6 +26,7 @@ void FindMarkerStretches(const Arguments& arguments);
 void Interpolate(const Arguments& arguments);
 // Learns from several signals, whose numbers of samples are a list. The samples of all of them come first, and then the
 // symbols that are wanted. Returns the symbols of all of them, first without a filter and then with it.
+void NormalizePower(const Arguments& arguments);
 void EqualizeSymbols(const Arguments& arguments);
 // Returns the symbols that stand still, and those turned again
 void TrackPhase(const Arguments& arguments);

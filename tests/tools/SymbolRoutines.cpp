@@ -8,6 +8,7 @@
 #include "dsp/MarkerCorrelator.hpp"
 #include "dsp/MarkerPath.hpp"
 #include "dsp/PhaseTracker.hpp"
+#include "dsp/PowerNormalizer.hpp"
 #include "dsp/SymbolEqualizer.hpp"
 
 #include <array>
@@ -111,6 +112,14 @@ void Interpolate(const Arguments& arguments)
 	std::vector<Complex> results(static_cast<size_t>(arguments.Integer("count")));
 	interpolator.Read(ReadAll<Complex>(), arguments.Number("first"), arguments.Number("step"), results);
 	WriteBlock<Complex>(results);
+}
+
+void NormalizePower(const Arguments& arguments)
+{
+	std::vector<Complex> samples = ReadAll<Complex>();
+	dsp::PowerNormalizer normalizer(static_cast<size_t>(arguments.Integer("reach")), samples.size());
+	normalizer.Process(samples);
+	WriteBlock<Complex>(samples);
 }
 
 void EqualizeSymbols(const Arguments& arguments)

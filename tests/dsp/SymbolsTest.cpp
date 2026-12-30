@@ -5,6 +5,7 @@
 #include "dsp/MarkerCorrelator.hpp"
 #include "dsp/MarkerPath.hpp"
 #include "dsp/PhaseTracker.hpp"
+#include "dsp/PowerNormalizer.hpp"
 #include "dsp/SymbolEqualizer.hpp"
 #include "support/AllocationCounter.hpp"
 #include "support/Test.hpp"
@@ -114,6 +115,8 @@ TEST(TooFewSamplesHaveNoMarkers)
 TEST(SymbolsAreMadeWithoutAllocating)
 {
 	Samples samples = MakeSignal(20, 2e-5);
+	Samples steady = samples;
+	dsp::PowerNormalizer normalizer(1'000, steady.size());
 	const dsp::Interpolator interpolator(16);
 	dsp::SymbolEqualizer equalizer(6);
 	dsp::PhaseTracker tracker(4, 64, 4, samples.size() / 2);
@@ -121,6 +124,7 @@ TEST(SymbolsAreMadeWithoutAllocating)
 	Samples symbols(samples.size() / 2);
 
 	const uint64_t before = test::AllocationCount();
+	normalizer.Process(steady);
 	interpolator.Read(samples, 0, 1, onTime);
 	equalizer.AddSamples(onTime);
 	for (int round = 0; round < 3; ++round)
