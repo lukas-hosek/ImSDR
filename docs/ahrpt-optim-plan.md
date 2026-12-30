@@ -2,7 +2,7 @@
 
 The decoder takes about half a core of the laptop that is meant for receiving in the field. This is where its cycles go, and the steps to make it cheaper without losing frames. How the decoder works is in [ahrpt-postmortem.md](ahrpt-postmortem.md) and [architecture.md](architecture.md#metop-ahrpt). The work follows [the radio](optimization/radio-postmortem.md) and [the Airspy thread](optimization/airspy-postmortem.md).
 
-**Progress:** 5 of 12 steps done, working on step 6.
+**Progress:** 6 of 12 steps done, working on step 7.
 
 ## The profile
 
@@ -106,8 +106,10 @@ The caches aren't the main problem: the cycles that wait for memory are 9 % at 1
   *Low level:* additions instead of multiplications, as the symbols are ±1; 16-bit integers; the likelihood without a table lookup or a root.
   *Tests:* the scores against numpy; weak and short signals, spurs, and noise, in which no signal may be found.
   *Done:* 29.9 → 13.0 cycles for a sample and all three markers, in the benchmark 3356 → 1446 µs for a window. Each symbol only turns a sample by a quarter turn, so the correlation needs additions only: with 16-bit integers, 4 vectors side by side, and the sums of two neighbouring symbols shared by the three patterns. The terms are sorted by what is done with them, so that no sum leaves its register: that alone was a third. The likelihood is a polynomial instead of a root and a table. Not better: additions of floats (36.8), integers without shared sums (29.7), a root and a table at the end (15.3). In Mcycles for a window: 10 dB 51.7 → 45.9, 4 dB 91.1 → 81.7, no signal 71.9 → 51.9. The scores are now exact to 0.1 nats, where a marker has 12: a few frames of 30,000 at the limit differ, as many more as fewer. The recorded pass: 342,521 → 342,523 frames, and all the same ones where the signal is good.
-- [ ] **6. Carrier search.** *High level:* only ±1 MHz of the fourth power is looked at, so halve the rate first and use a smaller FFT; less overlap. *Low level:* an FFT that stays in the L1 cache, squares and window in one loop.
+- [x] **6. Carrier search.** *High level:* only ±1 MHz of the fourth power is looked at, so halve the rate first and use a smaller FFT; less overlap. *Low level:* an FFT that stays in the L1 cache, squares and window in one loop.
   *Tests:* a signal that fills a tenth of the window, and spurs.
+  *Done:* 30 → 6.3 cycles for a sample of the window: the fourth power goes through a filter of 7 taps to half the rate, and then into spectra of 4096 instead of 32,768 lines, each three quarters after the one before. A parabola through the highest line and its neighbours gives back the exact frequency; without it, 0.3 % of the marginal frames were missing. `carrier.py` measured the sensitivity: down to 0 dB, and with a signal in a twentieth of the window at 5 dB, the first candidate is always the right one. Without the filter, short signals were missed.
+  **Without a signal, nothing else has to run:** the line of any signal that is good enough for frames has at least 25 times the median of all lines, and in noise the highest one has 1.7 times. So a candidate needs 3 times the median. In Mcycles for a window: 10 dB 45.9 → 38.4, no signal 51.9 → 3.4. Frames: −0.16 % of 23,716 marginal ones, 1.3 standard deviations. The recorded pass: 342,505.
 - [ ] **7. Preparing.** *High level:* shift, matched filter and normalizer in one pass, piece by piece. *Low level:* the sliding sum with several sums side by side, a reciprocal root instead of a root and a division.
   *Tests:* against numpy; fades, silence, and levels from 1e-6 to 1e5.
 - [ ] **8. Frames,** which matter in a weak signal. *High level:* what tells early that a frame is hopeless; decoding again only the parts that changed. *Low level:* 8-bit metrics, two bits per step, a faster way back, AVX-512.

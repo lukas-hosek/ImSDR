@@ -67,7 +67,7 @@ class Options:
 	window: int = 32  # frames
 	margin: int = 4  # frames at both ends of a window that only help with those between them
 	carrier_range: float = 250e3  # Hz on each side
-	carrier_fft: int = 32768
+	carrier_fft: int = 4096  # at half the rate
 	jump_cost: float = 14  # nats: samples are lost once in some dozen frames, and the marker is at any of 32768 places
 	slide_cost: float = 3  # nats
 	break_cost: float = 10  # in units of the variance of a marker's place
@@ -142,20 +142,35 @@ BETWEEN = filter_bank(0.41, 0.59, 8)
 
 # Carrier
 
+def peak_offset(powers):
+	"""Where the top of a parabola through the logarithms of three powers is, from the middle one"""
+	if min(powers) <= 0:
+		return 0
+	before, there, after = np.log(powers.astype(np.float64))
+	curve = before - 2 * there + after
+	return (before - after) / 2 / curve if curve < 0 else 0
+
+
 def find_carriers(x, power, reach, size, count=3):
 	"""Where the carrier may be, as shares of the sample rate, the best guess first. The signal to a power has a line at
 	so many times its frequency, but so does a spur. The sum of short spectra also finds a signal that is there for only
-	a part of the window. reach: how far from 0 it is searched."""
+	a part of the window. In noise, no line has much more than the median. reach: how far from 0 it is searched. size: of
+	the spectra, at half the rate."""
+	x = x / np.sqrt(np.mean(np.abs(x) ** 2))
+	near, far = 0.31329966, -0.09104062  # half a band, with the least error up to 0.215 of the rate
+	halved = np.convolve(x ** power, [far, 0, near, 0.5, near, 0, far], "valid")[::2]
 	shape = np.hanning(size + 1)[:-1].astype(np.float32)
 	spectrum = np.zeros(size, np.float32)
-	for start in range(0, x.size - size + 1, size // 2):
-		spectrum += np.abs(np.fft.fft(x[start:start + size] ** power * shape)) ** 2
+	for start in range(0, halved.size - size + 1, 3 * size // 4):
+		spectrum += np.abs(np.fft.fft(halved[start:start + size] * shape)) ** 2
 	line = np.fft.fftfreq(size, 1 / size).astype(int)
-	spectrum[np.abs(line) > power * reach * size] = 0
+	is_near = np.abs(line) <= 2 * power * reach * size
+	least = 3 * np.median(spectrum[is_near])
+	spectrum[~is_near] = 0
 	found = []
-	for _ in range(count):
+	while len(found) < count and spectrum.max() > least:
 		peak = int(np.argmax(spectrum))
-		found.append(line[peak] / size / power)
+		found.append((line[peak] + peak_offset(spectrum[[peak - 1, peak, (peak + 1) % size]])) / size / 2 / power)
 		spectrum[np.abs(line - line[peak]) < 3] = 0
 	return found
 

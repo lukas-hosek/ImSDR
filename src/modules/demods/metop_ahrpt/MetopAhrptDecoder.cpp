@@ -28,7 +28,7 @@ constexpr size_t kMarkerBits = bitstream::CcsdsFrameDecoder::kMarkerBits;
 constexpr int kFrameVersion = 1; // the two bits after the marker, in every frame of this format
 
 // Of the decoder
-constexpr size_t kCarrierFftSize = 32'768;
+constexpr size_t kCarrierFftSize = 4'096; // at one sample for each symbol
 constexpr size_t kMatchedTaps = 33;
 constexpr float kMarkerLevel = 3.5f; // of the correlation, in a weak signal
 // The best places in noise have about this score. The markers of a signal together have to exceed it by kSignalScore,
@@ -159,6 +159,8 @@ bool MetopAhrptDecoder::FindSignal(std::span<const Complex> window)
 		if (HasSignal())
 			return true;
 	}
+	// The display shows what is received all the same, for which a part of it is enough
+	RemoveCarrier(window.first(16 * kSymbolCount), 0);
 	return false;
 }
 
@@ -167,10 +169,11 @@ void MetopAhrptDecoder::RemoveCarrier(std::span<const Complex> window, double fr
 	constexpr size_t kDelay = kMatchedTaps / 2;
 	_shifter.SetShift(-frequency * kSampleRate);
 	_shifter.Process(window, _filtered.Data());
-	std::ranges::fill(_filtered.Span().subspan(kWindowSamples), Complex());
+	const std::span<Complex> filtered = _filtered.Span().first(window.size() + kDelay);
+	std::ranges::fill(filtered.subspan(window.size()), Complex());
 	_matchedFilter.Reset();
-	_matchedFilter.Process(_filtered.Span());
-	_signal = _filtered.Span().subspan(kDelay);
+	_matchedFilter.Process(filtered);
+	_signal = filtered.subspan(kDelay);
 	_normalizer.Process(_signal);
 }
 

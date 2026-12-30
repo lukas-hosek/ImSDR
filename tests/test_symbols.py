@@ -75,8 +75,8 @@ def receive(name, form_name):
 	per_half = signal.rate / HALF_RATE
 	count = int(signal.x.size / per_half)
 	x = metop_ahrpt.interpolate(signal.x, metop_ahrpt.resampling_bank(signal.rate), np.arange(count) * per_half)
-	carrier = metop_ahrpt.find_carriers(x, 4, CARRIER_REACH, OPTIONS.carrier_fft)[0]
-	y = metop_ahrpt.without_carrier(x, carrier)
+	carriers = metop_ahrpt.find_carriers(x, 4, CARRIER_REACH, OPTIONS.carrier_fft)
+	y = metop_ahrpt.without_carrier(x, carriers[0] if carriers else 0)
 	return Received(x, y, signals.places(signal) / per_half, metop_ahrpt.find_markers(y, form, OPTIONS))
 
 
@@ -102,23 +102,24 @@ def correlate(run_dsp, routine, output_type, form, y):
 		level=metop_ahrpt.MARKER_LEVEL).reshape(patterns, -1)
 
 
-@pytest.mark.parametrize("size", [4096, 32768])
+@pytest.mark.parametrize("size", [2048, 4096])
 @pytest.mark.parametrize("power", [2, 4])
 def test_carriers(run_dsp, case_name, size, power):
 	x = receive(case_name, "ahrpt").x
 	result = run_dsp("find_carriers", x, np.float64, power=power, reach=CARRIER_REACH, size=size)
 	expected = metop_ahrpt.find_carriers(x, power, CARRIER_REACH, size)
-	# In noise, two lines can be equally high but for rounding
-	assert result == pytest.approx(expected, abs=1e-12)
+	if case_name == "noise" or power == 4:
+		assert (len(expected) > 0) == (case_name != "noise")
+	assert result == pytest.approx(expected, abs=1e-8)
 
 
 @pytest.mark.parametrize("level", [1e-7, 1e5])
 def test_carrier_at_any_level(run_dsp, level):
 	x = receive("good", "ahrpt").x
-	expected = metop_ahrpt.find_carriers(x, 4, CARRIER_REACH, 32768)
+	expected = metop_ahrpt.find_carriers(x, 4, CARRIER_REACH, 4096)
 	result = run_dsp("find_carriers", (x * level).astype(np.complex64), np.float64, power=4, reach=CARRIER_REACH,
-		size=32768)
-	assert result[0] == pytest.approx(expected[0], abs=1e-12)
+		size=4096)
+	assert result[0] == pytest.approx(expected[0], abs=1e-8)
 
 
 @pytest.mark.parametrize("frequency", [-0.05, 0.02, 0.0501])
@@ -128,7 +129,7 @@ def test_carrier_of_bpsk(run_dsp, frequency):
 	symbols = np.repeat(rng.choice([-1, 1], 20_000), 2)
 	x = symbols * np.exp(2j * np.pi * frequency * np.arange(symbols.size))
 	x += rng.standard_normal(x.size) * 0.5 + 0.5j * rng.standard_normal(x.size)
-	result = run_dsp("find_carriers", x.astype(np.complex64), np.float64, power=2, reach=0.06, size=4096)
+	result = run_dsp("find_carriers", x.astype(np.complex64), np.float64, power=2, reach=0.06, size=2048)
 	assert result[0] == pytest.approx(frequency, abs=0.6 / 8192)
 
 

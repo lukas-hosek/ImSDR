@@ -58,11 +58,13 @@ static Samples MakeSignal(size_t frames, double carrier)
 TEST(CarrierIsFoundWithoutAllocating)
 {
 	const Samples samples = MakeSignal(40, 0.03);
-	dsp::CarrierSearch search(4, 0.05, 4096);
+	dsp::CarrierSearch search(4, 0.05, 2048);
 	const uint64_t before = test::AllocationCount();
-	const double carrier = search.Find(samples).front();
+	const std::span<const double> carriers = search.Find(samples);
 	CHECK_EQUAL(test::AllocationCount(), before);
-	CHECK_NEAR(carrier, 0.03, 0.5 / 4096 / 4);
+	CHECK(!carriers.empty());
+	if (!carriers.empty())
+		CHECK_NEAR(carriers.front(), 0.03, 0.5 / 4096 / 4);
 }
 
 // Where samples are missing, one stretch ends and another begins

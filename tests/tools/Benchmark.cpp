@@ -286,7 +286,7 @@ static void MeasureMarkersAndSymbols()
 			std::ranges::copy(samples.Span(), faded.Data());
 			normalizer.Process(faded.Span());
 		});
-	dsp::CarrierSearch search(4, 0.0536, 32'768);
+	dsp::CarrierSearch search(4, 0.0536, 4'096);
 	Measure("carrier search in a window", kRate, kSamples, [&] { search.Find(samples.Span()); });
 	const std::vector<dsp::MarkerCorrelator::Pattern> patterns(3, dsp::MarkerCorrelator::Pattern(18, {1, -1}));
 	dsp::MarkerCorrelator correlator(patterns, 3.5f);
