@@ -4,8 +4,11 @@
 
 #include "dsp/CarrierSearch.hpp"
 #include "dsp/FilterDesign.hpp"
+#include "dsp/Interpolator.hpp"
 #include "dsp/MarkerCorrelator.hpp"
 #include "dsp/MarkerPath.hpp"
+#include "dsp/PhaseTracker.hpp"
+#include "dsp/SymbolEqualizer.hpp"
 
 #include <array>
 #include <sstream>
@@ -59,16 +62,20 @@ void FindMarkerOffsets(const Arguments& arguments)
 	}
 }
 
+static std::vector<double> ParseList(const std::string& list)
+{
+	std::vector<double> numbers;
+	std::istringstream text(list);
+	double number = 0;
+	for (char separator = 0; text >> number; text >> separator)
+		numbers.push_back(number);
+	return numbers;
+}
+
 static dsp::MarkerPath::Format ParseMarkerFormat(const Arguments& arguments)
 {
-	dsp::MarkerPath::Format format;
-	format.frameSamples = arguments.Number("frame");
-	std::istringstream text(arguments.Text("offsets"));
-	double offset = 0;
-	for (char separator = 0; text >> offset; text >> separator)
-		format.offsets.push_back(offset);
-	format.patternStep = static_cast<size_t>(arguments.Integer("step"));
-	return format;
+	return {.frameSamples = arguments.Number("frame"), .offsets = ParseList(arguments.Text("offsets")),
+		.patternStep = static_cast<size_t>(arguments.Integer("step"))};
 }
 
 void FindMarkerPath(const Arguments& arguments)
@@ -96,6 +103,50 @@ void FindMarkerStretches(const Arguments& arguments)
 		WriteBlock<double>(std::array{static_cast<double>(stretch.first), static_cast<double>(stretch.last),
 			static_cast<double>(stretch.pattern), stretch.place, stretch.pace, stretch.score});
 	}
+}
+
+void Interpolate(const Arguments& arguments)
+{
+	const dsp::Interpolator interpolator(static_cast<size_t>(arguments.Integer("length")));
+	std::vector<Complex> results(static_cast<size_t>(arguments.Integer("count")));
+	interpolator.Read(ReadAll<Complex>(), arguments.Number("first"), arguments.Number("step"), results);
+	WriteBlock<Complex>(results);
+}
+
+void EqualizeSymbols(const Arguments& arguments)
+{
+	std::vector<std::vector<Complex>> signals;
+	for (const double size : ParseList(arguments.Text("sizes")))
+		signals.push_back(ReadBlock<Complex>(static_cast<size_t>(size)));
+	dsp::SymbolEqualizer equalizer(static_cast<size_t>(arguments.Integer("reach")));
+	const auto equalizeAll = [&]
+	{
+		for (const std::vector<Complex>& samples : signals)
+		{
+			std::vector<Complex> symbols(samples.size() / dsp::SymbolEqualizer::kSamplesPerSymbol);
+			equalizer.Equalize(samples, symbols);
+			WriteBlock<Complex>(symbols);
+		}
+	};
+	equalizeAll();
+	for (const std::vector<Complex>& samples : signals)
+		equalizer.AddSamples(samples);
+	for (const std::vector<Complex>& samples : signals)
+		equalizer.AddSymbols(samples, ReadBlock<Complex>(samples.size() / dsp::SymbolEqualizer::kSamplesPerSymbol));
+	equalizer.Learn();
+	equalizeAll();
+}
+
+void TrackPhase(const Arguments& arguments)
+{
+	std::vector<Complex> symbols = ReadAll<Complex>();
+	dsp::PhaseTracker tracker(arguments.Integer("power"), static_cast<size_t>(arguments.Integer("block")),
+		static_cast<size_t>(arguments.Integer("reach")), symbols.size());
+	tracker.Measure(symbols, {.before = arguments.Integer("before") != 0, .after = arguments.Integer("after") != 0});
+	tracker.TurnBack(symbols);
+	WriteBlock<Complex>(symbols);
+	tracker.TurnAgain(symbols);
+	WriteBlock<Complex>(symbols);
 }
 
 } // namespace tools

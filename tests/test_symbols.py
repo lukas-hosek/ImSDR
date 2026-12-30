@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # ImSDR - copyright (c) 2026 Lukas Hosek
-"""Compares the routines of src/dsp/ that find the frames of a signal by their markers with their reference"""
+"""Compares the routines of src/dsp/ that find the frames of a signal by their markers, and that make symbols of them,
+with their reference"""
 import dataclasses
 import functools
 
@@ -216,3 +217,139 @@ def test_stretches_of_random_markers(run_dsp, form_name):
 		expected = metop_ahrpt.find_runs(shift, places, evidence, form, OPTIONS.break_cost) if count else []
 		expected = np.array([(run.first, run.last, run.lane, run.place, run.pace, run.evidence) for run in expected])
 		assert result == pytest.approx(expected.reshape(-1, 6), abs=1e-5)
+
+
+# From the signal to its symbols
+
+SYMBOL_CASES = {
+	"full span": {"es_n0": 8},
+	"weak": {"es_n0": 4},
+	"RTL-SDR at 2.88 MS/s": {"es_n0": 8, "span": "rtl-2.88", "offset": 5e3},
+	"RTL-SDR at 2.4 MS/s": {"es_n0": 8, "span": "rtl-2.4", "offset": 5e3},
+	"phase noise": {"es_n0": 8, "linewidth": 30},
+}
+
+
+@dataclasses.dataclass
+class Window:
+	"""gathered: the stretches of the signal on its timing, two samples for each symbol"""
+	window: metop_ahrpt.Window
+	gathered: list
+
+
+@functools.cache
+def receive_window(name):
+	signal = signals.transmit(33, np.random.default_rng(8), **SYMBOL_CASES[name])
+	at = signal.x.size // 2
+	signal = signals.drop(signal, [(at, 50)])
+	window = metop_ahrpt.Window(signal.x, signal.rate, OPTIONS)
+	return Window(window, [window.halves(run, run.first, run.last) for run in window.runs if run.last > run.first])
+
+
+@pytest.fixture(scope="module", params=SYMBOL_CASES)
+def symbol_case(request):
+	return request.param
+
+
+@pytest.mark.parametrize("first, step, count", [(0, 1, 5000), (1000.3, 1, 4), (7, 1.00012, 5000),
+	(-20.7, 0.99988, 5003), (4000.99999, 0.7, 2000), (4990.05, -1.3, 4000)])
+@pytest.mark.parametrize("length", [16, 24])
+def test_interpolator(run_dsp, first, step, count, length):
+	rng = np.random.default_rng(1)
+	x = (rng.standard_normal(5000) + 1j * rng.standard_normal(5000)).astype(np.complex64)
+	result = run_dsp("interpolate", x, np.complex64, length=length, first=first, step=step, count=count)
+	bank = metop_ahrpt.filter_bank(0.5, 0.5, length // 2)
+	assert np.allclose(result, metop_ahrpt.interpolate(x, bank, first + np.arange(count) * step), rtol=0, atol=2e-5)
+
+
+@pytest.mark.parametrize("length", [16, 32])
+def test_interpolator_between_samples(run_dsp, length):
+	"""A signal that is in the passband has the values that it really has there"""
+	places = 100.123 + np.arange(1000) * 1.0001
+	for frequency in (0.05, 0.5 - 2.5 / length):
+		x = np.exp(2j * np.pi * frequency * np.arange(1200)).astype(np.complex64)
+		result = run_dsp("interpolate", x, np.complex64, length=length, first=100.123, step=1.0001, count=1000)
+		error = np.abs(result - np.exp(2j * np.pi * frequency * places)).max()
+		assert error < 0.5 / 256 * 2 * np.pi * frequency + 3e-4  # the nearest of 256 filters
+
+
+def test_phase(run_dsp, symbol_case):
+	received = receive_window(symbol_case)
+	for half in received.gathered:
+		y = metop_ahrpt.equalize(half, received.window.taps)
+		for sides in ((1, 1), (1, 0), (0, 1)):
+			steady, again = run_dsp("track_phase", y, np.complex64, power=4, block=64, reach=4, before=sides[0],
+				after=sides[1]).reshape(2, -1)
+			expected = y * np.exp(-1j * metop_ahrpt.measure_phase(y, 64, 4, sides))
+			assert np.abs(steady - expected).max() < 1e-4
+			assert np.abs(again - y).max() < 1e-5
+
+
+@pytest.mark.parametrize("power", [2, 4])
+@pytest.mark.parametrize("block, reach", [(64, 4), (32, 0), (128, 2)])
+@pytest.mark.parametrize("count", [3, 63, 64, 130, 20_001])
+def test_phase_of_known_symbols(run_dsp, power, block, reach, count):
+	"""BPSK and QPSK with a carrier that is off and drifts, over many turns"""
+	rng = np.random.default_rng(power)
+	symbols = rng.choice([-1, 1], count) + (1j * rng.choice([-1, 1], count) if power == 4 else 0)
+	n = np.arange(count)
+	phase = 0.4 + 3e-4 * n + 1e-8 * n ** 2
+	noise = 0.1 * (rng.standard_normal(count) + 1j * rng.standard_normal(count))
+	y = (symbols * np.exp(1j * phase) + noise).astype(np.complex64)
+	steady, again = run_dsp("track_phase", y, np.complex64, power=power, block=block, reach=reach, before=1,
+		after=1).reshape(2, -1)
+	assert np.allclose(again, y, atol=1e-5)
+	if count < block:
+		assert np.array_equal(steady, y)
+		return
+	expected = y * np.exp(-1j * metop_ahrpt.measure_phase(y, block, reach, power=power))
+	assert np.allclose(steady, expected, atol=1e-4)
+	# All decisions are right, but for a turn that is the same for all
+	turns = np.round(np.angle(steady * np.conj(symbols)) / (2 * np.pi / power)) % power
+	assert np.all(turns == turns[0])
+
+
+def learn(run_dsp, gathered, wanted, reach=OPTIONS.equalizer):
+	"""The symbols of all signals without and with the filter"""
+	return run_dsp("equalize_symbols", np.concatenate([*gathered, *wanted]).astype(np.complex64), np.complex64,
+		sizes="|".join(str(half.size) for half in gathered), reach=reach).reshape(2, -1)
+
+
+def test_equalizer(run_dsp, symbol_case):
+	"""The filter from the last round of learning, which begins with that of the round before"""
+	received = receive_window(symbol_case)
+	before = metop_ahrpt.learn_taps(received.gathered,
+		dataclasses.replace(OPTIONS, equalizer_rounds=OPTIONS.equalizer_rounds - 1))
+	equalized = [metop_ahrpt.equalize(half, before) for half in received.gathered]
+	wanted = [metop_ahrpt.decide(y, metop_ahrpt.measure_phase(y, 64, 4)) for y in equalized]
+	plain, result = learn(run_dsp, received.gathered, wanted)
+	assert np.array_equal(plain, np.concatenate([half[::2] for half in received.gathered]))
+	expected = np.concatenate([metop_ahrpt.equalize(half, received.window.taps) for half in received.gathered])
+	assert np.abs(result - expected).max() < 1e-3
+
+	def error(y):
+		"""How far the symbols are from those that are wanted, compared with these"""
+		wanted_symbols = np.concatenate(wanted)
+		gain = np.vdot(y, wanted_symbols) / np.vdot(y, y)
+		return np.mean(np.abs(gain * y - wanted_symbols) ** 2) / 2
+	if symbol_case.startswith("RTL-SDR"):
+		assert error(result) < 0.92 * error(plain)
+	else:
+		# With a full span, there is nothing to correct
+		assert error(result) > 0.97 * error(plain)
+		gain = np.vdot(plain, result) / np.vdot(plain, plain)
+		assert np.mean(np.abs(result - gain * plain) ** 2) < 0.02
+
+
+@pytest.mark.parametrize("reach", [1, 3, 6, 8])
+def test_equalizer_of_known_channel(run_dsp, reach):
+	"""Other lengths, signals that are too short to learn from, and wanted symbols that aren't QPSK"""
+	rng = np.random.default_rng(reach)
+	gathered, wanted = [], []
+	for size in (4000, 4 * reach, 4 * reach + 8, 2204, 10_000):
+		half = rng.standard_normal(size) + 1j * rng.standard_normal(size)
+		gathered.append(half.astype(np.complex64))
+		channel = rng.standard_normal(3) + 1j * rng.standard_normal(3) if not wanted else channel
+		wanted.append(np.convolve(half, channel, mode="same")[::2].astype(np.complex64))
+	_, result = learn(run_dsp, gathered, wanted, reach)
+	assert np.abs(result - np.concatenate(wanted)).max() < 0.02

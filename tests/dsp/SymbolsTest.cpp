@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "dsp/CarrierSearch.hpp"
+#include "dsp/Interpolator.hpp"
 #include "dsp/MarkerCorrelator.hpp"
 #include "dsp/MarkerPath.hpp"
+#include "dsp/PhaseTracker.hpp"
+#include "dsp/SymbolEqualizer.hpp"
 #include "support/AllocationCounter.hpp"
 #include "support/Test.hpp"
 
@@ -105,4 +108,39 @@ TEST(TooFewSamplesHaveNoMarkers)
 	CHECK(path.Find(std::vector<float>(2)).empty());
 	CHECK(path.Find(std::vector<float>(900)).empty());
 	CHECK(path.FindStretches({}).empty());
+}
+
+// Also in the steps between, the results of one block are the input of the next one
+TEST(SymbolsAreMadeWithoutAllocating)
+{
+	Samples samples = MakeSignal(20, 2e-5);
+	const dsp::Interpolator interpolator(16);
+	dsp::SymbolEqualizer equalizer(6);
+	dsp::PhaseTracker tracker(4, 64, 4, samples.size() / 2);
+	Samples onTime(samples.size());
+	Samples symbols(samples.size() / 2);
+
+	const uint64_t before = test::AllocationCount();
+	interpolator.Read(samples, 0, 1, onTime);
+	equalizer.AddSamples(onTime);
+	for (int round = 0; round < 3; ++round)
+	{
+		equalizer.Equalize(onTime, symbols);
+		tracker.Measure(symbols, {});
+		tracker.TurnBack(symbols);
+		for (std::complex<float>& symbol : symbols)
+			symbol = {std::copysign(1.0f, symbol.real()), std::copysign(1.0f, symbol.imag())};
+		tracker.TurnAgain(symbols);
+		equalizer.AddSymbols(onTime, symbols);
+		equalizer.Learn();
+	}
+	equalizer.Equalize(onTime, symbols);
+	tracker.Measure(symbols, {});
+	tracker.TurnBack(symbols);
+	CHECK_EQUAL(test::AllocationCount(), before);
+
+	float furthest = 0;
+	for (const std::complex<float> symbol : std::span(symbols).subspan(10, symbols.size() - 20))
+		furthest = std::max({furthest, std::abs(std::abs(symbol.real()) - 1), std::abs(std::abs(symbol.imag()) - 1)});
+	CHECK(furthest < 0.6f);
 }

@@ -4,7 +4,8 @@
 
 #include "tools/Tool.hpp"
 
-// The routines of imsdr_dsp_tool that find the frames of a signal by their markers. In lists, | is between the numbers.
+// The routines of imsdr_dsp_tool that find the frames of a signal by their markers and make symbols of them. In lists,
+// | is between the numbers.
 namespace tools
 {
 
@@ -22,5 +23,11 @@ void FindMarkerPath(const Arguments& arguments);
 // The pattern, the place of the frame and the score of each marker, as doubles. Returns the first and the last marker
 // of each stretch, its pattern, place and pace, and its score.
 void FindMarkerStretches(const Arguments& arguments);
+void Interpolate(const Arguments& arguments);
+// Learns from several signals, whose numbers of samples are a list. The samples of all of them come first, and then the
+// symbols that are wanted. Returns the symbols of all of them, first without a filter and then with it.
+void EqualizeSymbols(const Arguments& arguments);
+// Returns the symbols that stand still, and those turned again
+void TrackPhase(const Arguments& arguments);
 
 } // namespace tools

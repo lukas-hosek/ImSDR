@@ -571,7 +571,9 @@ static const Routines kRoutines = {
 	{"depuncture", Depuncture},
 	{"down_convert", DownConvert},
 	{"encode_convolutional", EncodeConvolutional},
+	{"equalize_symbols", EqualizeSymbols},
 	{"estimate_imbalance", EstimateImbalance},
+	{"interpolate", Interpolate},
 	{"fft", Transform},
 	{"find_carriers", FindCarriers},
 	{"find_marker_offsets", FindMarkerOffsets},
@@ -593,6 +595,7 @@ static const Routines kRoutines = {
 	{"spectral_filter", FilterSpectrum},
 	{"suppress_pattern", SuppressPattern},
 	{"tone_squelch", SquelchByTone},
+	{"track_phase", TrackPhase},
 };
 
 } // namespace tools

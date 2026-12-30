@@ -39,7 +39,6 @@ public:
 		return FromIntegers(_mm256_cvtepi16_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(source))));
 	}
 
-
 	// Four numbers, each twice in a row: what four complex numbers are multiplied by
 	static Float8 RepeatPairs(const float* source)
 	{

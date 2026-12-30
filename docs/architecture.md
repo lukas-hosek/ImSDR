@@ -254,7 +254,7 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 
 - **CPU**: our own SIMD library in `dsp/`, with no external DSP dependency. The minimum CPU has AVX2 and FMA; there is no run-time choice of instruction set.
 - `base/` has a small wrapper around the SIMD types. Algorithms use only that, never raw intrinsics.
-- What finds the frames of a digital signal is in `dsp/`, see [Finding frames](#finding-frames). What comes after the symbols, such as error correction, is in `bitstream/`, see [Bits and frames](#bits-and-frames).
+- What finds the frames of a digital signal is in `dsp/`, see [Frames and symbols](#frames-and-symbols). What comes after the symbols, such as error correction, is in `bitstream/`, see [Bits and frames](#bits-and-frames).
 - There are no scalar C++ versions. The reference implementations are written in Python with numpy, and tests compare the C++ output with them.
 - **GPU**: our own FFT as a Vulkan compute shader. It does forward transforms of power-of-two sizes with the Stockham algorithm. Twiddle factors are precomputed, because Vulkan doesn't guarantee accurate `sin` and `cos`. Tests compare it with numpy, on the real GPU and on `llvmpipe`, a Vulkan driver that runs on the CPU.
 - Shaders are GLSL in `gpu/shaders/`. The build compiles them with `glslc` and embeds them in the program. They reach all buffers through addresses in their push constants, so compute shaders need no descriptors.
@@ -531,7 +531,7 @@ Rules that these blocks follow, and that a new one should too:
 - Distances and factors that are known when compiling, as template parameters: up to a third faster than as variables.
 - `std::copy_n` for complex samples: with GCC 13, `std::ranges::copy` from a `std::span<const std::complex<float>>` moves them one float at a time.
 
-## Finding frames
+## Frames and symbols
 
 Blocks of `dsp/` for signals that are sent in frames, each with the same marker at its beginning. They work on a whole window of the signal at once, with two samples for each symbol, and without any lock: there is none that a fade or a lost sample could end. What differs from signal to signal is a parameter.
 
@@ -539,8 +539,11 @@ Blocks of `dsp/` for signals that are sent in frames, each with the same marker 
 - `dsp::CarrierSearch` finds the frequency of the suppressed carrier of BPSK or QPSK, from the strongest line in the signal's second or fourth power. It adds up short spectra, so it also finds a signal that is there for only a part of the window. As a spur has such a line too, it returns three candidates.
 - `dsp::MarkerCorrelator` tells for each place how much more likely a marker is there than other data, whatever its phase. With a punctured code, the marker looks different depending on where in the puncturing it begins, so there can be several patterns.
 - `dsp::MarkerPath` finds the most likely row of markers by dynamic programming: from one frame to the next, the marker can stay where it is expected, slide by one sample, or jump anywhere if samples were lost. It then cuts the row into stretches between which samples are missing, and fits one line to each, all with the same slope: the sender's clock. So the place of every frame is known to a fraction of a sample, and also how many samples are missing between two stretches.
+- `dsp::Interpolator` reads the signal at any evenly spaced places, such as those of a stretch's symbols.
+- `dsp::SymbolEqualizer` filters it into symbols, and learns the filter by least squares: it brings the symbols closest to what was decided for them. A few rounds, each with the decisions of the one before, are enough. That makes up for the edges that a narrow span cuts off, and does nothing with a flat signal. The caller decides, so it works for any modulation.
+- `dsp::PhaseTracker` follows what is left of the carrier in BPSK or QPSK, from blocks of symbols before and after each one. Where the signal breaks off, only those on one side count.
 
-For 32 frames of 1024 bytes at 3.5 Mbit/s, all of it takes 3 ms on a Ryzen 9 9950X3D.
+For 32 frames of 1024 bytes at 3.5 Mbit/s, finding them takes 3 ms on a Ryzen 9 9950X3D, and making symbols of them 7 ms with 5 rounds of learning.
 
 ## Bits and frames
 

@@ -25,8 +25,8 @@ imsdr_add_test(base
 		base/SnapshotTest.cpp base/AlignedBufferTest.cpp base/SimdTest.cpp
 	LIBRARIES imsdr_base)
 imsdr_add_test(dsp
-	SOURCES dsp/ConverterTest.cpp dsp/BlockPoolTest.cpp dsp/BlockStreamTest.cpp dsp/MarkerTest.cpp
-		dsp/PatternSuppressorTest.cpp dsp/RdsTest.cpp support/AllocationCounter.cpp
+	SOURCES dsp/ConverterTest.cpp dsp/BlockPoolTest.cpp dsp/BlockStreamTest.cpp dsp/PatternSuppressorTest.cpp
+		dsp/RdsTest.cpp dsp/SymbolsTest.cpp support/AllocationCounter.cpp
 	LIBRARIES imsdr_dsp)
 imsdr_add_test(bitstream
 	SOURCES bitstream/BitstreamTest.cpp support/AllocationCounter.cpp

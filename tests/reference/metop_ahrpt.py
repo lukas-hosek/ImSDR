@@ -98,7 +98,8 @@ def root_raised_cosine(t, roll_off):
 def _windowed_sinc(t, passband, stopband, reach):
 	"""A low-pass filter at the times t in samples. passband, stopband: as shares of the sample rate."""
 	cutoff = passband + stopband
-	return cutoff * np.sinc(cutoff * t) * np.i0(7.9 * np.sqrt(np.maximum(0, 1 - (t / reach) ** 2))) / np.i0(7.9)
+	beta = 0.1102 * (80 - 8.7)  # Kaiser's formula for a stopband of 80 dB
+	return cutoff * np.sinc(cutoff * t) * np.i0(beta * np.sqrt(np.maximum(0, 1 - (t / reach) ** 2))) / np.i0(beta)
 
 
 def filter_bank(passband, stopband, reach, steps=256):
@@ -355,6 +356,49 @@ def find_markers(y, form, options):
 	return Markers(score, shift, at, places, evidence, find_runs(shift, places, evidence, form, options.break_cost))
 
 
+# Symbols
+
+def equalize(half, taps):
+	"""One output for each symbol."""
+	reach = taps.size // 2
+	return np.convolve(half, taps[::-1])[reach:reach + half.size][::2].astype(np.complex64)
+
+
+def measure_phase(y, block, reach, sides=(1, 1), power=4):
+	"""The phase of each symbol, up to a multiple of 1 / power turns. sides: whether blocks before and after one count
+	for its phase."""
+	blocks = y.size // block
+	powers = (y[:blocks * block].reshape(blocks, -1) ** power).sum(1).astype(np.complex128)
+	sums = np.r_[0, np.cumsum(-powers if power == 4 else powers)]
+	k = np.arange(blocks)
+	around = sums[np.minimum(k + reach * sides[1] + 1, blocks)] - sums[np.maximum(k - reach * sides[0], 0)]
+	return np.interp(np.arange(y.size), (k + 0.5) * block, np.unwrap(np.angle(around)) / power)
+
+
+def decide(y, turn):
+	"""The symbols of QPSK that are nearest to y, turned like y."""
+	steady = y * np.exp(-1j * turn)
+	return (np.sign(steady.real) + 1j * np.sign(steady.imag)) * np.exp(1j * turn)
+
+
+def learn_taps(gathered, options):
+	"""The filter that brings the symbols of some signals closest to their own decisions."""
+	reach, step = 2 * options.equalizer, 2 * options.equalizer_skip
+	taps = np.ones(1, np.complex64)
+	for _ in range(options.equalizer_rounds):
+		covariance, target = np.zeros((2 * reach + 1,) * 2, np.complex128), np.zeros(2 * reach + 1, np.complex128)
+		for half in gathered:
+			y = equalize(half, taps)
+			wanted = decide(y, measure_phase(y, options.phase_block, options.phase_reach))
+			windows = np.lib.stride_tricks.sliding_window_view(half, 2 * reach + 1)[::step]
+			windows = windows[:(half.size - 2 * reach) // step].astype(np.complex128)
+			covariance += windows.conj().T @ windows
+			target += windows.conj().T @ wanted[reach // 2::step // 2][:len(windows)]
+		covariance += 1e-3 * np.trace(covariance).real / len(covariance) * np.eye(len(covariance))
+		taps = np.linalg.solve(covariance, target).astype(np.complex64)
+	return taps
+
+
 @dataclasses.dataclass
 class Frame:
 	where: float  # samples from the start of the signal
@@ -395,36 +439,16 @@ class Window:
 		places = run.at(first) + (np.arange(count) - shift * BIT) * run.pace / FRAME
 		return interpolate(self.y, BETWEEN, places)
 
-	def steady(self, half, sides=(1, 1), taps=None):
-		"""The equalized symbols without the turning of their phase, but still turned by a multiple of 90 degrees.
-		sides: whether blocks before and after one count for its phase. Also the angle that was taken away."""
-		y = equalize(half, self.taps if taps is None else taps)
-		block, reach = self.options.phase_block, self.options.phase_reach
-		blocks = y.size // block
-		sums = np.r_[0, np.cumsum(-(y[:blocks * block].reshape(blocks, -1) ** 4).sum(1))]
-		k = np.arange(blocks)
-		fourth = sums[np.minimum(k + reach * sides[1] + 1, blocks)] - sums[np.maximum(k - reach * sides[0], 0)]
-		turn = np.interp(np.arange(y.size), (k + 0.5) * block, np.unwrap(np.angle(fourth)) / 4)
-		return (y * np.exp(-1j * turn)).astype(np.complex64), turn
+	def steady(self, half, sides=(1, 1)):
+		"""The equalized symbols without the turning of their phase, but still turned by a multiple of 90 degrees."""
+		y = equalize(half, self.taps)
+		turn = measure_phase(y, self.options.phase_block, self.options.phase_reach, sides)
+		return (y * np.exp(-1j * turn)).astype(np.complex64)
 
 	def learn_equalizer(self):
-		"""The filter that brings the symbols closest to their own decisions."""
-		reach = 2 * self.options.equalizer
 		gathered = [self.halves(run, run.first, run.last) for run in self.runs if run.last > run.first]
-		if sum(half.size for half in gathered) < 8 * FRAME:
-			return
-		for _ in range(self.options.equalizer_rounds):
-			covariance, target = np.zeros((2 * reach + 1,) * 2, np.complex128), np.zeros(2 * reach + 1, np.complex128)
-			for half in gathered:
-				y, turn = self.steady(half)
-				wanted = (np.sign(y.real) + 1j * np.sign(y.imag)) * np.exp(1j * turn)
-				windows = np.lib.stride_tricks.sliding_window_view(half, 2 * reach + 1)[::2]
-				part = slice(None, None, self.options.equalizer_skip)
-				windows, wanted = windows[part], wanted[reach // 2:][:len(windows)][part]
-				covariance += windows.conj().T @ windows
-				target += windows.conj().T @ wanted
-			covariance += 1e-3 * np.trace(covariance).real / len(covariance) * np.eye(len(covariance))
-			self.taps = np.linalg.solve(covariance, target).astype(np.complex64)
+		if sum(half.size for half in gathered) >= 8 * FRAME:
+			self.taps = learn_taps(gathered, self.options)
 
 	def snr(self):
 		"""Es/N0 in dB, from the markers. Unlike that of the frames, it is right however weak the signal is."""
@@ -449,7 +473,7 @@ class Window:
 	def decode_run(self, run):
 		if run.last == run.first:
 			return
-		y, _ = self.steady(self.halves(run, run.first, run.last))
+		y = self.steady(self.halves(run, run.first, run.last))
 		begins = [((k - run.first) * FRAME_BITS + run.shift(run.first)) // 3 * 2
 			for k in range(run.first, run.last + 1)]
 		markers = [np.vdot(PATTERNS[run.shift(run.first + i)], y[b:b + 24]) for i, b in enumerate(begins)]
@@ -476,12 +500,12 @@ class Window:
 
 		# The bits that are there, once on the timing and phase of the left side, and once on those of the right
 		lead = min(1, a - left.first)
-		y, _ = self.steady(self.halves(left, a - lead, a + span), sides=(1, 0))
+		y = self.steady(self.halves(left, a - lead, a + span), sides=(1, 0))
 		begin = (lead * FRAME_BITS + left.shift(a - lead)) // 3 * 2
 		turn = np.round(np.angle(np.vdot(PATTERNS[left.shift(a)], y[begin:begin + 24])) * 2 / np.pi)
 		before = soft_bits((y[begin:] * 1j ** -turn).astype(np.complex64), left.shift(a), present + 32)
 		lead = min(1, right.last - b)
-		y, _ = self.steady(self.halves(right, b - span, b + lead), sides=(0, 1))
+		y = self.steady(self.halves(right, b - span, b + lead), sides=(0, 1))
 		begin = (span * FRAME_BITS + right.shift(b - span)) // 3 * 2
 		turn = np.round(np.angle(np.vdot(PATTERNS[right.shift(b)], y[begin:begin + 24])) * 2 / np.pi)
 		after = soft_bits((y * 1j ** -turn).astype(np.complex64), right.shift(b - span), span * FRAME_BITS + 32)
@@ -516,12 +540,6 @@ class Window:
 		curve = min(power[0] - 2 * power[1] + power[2], -1e-9)
 		place = at + np.clip(0.5 * (power[0] - power[2]) / curve, -1, 1) + shift * BIT
 		return Run(k, k, (shift - 2 * k) % 3, place - k * left.pace, left.pace, self.score[shift, at])
-
-
-def equalize(half, taps):
-	"""One output for each symbol."""
-	reach = taps.size // 2
-	return np.convolve(half, taps[::-1])[reach:reach + half.size][::2].astype(np.complex64)
 
 
 def soft_bits(y, shift, count):

@@ -2,7 +2,7 @@
 
 Design: the canvas page "MetOp AHRPT · planned" and [ahrpt-architecture.md](ahrpt-architecture.md). The signal is described in [metop-ahrpt-stream.md](metop-ahrpt-stream.md).
 
-**Progress:** 3 of 13 steps done, working on step 4.
+**Progress:** 4 of 13 steps done, working on step 5.
 
 The order is from the inside out: first the algorithm, checked against the prototype (1 to 5), then the module without UI (6 to 8), then what is seen (9 to 11), and at last everything together (12 and 13). Up to step 10, the app stays as it is.
 
@@ -18,8 +18,9 @@ The order is from the inside out: first the algorithm, checked against the proto
 - [x] **3. Finding the signal, in `dsp/`:** `DesignRootRaisedCosine()`, `CarrierSearch`, `MarkerCorrelator` and `MarkerPath`. `anchors.py` moves to `tests/reference/metop_ahrpt.py`, and `channel.py` to `tests/signals/`. The prototypes that stay use them from there.
   *Tests:* against numpy, through `imsdr_dsp_tool`: correlations and likelihoods within 1e-4, the same path and the same stretches. With losses of 1 to 40,000 samples, a clock off by ±100 ppm, a carrier off by ±250 kHz, a signal in only a tenth of the window, and only noise. Each also with the numbers of LRPT. No allocation, and lines in the benchmark.
   *Done:* scores within 1e-4 of numpy, and the same path and the same stretches in all of these cases, also with random scores and random markers, for AHRPT and for LRPT. The places also agree with what was sent, to 0.35 samples. A window takes 3 ms, about 5 % of a core: 2.0 ms for the correlations, 0.8 ms for the carrier and 0.2 ms for the path. The prototypes that stay give the same numbers as before.
-- [ ] **4. From the signal to clean symbols, in `dsp/`:** `SymbolEqualizer` and `PhaseTracker`.
+- [x] **4. From the signal to clean symbols, in `dsp/`:** `SymbolEqualizer` and `PhaseTracker`.
   *Tests:* against numpy: coefficients, symbols and phase within a tolerance, with a full span, as an RTL-SDR at 2.88 and 2.4 MS/s, with phase noise of 30 Hz, and with a break in the middle. The equalizer changes nothing with a full span. No allocation, and lines in the benchmark.
+  *Done:* symbols and phase within 1e-4 of numpy, and the equalized symbols within 1e-3, in all of these cases, also for BPSK, other block sizes and other lengths of the filter. With a full span, the equalizer changes less than 1 % of the symbols' power. For a window, reading the symbols takes 0.4 ms, equalizing 0.5 ms, the phase 0.2 ms, and learning 1.0 ms and 0.2 ms more for each round.
 - [ ] **5. `MetopAhrptDecoder`,** in `modules/demods/metop_ahrpt/`: a whole window, with the frames that have a break, and the check of the version field. `imsdr_dsp_tool` decodes a file with it.
   *Tests:* `test_metop_ahrpt.py`, with at least 500 synthetic frames for each case, and never a wrong one:
 
@@ -63,6 +64,7 @@ The order is from the inside out: first the algorithm, checked against the proto
 ## Deviations from the plan
 | Step | The plan said | Done instead | Why |
 |---|---|---|---|
+| 4 | `SymbolEqualizer` and `PhaseTracker` | `dsp::Interpolator` too | The equalizer needs samples at the places of the symbols. `dsp::Resampler` can't begin at any place, as it works on a stream |
 
 ## Checks for the user
 - [ ] A real pass with the HackRF, recorded as CADU and as baseband at the same time: whether SatDump makes good pictures from both

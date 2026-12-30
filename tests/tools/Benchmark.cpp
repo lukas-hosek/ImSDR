@@ -15,6 +15,7 @@
 #include "dsp/Decimator.hpp"
 #include "dsp/Fft.hpp"
 #include "dsp/FrequencyShifter.hpp"
+#include "dsp/Interpolator.hpp"
 #include "dsp/IqBalancer.hpp"
 #include "dsp/IqImbalanceEstimator.hpp"
 #include "dsp/MarkerCorrelator.hpp"
@@ -22,6 +23,7 @@
 #include "dsp/NoiseBlanker.hpp"
 #include "dsp/PatternSuppressor.hpp"
 #include "dsp/PeakFilter.hpp"
+#include "dsp/PhaseTracker.hpp"
 #include "dsp/RdsDecoder.hpp"
 #include "dsp/RdsDemodulator.hpp"
 #include "dsp/RealToIqConverter12Bit.hpp"
@@ -30,6 +32,7 @@
 #include "dsp/SignalLevel.hpp"
 #include "dsp/SpectralFilter.hpp"
 #include "dsp/StereoDecoder.hpp"
+#include "dsp/SymbolEqualizer.hpp"
 #include "dsp/ToneSquelch.hpp"
 #include "modules/demods/radio/RadioChain.hpp"
 
@@ -253,8 +256,9 @@ static void MeasureBroadcast()
 		[&] { rdsDecoder.Process(rdsDemodulator.Process(multiplex.Span())); });
 }
 
-// What finds the frames in a window of 32 of Metop's AHRPT. The data doesn't matter: noise takes as long as a signal.
-static void MeasureMarkers()
+// What finds the frames in a window of 32 of Metop's AHRPT, and makes symbols of them. The data doesn't matter: noise
+// takes as long as a signal.
+static void MeasureMarkersAndSymbols()
 {
 	constexpr double kRate = 14e6 / 3; // two samples for each symbol
 	constexpr double kFrameSamples = 8192 * 4 / 3.0;
@@ -280,6 +284,27 @@ static void MeasureMarkers()
 	std::span<dsp::MarkerPath::Marker> markers;
 	Measure("path of the markers", kRate, kSamples, [&] { markers = path.Find(scores.Span()); });
 	Measure("stretches of the markers", kRate, kSamples, [&] { path.FindStretches(markers); });
+
+	const dsp::Interpolator interpolator(16);
+	base::AlignedBuffer<Complex> onTime(kSamples - 1);
+	Measure("interpolator", kRate, kSamples, [&] { interpolator.Read(samples.Span(), 0.5, 1, onTime.Span()); });
+	dsp::SymbolEqualizer equalizer(6);
+	base::AlignedBuffer<Complex> symbols(kSamples / 2);
+	Measure("equalizer, once", kRate, kSamples, [&] { equalizer.Equalize(onTime.Span(), symbols.Span()); });
+	Measure("equalizer, samples to learn from", kRate, kSamples, [&] { equalizer.AddSamples(onTime.Span()); });
+	Measure("equalizer, a round of learning", kRate, kSamples,
+		[&]
+		{
+			equalizer.AddSymbols(onTime.Span(), symbols.Span());
+			equalizer.Learn();
+		});
+	dsp::PhaseTracker tracker(4, 64, 4, kSamples / 2);
+	Measure("phase tracker", kRate, kSamples,
+		[&]
+		{
+			tracker.Measure(symbols.Span(), {});
+			tracker.TurnBack(symbols.Span());
+		});
 }
 
 // The codes of a satellite's frames, at the rate of Metop's AHRPT: 427 frames in a second, with four codewords each
@@ -362,6 +387,6 @@ int main()
 	tools::MeasureNoiseFilters();
 	tools::MeasureBroadcast();
 	tools::MeasureAudio();
-	tools::MeasureMarkers();
+	tools::MeasureMarkersAndSymbols();
 	tools::MeasureBitstream();
 }
