@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+#include "tools/BitstreamRoutines.hpp"
+
+#include "bitstream/ConvolutionalCode.hpp"
+#include "bitstream/Randomizer.hpp"
+#include "bitstream/ReedSolomon.hpp"
+#include "bitstream/ViterbiDecoder.hpp"
+
+#include <array>
+#include <sstream>
+
+namespace tools
+{
+
+static bitstream::ConvolutionalCode ParseCode(const Arguments& arguments)
+{
+	std::vector<bitstream::ConvolutionalCode::Places> places;
+	std::istringstream text(arguments.Text("places"));
+	bitstream::ConvolutionalCode::Places bit;
+	for (char separator = 0; text >> bit.first >> separator >> bit.second; text >> separator)
+		places.push_back(bit);
+	const auto generator = [&](const char* name) { return static_cast<uint8_t>(arguments.Integer(name)); };
+	return {generator("first"), generator("second"), places};
+}
+
+// Everything on stdin
+template <class T>
+static std::vector<T> ReadAll()
+{
+	std::vector<T> all;
+	for (auto block = ReadBlock<T>(1 << 20); !block.empty(); block = ReadBlock<T>(1 << 20))
+		all.insert(all.end(), block.begin(), block.end());
+	return all;
+}
+
+void EncodeConvolutional(const Arguments& arguments)
+{
+	const std::vector<uint8_t> bits = ReadAll<uint8_t>();
+	std::vector<uint8_t> first(bits.size());
+	std::vector<uint8_t> second(bits.size());
+	ParseCode(arguments).Encode(bits, arguments.Integer("state"), first, second);
+	WriteBlock<uint8_t>(first);
+	WriteBlock<uint8_t>(second);
+}
+
+void Depuncture(const Arguments& arguments)
+{
+	const std::vector<int16_t> received = ReadAll<int16_t>();
+	const size_t count = static_cast<size_t>(arguments.Integer("count"));
+	std::vector<int16_t> first(count);
+	std::vector<int16_t> second(count);
+	ParseCode(arguments).Depuncture(received, static_cast<size_t>(arguments.Integer("shift")), first, second);
+	WriteBlock<int16_t>(first);
+	WriteBlock<int16_t>(second);
+}
+
+void DecodeViterbi(const Arguments& arguments)
+{
+	const std::vector<int16_t> all = ReadAll<int16_t>();
+	const size_t count = static_cast<size_t>(arguments.Integer("count"));
+	const std::span<const int16_t> rows = all;
+	std::vector<uint8_t> mask((count + 7) / 8);
+	std::vector<uint8_t> values(mask.size());
+	bool hasKnownBits = false;
+	for (size_t i = 0; i < count; ++i)
+	{
+		const int16_t bit = rows[2 * count + i];
+		if (bit < 0)
+			continue;
+		hasKnownBits = true;
+		mask[i / 8] |= static_cast<uint8_t>(0x80 >> i % 8);
+		values[i / 8] |= static_cast<uint8_t>(bit << (7 - i % 8));
+	}
+	bitstream::ViterbiDecoder decoder(ParseCode(arguments), count);
+	std::vector<uint8_t> bits(mask.size());
+	const bitstream::ViterbiDecoder::KnownBits known = {mask, values};
+	const int64_t fit = decoder.Decode({rows.first(count), rows.subspan(count, count)},
+		{.first = arguments.Integer("start"), .last = arguments.Integer("end")},
+		hasKnownBits ? known : bitstream::ViterbiDecoder::KnownBits(), bits);
+	WriteBlock<uint8_t>(bits);
+	WriteBlock<int64_t>(std::array{fit});
+}
+
+void CorrectReedSolomon(const Arguments& arguments)
+{
+	bitstream::ReedSolomon::Parameters parameters = {
+		.fieldPolynomial = arguments.Integer("polynomial"),
+		.firstRoot = arguments.Integer("first_root"),
+		.rootStep = arguments.Integer("root_step"),
+		.checkBytes = static_cast<size_t>(arguments.Integer("checks")),
+	};
+	if (arguments.Integer("dual") != 0)
+		parameters.sentAs = bitstream::ReedSolomon::kCcsds.sentAs;
+	const bitstream::ReedSolomon code(parameters);
+	constexpr size_t kBytes = bitstream::ReedSolomon::kCodewordBytes;
+	for (auto block = ReadBlock<uint8_t>(2 * kBytes); !block.empty(); block = ReadBlock<uint8_t>(2 * kBytes))
+	{
+		std::vector<uint8_t> erased;
+		for (size_t i = 0; i < kBytes; ++i)
+		{
+			if (block[kBytes + i] != 0)
+				erased.push_back(static_cast<uint8_t>(i));
+		}
+		const std::span<uint8_t, kBytes> codeword = std::span(block).first<kBytes>();
+		block[kBytes] = static_cast<uint8_t>(code.Correct(codeword, erased));
+		WriteBlock<uint8_t>(std::span(block).first(kBytes + 1));
+	}
+}
+
+void Randomize(const Arguments& arguments)
+{
+	std::vector<uint8_t> bytes = ReadAll<uint8_t>();
+	bitstream::Randomizer(arguments.Integer("polynomial")).Apply(bytes);
+	WriteBlock<uint8_t>(bytes);
+}
+
+} // namespace tools

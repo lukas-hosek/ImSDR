@@ -254,6 +254,7 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 
 - **CPU**: our own SIMD library in `dsp/`, with no external DSP dependency. The minimum CPU has AVX2 and FMA; there is no run-time choice of instruction set.
 - `base/` has a small wrapper around the SIMD types. Algorithms use only that, never raw intrinsics.
+- What comes after the symbols, such as error correction, is in `bitstream/`, see [Bits and frames](#bits-and-frames).
 - There are no scalar C++ versions. The reference implementations are written in Python with numpy, and tests compare the C++ output with them.
 - **GPU**: our own FFT as a Vulkan compute shader. It does forward transforms of power-of-two sizes with the Stockham algorithm. Twiddle factors are precomputed, because Vulkan doesn't guarantee accurate `sin` and `cos`. Tests compare it with numpy, on the real GPU and on `llvmpipe`, a Vulkan driver that runs on the CPU.
 - Shaders are GLSL in `gpu/shaders/`. The build compiles them with `glslc` and embeds them in the program. They reach all buffers through addresses in their push constants, so compute shaders need no descriptors.
@@ -529,6 +530,17 @@ Rules that these blocks follow, and that a new one should too:
 - **Loads that cross a page of 4 KB are slow:** about 36 cycles on Haswell. A filter reads each sample many times from places that aren't aligned, so its samples lie in a buffer of one page (`base::kPageSize`), and it works in pieces of a few hundred.
 - Distances and factors that are known when compiling, as template parameters: up to a third faster than as variables.
 - `std::copy_n` for complex samples: with GCC 13, `std::ranges::copy` from a `std::span<const std::complex<float>>` moves them one float at a time.
+
+## Bits and frames
+
+`bitstream/` has what comes after the symbols of a digital signal. It knows nothing of samples, and depends only on `base/`. Bits of data are packed into bytes, the first one highest. What differs from signal to signal is a parameter, and only the constructors allocate.
+
+- `bitstream::ConvolutionalCode` encodes, 64 bits at once, and puts what was received of a punctured code into its places.
+- `bitstream::ViterbiDecoder` works with soft decisions from −511 to 511 (`bitstream::SoftBits`) and K = 7. The state of the encoder can be known at either end, and so can any of the bits: then every path with another bit is impossible. The metrics have 16 bits. They are brought back to 0 every 32 bits, so a stretch can have any length.
+- `bitstream::ReedSolomon` corrects errors and erasures in codewords of 255 bytes, in any field and basis. All syndromes are calculated side by side.
+- `bitstream::Randomizer` has the sequence that is added to the data.
+
+Every routine is compared with its reference bit by bit. On a Ryzen 9 9950X3D, Viterbi takes 34 µs for 1024 bytes, and Reed-Solomon 1 to 2 µs for a codeword.
 
 ## Saved state
 

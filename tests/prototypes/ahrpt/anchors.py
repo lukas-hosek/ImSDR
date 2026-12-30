@@ -14,21 +14,25 @@ that is left of the signal after the first step.
 """
 import argparse
 import dataclasses
+import sys
+from pathlib import Path
 
 import numba
 import numpy as np
 from scipy.special import i0e
 
-import codec
 import decode
 
-FRAME_BITS = codec.CADU_BITS
+sys.path.insert(0, str(Path(__file__).parents[3]))
+from tests.reference import bitstream
+
+FRAME_BITS = bitstream.CADU_BITS
 FRAME = FRAME_BITS * 4 / 3  # half symbols
 BIT = 4 / 3  # half symbols
 HALF_RATE = 2 * decode.SYMBOL_RATE
 VERSION = 1  # the first two bits after the marker, in every frame of this format
-MARKER = np.frombuffer(bytes.fromhex("1ACFFC1D"), np.uint8)
-MARKER_SIGNS = [(1 - 2.0 * c.astype(int)).astype(np.float32) for c in codec.encode(np.r_[codec.ASM, codec.ASM[:6]])]
+MARKER_SIGNS = [(1 - 2.0 * c.astype(int)).astype(np.float32)
+	for c in bitstream.encode(np.r_[bitstream.ASM, bitstream.ASM[:6]])]
 
 
 @dataclasses.dataclass
@@ -473,37 +477,38 @@ def soft_bits(y, shift, count):
 
 
 def coded_signs(bits):
-	return np.array(codec.encode(bits)) * np.float32(-2) + np.float32(1)
+	return np.array(bitstream.encode(bits)) * np.float32(-2) + np.float32(1)
 
 
 def frame_signs(data):
 	"""The channel's bits for a frame and for the first 6 bits of the next."""
-	return coded_signs(np.r_[np.unpackbits(codec.randomize(data[None])[0]), codec.ASM[:6]])
+	return coded_signs(np.r_[np.unpackbits(bitstream.randomize(data[None])[0]), bitstream.ASM[:6]])
 
 
 def solve_frame(soft, unknown, options, kind="whole"):
 	"""soft: the bits of a frame and of the marker after it, 0 where nothing was received. unknown: flags for the bytes
 	that are missing."""
 	bits = np.empty(FRAME_BITS + 6, np.uint8)
-	bits[:32] = codec.ASM
+	bits[:32] = bitstream.ASM
 	corrected, solved = np.zeros(4, int), np.zeros(4, bool)
 	data = np.empty(1024, np.uint8)
-	prior, best = np.zeros(0, np.float32), None
+	known, best = np.full(FRAME_BITS + 6 - 32, -1, np.int8), None
 	result = Frame(0, kind, None, corrected)
 	if not has_markers(soft, options.marker_agreement):
 		corrected[:] = -1
 		return result
 	soft = soft[:, :FRAME_BITS + 6]
 	for _ in range(options.rounds):
-		metric = codec.viterbi(soft[0, 32:], soft[1, 32:], codec.ASM_END, codec.ASM_BEGIN, bits[32:], prior)
+		metric = bitstream.viterbi(soft[0, 32:], soft[1, 32:], bitstream.ASM_END, bitstream.ASM_BEGIN, bits[32:],
+			known)
 		if best is None:
 			best = metric
 			result.es_n0, result.errors = quality(soft, coded_signs(bits))
 		received = np.packbits(bits[:FRAME_BITS])
-		received[4:] ^= codec.RANDOMIZER
-		received[:4] = MARKER
+		received[4:] ^= bitstream.RANDOMIZER
+		received[:4] = bitstream.MARKER
 		now = np.zeros(4, int)
-		codec.rs_correct_frame(received, unknown, now)
+		bitstream.rs_correct_frame(received, unknown, now)
 		news = (now >= 0) & ~solved
 		corrected[~solved] = now[~solved]
 		if not news.any():
@@ -517,11 +522,10 @@ def solve_frame(soft, unknown, options, kind="whole"):
 		certain = np.zeros(1024, bool)
 		for lane in np.flatnonzero(solved):
 			certain[4 + lane::4] = True
-		sent = np.where(certain, data, 0).astype(np.uint8) ^ np.r_[np.zeros(4, np.uint8), codec.RANDOMIZER]
-		prior = np.zeros(FRAME_BITS + 6 - 32, np.float32)
-		prior[:-6] = (np.repeat(certain, 8) * (20 - 40.0 * np.unpackbits(sent)))[32:]
+		sent = np.unpackbits(data[4:] ^ bitstream.RANDOMIZER).astype(np.int8)
+		known[:-6] = np.where(np.repeat(certain[4:], 8), sent, -1)
 	if solved.all() and data[4] >> 6 == VERSION and not is_periodic(data):
-		data[:4] = MARKER
+		data[:4] = bitstream.MARKER
 		# Coded again, it has to be about as close to what was received as the best path was
 		signs = frame_signs(data)
 		if best - (soft * signs)[:, 32:].sum() < options.tolerance * np.abs(soft[:, 32:]).sum():
@@ -534,7 +538,7 @@ def is_periodic(data):
 	"""Whether the bits that were sent repeat after 96. Most such patterns are codewords without any errors, for example
 	when all of a codeword's symbols are the same. No signal at all gives bits that repeat after 1, and a strong
 	carrier, because of the puncturing, after 3. A satellite never sends them."""
-	sent = data[4:] ^ codec.RANDOMIZER
+	sent = data[4:] ^ bitstream.RANDOMIZER
 	return np.mean(sent[12:] == sent[:-12]) > 0.5
 
 
@@ -568,9 +572,9 @@ def join(before, after, frames, hole, options):
 	index = np.arange(present + 6)
 	ends = before[:, :present + 6], after[:, :present + 6]
 	decoded = np.zeros((2, present + 6), np.uint8)
-	decoded[0, :32] = codec.ASM
-	codec.viterbi(ends[0][0, 32:], ends[0][1, 32:], codec.ASM_END, -1, decoded[0, 32:])
-	codec.viterbi(ends[1][0], ends[1][1], -1, codec.ASM_BEGIN, decoded[1])
+	decoded[0, :32] = bitstream.ASM
+	bitstream.viterbi(ends[0][0, 32:], ends[0][1, 32:], bitstream.ASM_END, -1, decoded[0, 32:])
+	bitstream.viterbi(ends[1][0], ends[1][1], -1, bitstream.ASM_BEGIN, decoded[1])
 	fit = (ends[0] * coded_signs(decoded[0]) - ends[1] * coded_signs(decoded[1])).sum(0)
 	change = int(np.argmax(np.cumsum(fit)[:present])) + 1
 	found = [part(before, after, change, hole, n, options) for n in range(frames)]
@@ -583,8 +587,8 @@ def join(before, after, frames, hole, options):
 			missing = np.zeros(moved.size, bool)
 			missing[cut:cut + hole] = hole > 16
 			data, unknown = np.packbits(moved[first:last]), np.packbits(missing[first:last]) != 0
-			data[4:] ^= codec.RANDOMIZER
-			if codec.rs_correct_frame(data, unknown, np.zeros(4, int)):
+			data[4:] ^= bitstream.RANDOMIZER
+			if bitstream.rs_correct_frame(data, unknown, np.zeros(4, int)):
 				# The frame itself then tells where exactly it is
 				signs = np.zeros((2, 2, present + 6), np.float32)
 				for side, offset in enumerate((-first, hole - first)):

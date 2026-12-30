@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+#pragma once
+
+#include "tools/Tool.hpp"
+
+// The routines of imsdr_dsp_tool for the library bitstream. first and second are the generators of a convolutional
+// code, and places its puncturing: a list such as "0,1|-1,3|2,-1".
+namespace tools
+{
+
+// Packed bits to the coded ones: all first ones, and then all second ones, both packed
+void EncodeConvolutional(const Arguments& arguments);
+// The soft bits of the first coded bits of count bits, and then those of the second ones
+void Depuncture(const Arguments& arguments);
+// From count first soft bits, as many second ones, and as many numbers that are -1, or a bit that is known: the packed
+// bits, and 8 bytes with how well they fit
+void DecodeViterbi(const Arguments& arguments);
+// Codewords, each followed by a flag for each of its bytes that is 1 if it is known to be bad. Returns each corrected
+// codeword and the number of corrected bytes as another one, 255 if there are too many errors.
+void CorrectReedSolomon(const Arguments& arguments);
+void Randomize(const Arguments& arguments);
+
+} // namespace tools

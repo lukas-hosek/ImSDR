@@ -379,6 +379,11 @@ public:
 		return Shorts16(_mm256_subs_epi16(a._value, b._value));
 	}
 
+	// a + b, limited in the same way
+	friend Shorts16 AddLimited(Shorts16 a, Shorts16 b) { return Shorts16(_mm256_adds_epi16(a._value, b._value)); }
+
+	// For each element -1 where a is higher than b, and otherwise 0
+	friend Shorts16 IsHigher(Shorts16 a, Shorts16 b) { return Shorts16(_mm256_cmpgt_epi16(a._value, b._value)); }
 	// Of each pair of elements the higher one
 	friend Shorts16 Max(Shorts16 a, Shorts16 b) { return Shorts16(_mm256_max_epi16(a._value, b._value)); }
 	// Without the sign. The lowest value stays as it is, as its opposite doesn't fit.
@@ -421,6 +426,23 @@ inline Shorts16 JoinSecond(Ints8 a, Shorts16 b)
 	return Shorts16(_mm256_blend_epi16(limited, b.Value(), 0b10101010));
 }
 
+// 32 numbers in two vectors: those of a and of b in turns
+inline std::pair<Shorts16, Shorts16> Interleave(Shorts16 a, Shorts16 b)
+{
+	const __m256i outer = _mm256_unpacklo_epi16(a.Value(), b.Value());
+	const __m256i inner = _mm256_unpackhi_epi16(a.Value(), b.Value());
+	return {Shorts16(_mm256_permute2x128_si256(outer, inner, 0x20)),
+		Shorts16(_mm256_permute2x128_si256(outer, inner, 0x31))};
+}
+
+// The signs of 32 numbers: 1 where one is negative. The first one of a is the lowest bit, and the last one of b the
+// highest.
+inline uint32_t TopBits(Shorts16 a, Shorts16 b)
+{
+	const __m256i bytes = _mm256_permute4x64_epi64(_mm256_packs_epi16(a.Value(), b.Value()), 0b11011000);
+	return static_cast<uint32_t>(_mm256_movemask_epi8(bytes));
+}
+
 // Exchanges rows and columns of 8 x 8 pairs
 inline void TransposePairs(std::array<Shorts16, 8>& rows)
 {
@@ -448,20 +470,57 @@ inline void TransposePairs(std::array<Shorts16, 8>& rows)
 	setColumns(3, high64(a1, a3), high64(a5, a7));
 }
 
-// 32 bytes that are moved as they are, such as samples in the format of a receiver
+// 32 bytes, such as samples in the format of a receiver, or elements of a finite field
 class Bytes32 final
 {
 public:
 	static constexpr size_t kSize = 32;
+
+	Bytes32() : _value(_mm256_setzero_si256()) {}
+	explicit Bytes32(uint8_t everywhere) : _value(_mm256_set1_epi8(static_cast<char>(everywhere))) {}
 
 	// No alignment needed
 	static Bytes32 Load(const std::byte* source)
 	{
 		return Bytes32(_mm256_loadu_si256(reinterpret_cast<const __m256i*>(source)));
 	}
+	static Bytes32 Load(const uint8_t* source) { return Load(reinterpret_cast<const std::byte*>(source)); }
+	// The same 16 bytes in both halves
+	static Bytes32 LoadTwice(const uint8_t* source)
+	{
+		return Bytes32(_mm256_broadcastsi128_si256(_mm_loadu_si128(reinterpret_cast<const __m128i*>(source))));
+	}
 	void Store(std::byte* destination) const
 	{
 		_mm256_storeu_si256(reinterpret_cast<__m256i*>(destination), _value);
+	}
+	void Store(uint8_t* destination) const { Store(reinterpret_cast<std::byte*>(destination)); }
+
+	friend Bytes32 operator^(Bytes32 a, Bytes32 b) { return Bytes32(_mm256_xor_si256(a._value, b._value)); }
+	friend Bytes32 operator&(Bytes32 a, Bytes32 b) { return Bytes32(_mm256_and_si256(a._value, b._value)); }
+	bool IsZero() const { return _mm256_testz_si256(_value, _value) != 0; }
+
+	// Every byte moved up by one bit, without its highest one
+	Bytes32 ShiftedUp() const { return Bytes32(_mm256_add_epi8(_value, _value)); }
+	// value where the highest bit of selector is a 1, and otherwise 0
+	friend Bytes32 WhereTopBit(Bytes32 selector, Bytes32 value)
+	{
+		return Bytes32(_mm256_blendv_epi8(_mm256_setzero_si256(), value._value, selector._value));
+	}
+	// The sum, by XOR, of what two tables from LoadTwice() have for the lower and for the upper 4 bits of each byte.
+	// This calculates any function of bytes for which f(a ^ b) = f(a) ^ f(b).
+	friend Bytes32 LookUpHalves(Bytes32 bytes, Bytes32 lowerTable, Bytes32 upperTable)
+	{
+		const __m256i four = _mm256_set1_epi8(0x0f);
+		const __m256i lower = _mm256_and_si256(bytes._value, four);
+		const __m256i upper = _mm256_and_si256(_mm256_srli_epi16(bytes._value, 4), four);
+		return Bytes32(_mm256_xor_si256(_mm256_shuffle_epi8(lowerTable._value, lower),
+			_mm256_shuffle_epi8(upperTable._value, upper)));
+	}
+	// Bit i is 1 if byte i is 0
+	uint32_t Zeros() const
+	{
+		return static_cast<uint32_t>(_mm256_movemask_epi8(_mm256_cmpeq_epi8(_value, _mm256_setzero_si256())));
 	}
 
 	// Exchanges the neighbours in each pair of fields, such as I and Q. A field has 1, 2 or 4 bytes.

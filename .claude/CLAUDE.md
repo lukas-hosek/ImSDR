@@ -122,6 +122,7 @@ src/
   app/          startup and main loop, session save/restore
   base/         intrusive refcounting, buffer pool, lock-free queues, math and unit helpers
   dsp/          IqBlock, NCO, FIR, decimation, DC block, IQ balancer, resampler, slice extraction, demodulation, stereo, RDS
+  bitstream/    what comes after the symbols: convolutional codes, Reed-Solomon, randomizer
   gpu/          Vulkan device, compute pipelines, spectrum FFT, waterfall history
     shaders/
   audio/        mixer, IAudioOut and its implementation SdlAudioOut
@@ -137,9 +138,9 @@ src/
   third-party/
 ```
 - Each folder is a CMake library target, so that a wrong include fails the build, and a namespace of the same name: `dsp/` is `namespace dsp`. `src/CMakeLists.txt` defines `imsdr_add_library()`; each folder's `CMakeLists.txt` lists its sources and the libraries it may use
-- Dependencies point one way: `base` <- `dsp` <- `audio` <- `modules` <- `engine` <- `ui` <- `app`. `gpu`, `audio`, `io` and `platform` never include anything from `modules` or above
-- `base`, `dsp` and `io` never include ImGui, SDL or Vulkan, so that the signal path runs and is tested without a window
-- Algorithms go in `dsp/`, and the wiring that connects them to streams, audio and settings in `modules/`
+- Dependencies point one way: `base` <- `dsp` <- `audio` <- `modules` <- `engine` <- `ui` <- `app`. `bitstream` depends only on `base`, and `modules` uses it beside `dsp`. `gpu`, `audio`, `io` and `platform` never include anything from `modules` or above
+- `base`, `dsp`, `bitstream` and `io` never include ImGui, SDL or Vulkan, so that the signal path runs and is tested without a window
+- Algorithms go in `dsp/` and `bitstream/`, and the wiring that connects them to streams, audio and settings in `modules/`
 - A module owns its UI, in separate files and libraries: `HackRfSource.cpp` (`imsdr_hackrf`) talks to the device, `HackRfPanel.cpp` (`imsdr_hackrf_panel`) draws its settings
 - What every SDR needs is shared in `sources/sdr/`, never copied into a device's source
 - `base/` gets only what the standard library doesn't do

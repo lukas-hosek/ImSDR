@@ -32,6 +32,7 @@
 #include "io/BasebandReader.hpp"
 #include "modules/demods/radio/RadioChain.hpp"
 #include "modules/demods/radio/RadioSettingsJson.hpp"
+#include "tools/BitstreamRoutines.hpp"
 #include "tools/Tool.hpp"
 
 #include <algorithm>
@@ -550,6 +551,7 @@ static const Routines kRoutines = {
 	{"convert", Convert},
 	{"convert_to_ci16", ConvertToCi16},
 	{"copy", Copy},
+	{"correct_reed_solomon", CorrectReedSolomon},
 	{"swap_iq", SwapIq},
 	{"dc_block", RemoveDc},
 	{"automatic_gain", ControlGain},
@@ -559,16 +561,20 @@ static const Routines kRoutines = {
 	{"decimate", Decimate},
 	{"decode_rds", DecodeRds},
 	{"decode_stereo", DecodeStereo},
+	{"decode_viterbi", DecodeViterbi},
 	{"demodulate_am", DemodulateAm},
 	{"demodulate_fm", DemodulateFm},
 	{"demodulate_nfm", DemodulateNfm},
 	{"demodulate_rds", DemodulateRds},
+	{"depuncture", Depuncture},
 	{"down_convert", DownConvert},
+	{"encode_convolutional", EncodeConvolutional},
 	{"estimate_imbalance", EstimateImbalance},
 	{"fft", Transform},
 	{"measure_level", Measure<Complex>},
 	{"measure_real_level", Measure<int16_t>},
 	{"peak_filter", FilterPeak},
+	{"randomize", Randomize},
 	{"read_recording", ReadRecording},
 	{"real_to_iq", ConvertRealToIq},
 	{"unpack_real", UnpackReal},

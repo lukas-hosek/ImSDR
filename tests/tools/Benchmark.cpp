@@ -4,6 +4,10 @@
 // Measures how much of a CPU core each DSP routine needs at the HackRF's highest rate. Run by hand, not by CTest.
 
 #include "base/AlignedBuffer.hpp"
+#include "bitstream/ConvolutionalCode.hpp"
+#include "bitstream/Randomizer.hpp"
+#include "bitstream/ReedSolomon.hpp"
+#include "bitstream/ViterbiDecoder.hpp"
 #include "dsp/BandFilter.hpp"
 #include "dsp/DcBlock.hpp"
 #include "dsp/Decimator.hpp"
@@ -26,6 +30,7 @@
 #include "modules/demods/radio/RadioChain.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <complex>
 #include <cstdio>
@@ -57,8 +62,8 @@ void Measure(const char* name, double sampleRate, int samplesPerCall, Process&& 
 	}
 	const double seconds = std::chrono::duration<double>(Clock::now() - start).count();
 	const double samplesPerSecond = static_cast<double>(callCount) * samplesPerCall / seconds;
-	std::printf("%-32s %8.0f MS/s %8.2f %% of a core\n", name, samplesPerSecond / 1e6,
-		100 * sampleRate / samplesPerSecond);
+	std::printf("%-32s %8.0f MS/s %10.2f us each %8.2f %% of a core\n", name, samplesPerSecond / 1e6,
+		1e6 * seconds / callCount, 100 * sampleRate / samplesPerSecond);
 }
 
 static void MeasureFrontEnd()
@@ -244,6 +249,50 @@ static void MeasureBroadcast()
 		[&] { rdsDecoder.Process(rdsDemodulator.Process(multiplex.Span())); });
 }
 
+// The codes of a satellite's frames, at the rate of Metop's AHRPT: 427 frames in a second, with four codewords each
+static void MeasureBitstream()
+{
+	constexpr size_t kFrameBytes = 1024;
+	constexpr double kBitRate = 3.5e6;
+	constexpr std::array<bitstream::ConvolutionalCode::Places, 3> kPlaces = {{{0, 1}, {-1, 3}, {2, -1}}};
+	const bitstream::ConvolutionalCode code(0171, 0133, kPlaces);
+	std::minstd_rand random;
+	base::AlignedBuffer<uint8_t> frame(kFrameBytes);
+	for (uint8_t& byte : frame.Span())
+		byte = static_cast<uint8_t>(random() >> 8);
+	base::AlignedBuffer<uint8_t> first(kFrameBytes);
+	base::AlignedBuffer<uint8_t> second(kFrameBytes);
+	Measure("convolutional code of a frame", kBitRate, 8 * kFrameBytes,
+		[&] { code.Encode(frame.Span(), 0, first.Span(), second.Span()); });
+
+	std::normal_distribution<float> noise(0, 70); // near the limit of the code
+	base::AlignedBuffer<int16_t> received((8 * kFrameBytes + 2) / 3 * 4);
+	for (int16_t& soft : received.Span())
+		soft = static_cast<int16_t>(std::clamp(128 + noise(random), -511.0f, 511.0f));
+	base::AlignedBuffer<int16_t> firstSoft(8 * kFrameBytes);
+	base::AlignedBuffer<int16_t> secondSoft(8 * kFrameBytes);
+	Measure("depuncturing a frame", kBitRate, 8 * kFrameBytes,
+		[&] { code.Depuncture(received.Span(), 0, firstSoft.Span(), secondSoft.Span()); });
+	bitstream::ViterbiDecoder viterbi(code, 8 * kFrameBytes);
+	Measure("Viterbi decoder for a frame", kBitRate, 8 * kFrameBytes,
+		[&] { viterbi.Decode({firstSoft.Span(), secondSoft.Span()}, {.first = 0}, {}, first.Span()); });
+	const bitstream::Randomizer randomizer(0x1a9);
+	Measure("randomizer of a frame", kBitRate, 8 * kFrameBytes, [&] { randomizer.Apply(frame.Span()); });
+
+	const bitstream::ReedSolomon reedSolomon(bitstream::ReedSolomon::kCcsds);
+	for (const size_t errors : {0, 8, 16, 100})
+	{
+		Measure(std::format("Reed-Solomon, {} bytes wrong", errors).c_str(), kBitRate, 2 * kFrameBytes,
+			[&]
+			{
+				std::array<uint8_t, bitstream::ReedSolomon::kCodewordBytes> codeword{};
+				for (size_t i = 0; i < errors; ++i)
+					codeword[2 * i] = static_cast<uint8_t>(i * i + 1);
+				reedSolomon.Correct(codeword, {});
+			});
+	}
+}
+
 } // namespace tools
 
 int main()
@@ -254,4 +303,5 @@ int main()
 	tools::MeasureNoiseFilters();
 	tools::MeasureBroadcast();
 	tools::MeasureAudio();
+	tools::MeasureBitstream();
 }

@@ -28,6 +28,9 @@ imsdr_add_test(dsp
 	SOURCES dsp/ConverterTest.cpp dsp/BlockPoolTest.cpp dsp/BlockStreamTest.cpp dsp/PatternSuppressorTest.cpp
 		dsp/RdsTest.cpp support/AllocationCounter.cpp
 	LIBRARIES imsdr_dsp)
+imsdr_add_test(bitstream
+	SOURCES bitstream/BitstreamTest.cpp support/AllocationCounter.cpp
+	LIBRARIES imsdr_bitstream)
 imsdr_add_test(audio
 	SOURCES audio/MixerInputTest.cpp audio/MixerTest.cpp audio/SdlAudioOutTest.cpp
 	LIBRARIES imsdr_audio imsdr_sdl_audio SDL3::SDL3-static)
@@ -81,8 +84,8 @@ target_compile_definitions(test_platform PRIVATE IMSDR_DATA_DIR="${CMAKE_SOURCE_
 imsdr_add_test(app SOURCES app/SessionTest.cpp LIBRARIES imsdr_app)
 
 # Runs one DSP routine over a file, so that pytest can compare it with the numpy reference
-add_executable(imsdr_dsp_tool tools/DspTool.cpp)
-target_link_libraries(imsdr_dsp_tool PRIVATE imsdr_test_support imsdr_io imsdr_radio glaze)
+add_executable(imsdr_dsp_tool tools/BitstreamRoutines.cpp tools/DspTool.cpp)
+target_link_libraries(imsdr_dsp_tool PRIVATE imsdr_test_support imsdr_bitstream imsdr_io imsdr_radio glaze)
 imsdr_set_compile_options(imsdr_dsp_tool)
 
 # Records a known signal, for the tests that kill it or fill its disk, and what the player plays
@@ -111,7 +114,7 @@ else()
 endif()
 
 add_executable(imsdr_benchmark tools/Benchmark.cpp)
-target_link_libraries(imsdr_benchmark PRIVATE imsdr_dsp imsdr_radio)
+target_link_libraries(imsdr_benchmark PRIVATE imsdr_bitstream imsdr_dsp imsdr_radio)
 imsdr_set_compile_options(imsdr_benchmark)
 
 # Receive with the SDR that is plugged in. They aren't tests, as they need the hardware

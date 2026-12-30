@@ -3,12 +3,16 @@
 """Makes baseband recordings of Metop's AHRPT with known frames, and damages them like a pass, an SDR and a USB
 cable."""
 import dataclasses
+import sys
+from pathlib import Path
 
 import numba
 import numpy as np
 
-import codec
 import decode
+
+sys.path.insert(0, str(Path(__file__).parents[3]))
+from tests.reference import bitstream
 
 SYMBOL_RATE = decode.SYMBOL_RATE
 REACH = 10  # symbols on each side of a pulse
@@ -52,8 +56,8 @@ def transmit(count, rng, rate=6e6, es_n0=10.0, offset=20e3, drift=-341.0, clock_
 	"""count frames, a multiple of 3. es_n0: dB, or an array of them, spread evenly over the time. offset: Hz. drift:
 	Hz/s. linewidth: Hz, of the oscillators' phase noise as a random walk. span: as in narrow_span.narrow(), for 6 MS/s
 	only."""
-	frames = codec.make_cadus(count, rng)
-	symbols = codec.modulate(frames) / np.sqrt(2).astype(np.float32)
+	frames = bitstream.make_cadus(count, rng)
+	symbols = bitstream.modulate(frames) / np.sqrt(2).astype(np.float32)
 	per_sample = SYMBOL_RATE * (1 + clock_ppm * 1e-6) / rate
 	lead = rng.random() * 20 + 40
 	size = int((symbols.size + 2 * lead) / per_sample)
@@ -80,7 +84,7 @@ def transmit(count, rng, rate=6e6, es_n0=10.0, offset=20e3, drift=-341.0, clock_
 	if quantize:
 		scale = 30 / np.sqrt(np.mean(np.abs(x) ** 2) / 2)
 		x = (np.clip(np.round(x.real * scale), -127, 127) + 1j * np.clip(np.round(x.imag * scale), -127, 127)) / 128
-	start = (lead + np.arange(count) * codec.CADU_BITS * 2 / 3) / per_sample
+	start = (lead + np.arange(count) * bitstream.CADU_BITS * 2 / 3) / per_sample
 	carrier = None if span else (phase % (2 * np.pi)).astype(np.float32)
 	return Signal(x.astype(np.complex64), rate, frames, start, carrier=carrier)
 
@@ -134,19 +138,19 @@ def decode_ideally(signal, rounds=1):
 	x = x * np.exp(-1j * signal.carrier).astype(np.complex64)
 	options = anchors.Options(rounds=rounds)
 	bank = loops.filter_bank(signal.rate)
-	per_bit = (signal.start[-1] - signal.start[0]) / (len(signal.start) - 1) / codec.CADU_BITS
+	per_bit = (signal.start[-1] - signal.start[0]) / (len(signal.start) - 1) / bitstream.CADU_BITS
 	good = np.zeros(len(signal.frames), bool)
 	for k in range(len(signal.frames) - 1):
 		shift = 2 * k % 3
 		position = signal.start[k] + (np.arange(5500) * 1.5 - shift) * per_bit
 		y = loops.sample(x, bank, position)
-		unknown = np.zeros(codec.CADU_BITS, bool)
+		unknown = np.zeros(bitstream.CADU_BITS, bool)
 		if signal.kept is not None:
 			missing = ~signal.kept[np.clip(position.astype(int), 0, signal.kept.size - 1)]
 			y[missing] = 0
-			bit = np.arange(codec.CADU_BITS) + shift
+			bit = np.arange(bitstream.CADU_BITS) + shift
 			unknown = missing[bit // 3 * 2 + (bit % 3 > 0)]
-		soft = anchors.soft_bits(y, shift, codec.CADU_BITS + 32)
+		soft = anchors.soft_bits(y, shift, bitstream.CADU_BITS + 32)
 		frame = anchors.solve_frame(soft, np.packbits(unknown) != 0, options)
 		good[k] = frame.data is not None and np.array_equal(frame.data, signal.frames[k])
 	return good

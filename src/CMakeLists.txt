@@ -23,6 +23,7 @@ endfunction()
 
 add_subdirectory(base)
 add_subdirectory(dsp)
+add_subdirectory(bitstream)
 add_subdirectory(audio)
 add_subdirectory(io)
 add_subdirectory(modules)

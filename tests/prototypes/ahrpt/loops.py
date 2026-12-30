@@ -2,12 +2,17 @@
 # ImSDR - copyright (c) 2026 Lukas Hosek
 """A receiver for Metop's AHRPT as in the textbooks: feedback loops for the timing and the carrier, a Viterbi decoder
 that runs all the time, and a search for the sync marker in its output. It is here to be compared with anchors.py."""
+import sys
+from pathlib import Path
+
 import numba
 import numpy as np
 
 import anchors
-import codec
 import decode
+
+sys.path.insert(0, str(Path(__file__).parents[3]))
+from tests.reference import bitstream
 
 STEPS = 128  # positions of the matched filter between two samples
 
@@ -106,8 +111,8 @@ def decode_stream(y, solver=False, block=4096):
 		c1, c2 = decode.depuncture((y * 1j ** turns).astype(np.complex64), shift)
 		c1, c2 = c1.astype(np.float32), c2.astype(np.float32)
 		bits = np.empty(c1.size, np.uint8)
-		codec.viterbi(c1, c2, -1, -1, bits)
-		again = codec.encode(bits)
+		bitstream.viterbi(c1, c2, -1, -1, bits)
+		again = bitstream.encode(bits)
 		wrong = ((c1 * (1 - 2.0 * again[0]) < 0).astype(int) + (c2 * (1 - 2.0 * again[1]) < 0))
 		blocks = c1.size // (block * 3 // 2)
 		scores.append(wrong[:blocks * block * 3 // 2].reshape(blocks, -1).sum(1))
@@ -127,25 +132,25 @@ def decode_stream(y, solver=False, block=4096):
 	edges = np.flatnonzero(np.diff(choice)) + 1
 	for first, last in zip(np.r_[0, edges], np.r_[edges, blocks]):
 		bits = streams[choice[first]][first * step:(last * step)]
-		if bits.size < codec.CADU_BITS:
+		if bits.size < bitstream.CADU_BITS:
 			continue
-		match = np.correlate(2.0 * bits - 1, 2.0 * codec.ASM - 1, "valid")
+		match = np.correlate(2.0 * bits - 1, 2.0 * bitstream.ASM - 1, "valid")
 		for start in np.flatnonzero(np.abs(match) >= 24):
-			if start + codec.CADU_BITS > bits.size:
+			if start + bitstream.CADU_BITS > bits.size:
 				continue
 			if solver:
 				at = first * step + start
-				soft = np.zeros((2, codec.CADU_BITS + 32), np.float32)
+				soft = np.zeros((2, bitstream.CADU_BITS + 32), np.float32)
 				received = inputs[choice[first]][:, at:at + soft.shape[1]]
 				soft[:, :received.shape[1]] = received * np.sign(match[start])
 				frame = anchors.solve_frame(soft, np.zeros(1024, bool), anchors.Options())
 				if frame.data is not None:
 					good.append(frame.data)
 			else:
-				frames.append(np.packbits(bits[start:start + codec.CADU_BITS] ^ (match[start] < 0)))
+				frames.append(np.packbits(bits[start:start + bitstream.CADU_BITS] ^ (match[start] < 0)))
 	corrected = np.zeros(4, int)
-	for frame in (codec.randomize(np.array(frames)) if frames else []):
-		if codec.rs_correct_frame(frame, np.zeros(1024, bool), corrected):
+	for frame in (bitstream.randomize(np.array(frames)) if frames else []):
+		if bitstream.rs_correct_frame(frame, np.zeros(1024, bool), corrected):
 			frame[:4] = np.frombuffer(bytes.fromhex("1ACFFC1D"), np.uint8)
 			good.append(frame)
 	return good

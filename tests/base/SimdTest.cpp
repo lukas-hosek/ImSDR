@@ -9,8 +9,10 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <numeric>
 #include <utility>
 
+using base::Bytes32;
 using base::Float8;
 using base::Shorts16;
 
@@ -277,6 +279,63 @@ TEST(ShortsAreSubtractedWithinTheirLimits)
 	CHECK(ToArray(SubtractLimited(CountFrom(-8), Shorts16(8))) == ToArray(CountFrom(-16)));
 	CHECK(ToArray(SubtractLimited(CountFrom(-32760), Shorts16(100))) == ToArray(Shorts16(-32768)));
 	CHECK(ToArray(SubtractLimited(CountFrom(32750), Shorts16(-100))) == ToArray(Shorts16(32767)));
+}
+
+TEST(ShortsAreAddedWithinTheirLimits)
+{
+	CHECK(ToArray(AddLimited(CountFrom(-8), Shorts16(8))) == ToArray(CountFrom(0)));
+	CHECK(ToArray(AddLimited(CountFrom(-32760), Shorts16(-100))) == ToArray(Shorts16(-32768)));
+	CHECK(ToArray(AddLimited(CountFrom(32750), Shorts16(100))) == ToArray(Shorts16(32767)));
+}
+
+TEST(ShortsAreComparedAndTheirSignsCollected)
+{
+	const Shorts16 higher = IsHigher(CountFrom(-8), Shorts16(-1));
+	CHECK((ToArray(higher)[7] == 0 && ToArray(higher)[8] == -1));
+	CHECK_EQUAL(TopBits(higher, CountFrom(-3)), 0x0007ff00u);
+}
+
+TEST(ShortsAreInterleaved)
+{
+	const auto [first, second] = Interleave(CountFrom(0), CountFrom(100));
+	for (int i = 0; i < 16; ++i)
+	{
+		const int16_t expected = static_cast<int16_t>(i % 2 == 0 ? i / 2 : 100 + i / 2);
+		CHECK_EQUAL(ToArray(first)[static_cast<size_t>(i)], expected);
+		CHECK_EQUAL(ToArray(second)[static_cast<size_t>(i)], expected + 8);
+	}
+}
+
+TEST(BytesAreCalculated)
+{
+	std::array<uint8_t, Bytes32::kSize> counting;
+	std::iota(counting.begin(), counting.end(), uint8_t{120});
+	const auto toArray = [](Bytes32 value)
+	{
+		std::array<uint8_t, Bytes32::kSize> result;
+		value.Store(result.data());
+		return result;
+	};
+	const Bytes32 values = Bytes32::Load(counting.data());
+	CHECK((values ^ values).IsZero());
+	CHECK(!values.IsZero());
+	CHECK_EQUAL((values ^ Bytes32(uint8_t{125})).Zeros(), 1u << 5);
+	CHECK_EQUAL(toArray(values & Bytes32(uint8_t{0x0f}))[9], 129 & 15);
+	CHECK_EQUAL(toArray(values.ShiftedUp())[10], (130 * 2) & 255);
+	const std::array<uint8_t, Bytes32::kSize> chosen = toArray(WhereTopBit(values, Bytes32(uint8_t{7})));
+	CHECK((chosen[7] == 0 && chosen[8] == 7));
+	// Tables that rebuild the byte itself, with its halves exchanged
+	std::array<uint8_t, 16> lower;
+	std::array<uint8_t, 16> upper;
+	for (size_t i = 0; i < 16; ++i)
+	{
+		lower[i] = static_cast<uint8_t>(i << 4);
+		upper[i] = static_cast<uint8_t>(i);
+	}
+	const std::array<uint8_t, Bytes32::kSize> exchanged =
+		toArray(LookUpHalves(values, Bytes32::LoadTwice(lower.data()), Bytes32::LoadTwice(upper.data())));
+	for (size_t i = 0; i < exchanged.size(); ++i)
+		CHECK_EQUAL(exchanged[i], static_cast<uint8_t>(counting[i] << 4 | counting[i] >> 4));
 }
 
 TEST(PairsAreMultipliedAndAddedUp)
