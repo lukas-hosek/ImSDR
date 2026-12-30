@@ -5,6 +5,7 @@
 #include "imgui_bevel/Bevel.hpp"
 #include "imgui_bevel/Form.hpp"
 #include "imgui_bevel/Style.hpp"
+#include <algorithm>
 #include <array>
 #include <cmath>
 
@@ -25,6 +26,8 @@ constexpr float kChevronWidth = 26.0f;
 constexpr float kChevronCentre = 15.0f;
 constexpr float kChevronThickness = 1.6f;
 constexpr float kTitleGap = 8.0f;
+// Left and right of a summary that would be cut off otherwise
+constexpr float kTightTitleGap = 4.0f;
 
 float Scaled(float px) { return std::round(px * DpiScale()); }
 
@@ -171,7 +174,7 @@ void DockWindow::RenderTitle(
 		detail::ScopedFont font(detail::TextRole::SectionHeading);
 		draw->AddText(ImVec2(left, std::floor(middle - ImGui::GetFontSize() * 0.5f)),
 			isSelected ? colors.accentText : colors.mutedText, title);
-		left += std::ceil(ImGui::CalcTextSize(title).x) + Scaled(kTitleGap);
+		left += std::ceil(ImGui::CalcTextSize(title).x);
 	}
 	// A muted summary stands in for the content. News is shown in either state, upright, in the colour that tells
 	// what it is.
@@ -179,8 +182,10 @@ void DockWindow::RenderTitle(
 	if (isOpen && isMuted)
 		return;
 	detail::ScopedFont font(isMuted ? detail::TextRole::Note : detail::TextRole::Caption);
-	ImVec2 min(left, std::floor(middle - ImGui::GetFontSize() * 0.5f));
-	ImVec2 max(rect.Max.x - Scaled(kTitleGap), rect.Max.y);
+	const float room = rect.Max.x - left - std::ceil(ImGui::CalcTextSize(summary).x);
+	const float gap = std::clamp(std::floor(room * 0.5f), Scaled(kTightTitleGap), Scaled(kTitleGap));
+	ImVec2 min(left + gap, std::floor(middle - ImGui::GetFontSize() * 0.5f));
+	ImVec2 max(rect.Max.x - gap, rect.Max.y);
 	ImU32 color = isMuted ? colors.mutedText : summaryTone == SummaryTone::Accent ? colors.accentText : colors.warn;
 	ImGui::PushStyleColor(ImGuiCol_Text, color);
 	ImGui::RenderTextEllipsis(draw, min, max, max.x, summary, nullptr, nullptr);

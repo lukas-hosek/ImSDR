@@ -141,12 +141,7 @@ RadioPanel::RadioPanel(RadioModule& radio, IPanelHost& host)
 	_toneOptions.push_back("Off");
 	for (const double tone : dsp::kCtcssTones)
 		_toneOptions.push_back(std::format("{:.1f} Hz", tone));
-	for (const double step : kSnapSteps)
-		_snapOptions.push_back(
-			step < 1'000 ? std::format("{:g} Hz", step) : std::format("{:.3g} kHz grid", step / 1e3));
 }
-
-std::string RadioPanel::Title() const { return std::format("RADIO {}", _radio.Number()); }
 
 std::string RadioPanel::Warning() const { return _radio.IsSpanTooNarrow() ? "span too narrow" : ""; }
 
@@ -386,12 +381,7 @@ void RadioPanel::DrawRadioSettings(RadioSettings& settings)
 	bevel::Form::Section("RADIO");
 	bevel::Form::Row("Label", kSettingsControlColumn);
 	_labelField.Render(settings.label, std::format("Radio {}", _radio.Number()).c_str());
-	bevel::Form::Row("Snap to", kSettingsControlColumn);
-	double& snap = CurrentModeSettings(settings).snapHz;
-	const auto current = std::ranges::find(kSnapSteps, snap);
-	int selected = current == kSnapSteps.end() ? 0 : static_cast<int>(current - kSnapSteps.begin());
-	if (_snapList.Render(selected, _snapOptions))
-		snap = kSnapSteps[static_cast<size_t>(selected)];
+	_snapRow.Render(CurrentModeSettings(settings).snapHz, kSettingsControlColumn);
 }
 
 void RegisterRadio(ModuleRegistry& modules, PanelRegistry& panels)

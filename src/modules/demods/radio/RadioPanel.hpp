@@ -7,6 +7,7 @@
 #include "modules/panels/PanelRegistry.hpp"
 #include "modules/panels/RailIcons.hpp"
 #include "modules/panels/RecordingRows.hpp"
+#include "modules/panels/SnapRow.hpp"
 
 #include <array>
 #include <imgui_bevel/Checkbox.hpp>
@@ -27,7 +28,7 @@ class RadioPanel final : public IModulePanel
 public:
 	RadioPanel(RadioModule& radio, IPanelHost& host);
 
-	std::string Title() const override;
+	std::string Title() const override { return _radio.Title(); }
 	std::string Warning() const override;
 	bevel::IconPainter RailIcon() const override { return icons::DrawWave; }
 	void DrawBody() override;
@@ -80,8 +81,7 @@ private:
 	RecordingRows _recordingRows;
 	bevel::Checkbox _whenOpenBox{"when open"};
 	bevel::TextField _labelField{"label"};
-	bevel::ComboBox _snapList{"snap"};
-	std::vector<std::string> _snapOptions; // of kSnapSteps
+	SnapRow _snapRow;
 	bevel::PushButton _resetButton{"Reset"};
 };
 

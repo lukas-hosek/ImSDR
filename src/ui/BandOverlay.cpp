@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "ui/BandOverlay.hpp"
 
+#include "modules/panels/PlotDrawing.hpp"
 #include "ui/Drawing.hpp"
 
 #include <algorithm>
@@ -242,7 +243,7 @@ void BandOverlay::DrawMarker(
 	draw->PushClipRect(waterfall.Min, waterfall.Max, true);
 	draw->AddRectFilled(ImVec2(low, waterfall.Min.y), ImVec2(high + edge, waterfall.Max.y), colors.waterfallFill);
 	for (const float x : {low, high})
-		DrawDashedLine(draw, ImVec2(x, waterfall.Min.y), waterfall.GetHeight(), true, colors.waterfallEdge);
+		modules::DrawDashedLine(draw, ImVec2(x, waterfall.Min.y), waterfall.GetHeight(), true, colors.waterfallEdge);
 	draw->PopClipRect();
 }
 
@@ -255,7 +256,7 @@ void BandOverlay::DrawEdgeLine(const ImRect& spectrum, const FrequencyAxis& axis
 {
 	ImDrawList* const draw = ImGui::GetWindowDrawList();
 	draw->PushClipRect(spectrum.Min, spectrum.Max, true);
-	DrawDashedLine(draw, ImVec2(EdgePosition(axis, marker, edge), spectrum.Min.y), spectrum.GetHeight(), true,
+	modules::DrawDashedLine(draw, ImVec2(EdgePosition(axis, marker, edge), spectrum.Min.y), spectrum.GetHeight(), true,
 		bevel::GetStyle().colors.accentText);
 	draw->PopClipRect();
 }

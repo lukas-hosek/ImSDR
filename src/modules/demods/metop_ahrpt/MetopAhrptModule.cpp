@@ -37,8 +37,11 @@ void MetopAhrptModule::SetSettings(const MetopAhrptSettings& settings)
 
 std::string MetopAhrptModule::Label() const
 {
-	if (!_settings.label.empty())
-		return _settings.label;
+	return _settings.label.empty() ? Title() : _settings.label;
+}
+
+std::string MetopAhrptModule::Title() const
+{
 	return _number == 1 ? kMetopAhrptName : std::format("{} {}", kMetopAhrptName, _number);
 }
 

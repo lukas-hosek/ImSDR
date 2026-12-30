@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
 #include <memory>
 #include <optional>
 #include <string>
@@ -56,6 +57,7 @@ public:
 	void Close() override { isClosing = true; }
 	bool IsClosed() const override { return isClosing && canClose; }
 	int Number() const override { return _number; }
+	std::string Title() const override { return std::format("DEMODULATOR {}", _number); }
 	void SetInput(dsp::BlockStream* dspStream) override { input = dspStream; }
 	modules::Band GetBand() const override { return band; }
 	bool CanTune() const override { return canTune; }

@@ -45,6 +45,7 @@ public:
 	bool IsClosed() const override { return _thread.IsClosed() && _recording.IsClosed(); }
 
 	int Number() const override { return _number; }
+	std::string Title() const override; // with its number, if it isn't the first one
 	void SetInput(dsp::BlockStream* dspStream) override;
 
 	Band GetBand() const override;

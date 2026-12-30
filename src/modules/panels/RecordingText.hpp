@@ -13,6 +13,8 @@ namespace modules
 std::string RecordingTimeText(double seconds);
 // "4.4 GB", "512 MB": in powers of 1000, as disks are sold
 std::string ByteCountText(uint64_t bytes);
+// "4.4 GB", "44 MB": two or three digits, for where there is little room
+std::string ShortByteCountText(uint64_t bytes);
 // How long a disk lasts: "51 min left", "3 h 20 min left", "under 1 min left"
 std::string TimeLeftText(double seconds);
 // Why something can't be changed: "Locked while Baseband records". See IIqSource::SetLock().

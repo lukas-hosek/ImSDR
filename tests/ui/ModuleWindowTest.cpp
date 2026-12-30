@@ -19,14 +19,22 @@ using RecordingState = modules::RecordingStatus::State;
 class RecordingTestPanel final : public modules::IModulePanel
 {
 public:
-	std::string Title() const override { return "FAKE"; }
+	std::string Title() const override { return title; }
 	std::string Warning() const override { return warning; }
 	std::string Summary() const override { return "its summary"; }
 	bevel::IconPainter RailIcon() const override { return bevel::icons::DrawCog; }
 	void DrawBody() override { ImGui::TextUnformatted("body"); }
 	bool HasSettings() const override { return true; }
 	void DrawSettings() override { ImGui::TextUnformatted("settings"); }
+	std::string DescribeRecording(const modules::RecordingStatus& recording) const override
+	{
+		return description.empty() ? IModulePanel::DescribeRecording(recording) : description;
+	}
+	bool HasNumber() const override { return hasNumber; }
 
+	std::string title = "FAKE";
+	std::string description; // instead of the usual one
+	bool hasNumber = true;
 	std::string warning;
 };
 
@@ -62,6 +70,7 @@ struct ModuleWindowTester
 	std::unique_ptr<RecordingTestPanel> ownedPanel = std::make_unique<RecordingTestPanel>();
 	RecordingTestPanel& panel = *ownedPanel;
 	ui::ModuleWindow window{module, std::move(ownedPanel), 2};
+	float width = kWidth;
 	bool isSelected = false;
 	bool isFlownOut = false; // instead of docked, at the same place
 	bool wasFlownOut = false;
@@ -69,7 +78,7 @@ struct ModuleWindowTester
 	test::ImGuiTester gui{[this]
 	{
 		ImGui::SetCursorPos({kLeft, kTop});
-		ImGui::BeginChild("column", ImVec2(kWidth, 400));
+		ImGui::BeginChild("column", ImVec2(width, 400));
 		if (isFlownOut)
 		{
 			if (!std::exchange(wasFlownOut, true))
@@ -264,5 +273,41 @@ TEST(ModuleWindowPutsARedDotOnItsRailKeyWhileRecording)
 	CHECK_EQUAL(tester.railKey.dot, ui::kRecordingRed);
 	tester.SetState(RecordingState::Failed);
 	CHECK_EQUAL(tester.railKey.dot, 0u);
+	// A module can go without the number
+	tester.panel.hasNumber = false;
+	tester.gui.Frame();
+	CHECK_EQUAL(tester.railKey.badge, "");
+}
+
+// As with the MetOp AHRPT decoder
+TEST(ModuleWindowHasRoomForARecordingBesideALongTitle)
+{
+	ModuleWindowTester tester;
+	tester.panel.title = "MetOp AHRPT";
+	tester.panel.description = "14:11 · 351 MB";
+	const auto textIn = [&tester](float width)
+	{
+		tester.width = width;
+		tester.gui.Frame();
+		tester.SetState(RecordingState::Recording);
+		return test::ImGuiTester::Extent(bevel::GetStyle().colors.accentText, ImRect(ModuleWindowTester::kLeft,
+			ModuleWindowTester::kTop, ModuleWindowTester::kLeft + width - 105, ModuleWindowTester::kTop + 30));
+	};
+	const bevel::Fonts& fonts = bevel::GetStyle().fonts;
+	const auto widthOf = [&fonts](const char* text)
+	{
+		return fonts.regular->CalcTextSizeA(fonts.captionSize, 1000, 0, text).x;
+	};
+	const ImRect alone = textIn(400);
+	CHECK_NEAR(alone.GetWidth(), widthOf("14:11 · 351 MB"), 2);
+	// The sidebar's usual width, without and with a scroll bar
+	CHECK_NEAR(textIn(330).GetWidth(), alone.GetWidth(), 0.1);
+	const ImRect beside = textIn(315);
+	CHECK_NEAR(beside.GetWidth(), alone.GetWidth(), 0.1);
+	CHECK(beside.Min.x < alone.Min.x);
+	// The narrowest one with a scroll bar still has room for the time
+	const ImRect narrow = textIn(285);
+	CHECK(narrow.GetWidth() < alone.GetWidth());
+	CHECK(narrow.GetWidth() > widthOf("14:11 · "));
 }
 

@@ -43,6 +43,8 @@ bool RadioModule::IsSpanTooNarrow() const
 	return spanWidth > 0 && GetBand().Width() > spanWidth;
 }
 
+std::string RadioModule::Title() const { return std::format("RADIO {}", _number); }
+
 std::string RadioModule::Label() const
 {
 	return Settings().label.empty() ? std::format("Radio {}", _number) : Settings().label;

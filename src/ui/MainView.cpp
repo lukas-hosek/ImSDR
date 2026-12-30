@@ -23,17 +23,6 @@ namespace ui
 // Between the waterfall and the transport bar, at 1x scale
 constexpr float kTransportBarGap = 8;
 
-// "RADIO 1", as in the title of the module's window
-static std::string DialLabel(const modules::IDemodulator& demodulator)
-{
-	std::string label = std::format("{} {}", demodulator.TypeId(), demodulator.Number());
-	std::ranges::transform(label, label.begin(), [](char letter)
-	{
-		return letter >= 'a' && letter <= 'z' ? static_cast<char>(letter - 'a' + 'A') : letter;
-	});
-	return label;
-}
-
 MainView::MainView(const platform::Window& window, const gpu::Device& device, const modules::ModuleRegistry& registry,
 	const modules::PanelRegistry& panels, engine::Receiver& receiver, engine::BookmarkStore& bookmarks,
 	LiveSpectrum& spectrum)
@@ -177,7 +166,7 @@ void MainView::RenderDemodulatorDial()
 	const modules::IDemodulator* const demodulator = _receiver.SelectedDemodulator();
 	modules::ITunable* const tunable = _receiver.Selected().AsTunable();
 	_demodulatorDial.SetLabel(tunable == nullptr ? "DEMOD"
-		: demodulator != nullptr ? DialLabel(*demodulator) : "IQ SLICE");
+		: demodulator != nullptr ? demodulator->Title() : "IQ SLICE");
 	const bool isTunable = tunable != nullptr && _receiver.HasSpan();
 	const modules::FrequencyRange range =
 		isTunable ? _receiver.CenterRange(*tunable) : modules::FrequencyRange{};
@@ -278,10 +267,13 @@ void MainView::CollectBands()
 			.canSetEdges = tunable->CanSetEdges(),
 		});
 	};
-	// The number tells them apart only where there is more than one
-	const bool isNumbered = _receiver.Demodulators().size() > 1;
 	for (const std::unique_ptr<modules::IDemodulator>& demodulator : _receiver.Demodulators())
+	{
+		// The number tells them apart only where there is more than one of a kind
+		const bool isNumbered = std::ranges::count(_receiver.Demodulators(), demodulator->TypeId(),
+			&modules::IDemodulator::TypeId) > 1;
 		add(*demodulator, isNumbered ? std::format("{} · ", demodulator->Number()) : "");
+	}
 	add(_receiver.Recorder(), "");
 }
 

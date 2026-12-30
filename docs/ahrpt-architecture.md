@@ -362,7 +362,8 @@ The same pattern as the radio, and all that is special about this signal:
 | `MetopAhrptMeter` | The readings of the window: averages, the history and the latest symbols |
 | `MetopAhrptProcessor` | `IBlockProcessor`: connects the chain to settings, recording and status |
 | `MetopAhrptModule` | `IDemodulator`, `ITunable`, `IRecordable` |
-| `MetopAhrptPanel` | The window and its popover, in a library of its own |
+| `MetopAhrptDisplay` | Draws a status: the SNR, the graph, the constellation, the errors and the count of frames. It doesn't know the module, so that tests can show it any state |
+| `MetopAhrptPanel` | The window with its header and its popover, in a library of its own |
 
 ```cpp
 // Decodes windows of Metop's AHRPT. They have nothing in common, so any number of decoders can share the work.

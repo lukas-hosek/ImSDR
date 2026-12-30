@@ -29,6 +29,17 @@ TEST(ByteCountsHaveOneDigitWhereItSaysSomething)
 	CHECK_EQUAL(ByteCountText(2'000'000'000'000'000), "2000 TB");
 }
 
+TEST(ShortByteCountsHaveThreeDigitsAtMost)
+{
+	CHECK_EQUAL(ShortByteCountText(0), "0 B");
+	CHECK_EQUAL(ShortByteCountText(999), "999 B");
+	CHECK_EQUAL(ShortByteCountText(6'937'600), "6.9 MB");
+	CHECK_EQUAL(ShortByteCountText(9'949'999), "9.9 MB");
+	CHECK_EQUAL(ShortByteCountText(9'990'000), "10 MB");
+	CHECK_EQUAL(ShortByteCountText(36'676'608), "37 MB");
+	CHECK_EQUAL(ShortByteCountText(999'600'000), "1.0 GB");
+}
+
 TEST(TimeLeftIsShortUntilItMatters)
 {
 	CHECK_EQUAL(TimeLeftText(0), "under 1 min left");

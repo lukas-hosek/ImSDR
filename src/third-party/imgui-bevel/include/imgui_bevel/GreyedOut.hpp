@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // imgui-bevel - copyright (c) 2026 Lukas Hosek
 #pragma once
+#include "Style.hpp"
 #include <imgui.h>
 
 namespace bevel
@@ -17,7 +18,8 @@ namespace bevel
 class GreyedOut
 {
 public:
-	explicit GreyedOut(bool isGreyedOut = true);
+	// alpha: how much of them stays visible
+	explicit GreyedOut(bool isGreyedOut = true, float alpha = kGreyedOutAlpha);
 	~GreyedOut();
 	GreyedOut(const GreyedOut&) = delete;
 	GreyedOut& operator=(const GreyedOut&) = delete;
@@ -25,6 +27,7 @@ public:
 private:
 	ImDrawList* _drawList{nullptr}; // null if nothing is greyed out
 	int _firstVertex{0};
+	float _alpha;
 };
 
 } // namespace bevel

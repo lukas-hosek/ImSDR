@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
+#include "modules/demods/metop_ahrpt/MetopAhrptPanel.hpp"
 #include "modules/demods/radio/RadioPanel.hpp"
 #include "modules/recorder/BasebandPanel.hpp"
 #include "support/FakePanelHost.hpp"
@@ -47,6 +48,10 @@ static modules::PanelRegistry MakeSidebarPanels()
 	{
 		return std::make_unique<modules::RadioPanel>(static_cast<modules::RadioModule&>(module), host);
 	});
+	panels.Add(modules::MetopAhrptModule::kTypeId, [](modules::IModule& module, modules::IPanelHost& host) -> Panel
+	{
+		return std::make_unique<modules::MetopAhrptPanel>(static_cast<modules::MetopAhrptModule&>(module), host);
+	});
 	return panels;
 }
 
@@ -54,6 +59,7 @@ static modules::ModuleRegistry MakeSidebarModules(std::set<test::FakeSource*>& f
 {
 	modules::ModuleRegistry registry = test::MakeSources(fakes);
 	registry.Add(modules::RadioModule::Type());
+	registry.Add(modules::MetopAhrptModule::Type());
 	return registry;
 }
 
@@ -75,10 +81,11 @@ struct SidebarTester
 		const float x = kLeft + kColumnWidth - 18;
 		return gui.FindControls({x, kTop}, {x, kTop + height});
 	}
-	// The first row of the list that a key opened
+	// Of the list that a key opened
+	std::vector<ImVec2> Rows(ImVec2 key) { return gui.FindControls({500, key.y - 40}, {500, key.y + 60}); }
 	ImVec2 FirstRow(ImVec2 key)
 	{
-		const std::vector<ImVec2> rows = gui.FindControls({500, key.y - 40}, {500, key.y + 40});
+		const std::vector<ImVec2> rows = Rows(key);
 		return rows.empty() ? ImVec2() : rows.front();
 	}
 	ImGuiWindow& Column() const
@@ -448,4 +455,37 @@ TEST(SidebarLimitsAStateFromAFile)
 	CHECK((tester.sidebar.GetState().areDemodulatorsOpen == std::vector<bool>{false}));
 	tester.sidebar.SetState({.width = -1});
 	CHECK_EQUAL(tester.sidebar.GetState().width, 300);
+}
+
+TEST(SidebarOffersASatelliteDecoder)
+{
+	SidebarTester tester;
+	engine::Receiver& receiver = tester.receiver;
+	// Room for its whole window, without a scroll bar
+	ImGui::GetIO().DisplaySize.y = 1000;
+	tester.height = 900;
+	tester.gui.Frame();
+	const ImVec2 add = tester.RightKeys().at(2);
+	tester.gui.Click(add);
+	const std::vector<ImVec2> rows = tester.Rows(add);
+	CHECK_EQUAL(rows.size(), 2u);
+	if (rows.size() < 2)
+		return;
+	tester.gui.Click(rows[1]);
+	CHECK_EQUAL(receiver.Demodulators().size(), 1u);
+	const modules::IDemodulator* const decoder = receiver.SelectedDemodulator();
+	CHECK(decoder != nullptr && decoder->TypeId() == modules::MetopAhrptModule::kTypeId);
+	CHECK(tester.gui.ReadText().contains("Reed-Sol."));
+
+	// Its key in the folded sidebar opens the window beside it
+	tester.gui.Click(tester.RightKeys().at(0));
+	CHECK(!tester.gui.ReadText().contains("Reed-Sol."));
+	const float middle = SidebarTester::kLeft + bevel::Rail::Width() / 2;
+	const std::vector<ImVec2> keys =
+		tester.gui.FindControls({middle, SidebarTester::kTop}, {middle, SidebarTester::kTop + 300});
+	CHECK_EQUAL(keys.size(), 4u);
+	if (keys.size() < 4)
+		return;
+	tester.gui.Click(keys[2]);
+	CHECK(tester.gui.ReadText().contains("Reed-Sol."));
 }

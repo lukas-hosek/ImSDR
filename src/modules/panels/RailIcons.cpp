@@ -4,6 +4,7 @@
 
 #include <array>
 #include <imgui_bevel/Icons.hpp>
+#include <numbers>
 
 namespace modules::icons
 {
@@ -30,6 +31,30 @@ void DrawWave(ImDrawList* draw, const ImRect& key, ImU32 color)
 	for (ImVec2& point : points)
 		point = centre + point * scale;
 	draw->AddPolyline(points.data(), static_cast<int>(points.size()), color, ImDrawFlags_None, kLineWidth * scale);
+}
+
+void DrawSatellite(ImDrawList* draw, const ImRect& key, ImU32 color)
+{
+	const float scale = bevel::icons::IconScale(key);
+	const ImVec2 centre = key.GetCenter();
+	// The panels point to the lower left and the upper right
+	const auto drawPart = [&](ImVec2 min, ImVec2 max)
+	{
+		const auto turned = [&](float x, float y)
+		{
+			return centre + ImVec2(x + y, y - x) * (scale / std::numbers::sqrt2_v<float>);
+		};
+		draw->AddQuadFilled(turned(min.x, min.y), turned(max.x, min.y), turned(max.x, max.y), turned(min.x, max.y),
+			color);
+	};
+	drawPart(ImVec2(-2.2f, -2.4f), ImVec2(2.2f, 2.4f));
+	drawPart(ImVec2(-8, -2), ImVec2(-3.6f, 2));
+	drawPart(ImVec2(3.6f, -2), ImVec2(8, 2));
+	// What it sends, to the lower right
+	constexpr float kBeamStart = std::numbers::pi_v<float> / 4 - 0.534f;
+	constexpr float kBeamEnd = std::numbers::pi_v<float> / 4 + 0.534f;
+	draw->PathArcTo(centre + ImVec2(1.76f, 1.76f) * scale, 5 * scale, kBeamStart, kBeamEnd);
+	draw->PathStroke(color, ImDrawFlags_None, kLineWidth * scale);
 }
 
 void DrawTape(ImDrawList* draw, const ImRect& key, ImU32 color)

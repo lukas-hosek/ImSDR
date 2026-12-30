@@ -858,6 +858,7 @@ class IDemodulator : public IModule
 {
 public:
 	virtual int Number() const = 0;                         // on the spectrum tag and the collapsed sidebar's icon
+	virtual std::string Title() const = 0;                  // "RADIO 1": of its window, and beside the dial that tunes it
 	virtual void SetInput(dsp::BlockStream* dspStream) = 0; // null: no source
 };
 
@@ -966,7 +967,10 @@ public:
 	virtual std::string Title() const = 0; // "RADIO 1"
 	virtual std::string Warning() const { return {}; } // in the header, in the warning colour: "span too narrow"
 	virtual std::string Summary() const { return {}; } // in the header while folded, if it has nothing else to show
+	// In the header for a recording that is armed, goes on or is being finished: "armed", "03:41 · 4.4 GB"
+	virtual std::string DescribeRecording(const RecordingStatus& recording) const;
 	virtual bevel::IconPainter RailIcon() const = 0; // its key in the folded sidebar: an antenna, a wave
+	virtual bool HasNumber() const { return true; }  // whether that key shows the number of a demodulator
 	virtual void DrawBody() = 0;
 	virtual bool HasSettings() const { return false; } // whether the header has a cog
 	virtual void DrawSettings() {}                     // the content of the cog's popover
@@ -1014,14 +1018,16 @@ public:
 }
 ```
 
-The sidebar draws what all modules share: header, REC key, cog, close key, popover frame and the key in the folded sidebar, with a demodulator's number on it. This is in `ui::ModuleWindow`, around a `bevel::DockWindow`; with the sidebar folded, the same window flies out as a popover, as wide as in the sidebar and with the same header, but without the chevron and the close key, which would look like one that closes the popover. A module whose `AsRecordable()` isn't null gets REC, left of the cog, and the window shows its recording as the plate `RecKey` does: the icon tells the state, and the key in the folded sidebar gets a red dot while it records. The header shows one text beside the title, the first of these that there is:
+The sidebar draws what all modules share: header, REC key, cog, close key, popover frame and the key in the folded sidebar, with a demodulator's number on it. The MetOp AHRPT decoder shows it only from the second one on. This is in `ui::ModuleWindow`, around a `bevel::DockWindow`; with the sidebar folded, the same window flies out as a popover, as wide as in the sidebar and with the same header, but without the chevron and the close key, which would look like one that closes the popover. A module whose `AsRecordable()` isn't null gets REC, left of the cog, and the window shows its recording as the plate `RecKey` does: the icon tells the state, and the key in the folded sidebar gets a red dot while it records. The header shows one text beside the title, the first of these that there is:
 
 1. the error of a failed recording, in the warning colour, until the next press of REC
 2. the panel's `Warning()`, in the warning colour
-3. "armed", or the time and the size, "03:41 · 4.4 GB", in the accent colour, also while the end of the file is being written
-4. the panel's `Summary()`, in muted italics, only while the window is folded. The HackRF, the RTL-SDR and the player have one. A module that records needs none, as its header is for the recording
+3. the panel's `DescribeRecording()`, in the accent colour, also while the end of the file is being written: "armed", or the time and the size, "03:41 · 4.4 GB". The MetOp AHRPT decoder says "waiting" while its source runs and no frame has come yet, and has fewer digits, as its title is long
+4. the panel's `Summary()`, in muted italics, only while the window is folded. The HackRF, the RTL-SDR and the player have one, and the MetOp AHRPT decoder, whose SNR is wanted without a recording too
 
-`ui/RecordingLook.hpp` has the red and the key, and `modules/panels/RecordingText.hpp` writes times as "03:41", sizes and the time left, for whatever else shows a recording. `ui::PanelHost` implements `IPanelHost`: the source picker opens files, and it shows the system's folder dialog and gives the folder to the module, if that still exists when the dialog closes. Its constellations are `ui::ConstellationView`s, which the GPU draws. So the panels don't link Vulkan, and their tests need no GPU. A panel only draws its own controls, laid out with `bevel::Form`. Rows that several panels have are classes in `modules/panels/`, such as `SampleRateSlider`, `DecimationKeys`, `CorrectionKeys` and `AdcMeter`, `AutomaticSlider` with an Auto key at its end, `FilterSlider`, which is one for the analog filter of an SDR, `SdrDeviceRows` with the serial number, the PPM, a note about the hardware and Reset in the popover of an SDR, and `RecordingRows` with the folder and the name of the recordings. `ToMeter()` in `LevelScale.hpp` gives all meters the same scale. A short explanation goes behind a row's control with `Form::Info()`. The spectrum draws the bands from `ITunable`, so no module draws on it.
+Beside a long title, the text moves closer to it before its end is cut off.
+
+`ui/RecordingLook.hpp` has the red and the key, and `modules/panels/RecordingText.hpp` writes times as "03:41", sizes and the time left, for whatever else shows a recording. `ui::PanelHost` implements `IPanelHost`: the source picker opens files, and it shows the system's folder dialog and gives the folder to the module, if that still exists when the dialog closes. Its constellations are `ui::ConstellationView`s, which the GPU draws. So the panels don't link Vulkan, and their tests need no GPU. A panel only draws its own controls, laid out with `bevel::Form`. Rows that several panels have are classes in `modules/panels/`, such as `SampleRateSlider`, `DecimationKeys`, `CorrectionKeys` and `AdcMeter`, `AutomaticSlider` with an Auto key at its end, `FilterSlider`, which is one for the analog filter of an SDR, `SdrDeviceRows` with the serial number, the PPM, a note about the hardware and Reset in the popover of an SDR, `RecordingRows` with the folder and the name of the recordings, and `SnapRow` with the grid for tuning in the spectrum. `PlotDrawing.hpp` draws the trace, the grid and the dashed lines of the spectrum, also for the graphs in the panels. `ToMeter()` in `LevelScale.hpp` gives all meters the same scale. A short explanation goes behind a row's control with `Form::Info()`. The spectrum draws the bands from `ITunable`, so no module draws on it.
 
 ## Registration
 
@@ -1036,6 +1042,7 @@ void RegisterAirspy(ModuleRegistry& modules, PanelRegistry& panels);
 void RegisterRtlSdr(ModuleRegistry& modules, PanelRegistry& panels);
 void RegisterPlayer(ModuleRegistry& modules, PanelRegistry& panels);
 void RegisterRadio(ModuleRegistry& modules, PanelRegistry& panels);
+void RegisterMetopAhrpt(ModuleRegistry& modules, PanelRegistry& panels);
 void RegisterBasebandRecorder(PanelRegistry& panels); // always exists, so only its panel is registered
 
 }
@@ -1320,6 +1327,9 @@ class MetopAhrptMeter final;     // makes the readings from windows and frames
 class MetopAhrptProcessor final; // IBlockProcessor: chain, meter, recording and status
 class MetopAhrptModule final;    // IDemodulator, ITunable, IRecordable
 
+class MetopAhrptDisplay final; // draws a status: SNR, graph, constellation, errors and the count of frames
+class MetopAhrptPanel final;   // IModulePanel: the display, the texts of the header and the settings
+
 }
 ```
 
@@ -1329,6 +1339,7 @@ class MetopAhrptModule final;    // IDemodulator, ITunable, IRecordable
 - **`Restarting`** continues the file and the history. Any other end finishes the file, releases REC, and the next run begins a new history.
 - **`Health()`** combines the queue, the writer and the windows that were thrown away because the decode threads were too slow.
 - **The history** shows a dropout only once good frames come again, as until then the satellite may as well have set. 15 minutes without any end it.
+- **The display knows only the status,** not the module, so that the tests can show it any state without a signal.
 
 ## What the engine does
 
@@ -1421,7 +1432,7 @@ When the source stops or is unplugged, the run ends. Open recordings are finishe
 | `audio/` | `Mixer`, `MixerInput`, `IAudioOut`, `SdlAudioOut` |
 | `io/` | The file formats: reading SigMF and raw IQ, writing SigMF, WAV and RF64, recording names; later FLAC |
 | `modules/` | The interfaces, `ModuleRegistry`, `ProcessingThread`, `LevelRelay`, `SourcePipeline`, `RecordingWriter`, `RecordingSwitch` and `RecordingFollower` |
-| `modules/panels/` | `IModulePanel`, `IPanelHost`, `IConstellationView`, `PanelRegistry`, `SampleRateSlider`, `DecimationKeys`, `AutomaticSlider`, `FilterSlider`, `CorrectionKeys`, `AdcMeter`, `SdrDeviceRows`, `RecordingRows`, the texts of a recording and of an SDR, `ToMeter()` |
+| `modules/panels/` | `IModulePanel`, `IPanelHost`, `IConstellationView`, `PanelRegistry`, `SampleRateSlider`, `DecimationKeys`, `AutomaticSlider`, `FilterSlider`, `CorrectionKeys`, `AdcMeter`, `SdrDeviceRows`, `RecordingRows`, `SnapRow`, `PlotDrawing.hpp`, the texts of a recording and of an SDR, `ToMeter()` |
 | `platform/` | The window, the file and folder dialog, the home, config and default recording folders (`Folders.hpp`), threads, the memory allocator |
 | `modules/sources/sdr/` | What every SDR needs: `SdrControl`, `SdrSession`, `SdrSource`, `SdrProvider` |
 | `modules/sources/hackrf/`, `modules/sources/airspy/`, `modules/sources/rtlsdr/`, `modules/sources/player/`, `modules/demods/radio/`, `modules/demods/metop_ahrpt/`, `modules/recorder/` | Two libraries each: `imsdr_hackrf` without ImGui, `imsdr_hackrf_panel` with it |

@@ -13,9 +13,9 @@ namespace
 {
 
 // Layout in px at 1x scale, from the design
-constexpr float kHeight = 10.0f;
 constexpr float kFillRounding = 2.0f;
 constexpr float kPeakWidth = 2.0f;
+constexpr float kMarkWidth = 2.0f;
 constexpr float kDashLength = 2.0f;
 // Where the fill reaches the pure accent: earlier when it goes on to the warning
 constexpr float kAccentAt = 0.7f;
@@ -56,20 +56,38 @@ void LevelMeter::Render(float level, float peak)
 	bool isClipped = _heldPeak >= 1.0f;
 	ImDrawList* draw = ImGui::GetWindowDrawList();
 	DrawFill(draw, inside, std::clamp(level, 0.0f, 1.0f), isClipped);
-	if (_heldPeak <= 0.0f)
-		return;
-	float peakWidth = std::round(kPeakWidth * DpiScale());
-	float left = std::round(inside.Min.x + (inside.GetWidth() - peakWidth) * _heldPeak);
-	const Palette& colors = GetStyle().colors;
-	draw->AddRectFilled(
-		ImVec2(left, inside.Min.y), ImVec2(left + peakWidth, inside.Max.y), isClipped ? colors.warn : colors.text);
+	if (_heldPeak > 0.0f)
+	{
+		float peakWidth = std::round(kPeakWidth * DpiScale());
+		float left = std::round(inside.Min.x + (inside.GetWidth() - peakWidth) * _heldPeak);
+		const Palette& colors = GetStyle().colors;
+		draw->AddRectFilled(ImVec2(left, inside.Min.y), ImVec2(left + peakWidth, inside.Max.y),
+			isClipped ? colors.warn : colors.text);
+	}
+	DrawMark(draw, inside);
 }
 
 void LevelMeter::RenderWithoutPeak(float level, bool isWarning)
 {
 	ImRect inside;
-	if (DrawWell(inside))
-		DrawFill(ImGui::GetWindowDrawList(), inside, std::clamp(level, 0.0f, 1.0f), isWarning);
+	if (!DrawWell(inside))
+		return;
+	ImDrawList* draw = ImGui::GetWindowDrawList();
+	DrawFill(draw, inside, std::clamp(level, 0.0f, 1.0f), isWarning);
+	DrawMark(draw, inside);
+}
+
+void LevelMeter::RenderTooLow(float level)
+{
+	ImRect inside;
+	if (!DrawWell(inside))
+		return;
+	ImDrawList* draw = ImGui::GetWindowDrawList();
+	const float width = std::round(inside.GetWidth() * std::clamp(level, 0.0f, 1.0f));
+	if (width > 0.0f)
+		draw->AddRectFilled(inside.Min, ImVec2(inside.Min.x + width, inside.Max.y), GetStyle().colors.warn,
+			std::round(kFillRounding * DpiScale()));
+	DrawMark(draw, inside);
 }
 
 bool LevelMeter::DrawWell(ImRect& inside) const
@@ -84,7 +102,7 @@ bool LevelMeter::DrawWell(ImRect& inside) const
 	if (!ImGui::ItemAdd(item, 0))
 		return false;
 
-	float height = std::round(kHeight * DpiScale());
+	float height = std::round(_height * DpiScale());
 	float top = std::round(item.GetCenter().y - height * 0.5f);
 	ImRect well(item.Min.x, top, item.Max.x, top + height);
 	ImDrawList* draw = window->DrawList;
@@ -111,6 +129,17 @@ void LevelMeter::DrawFill(ImDrawList* draw, const ImRect& inside, float level, b
 		ImDrawFlags_RoundCornersLeft);
 	DrawGradient(draw, ImRect(ImVec2(middle, inside.Min.y), ImVec2(right, inside.Max.y)), colors.accent,
 		isClipped ? colors.warn : colors.grabHighlight, ImDrawFlags_RoundCornersRight);
+}
+
+// Across the whole well, unlike the fill
+void LevelMeter::DrawMark(ImDrawList* draw, const ImRect& inside) const
+{
+	if (!_mark)
+		return;
+	const float left = std::round(inside.Min.x + inside.GetWidth() * *_mark);
+	const float edge = Bevel::EdgeWidth();
+	draw->AddRectFilled(ImVec2(left, inside.Min.y - edge),
+		ImVec2(left + std::round(kMarkWidth * DpiScale()), inside.Max.y + edge), GetStyle().colors.text);
 }
 
 void LevelMeter::DrawHeadroom(ImDrawList* draw, const ImRect& inside) const

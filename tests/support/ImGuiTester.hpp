@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <cstdlib>
 #include <functional>
 #include <imgui.h>
 #include <imgui_bevel/Bevel.hpp>
@@ -186,16 +187,31 @@ public:
 		return color;
 	}
 
+	// How far apart two colours may be in each channel. The ends of a gradient are only almost in their colour.
+	static constexpr int kExactColor = 0;
+	static constexpr int kGradientColor = 8;
+
+	static bool IsLike(ImU32 color, ImU32 other, int tolerance)
+	{
+		for (int shift = 0; shift < 32; shift += 8)
+		{
+			if (std::abs(static_cast<int>(color >> shift & 0xFF) - static_cast<int>(other >> shift & 0xFF)) > tolerance)
+				return false;
+		}
+		return true;
+	}
+
 	// Where something is drawn in exactly this colour, which ColorAt doesn't see where it is translucent. Only what
 	// lies in the area counts.
-	static ImRect Extent(ImU32 color, const ImRect& area = ImRect(-FLT_MAX, -FLT_MAX, FLT_MAX, FLT_MAX))
+	static ImRect Extent(ImU32 color, const ImRect& area = ImRect(-FLT_MAX, -FLT_MAX, FLT_MAX, FLT_MAX),
+		int tolerance = kExactColor)
 	{
 		ImRect extent(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
 		for (const ImDrawList* const list : ImGui::GetDrawData()->CmdLists)
 		{
 			for (const ImDrawVert& vertex : list->VtxBuffer)
 			{
-				if (vertex.col == color && area.Contains(vertex.pos))
+				if (IsLike(vertex.col, color, tolerance) && area.Contains(vertex.pos))
 					extent.Add(vertex.pos);
 			}
 		}

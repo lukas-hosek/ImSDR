@@ -50,10 +50,10 @@ imsdr_add_test(modules
 		imsdr_rtlsdr)
 imsdr_add_test(panels
 	SOURCES modules/AirspyPanelTest.cpp modules/BasebandPanelTest.cpp modules/HackRfPanelTest.cpp
-		modules/PlayerPanelTest.cpp modules/RadioPanelTest.cpp modules/RecordingTextTest.cpp
-		modules/RtlSdrPanelTest.cpp
-	LIBRARIES imsdr_airspy_panel imsdr_hackrf_panel imsdr_player_panel imsdr_radio_panel imsdr_recorder_panel
-		imsdr_rtlsdr_panel)
+		modules/MetopAhrptPanelTest.cpp modules/PlayerPanelTest.cpp modules/RadioPanelTest.cpp
+		modules/RecordingTextTest.cpp modules/RtlSdrPanelTest.cpp
+	LIBRARIES imsdr_airspy_panel imsdr_hackrf_panel imsdr_metop_ahrpt_panel imsdr_player_panel imsdr_radio_panel
+		imsdr_recorder_panel imsdr_rtlsdr_panel)
 imsdr_add_test(engine
 	SOURCES engine/BookmarkStoreTest.cpp engine/BookmarksTest.cpp engine/DemodulatorsTest.cpp
 		engine/ReceiverStateTest.cpp engine/ReceiverTest.cpp
@@ -72,7 +72,7 @@ if(NOT IMSDR_SANITIZER STREQUAL "thread")
 			ui/ScrubBarTest.cpp ui/SidePanelTest.cpp ui/SidebarTest.cpp ui/SpectrumNavigationTest.cpp
 			ui/SpectrumViewTest.cpp ui/StatusBarTest.cpp ui/TextSizeTest.cpp ui/TransportBarTest.cpp
 			ui/ViewStateTest.cpp
-		LIBRARIES imsdr_ui imsdr_player imsdr_radio_panel imsdr_recorder_panel)
+		LIBRARIES imsdr_ui imsdr_metop_ahrpt_panel imsdr_player imsdr_radio_panel imsdr_recorder_panel)
 	set(gpu_test_environment "LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/support/gpu-driver-leaks.txt:print_suppressions=0")
 	set_tests_properties(gpu ui PROPERTIES
 		ENVIRONMENT "${gpu_test_environment}"

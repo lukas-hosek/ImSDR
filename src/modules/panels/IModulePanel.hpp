@@ -2,6 +2,8 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #pragma once
 
+#include "modules/IRecordable.hpp"
+
 #include <imgui_bevel/KeyGroup.hpp>
 #include <string>
 
@@ -20,7 +22,10 @@ public:
 	// summary is in italics, only while the window is folded and has neither a warning nor a recording to show.
 	virtual std::string Warning() const { return {}; }
 	virtual std::string Summary() const { return {}; }
+	// The header's text for one that is armed, is going on or is being finished: "armed", "03:41 · 4.4 GB"
+	virtual std::string DescribeRecording(const RecordingStatus& recording) const;
 	virtual bevel::IconPainter RailIcon() const = 0; // its key in the folded sidebar
+	virtual bool HasNumber() const { return true; } // whether that key shows the number of a demodulator
 	virtual void DrawBody() = 0;
 	virtual bool HasSettings() const { return false; } // whether the header has a cog
 	virtual void DrawSettings() {} // the content of the cog's popover

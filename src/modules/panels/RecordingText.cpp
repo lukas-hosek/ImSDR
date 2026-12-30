@@ -18,7 +18,8 @@ std::string RecordingTimeText(double seconds)
 	return std::format("{}:{:02}:{:02}", whole / 3600, whole / 60 % 60, whole % 60);
 }
 
-std::string ByteCountText(uint64_t bytes)
+// With one digit behind the point below this value, in any unit but bytes
+static std::string FormatByteCount(uint64_t bytes, double wholeFrom)
 {
 	constexpr std::array<const char*, 5> kUnits = {"B", "kB", "MB", "GB", "TB"};
 	double value = static_cast<double>(bytes);
@@ -28,10 +29,13 @@ std::string ByteCountText(uint64_t bytes)
 		value /= 1000;
 		++unit;
 	}
-	// One digit behind the point only where it says something
-	return value < 99.95 && unit > 0 ? std::format("{:.1f} {}", value, kUnits[unit])
+	return value < wholeFrom && unit > 0 ? std::format("{:.1f} {}", value, kUnits[unit])
 		: std::format("{:.0f} {}", value, kUnits[unit]);
 }
+
+std::string ByteCountText(uint64_t bytes) { return FormatByteCount(bytes, 99.95); }
+
+std::string ShortByteCountText(uint64_t bytes) { return FormatByteCount(bytes, 9.95); }
 
 std::string TimeLeftText(double seconds)
 {

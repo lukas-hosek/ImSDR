@@ -2,7 +2,6 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "ui/ModuleWindow.hpp"
 
-#include "modules/panels/RecordingText.hpp"
 #include "ui/RecordingLook.hpp"
 
 #include <imgui_bevel/Bevel.hpp>
@@ -93,14 +92,10 @@ std::string ModuleWindow::Summary(bevel::DockWindow::SummaryTone& tone) const
 	if (const std::string warning = _panel->Warning(); !warning.empty())
 		return warning;
 	tone = Tone::Accent;
-	switch (state)
-	{
-	case State::Armed: return "armed";
-	case State::Recording:
-	case State::Finishing:
-		return modules::RecordingTimeText(_recording->seconds) + " · " + modules::ByteCountText(_recording->bytes);
-	default: tone = Tone::Muted; return _panel->Summary();
-	}
+	if (state == State::Armed || state == State::Recording || state == State::Finishing)
+		return _panel->DescribeRecording(*_recording);
+	tone = Tone::Muted;
+	return _panel->Summary();
 }
 
 bevel::KeySpec ModuleWindow::RailKey() const
@@ -112,7 +107,7 @@ bevel::KeySpec ModuleWindow::RailKey() const
 	return {
 		.label = {},
 		.icon = _panel->RailIcon(),
-		.badge = _number > 0 ? std::to_string(_number) : std::string(),
+		.badge = _number > 0 && _panel->HasNumber() ? std::to_string(_number) : std::string(),
 		.dot = isRecording ? kRecordingRed : 0,
 	};
 }

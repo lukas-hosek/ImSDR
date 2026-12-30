@@ -4,6 +4,7 @@
 
 #include "base/Paths.hpp"
 #include "io/TextFile.hpp"
+#include "modules/demods/metop_ahrpt/MetopAhrptPanel.hpp"
 #include "modules/demods/radio/RadioPanel.hpp"
 #include "modules/recorder/BasebandPanel.hpp"
 #include "modules/sources/airspy/AirspyPanel.hpp"
@@ -40,6 +41,7 @@ static ModuleKinds RegisterModules()
 	RegisterRtlSdr(modules.registry, modules.panels);
 	RegisterPlayer(modules.registry, modules.panels);
 	RegisterRadio(modules.registry, modules.panels);
+	RegisterMetopAhrpt(modules.registry, modules.panels);
 	RegisterBasebandRecorder(modules.panels);
 	return modules;
 }

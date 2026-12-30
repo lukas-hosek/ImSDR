@@ -3,6 +3,7 @@
 #include "ui/SpectrumView.hpp"
 
 #include "base/Decibels.hpp"
+#include "modules/panels/PlotDrawing.hpp"
 #include "ui/Drawing.hpp"
 #include "ui/WaterfallPalette.hpp"
 
@@ -18,7 +19,6 @@ namespace ui
 // Sizes in px at 1x scale
 constexpr float kLabelFontSize = 10.0f;
 constexpr float kFrequencyAxisHeight = 20.0f;
-constexpr float kTraceWidth = 1.25f;
 constexpr float kWaterfallCenterLineAlpha = 0.3f;
 constexpr float kMinSpectrumHeight = 80.0f;
 constexpr float kMinWaterfallHeight = 60.0f;
@@ -29,21 +29,6 @@ constexpr float kMinLevelRangeDb = 20;
 constexpr float kLowestLevelDb = -160;
 constexpr float kHighestLevelDb = 20;
 
-static ImU32 Mixed(ImU32 from, ImU32 to, float amount)
-{
-	const ImVec4 mixed =
-		ImLerp(ImGui::ColorConvertU32ToFloat4(from), ImGui::ColorConvertU32ToFloat4(to), amount);
-	return ImGui::ColorConvertFloat4ToU32(mixed);
-}
-
-static ImU32 GridColor()
-{
-	// In a light theme the well's highlight is nearly white, so its lines have to come from the shadow
-	const bevel::Palette& colors = bevel::GetStyle().colors;
-	return bevel::GetStyle().isLight ? Mixed(colors.wellFill, colors.wellShadow, 0.18f)
-		: Mixed(colors.wellFill, colors.wellHighlight, 0.5f);
-}
-
 void DrawCenterLine(ImDrawList* draw, const ImRect& area, const FrequencyAxis& axis, const gpu::SpectrumRange& span,
 	ImU32 color)
 {
@@ -51,7 +36,7 @@ void DrawCenterLine(ImDrawList* draw, const ImRect& area, const FrequencyAxis& a
 	if (span.centerFrequency <= visible.lowest || span.centerFrequency >= visible.highest)
 		return;
 	const float x = std::floor(axis.PositionOf(span.centerFrequency));
-	DrawDashedLine(draw, ImVec2(x, area.Min.y), area.GetHeight(), true, color);
+	modules::DrawDashedLine(draw, ImVec2(x, area.Min.y), area.GetHeight(), true, color);
 }
 
 void CalculateTrace(const gpu::SpectrumLine& line, const FrequencyAxis& axis, float left, float right,
@@ -165,7 +150,7 @@ void SpectrumView::RenderSpectrum(const ImRect& area, const FrequencyAxis& axis,
 	for (const FrequencyTick& tick : _ticks)
 	{
 		const float x = std::floor(axis.PositionOf(tick.frequency));
-		draw->AddRectFilled(ImVec2(x, area.Min.y), ImVec2(x + edge, area.Max.y), GridColor());
+		draw->AddRectFilled(ImVec2(x, area.Min.y), ImVec2(x + edge, area.Max.y), modules::PlotGridColor());
 	}
 	DrawLevelGrid(draw, area);
 	// Before everything that the user works with
@@ -190,21 +175,7 @@ void SpectrumView::DrawTrace(
 		_line.emplace_back(point.x, area.Min.y + std::clamp(fromTop, 0.0f, area.GetHeight()));
 	}
 
-	const bevel::Palette& colors = bevel::GetStyle().colors;
-	const bool isLight = bevel::GetStyle().isLight;
-	const ImU32 fill = bevel::WithAlpha(colors.accent, isLight ? 0.12f : 0.13f);
-	// Not antialiased: the soft edges of two pieces would show as a line where they meet
-	const ImDrawListFlags flags = draw->Flags;
-	draw->Flags &= ~ImDrawListFlags_AntiAliasedFill;
-	for (size_t index = 1; index < _line.size(); ++index)
-	{
-		const ImVec2 from = _line[index - 1];
-		const ImVec2 to = _line[index];
-		draw->AddQuadFilled(from, to, ImVec2(to.x, area.Max.y), ImVec2(from.x, area.Max.y), fill);
-	}
-	draw->Flags = flags;
-	draw->AddPolyline(_line.data(), static_cast<int>(_line.size()),
-		isLight ? colors.accentText : colors.accentTextHover, ImDrawFlags_None, kTraceWidth * bevel::DpiScale());
+	modules::DrawTrace(draw, _line, area.Max.y);
 }
 
 void SpectrumView::DrawLevelGrid(ImDrawList* draw, const ImRect& area) const
@@ -217,7 +188,7 @@ void SpectrumView::DrawLevelGrid(ImDrawList* draw, const ImRect& area) const
 	for (; level > settings.minDb; level -= kLevelGridDb)
 	{
 		const float y = std::round(area.Min.y + (settings.maxDb - level) * pixelsPerDb);
-		draw->AddRectFilled(ImVec2(area.Min.x, y), ImVec2(area.Max.x, y + edge), GridColor());
+		draw->AddRectFilled(ImVec2(area.Min.x, y), ImVec2(area.Max.x, y + edge), modules::PlotGridColor());
 		// The labels of the limits need their space
 		if (y - area.Min.y < 2 * lineHeight || area.Max.y - y < 2 * lineHeight)
 			continue;
@@ -248,7 +219,7 @@ float SpectrumView::RenderLevelLimit(const char* id, const ImRect& area, bool is
 	{
 		ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
 		const float y = isTop ? area.Min.y : area.Max.y - bevel::Bevel::EdgeWidth();
-		DrawDashedLine(draw, ImVec2(area.Min.x, y), area.GetWidth(), false, colors.accentText);
+		modules::DrawDashedLine(draw, ImVec2(area.Min.x, y), area.GetWidth(), false, colors.accentText);
 		bevel::Bevel::DrawTag(draw, ImRect(min, min + size));
 		draw->AddText(min + padding, colors.accentText, text.c_str());
 	}
@@ -265,7 +236,7 @@ void SpectrumView::DrawFrequencyAxis(const ImRect& area, const FrequencyAxis& ax
 	ImDrawList* const draw = ImGui::GetWindowDrawList();
 	const bevel::Palette& colors = bevel::GetStyle().colors;
 	const float edge = bevel::Bevel::EdgeWidth();
-	draw->AddRectFilled(area.Min, area.Max, Mixed(colors.background, colors.popoverBg, 1.0f / 3));
+	draw->AddRectFilled(area.Min, area.Max, modules::MixedColor(colors.background, colors.popoverBg, 1.0f / 3));
 	draw->AddRectFilled(area.Min, ImVec2(area.Max.x, area.Min.y + edge), colors.outline);
 	draw->AddRectFilled(ImVec2(area.Min.x, area.Max.y - edge), area.Max, colors.outline);
 

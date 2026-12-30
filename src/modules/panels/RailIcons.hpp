@@ -13,6 +13,8 @@ namespace modules::icons
 void DrawAntenna(ImDrawList* draw, const ImRect& key, ImU32 color);
 // A radio. It leaves room in the bottom right corner for the radio's number.
 void DrawWave(ImDrawList* draw, const ImRect& key, ImU32 color);
+// A decoder for the signals of satellites
+void DrawSatellite(ImDrawList* draw, const ImRect& key, ImU32 color);
 // For the baseband recorder
 void DrawTape(ImDrawList* draw, const ImRect& key, ImU32 color);
 

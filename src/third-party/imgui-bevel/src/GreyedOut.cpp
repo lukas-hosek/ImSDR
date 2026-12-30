@@ -2,14 +2,12 @@
 // imgui-bevel - copyright (c) 2026 Lukas Hosek
 #include "imgui_bevel/GreyedOut.hpp"
 
-#include "imgui_bevel/Style.hpp"
-
 #include <cmath>
 
 namespace bevel
 {
 
-GreyedOut::GreyedOut(bool isGreyedOut)
+GreyedOut::GreyedOut(bool isGreyedOut, float alpha) : _alpha(alpha)
 {
 	if (!isGreyedOut)
 		return;
@@ -31,7 +29,7 @@ GreyedOut::~GreyedOut()
 		ImU32& color = _drawList->VtxBuffer[index].col;
 		float alpha = static_cast<float>((color & IM_COL32_A_MASK) >> IM_COL32_A_SHIFT);
 		color =
-			(color & ~IM_COL32_A_MASK) | static_cast<ImU32>(std::lround(alpha * kGreyedOutAlpha)) << IM_COL32_A_SHIFT;
+			(color & ~IM_COL32_A_MASK) | static_cast<ImU32>(std::lround(alpha * _alpha)) << IM_COL32_A_SHIFT;
 	}
 	ImGui::EndDisabled();
 	ImGui::PopStyleVar();

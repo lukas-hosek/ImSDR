@@ -2,7 +2,7 @@
 
 Design: the canvas page "MetOp AHRPT · planned" and [ahrpt-architecture.md](ahrpt-architecture.md). The signal is described in [metop-ahrpt-stream.md](metop-ahrpt-stream.md).
 
-**Progress:** 9 of 13 steps done, working on step 10.
+**Progress:** 10 of 13 steps done, working on step 11.
 
 The order is from the inside out: first the algorithm, checked against the prototype (1 to 5), then the module without UI (6 to 8), then what is seen (9 to 11), and at last everything together (12 and 13). Up to step 10, the app stays as it is.
 
@@ -52,8 +52,9 @@ The order is from the inside out: first the algorithm, checked against the proto
 - [x] **9. The constellation on the GPU:** `gpu::Constellation` with its two shaders, `ui::ConstellationView`, and `IPanelHost::CreateConstellationView()`.
   *Tests:* `test_constellation.py` against numpy, through `imsdr_gpu_tool`, on the real GPU and on `llvmpipe`, with Vulkan's validation: dots at the edge and outside, the ages, sizes, scales and colours. `test_ui`: it is drawn again only for new symbols, another size or another theme. The time for one drawing goes into the benchmark's output.
   *Done:* 13 tests against numpy, on a GeForce RTX 5080 and on `llvmpipe`, without a word from the validation: no value is off by more than 1 of 255. The memory for the batches is also tested where it is used again while the GPU still draws. 2048 dots take 17 µs at 306 pixels and 39 µs at 612, and 0.2 and 0.3 ms on `llvmpipe`. NVIDIA's driver had been updated without a restart of the computer and found no GPU, so its tests ran with a copy of the libraries that fit the running kernel.
-- [ ] **10. The window and its settings:** `MetopAhrptPanel`, as on the plates `AhrptWindow`, `AhrptStates` and `PopAhrpt`. The module goes into the registry, so + offers it. The satellite for the folded sidebar, and bookmarks of this kind.
+- [x] **10. The window and its settings:** `MetopAhrptPanel`, as on the plates `AhrptWindow`, `AhrptStates` and `PopAhrpt`. The module goes into the registry, so + offers it. The satellite for the folded sidebar, and bookmarks of this kind.
   *Tests:* `MetopAhrptPanelTest`, without a GPU: every state of `AhrptStates`, REC, folding, the cog's popover, the time and size beside the name at the narrowest sidebar with a scroll bar, and the graph after 15 minutes. `test_ui`: the menu of +, the key in the folded sidebar, saving and applying a bookmark. The app against the plates with the `gui-test` skill, whose SKILL.md gets the new window, and Vulkan's validation.
+  *Done:* 12 tests of the window in `test_panels`, and the menu, the key of the folded sidebar and the header in `test_ui`; the bookmarks have theirs in `test_engine` since step 8. All of them with the address sanitizer too. The app beside the plates at 1x scale, with the recorded pass from before its first frame to after its last one: the places and sizes are the same, Vulkan's validation was silent. A name was missing that both the window and the dial above the spectrum can show, so a demodulator has a `Title()` now, and tags have numbers only where there are two of a kind.
 - [ ] **11. The band in the spectrum:** the strips and tags where the span cuts it, in the spectrum and the waterfall, as on `AhrptMain`, `AhrptWide` and `AhrptSpectrum`.
   *Tests:* `BandOverlayTest`: no strips with a wide span; both, or only one; the number of kHz; amber from 1.1 MHz on; their tooltips; zoomed in, a strip only where the end of the span is visible. A drag stops where the engine stops the band. Radios and the slice look as before. The app against the plates.
 - [ ] **12. Everything together,** in the app.
@@ -76,6 +77,8 @@ The order is from the inside out: first the algorithm, checked against the proto
 | 5 | A stretch ends only at a break | Also where the signal ends | The best places in noise can go on in the same line for a while. They dragged the average of the real markers so far down that some stretches were thrown away |
 | 5 | Two markers in a row are a signal | Its markers together must exceed those of noise by 28 nats | In noise, 93 % of the windows had two in a row, so the window would have shown an SNR of nothing |
 | 8 | The processor makes the readings | `MetopAhrptMeter` | It is the larger part, and can be tested without samples |
+| 10 | At the narrowest sidebar with a scroll bar, the header has the time and the size | It has the time, and the size is cut off. At the usual width, both fit beside a scroll bar | There are 66 px for 86 px of text. The name, REC and the keys need the rest |
+| 10 | The window as on the plates | The dashes of the 4.5 dB line are 4 px long, on the plates 3 px, and the trace is 1.25 px wide, not 1.2 px | They are drawn with the code of the spectrum, and look like it. The plates follow at the wrap-up |
 
 ## Checks for the user
 - [ ] A real pass with the HackRF, recorded as CADU and as baseband at the same time: whether SatDump makes good pictures from both

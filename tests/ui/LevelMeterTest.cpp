@@ -24,33 +24,20 @@ struct LevelMeterTester
 			gui.Frame();
 	}
 
-	// The ends of a gradient are only almost in their colour
-	static bool IsLike(ImU32 color, ImU32 other)
+	static ImRect ExtentOf(ImU32 color)
 	{
-		for (int shift = 0; shift < 32; shift += 8)
-		{
-			if (std::abs(static_cast<int>(color >> shift & 0xFF) - static_cast<int>(other >> shift & 0xFF)) > 8)
-				return false;
-		}
-		return true;
+		return test::ImGuiTester::Extent(color, ImRect(0, 0, 1000, 700), test::ImGuiTester::kGradientColor);
 	}
 
 	// How far to the right something with this colour reaches: 1 is the whole meter
 	std::optional<float> EndOf(ImU32 color) const
 	{
-		std::optional<float> end;
-		for (const ImDrawList* const list : ImGui::GetDrawData()->CmdLists)
-		{
-			for (const ImDrawVert& vertex : list->VtxBuffer)
-			{
-				if (IsLike(vertex.col, color))
-					end = std::max(end.value_or(0), (vertex.pos.x - left - 1) / (kMeterWidth - 2));
-			}
-		}
-		return end;
+		const ImRect extent = ExtentOf(color);
+		return extent.Max.x < 0 ? std::nullopt : std::optional((extent.Max.x - left - 1) / (kMeterWidth - 2));
 	}
 
 	std::optional<float> HeldPeak() const { return EndOf(bevel::GetStyle().colors.text); }
+	static float HeightOf(ImU32 color) { return ExtentOf(color).GetHeight(); }
 	bool IsWarning() const { return EndOf(bevel::GetStyle().colors.warn).has_value(); }
 
 	bevel::LevelMeter meter;
@@ -58,12 +45,15 @@ struct LevelMeterTester
 	float peak = 0;
 	// Set for a meter without a peak mark: whether it warns
 	std::optional<bool> isWarningWithoutPeak;
+	bool isTooLow = false;
 	float left = 0;
 	test::ImGuiTester gui{[this]
 	{
 		left = ImGui::GetCursorScreenPos().x;
 		ImGui::SetNextItemWidth(kMeterWidth);
-		if (isWarningWithoutPeak)
+		if (isTooLow)
+			meter.RenderTooLow(level);
+		else if (isWarningWithoutPeak)
 			meter.RenderWithoutPeak(level, *isWarningWithoutPeak);
 		else
 			meter.Render(level, peak);
@@ -132,4 +122,30 @@ TEST(LevelMeterWithoutAPeakWarnsWhenItIsTold)
 	tester.Show(0.5f, 0.5f);
 	CHECK_NEAR(tester.EndOf(colors.warn).value_or(0), 0.5, 0.01);
 	CHECK(!tester.HeldPeak());
+}
+
+TEST(LevelMeterMarksTheLeastThatIsEnough)
+{
+	LevelMeterTester tester;
+	const bevel::Palette& colors = bevel::GetStyle().colors;
+	tester.isWarningWithoutPeak = false;
+	tester.Show(0.5f, 0);
+	CHECK_NEAR(LevelMeterTester::HeightOf(colors.grabHighlight), 6, 1);
+	CHECK(!tester.EndOf(colors.text));
+	tester.meter.SetMark(0.25f);
+	tester.meter.SetHeight(18);
+	tester.Show(0.5f, 0);
+	CHECK_NEAR(tester.EndOf(colors.text).value_or(0), 0.26, 0.002);
+	CHECK_NEAR(LevelMeterTester::HeightOf(colors.grabHighlight), 14, 1);
+	// Beyond the fill on both sides
+	CHECK_EQUAL(LevelMeterTester::HeightOf(colors.text), 16);
+
+	// Below the mark, the whole fill warns, and the mark stays
+	tester.isTooLow = true;
+	tester.Show(0.1f, 0);
+	CHECK_NEAR(tester.EndOf(colors.warn).value_or(0), 0.1, 0.01);
+	CHECK(!tester.EndOf(colors.grabHighlight));
+	CHECK_NEAR(tester.EndOf(colors.text).value_or(0), 0.26, 0.002);
+	tester.Show(-1, 0);
+	CHECK(!tester.IsWarning());
 }

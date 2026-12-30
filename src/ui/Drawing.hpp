@@ -30,7 +30,4 @@ void TextLeftOf(float right, float top, ImU32 color, const std::string& text);
 // Tells the window how far the part reaches, and where the next one starts
 void EndPlacedItems(ImVec2 origin, ImVec2 size);
 
-// One pixel wide, at 1x scale, from the start along the given length to the right or down
-void DrawDashedLine(ImDrawList* draw, ImVec2 start, float length, bool isVertical, ImU32 color);
-
 } // namespace ui

@@ -12,6 +12,7 @@ class IDemodulator : public IModule
 {
 public:
 	virtual int Number() const = 0; // on the spectrum tag and the collapsed sidebar's icon
+	virtual std::string Title() const = 0; // "RADIO 1": of its window, and beside the dial that tunes it
 	virtual void SetInput(dsp::BlockStream* dspStream) = 0; // null: no source
 };
 
