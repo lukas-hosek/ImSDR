@@ -131,10 +131,7 @@ TEST(SymbolsAreMadeWithoutAllocating)
 	{
 		equalizer.Equalize(onTime, symbols);
 		tracker.Measure(symbols, {});
-		tracker.TurnBack(symbols);
-		for (std::complex<float>& symbol : symbols)
-			symbol = {std::copysign(1.0f, symbol.real()), std::copysign(1.0f, symbol.imag())};
-		tracker.TurnAgain(symbols);
+		tracker.Decide(symbols);
 		equalizer.AddSymbols(onTime, symbols);
 		equalizer.Learn();
 	}

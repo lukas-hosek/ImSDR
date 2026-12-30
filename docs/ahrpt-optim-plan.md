@@ -2,7 +2,7 @@
 
 The decoder takes about half a core of the laptop that is meant for receiving in the field. This is where its cycles go, and the steps to make it cheaper without losing frames. How the decoder works is in [ahrpt-postmortem.md](ahrpt-postmortem.md) and [architecture.md](architecture.md#metop-ahrpt). The work follows [the radio](optimization/radio-postmortem.md) and [the Airspy thread](optimization/airspy-postmortem.md).
 
-**Progress:** 3 of 12 steps done, working on step 4.
+**Progress:** 4 of 12 steps done, working on step 5.
 
 ## The profile
 
@@ -98,8 +98,9 @@ The caches aren't the main problem: the cycles that wait for memory are 9 % at 1
   *Tests:* against numpy, at both edges.
   *Done:* 18.7 → 8.3 cycles for a symbol, by splitting the samples into even and odd ones, so that 4 vectors of symbols are made side by side and nothing is added up inside a vector. A third of that came from the machine code: GCC loaded each vector of samples twice, once for each of the two multiplications, which took the ports for loading. Not better: 6 vectors (8.2), real and imaginary parts apart (8.8), AVX-512 (9.0).
   *Steps 2 and 3 together,* in Mcycles for a window: 10 dB 85.2 → 54.4, 4 dB 121.8 → 91.5, 4 dB with losses 137.7 → 106.8. No wrong frame in any of the 17 cases, and none is worse than by 1.4 standard deviations. The recorded pass: 342,498 → 342,521 frames.
-- [ ] **4. Phase tracker.** *High level:* one turn instead of back and again; measuring and turning in one pass. *Low level:* sines for several blocks at once, by a polynomial or a table; the angle too.
+- [x] **4. Phase tracker.** *High level:* one turn instead of back and again; measuring and turning in one pass. *Low level:* sines for several blocks at once, by a polynomial or a table; the angle too.
   *Tests:* against numpy, with drift and phase noise.
+  *Done:* measuring 3.0 → 1.3 cycles for a symbol, with real and imaginary parts apart, two sums side by side and the angles of 8 blocks at once. Turning back 5.0 → 2.1, by making each factor from its place with a polynomial: before, each one was made from the one before, and waited for it. `Decide()` replaces turning back, taking the signs and turning again, 10.9 → 2.8. One sine for each block instead of five was only as fast as before when the sums stayed one behind the other (4.0 to 6.7). In Mcycles for a window: 10 dB 54.4 → 51.7. All frames are the same as before, in the 17 cases and in the whole recorded pass.
 - [ ] **5. Marker correlation,** the largest part without a signal.
   *High level:* the parts that the three patterns share; giving up a wrong candidate of the carrier after a part of the window.
   *Low level:* additions instead of multiplications, as the symbols are ±1; 16-bit integers; the likelihood without a table lookup or a root.

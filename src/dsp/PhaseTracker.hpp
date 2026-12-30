@@ -27,13 +27,17 @@ public:
 	PhaseTracker(int power, size_t blockSymbols, size_t reach, size_t maxSymbols);
 
 	void Measure(std::span<const std::complex<float>> symbols, Sides sides);
-	// Turns symbols, as many as were measured, by the phase that was measured: back, so that they stand still, or again
-	void TurnBack(std::span<std::complex<float>> symbols) const { Turn(symbols, -1); }
-	void TurnAgain(std::span<std::complex<float>> symbols) const { Turn(symbols, 1); }
+	// Turns symbols, as many as were measured, back by the phase that was measured, so that they stand still
+	void TurnBack(std::span<std::complex<float>> symbols) const { Process<false>(symbols); }
+	// Replaces each symbol of QPSK by the one that was most likely sent, 1 or -1 plus i or -i, turned like the signal
+	void Decide(std::span<std::complex<float>> symbols) const { Process<true>(symbols); }
 
 private:
 	std::complex<double> AddPowers(std::span<const std::complex<float>> block) const;
-	void Turn(std::span<std::complex<float>> symbols, double direction) const;
+	template <bool kDecides>
+	void Process(std::span<std::complex<float>> symbols) const;
+	template <bool kDecides>
+	void ProcessPart(std::span<std::complex<float>> symbols, double phase, double step) const;
 
 	int _power;
 	size_t _blockSymbols;
@@ -41,6 +45,7 @@ private:
 	size_t _blockCount = 0;
 	std::vector<std::complex<double>> _sums; // of all symbols' powers before each block
 	std::vector<double> _phases; // in the middle of each block, in radians
+	std::vector<float> _offsets; // of symbols from the middle between two blocks
 };
 
 } // namespace dsp

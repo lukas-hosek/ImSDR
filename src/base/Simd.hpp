@@ -143,6 +143,38 @@ inline Float8 MultiplyAdd(Float8 a, Float8 b, Float8 c)
 	return Float8(_mm256_fmadd_ps(a.Value(), b.Value(), c.Value()));
 }
 
+// a * b - c, with one rounding
+inline Float8 MultiplySubtract(Float8 a, Float8 b, Float8 c)
+{
+	return Float8(_mm256_fmsub_ps(a.Value(), b.Value(), c.Value()));
+}
+
+// c - a * b, with one rounding
+inline Float8 SubtractProduct(Float8 a, Float8 b, Float8 c)
+{
+	return Float8(_mm256_fnmadd_ps(a.Value(), b.Value(), c.Value()));
+}
+
+// 1 / sqrt(value), exact to 3e-7, in a fraction of the time that a root and a division take
+inline Float8 InverseSqrt(Float8 value)
+{
+	const Float8 rough(_mm256_rsqrt_ps(value.Value()));
+	return rough * SubtractProduct(value * Float8(0.5f), rough * rough, Float8(1.5f));
+}
+
+// 1 / value, in the same way
+inline Float8 Reciprocal(Float8 value)
+{
+	const Float8 rough(_mm256_rcp_ps(value.Value()));
+	return rough * SubtractProduct(value, rough, Float8(2));
+}
+
+// Turns value into its opposite where signs is negative
+inline Float8 FlipWhereNegative(Float8 value, Float8 signs)
+{
+	return Float8(_mm256_xor_ps(value.Value(), _mm256_and_ps(signs.Value(), _mm256_set1_ps(-0.0f))));
+}
+
 // Multiplies four pairs of complex numbers
 inline Float8 ComplexMultiply(Float8 a, Float8 b)
 {
@@ -245,7 +277,15 @@ inline std::pair<Float8, Float8> SplitRealImaginary(Float8 first, Float8 second)
 		inOrder(_mm256_shuffle_ps(first.Value(), second.Value(), 0b11011101))};
 }
 
-// The other way round: eight complex numbers in two vectors
+// The same, but the parts of the third and fourth number change places with those of the fifth and sixth. That takes
+// half as many instructions, for uses where the order doesn't matter.
+inline std::pair<Float8, Float8> SplitRealImaginaryUnordered(Float8 first, Float8 second)
+{
+	return {Float8(_mm256_shuffle_ps(first.Value(), second.Value(), 0b10001000)),
+		Float8(_mm256_shuffle_ps(first.Value(), second.Value(), 0b11011101))};
+}
+
+// The other way round, in order: eight complex numbers in two vectors
 inline std::pair<Float8, Float8> JoinRealImaginary(Float8 real, Float8 imaginary)
 {
 	const __m256 outer = _mm256_unpacklo_ps(real.Value(), imaginary.Value());

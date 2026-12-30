@@ -265,10 +265,7 @@ void MetopAhrptDecoder::LearnFilter()
 	{
 		_equalizer.Equalize(block, decided);
 		_phase.Measure(decided, {});
-		_phase.TurnBack(decided);
-		for (Complex& symbol : decided)
-			symbol = {std::copysign(1.0f, symbol.real()), std::copysign(1.0f, symbol.imag())};
-		_phase.TurnAgain(decided);
+		_phase.Decide(decided);
 		_equalizer.AddSymbols(block, decided);
 	};
 	ForLearningBlocks(0, roughStep, addSamples);

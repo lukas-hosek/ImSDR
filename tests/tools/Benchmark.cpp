@@ -322,6 +322,12 @@ static void MeasureMarkersAndSymbols()
 			tracker.Measure(symbols.Span(), {});
 			tracker.TurnBack(symbols.Span());
 		});
+	Measure("phase tracker, deciding", kRate, kSamples,
+		[&]
+		{
+			tracker.Measure(symbols.Span(), {});
+			tracker.Decide(symbols.Span());
+		});
 }
 
 // The codes of a satellite's frames, at the rate of Metop's AHRPT: 427 frames in a second, with four codewords each

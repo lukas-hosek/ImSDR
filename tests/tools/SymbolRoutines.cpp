@@ -152,10 +152,13 @@ void TrackPhase(const Arguments& arguments)
 	dsp::PhaseTracker tracker(arguments.Integer("power"), static_cast<size_t>(arguments.Integer("block")),
 		static_cast<size_t>(arguments.Integer("reach")), symbols.size());
 	tracker.Measure(symbols, {.before = arguments.Integer("before") != 0, .after = arguments.Integer("after") != 0});
+	std::vector<Complex> decided = symbols;
 	tracker.TurnBack(symbols);
 	WriteBlock<Complex>(symbols);
-	tracker.TurnAgain(symbols);
-	WriteBlock<Complex>(symbols);
+	if (arguments.Integer("power") != 4)
+		return;
+	tracker.Decide(decided);
+	WriteBlock<Complex>(decided);
 }
 
 } // namespace tools

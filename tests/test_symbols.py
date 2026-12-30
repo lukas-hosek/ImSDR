@@ -292,16 +292,24 @@ def test_interpolator_between_samples(run_dsp, length):
 		assert error < 0.5 / 256 * 2 * np.pi * frequency + 3e-4  # the nearest of 256 filters
 
 
+def check_decisions(decided, expected, steady):
+	"""Where a symbol lies on the line between two decisions, both are right"""
+	is_clear = np.minimum(np.abs(steady.real), np.abs(steady.imag)) > 1e-4
+	assert np.mean(is_clear) > 0.99
+	assert np.abs(decided - expected)[is_clear].max() < 1e-4
+
+
 def test_phase(run_dsp, symbol_case):
 	received = receive_window(symbol_case)
 	for half in received.gathered:
 		y = metop_ahrpt.equalize(half, received.window.taps)
 		for sides in ((1, 1), (1, 0), (0, 1)):
-			steady, again = run_dsp("track_phase", y, np.complex64, power=4, block=64, reach=4, before=sides[0],
+			steady, decided = run_dsp("track_phase", y, np.complex64, power=4, block=64, reach=4, before=sides[0],
 				after=sides[1]).reshape(2, -1)
-			expected = y * np.exp(-1j * metop_ahrpt.measure_phase(y, 64, 4, sides))
+			phase = metop_ahrpt.measure_phase(y, 64, 4, sides)
+			expected = y * np.exp(-1j * phase)
 			assert np.abs(steady - expected).max() < 1e-4
-			assert np.abs(again - y).max() < 1e-5
+			check_decisions(decided, metop_ahrpt.decide(y, phase), expected)
 
 
 @pytest.mark.parametrize("power", [2, 4])
@@ -315,14 +323,15 @@ def test_phase_of_known_symbols(run_dsp, power, block, reach, count):
 	phase = 0.4 + 3e-4 * n + 1e-8 * n ** 2
 	noise = 0.1 * (rng.standard_normal(count) + 1j * rng.standard_normal(count))
 	y = (symbols * np.exp(1j * phase) + noise).astype(np.complex64)
-	steady, again = run_dsp("track_phase", y, np.complex64, power=power, block=block, reach=reach, before=1,
-		after=1).reshape(2, -1)
-	assert np.allclose(again, y, atol=1e-5)
-	if count < block:
-		assert np.array_equal(steady, y)
-		return
-	expected = y * np.exp(-1j * metop_ahrpt.measure_phase(y, block, reach, power=power))
+	steady, *decided = run_dsp("track_phase", y, np.complex64, power=power, block=block, reach=reach, before=1,
+		after=1).reshape(-1, count)
+	phase = metop_ahrpt.measure_phase(y, block, reach, power=power) if count >= block else np.zeros(count)
+	expected = y * np.exp(-1j * phase)
 	assert np.allclose(steady, expected, atol=1e-4)
+	if power == 4:
+		check_decisions(decided[0], metop_ahrpt.decide(y, phase), expected)
+	if count < block:
+		return
 	# All decisions are right, but for a turn that is the same for all
 	turns = np.round(np.angle(steady * np.conj(symbols)) / (2 * np.pi / power)) % power
 	assert np.all(turns == turns[0])
