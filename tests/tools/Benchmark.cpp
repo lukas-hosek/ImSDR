@@ -4,6 +4,7 @@
 // Measures how much of a CPU core each DSP routine needs at the HackRF's highest rate. Run by hand, not by CTest.
 
 #include "base/AlignedBuffer.hpp"
+#include "bitstream/CcsdsFrameDecoder.hpp"
 #include "bitstream/ConvolutionalCode.hpp"
 #include "bitstream/Randomizer.hpp"
 #include "bitstream/ReedSolomon.hpp"
@@ -291,6 +292,32 @@ static void MeasureBitstream()
 				reedSolomon.Correct(codeword, {});
 			});
 	}
+
+	// A frame of zeros with noise, of which hardly any codeword has to be corrected twice at 5 dB
+	bitstream::CcsdsFrameDecoder frameDecoder(code, 4);
+	constexpr size_t kBytesWithMarker = kFrameBytes + bitstream::CcsdsFrameDecoder::kMarker.size();
+	std::array<base::AlignedBuffer<uint8_t>, 2> coded;
+	std::array<base::AlignedBuffer<int16_t>, 2> soft;
+	for (size_t row = 0; row < 2; ++row)
+	{
+		coded[row].Reset(kBytesWithMarker);
+		soft[row].Reset(8 * kBytesWithMarker);
+	}
+	frame.Clear();
+	frameDecoder.Encode(frame.Span(), coded[0].Span(), coded[1].Span());
+	for (size_t row = 0; row < 2; ++row)
+	{
+		for (size_t i = 0; i < soft[row].Size(); ++i)
+		{
+			const float level = (coded[row][i / 8] >> (7 - i % 8) & 1) != 0 ? -128.0f : 128.0f;
+			soft[row][i] = static_cast<int16_t>(static_cast<int>(level + noise(random)) | 1);
+		}
+	}
+	bool isGood = false;
+	Measure("a whole frame", kBitRate, 8 * kFrameBytes,
+		[&] { isGood = frameDecoder.Decode({soft[0].Span(), soft[1].Span()}, {}, frame.Span()).isGood; });
+	if (!isGood)
+		std::printf("  but it couldn't be decoded, so it took longer\n");
 }
 
 } // namespace tools

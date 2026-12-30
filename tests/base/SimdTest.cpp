@@ -295,6 +295,13 @@ TEST(ShortsAreComparedAndTheirSignsCollected)
 	CHECK_EQUAL(TopBits(higher, CountFrom(-3)), 0x0007ff00u);
 }
 
+TEST(BitsBecomeSigns)
+{
+	const std::array<int16_t, 16> signs = ToArray(Shorts16::SignsOfBits(0xc005));
+	for (int i = 0; i < 16; ++i)
+		CHECK_EQUAL(signs[static_cast<size_t>(i)], i == 0 || i == 1 || i == 13 || i == 15 ? -1 : 1);
+}
+
 TEST(ShortsAreInterleaved)
 {
 	const auto [first, second] = Interleave(CountFrom(0), CountFrom(100));

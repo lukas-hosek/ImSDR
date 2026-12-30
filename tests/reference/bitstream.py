@@ -249,57 +249,67 @@ def randomizer(size, polynomial=0x1A9):
 	return np.packbits(np.array(bits, np.uint8))
 
 
-# Frames of 1024 bytes, or CADUs: the sync marker, and four codewords that are interleaved and randomized
+RANDOMIZER = randomizer(255)  # of CCSDS. Then it repeats
+
+
+# Frames, or CADUs: the sync marker, and codewords that are interleaved byte by byte and randomized. AHRPT and LRPT have
+# four of them, and so 1024 bytes
 
 CADU_BITS = 8192
 MARKER = np.frombuffer(bytes.fromhex("1ACFFC1D"), np.uint8)
 ASM = np.unpackbits(MARKER)
 ASM_END = int(np.packbits(np.r_[0, 0, ASM[-6:]].astype(np.uint8))[0])  # the encoder's state after the marker
 ASM_BEGIN = int(np.packbits(np.r_[0, 0, ASM[:6]].astype(np.uint8))[0])  # and after its first 6 bits
-RANDOMIZER = randomizer(1020)
+# The coded marker, 1 for a 0 and -1 for a 1. Its first 6 bits depend on those before it
+MARKER_SIGNS = 1 - 2 * np.array(encode(ASM)).astype(int)
 
+ROUNDS = 6  # of decoding again with the codewords that are solved already
+TOLERANCE = 0.03  # how much worse than the best path a frame may be
+MARKER_AGREEMENT = 0.75  # from -1 to 1. True markers have 0.97 at 4 dB, noise that looks like one up to 0.7
 # With more erasures, a codeword would turn up for any bytes at all, as too few check symbols are left to contradict it
 MOST_ERASURES = 24
 
 
 @numba.njit(cache=True)
 def rs_correct_frame(frame, erased, corrected):
-	"""Corrects a derandomized CADU in place. erased: a flag for each of the 1024 bytes. corrected: for each of the four
+	"""Corrects a frame that isn't randomized in place. erased: a flag for each of its bytes. corrected: for each of the
 	codewords the number of corrected bytes, or -1. True if all are good."""
 	good = True
-	for lane in range(4):
-		word = frame[4 + lane::4].copy()
-		where = np.flatnonzero(erased[4 + lane::4])
+	count = corrected.size
+	for lane in range(count):
+		word = frame[4 + lane::count].copy()
+		where = np.flatnonzero(erased[4 + lane::count])
 		corrected[lane] = rs_correct(word, where) if where.size <= MOST_ERASURES else -1
 		if corrected[lane] < 0:
 			good = False
 			continue
-		frame[4 + lane::4] = word
+		frame[4 + lane::count] = word
 	return good
 
 
-def make_cadus(count, rng):
+def make_cadus(count, rng, codewords=4):
 	"""Frames with random content, one in seven of them fill, not randomized."""
-	frames = rng.integers(0, 256, (count, 1024), dtype=np.uint8)
+	size = 4 + 255 * codewords
+	frames = rng.integers(0, 256, (count, size), dtype=np.uint8)
 	frames[:, :4] = MARKER
 	fill = rng.random(count) < 1 / 7
-	frames[fill, 10:896] = 0
+	frames[fill, 10:size - 32 * codewords] = 0
 	frames[:, 4] = 0x43
 	frames[:, 5] = np.where(fill, 0x7F, 0x4A)
 	frames[:, 6:9] = np.arange(count)[:, None] >> np.array([16, 8, 0]) & 255
 	frames[:, 9] = 0
 	for frame in frames:
-		for lane in range(4):
-			word = frame[4 + lane::4].copy()
+		for lane in range(codewords):
+			word = frame[4 + lane::codewords].copy()
 			rs_encode(word)
-			frame[4 + lane::4] = word
+			frame[4 + lane::codewords] = word
 	return frames
 
 
 def randomize(frames):
 	"""Adds the randomizer, or removes it."""
 	frames = frames.copy()
-	frames[:, 4:] ^= RANDOMIZER
+	frames[..., 4:] ^= RANDOMIZER[np.arange(frames.shape[-1] - 4) % 255]
 	return frames
 
 
@@ -308,3 +318,91 @@ def modulate(frames):
 	coded = encode(np.unpackbits(randomize(frames).ravel()))
 	sent = 1 - 2 * puncture(*coded, AHRPT).astype(np.float32)
 	return (sent[::2] + 1j * sent[1::2]).astype(np.complex64)
+
+
+def frame_signs(data):
+	"""What is sent for a frame and for the first 6 bits of the next one: 1 for a 0 and -1 for a 1."""
+	return 1 - 2 * np.array(encode(np.r_[np.unpackbits(randomize(data)), ASM[:6]])).astype(int)
+
+
+@dataclasses.dataclass
+class Solved:
+	data: np.ndarray | None  # corrected and not randomized
+	corrected: np.ndarray  # bytes in each codeword, -1 where it failed
+	es_n0: float = np.nan  # dB
+	wrong: int = 0  # of the channel's bits after the marker
+	received: int = 0  # how many there were
+
+	def measure(self, soft, signs):
+		agreement = (soft * signs)[:, 32:]
+		agreement = agreement[soft[:, 32:] != 0]
+		self.wrong, self.received = int((agreement < 0).sum()), agreement.size
+		if agreement.size > 1000:
+			self.es_n0 = 10 * np.log10(agreement.mean() ** 2 / agreement.var())
+
+
+def solve_frame(soft, erased, codewords=4, code=AHRPT, rounds=ROUNDS):
+	"""soft: C1 and C2 for each bit of a frame and of the marker after it, 0 where nothing was sent or received. erased:
+	flags for the bytes that are missing."""
+	size = 4 + 255 * codewords
+	corrected, solved = np.full(codewords, -1), np.zeros(codewords, bool)
+	result = Solved(None, corrected)
+	if not has_markers(soft, 8 * size, code):
+		return result
+	soft = soft[:, :8 * size + 6]
+	bits = np.empty(8 * size + 6, np.uint8)
+	bits[:32] = ASM
+	known, best = np.full(bits.size - 32, -1, np.int8), None
+	data = np.empty(size, np.uint8)
+	for _ in range(rounds):
+		metric = viterbi(soft[0, 32:], soft[1, 32:], ASM_END, ASM_BEGIN, bits[32:], known)
+		if best is None:
+			best = metric
+			result.measure(soft, 1 - 2 * np.array(encode(bits)).astype(int))
+		received = randomize(np.packbits(bits[:8 * size]))
+		now = np.zeros(codewords, int)
+		rs_correct_frame(received, erased, now)
+		news = (now >= 0) & ~solved
+		corrected[news] = now[news]
+		if not news.any():
+			return result
+		solved |= news
+		for lane in np.flatnonzero(news):
+			data[4 + lane::codewords] = received[4 + lane::codewords]
+		if solved.all():
+			break
+		# The codewords that are solved are certain, and help with the bits between them
+		certain = np.repeat(solved[np.arange(size - 4) % codewords], 8)
+		known[:-6] = np.where(certain, np.unpackbits(randomize(data)[4:]).astype(np.int8), -1)
+	data[:4] = MARKER
+	if solved.all() and not is_periodic(data):
+		# Coded again, it has to be about as close to what was received as the best path was
+		signs = frame_signs(data)
+		if best - (soft * signs)[:, 32:].sum() < TOLERANCE * np.abs(soft[:, 32:]).sum():
+			result.data = data
+			result.measure(soft, signs)
+	return result
+
+
+def is_periodic(data):
+	"""Whether the bits that were sent repeat after 96. Most such patterns are codewords without any errors, for example
+	when all of a codeword's symbols are the same. No signal at all gives bits that repeat after 1, and a strong
+	carrier, because of the puncturing, after 3. A satellite never sends them."""
+	sent = randomize(data)[4:]
+	return np.mean(sent[12:] == sent[:-12]) > 0.5
+
+
+def has_markers(soft, frame_bits, code):
+	"""Whether the markers at both ends of a frame are there and the right way up. One that is mostly missing doesn't
+	count, but then the other has to be complete."""
+	signs = MARKER_SIGNS[:, 6:]
+	complete = signs.shape[1] * code.sent_bits // len(code.places)
+	received = []
+	for at in (0, frame_bits):
+		marker = soft[:, at + 6:at + 32]
+		count = np.count_nonzero(marker)
+		if count > complete // 2:
+			received.append(count)
+			if (marker * signs).sum() < MARKER_AGREEMENT * np.abs(marker).sum():
+				return False
+	return max(received, default=0) >= complete

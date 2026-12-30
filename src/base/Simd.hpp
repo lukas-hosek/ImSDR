@@ -330,6 +330,15 @@ public:
 		return Shorts16(_mm256_set1_epi32(pair));
 	}
 
+	// -1 for each bit that is a 1, and 1 for one that is a 0. The first element is for the highest bit.
+	static Shorts16 SignsOfBits(uint16_t bits)
+	{
+		const __m256i places = _mm256_setr_epi16(static_cast<int16_t>(0x8000), 0x4000, 0x2000, 0x1000, 0x800, 0x400,
+			0x200, 0x100, 0x80, 0x40, 0x20, 0x10, 8, 4, 2, 1);
+		const __m256i chosen = _mm256_and_si256(_mm256_set1_epi16(static_cast<int16_t>(bits)), places);
+		return Shorts16(_mm256_or_si256(_mm256_cmpeq_epi16(chosen, places), _mm256_set1_epi16(1)));
+	}
+
 	// 16 numbers without a sign that have 12 bits each, from kPacked12Bytes. They are a stream of bits, the highest one
 	// first, in 32-bit words whose lowest byte comes first.
 	static constexpr size_t kPacked12Bytes = 24;

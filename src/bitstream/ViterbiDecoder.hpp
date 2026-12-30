@@ -31,7 +31,7 @@ public:
 	struct KnownBits
 	{
 		std::span<const uint8_t> mask; // 1 for a bit that is known
-		std::span<const uint8_t> values;
+		std::span<const uint8_t> values; // may be the memory that gets the result
 	};
 
 	// Both generators have to use the newest and the oldest bit, as all the usual ones do

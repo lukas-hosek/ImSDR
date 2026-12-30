@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "tools/BitstreamRoutines.hpp"
 
+#include "bitstream/CcsdsFrameDecoder.hpp"
 #include "bitstream/ConvolutionalCode.hpp"
 #include "bitstream/Randomizer.hpp"
 #include "bitstream/ReedSolomon.hpp"
@@ -113,6 +114,29 @@ void Randomize(const Arguments& arguments)
 	std::vector<uint8_t> bytes = ReadAll<uint8_t>();
 	bitstream::Randomizer(arguments.Integer("polynomial")).Apply(bytes);
 	WriteBlock<uint8_t>(bytes);
+}
+
+void DecodeCcsdsFrames(const Arguments& arguments)
+{
+	const size_t codewords = static_cast<size_t>(arguments.Integer("codewords"));
+	bitstream::CcsdsFrameDecoder decoder(ParseCode(arguments), codewords);
+	const size_t rowBits = decoder.FrameBits() + bitstream::CcsdsFrameDecoder::kMarkerBits;
+	std::vector<uint8_t> frame(decoder.FrameBytes());
+	const size_t blockLength = 2 * rowBits + 2;
+	for (auto block = ReadBlock<int16_t>(blockLength); !block.empty(); block = ReadBlock<int16_t>(blockLength))
+	{
+		const std::span<const int16_t> rows = block;
+		const bitstream::CcsdsFrameDecoder::ByteRange missing = {
+			.first = static_cast<size_t>(rows[2 * rowBits]),
+			.count = static_cast<size_t>(rows[2 * rowBits + 1]),
+		};
+		const bitstream::CcsdsFrameDecoder::Result result =
+			decoder.Decode({rows.first(rowBits), rows.subspan(rowBits, rowBits)}, missing, frame);
+		WriteBlock<int32_t>(std::array{result.isGood ? 1 : 0});
+		WriteBlock<int32_t>(std::span(result.corrected).first(codewords));
+		WriteBlock<int32_t>(std::array{result.wrongBits, result.receivedBits});
+		WriteBlock<uint8_t>(frame);
+	}
 }
 
 } // namespace tools

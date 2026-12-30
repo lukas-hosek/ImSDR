@@ -2,7 +2,7 @@
 
 Design: the canvas page "MetOp AHRPT · planned" and [ahrpt-architecture.md](ahrpt-architecture.md). The signal is described in [metop-ahrpt-stream.md](metop-ahrpt-stream.md).
 
-**Progress:** 1 of 13 steps done, working on step 2.
+**Progress:** 2 of 13 steps done, working on step 3.
 
 The order is from the inside out: first the algorithm, checked against the prototype (1 to 5), then the module without UI (6 to 8), then what is seen (9 to 11), and at last everything together (12 and 13). Up to step 10, the app stays as it is.
 
@@ -12,8 +12,9 @@ The order is from the inside out: first the algorithm, checked against the proto
 - [x] **1. The library `bitstream/`,** with `ConvolutionalCode`, `ViterbiDecoder`, `ReedSolomon` and `Randomizer`. `codec.py` moves from the prototypes to `tests/reference/bitstream.py`. Nothing uses the library yet.
   *Tests:* `test_bitstream.py` against numpy, through `imsdr_dsp_tool`: every routine bit by bit, also with noise, unknown and known states at both ends, bits that are known already, erasures, and the code of LRPT, which has no puncturing. `test_bitstream`: as many errors and erasures as the code can correct, and more; millions of bits in one stretch; no allocation after the constructor. Lines in `imsdr_benchmark`: Viterbi at most 60 µs and the syndromes at most 2 µs, for a frame and a codeword.
   *Done:* all routines agree with the reference bit by bit, also with a code that isn't punctured and with the Reed-Solomon code of DVB. Viterbi takes 34 µs for a frame, and a whole codeword 1.1 µs without errors and 2.0 µs with 16. The prototype decodes the same frames with the new reference as before. Bits that are known already are certain now, in both, where the prototype only gave them a high weight. All earlier tests pass.
-- [ ] **2. `bitstream::CcsdsFrameDecoder`.** From the soft bits between two markers to a checked frame: the rounds with codewords that are certain, and all checks but that of the version field.
+- [x] **2. `bitstream::CcsdsFrameDecoder`.** From the soft bits between two markers to a checked frame: the rounds with codewords that are certain, and all checks but that of the version field.
   *Tests:* against the reference, with the same frames and the same numbers of corrected bytes and wrong bits, from 3 to 8 dB. Each kind of invented frame that the prototype produced is refused: shifted, turned by 180°, repeating every 96 bits, too many erasures, and noise. Also with one codeword and another frame length. No allocation.
+  *Done:* the same frames, corrected bytes and wrong bits as the reference in all cases, with 1, 4, 5 and 8 codewords, which also set the length of the frame, and with and without puncturing. All invented frames are refused. A frame takes 45 µs. A soft bit that was received must never be 0, as this stands for one that wasn't: rounding can make a 0, so whoever makes the soft bits has to avoid it. The prototype has its frame decoder from the reference now, and finds the same frames as before.
 - [ ] **3. Finding the signal, in `dsp/`:** `DesignRootRaisedCosine()`, `CarrierSearch`, `MarkerCorrelator` and `MarkerPath`. `anchors.py` moves to `tests/reference/metop_ahrpt.py`, and `channel.py` to `tests/signals/`. The prototypes that stay use them from there.
   *Tests:* against numpy, through `imsdr_dsp_tool`: correlations and likelihoods within 1e-4, the same path and the same stretches. With losses of 1 to 40,000 samples, a clock off by ±100 ppm, a carrier off by ±250 kHz, a signal in only a tenth of the window, and only noise. Each also with the numbers of LRPT. No allocation, and lines in the benchmark.
 - [ ] **4. From the signal to clean symbols, in `dsp/`:** `SymbolEqualizer` and `PhaseTracker`.

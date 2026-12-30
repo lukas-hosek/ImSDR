@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
+#include "bitstream/CcsdsFrameDecoder.hpp"
 #include "bitstream/ConvolutionalCode.hpp"
 #include "bitstream/Randomizer.hpp"
 #include "bitstream/ReedSolomon.hpp"
@@ -11,6 +12,7 @@
 #include <array>
 #include <numeric>
 #include <random>
+#include <ranges>
 #include <vector>
 
 // tests/test_bitstream.py compares every routine with its reference
@@ -119,6 +121,52 @@ TEST(ReedSolomonLeavesACodewordWithTooManyErrorsAsItIs)
 		CHECK_EQUAL(code.Correct(codeword, {}), -1);
 		CHECK(codeword == received);
 	}
+}
+
+// A frame whose codewords are all zeros
+TEST(FrameIsDecodedWithoutAllocating)
+{
+	const ConvolutionalCode code(0171, 0133, kNoPuncturing);
+	bitstream::CcsdsFrameDecoder decoder(code, 4);
+	std::vector<uint8_t> sent(decoder.FrameBytes());
+	std::ranges::copy(bitstream::CcsdsFrameDecoder::kMarker, sent.begin());
+	std::vector<uint8_t> first(sent.size() + 4);
+	std::vector<uint8_t> second(sent.size() + 4);
+	std::vector<uint8_t> frame(sent.size());
+	decoder.Encode(sent, first, second);
+	std::vector<int16_t> firstSoft = ToSoftBits(first, 37);
+	const std::vector<int16_t> secondSoft = ToSoftBits(second, 41);
+	std::fill(firstSoft.begin() + 32, firstSoft.begin() + 432, int16_t{-1}); // more than Viterbi can correct
+	const uint64_t before = test::AllocationCount();
+	const bitstream::CcsdsFrameDecoder::Result result = decoder.Decode({firstSoft, secondSoft}, {}, frame);
+	CHECK(decoder.Decode({secondSoft, firstSoft}, {}, frame).corrected[0] == bitstream::CcsdsFrameDecoder::kFailed);
+	const bitstream::CcsdsFrameDecoder::Result again = decoder.Decode({firstSoft, secondSoft}, {}, frame);
+	CHECK_EQUAL(test::AllocationCount(), before);
+	CHECK(result.isGood && again.isGood);
+	CHECK(frame == sent);
+	CHECK_EQUAL(result.receivedBits, 2 * (8160 + 6));
+	CHECK_EQUAL(again.wrongBits, result.wrongBits);
+	CHECK(again.corrected == result.corrected);
+	CHECK(std::ranges::all_of(result.corrected, [](int bytes) { return bytes >= -1 && bytes <= 16; }));
+}
+
+TEST(BytesOfAFrameAreCorrectedWithoutTheirSoftBits)
+{
+	const ConvolutionalCode code(0171, 0133, kNoPuncturing);
+	bitstream::CcsdsFrameDecoder decoder(code, 4);
+	std::vector<uint8_t> frame(decoder.FrameBytes());
+	bitstream::Randomizer(0x1a9).Apply(std::span(frame).subspan(4));
+	std::vector<uint8_t> damaged = frame;
+	std::fill_n(damaged.begin() + 200, 64, uint8_t{0}); // 16 in each codeword
+	CHECK(decoder.Correct(damaged, {}));
+	CHECK(std::ranges::equal(std::span(damaged).first(4), bitstream::CcsdsFrameDecoder::kMarker));
+	CHECK(std::ranges::all_of(damaged | std::views::drop(4), [](uint8_t byte) { return byte == 0; }));
+	damaged = frame;
+	std::fill_n(damaged.begin() + 200, 96, uint8_t{0x55});
+	CHECK(!decoder.Correct(damaged, {}));
+	damaged = frame;
+	std::fill_n(damaged.begin() + 200, 96, uint8_t{0x55});
+	CHECK(decoder.Correct(damaged, {.first = 200, .count = 96}));
 }
 
 TEST(RandomizerRemovesItself)

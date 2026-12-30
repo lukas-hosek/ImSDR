@@ -539,8 +539,9 @@ Rules that these blocks follow, and that a new one should too:
 - `bitstream::ViterbiDecoder` works with soft decisions from −511 to 511 (`bitstream::SoftBits`) and K = 7. The state of the encoder can be known at either end, and so can any of the bits: then every path with another bit is impossible. The metrics have 16 bits. They are brought back to 0 every 32 bits, so a stretch can have any length.
 - `bitstream::ReedSolomon` corrects errors and erasures in codewords of 255 bytes, in any field and basis. All syndromes are calculated side by side.
 - `bitstream::Randomizer` has the sequence that is added to the data.
+- `bitstream::CcsdsFrameDecoder` puts them together for one frame of CCSDS between two sync markers. If only some of its codewords can be corrected, their bytes are certain, and the Viterbi decoder runs again with them, up to 6 times. A frame counts only if both markers are there, if it fits what was received nearly as well as the best path when it is encoded again, if at most 24 bytes are missing in a codeword, and if its bits don't repeat: much else is a valid codeword too, such as a frame that is shifted or upside down.
 
-Every routine is compared with its reference bit by bit. On a Ryzen 9 9950X3D, Viterbi takes 34 µs for 1024 bytes, and Reed-Solomon 1 to 2 µs for a codeword.
+Every routine is compared with its reference bit by bit. On a Ryzen 9 9950X3D, Viterbi takes 34 µs for 1024 bytes, Reed-Solomon 1 to 2 µs for a codeword, and a whole frame with four of them 45 µs.
 
 ## Saved state
 

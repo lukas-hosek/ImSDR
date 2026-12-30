@@ -40,6 +40,7 @@ def soft_bits(bits, state, code, noise, rng):
 	128."""
 	sent = 1.0 - 2 * bitstream.puncture(*bitstream.encode(bits, state), code)
 	received = np.clip(np.round(128 * (sent + noise * rng.standard_normal(sent.size))), -MOST, MOST).astype(np.int16)
+	received[received == 0] = 1  # 0 is only for what wasn't sent
 	return bitstream.depuncture(received, 0, bits.size, code)
 
 
@@ -162,6 +163,132 @@ def test_reed_solomon_refuses_noise(run_dsp, name):
 	if name == "ccsds":  # the other code has fewer check bytes, so now and then it finds a codeword
 		assert (corrected == -1).all()
 	assert np.array_equal(result[corrected < 0], noise[corrected < 0])
+
+
+def receive_frames(cadus, noise, rng, code=bitstream.AHRPT):
+	"""The soft bits of each frame with those of the marker after it. The first one begins at a period of the
+	puncturing."""
+	bits = np.unpackbits(bitstream.randomize(cadus).ravel())
+	bits = np.r_[bits, bitstream.ASM, np.zeros(-(bits.size + 32) % len(code.places), np.uint8)]
+	soft = soft_bits(bits, 0, code, noise, rng)
+	size = 8 * cadus.shape[1]
+	return np.array([soft[:, k * size:(k + 1) * size + 32] for k in range(len(cadus))])
+
+
+def solve(run_dsp, soft, missing=None, codewords=4, code=bitstream.AHRPT):
+	"""The good frames, None for the others, after a comparison of everything with the reference"""
+	size = 4 + 255 * codewords
+	missing = np.zeros((len(soft), 2), int) if missing is None else np.asarray(missing)
+	data = np.hstack([soft.reshape(len(soft), -1), missing]).astype(np.int16)
+	result = run_dsp("decode_ccsds_frames", data, np.uint8, codewords=codewords, **code_arguments(code))
+	result = result.reshape(len(soft), 4 * (3 + codewords) + size)
+	numbers = result[:, :-size].copy().view(np.int32)
+	frames = []
+	for own, (first, count), row, frame in zip(soft.astype(int), missing, numbers, result[:, -size:]):
+		erased = np.zeros(size, bool)
+		erased[first:first + count] = True
+		expected = bitstream.solve_frame(own, erased, codewords, code)
+		assert (row[0] == 1) == (expected.data is not None)
+		assert list(row[1:-2]) == list(expected.corrected)
+		assert (row[-2], row[-1]) == (expected.wrong, expected.received)
+		if expected.data is not None:
+			assert np.array_equal(frame, expected.data)
+		frames.append(frame if row[0] else None)
+	return frames
+
+
+def noise_for(es_n0):
+	"""Of each soft bit, for a level of 1"""
+	return 10 ** (-es_n0 / 20)
+
+
+@pytest.mark.parametrize("es_n0, least", [(3, 0), (3.8, 0), (4, 0), (4.2, 0.4), (4.5, 0.9), (5, 1), (8, 1)])
+def test_frames(run_dsp, es_n0, least):
+	"""least: the share that has to arrive. The code gives up between 4.5 and 4 dB."""
+	rng = np.random.default_rng(int(10 * es_n0))
+	sent = bitstream.make_cadus(60, rng)
+	frames = solve(run_dsp, receive_frames(sent, noise_for(es_n0), rng))
+	good = [frame is not None for frame in frames]
+	assert np.mean(good) >= least
+	assert all(np.array_equal(frame, own) for frame, own in zip(frames, sent) if frame is not None)
+
+
+@pytest.mark.parametrize("codewords, code, es_n0", [(1, "ahrpt", 5), (4, "plain", 2), (5, "plain", 2), (8, "ahrpt", 5)])
+def test_frames_of_other_formats(run_dsp, codewords, code, es_n0):
+	"""LRPT has four codewords and no puncturing"""
+	rng = np.random.default_rng(codewords)
+	sent = bitstream.make_cadus(20, rng, codewords)
+	frames = solve(run_dsp, receive_frames(sent, noise_for(es_n0), rng, CODES[code]), None, codewords, CODES[code])
+	assert np.mean([frame is not None and np.array_equal(frame, own) for frame, own in zip(frames, sent)]) > 0.9
+
+
+def test_frames_with_missing_bytes(run_dsp):
+	"""Up to 24 in each codeword may be missing. Beyond that, no frame counts, though the code could correct 32."""
+	rng = np.random.default_rng(11)
+	sizes = [0, 1, 4, 60, 90, 96, 97, 100, 110, 124, 128, 300]
+	sent = bitstream.make_cadus(len(sizes), rng)
+	soft = receive_frames(sent, noise_for(9), rng)
+	missing = []
+	for own, count in zip(soft, sizes):
+		first = int(rng.integers(4, 1024 - count))
+		own[:, 8 * first:8 * (first + count)] = 0
+		# The bits beside the gap are uncertain
+		missing.append((first - 1, count + 2))
+	frames = solve(run_dsp, soft, missing)
+	for frame, own, count in zip(frames, sent, sizes):
+		assert (frame is not None) == (count + 2 <= 96)
+		assert frame is None or np.array_equal(frame, own)
+
+
+def test_frames_with_a_missing_marker(run_dsp):
+	"""One of the two is enough, if it is complete"""
+	rng = np.random.default_rng(12)
+	sent = bitstream.make_cadus(4, rng)
+	soft = receive_frames(sent, noise_for(9), rng)
+	soft[0, :, :32] = 0
+	soft[1, :, 8192:] = 0
+	soft[2, :, :32] = soft[2, :, 8192:] = 0
+	soft[3, :, :32] = soft[3, :, 8192 + 20:] = 0
+	assert [frame is not None for frame in solve(run_dsp, soft)] == [True, True, False, False]
+
+
+def test_invented_frames_are_refused(run_dsp):
+	"""All of these are valid codewords, or nearly"""
+	rng = np.random.default_rng(13)
+	sent = bitstream.make_cadus(9, rng)
+	soft = receive_frames(sent, noise_for(12), rng)
+	assert all(frame is not None for frame in solve(run_dsp, soft))
+	assert not any(frame is not None for frame in solve(run_dsp, -soft))  # turned by 180 degrees
+
+	# A row of frames, read a few bytes too late or too early
+	row = np.concatenate([own[:, :8192] for own in soft], axis=1)
+	for shift in (-128, -96, -24, 24, 96, 128):
+		first = 3 * 8192 + 8 * shift
+		shifted = row[None, :, first:first + 8192 + 32]
+		gap = (1024 - shift, shift) if shift > 0 else (4, -shift)
+		assert solve(run_dsp, shifted) == [None]
+		assert solve(run_dsp, shifted, [gap]) == [None]
+
+	noise = np.clip(rng.normal(size=(40, 2, 8224)) * 130, -MOST, MOST).astype(np.int16)
+	noise[noise == 0] = 1
+	sent_places = bitstream.depuncture(np.ones(4 * 2742, np.int16), 0, 8224, bitstream.AHRPT)
+	noise *= sent_places
+	assert solve(run_dsp, noise) == [None] * 40
+	# The same between true markers
+	noise[:, :, :32], noise[:, :, 8192:] = soft[0, :, :32], soft[0, :, 8192:]
+	assert solve(run_dsp, noise) == [None] * 40
+
+
+@pytest.mark.parametrize("period", [1, 3, 8, 32, 96])
+def test_repeating_bits_are_refused(run_dsp, period):
+	"""Most of these patterns are codewords without a single error, between markers that are there"""
+	rng = np.random.default_rng(period)
+	bits = np.tile(rng.integers(0, 2, period, np.uint8), 8160 // period + 1)[:8160]
+	if period == 1:
+		bits[:] = 0
+	bits = np.r_[bitstream.ASM, bits, bitstream.ASM, 0, 0]
+	soft = soft_bits(bits, 0, bitstream.AHRPT, noise_for(15), rng)
+	assert solve(run_dsp, soft[None, :, :8224]) == [None]
 
 
 @pytest.mark.parametrize("polynomial", [0x1A9, 0x11D])

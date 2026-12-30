@@ -122,7 +122,7 @@ src/
   app/          startup and main loop, session save/restore
   base/         intrusive refcounting, buffer pool, lock-free queues, math and unit helpers
   dsp/          IqBlock, NCO, FIR, decimation, DC block, IQ balancer, resampler, slice extraction, demodulation, stereo, RDS
-  bitstream/    what comes after the symbols: convolutional codes, Reed-Solomon, randomizer
+  bitstream/    what comes after the symbols: convolutional codes, Reed-Solomon, randomizer, frames of CCSDS
   gpu/          Vulkan device, compute pipelines, spectrum FFT, waterfall history
     shaders/
   audio/        mixer, IAudioOut and its implementation SdlAudioOut

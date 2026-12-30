@@ -559,6 +559,7 @@ static const Routines kRoutines = {
 	{"blank_noise", BlankNoise},
 	{"de_emphasis", RemoveEmphasis},
 	{"decimate", Decimate},
+	{"decode_ccsds_frames", DecodeCcsdsFrames},
 	{"decode_rds", DecodeRds},
 	{"decode_stereo", DecodeStereo},
 	{"decode_viterbi", DecodeViterbi},

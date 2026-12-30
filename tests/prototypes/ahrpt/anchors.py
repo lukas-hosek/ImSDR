@@ -31,8 +31,6 @@ FRAME = FRAME_BITS * 4 / 3  # half symbols
 BIT = 4 / 3  # half symbols
 HALF_RATE = 2 * decode.SYMBOL_RATE
 VERSION = 1  # the first two bits after the marker, in every frame of this format
-MARKER_SIGNS = [(1 - 2.0 * c.astype(int)).astype(np.float32)
-	for c in bitstream.encode(np.r_[bitstream.ASM, bitstream.ASM[:6]])]
 
 
 @dataclasses.dataclass
@@ -50,9 +48,7 @@ class Options:
 	equalizer_rounds: int = 5
 	equalizer_skip: int = 4  # it learns from every so many symbols
 	cuts: int = 32  # bytes between the places where a break is tried, if it can't be seen
-	rounds: int = 6  # of decoding again with the codewords that are solved already
-	tolerance: float = 0.03  # how much worse than the best path a frame may be
-	marker_agreement: float = 0.75  # from -1 to 1. True markers have 0.97 at 4 dB, noise that looks like one up to 0.7
+	rounds: int = bitstream.ROUNDS  # of decoding again with the codewords that are solved already
 
 
 # Filters
@@ -110,11 +106,11 @@ def _marker_patterns():
 		for t in range(6, 32):
 			first, place = 2 * ((shift + t) // 3), (shift + t) % 3
 			if place == 0:
-				patterns[shift, first] = MARKER_SIGNS[0][t] + 1j * MARKER_SIGNS[1][t]
+				patterns[shift, first] = bitstream.MARKER_SIGNS[0][t] + 1j * bitstream.MARKER_SIGNS[1][t]
 			elif place == 1:
-				patterns[shift, first + 1] += 1j * MARKER_SIGNS[1][t]
+				patterns[shift, first + 1] += 1j * bitstream.MARKER_SIGNS[1][t]
 			else:
-				patterns[shift, first + 1] += MARKER_SIGNS[0][t]
+				patterns[shift, first + 1] += bitstream.MARKER_SIGNS[0][t]
 	return patterns
 
 
@@ -460,109 +456,19 @@ def equalize(half, taps):
 	return np.convolve(half, taps[::-1])[reach:reach + half.size][::2].astype(np.complex64)
 
 
-@numba.njit(cache=True)
 def soft_bits(y, shift, count):
 	"""C1 and C2 of count bits, 0 where they weren't sent. y begins with a period of the puncturing, and the first bit
 	is number shift of it."""
-	out = np.zeros((2, count), np.float32)
-	for t in range(count):
-		first, place = 2 * ((shift + t) // 3), (shift + t) % 3
-		if place == 0:
-			out[0, t], out[1, t] = y[first].real, y[first].imag
-		elif place == 1:
-			out[1, t] = y[first + 1].imag
-		else:
-			out[0, t] = y[first + 1].real
-	return out
-
-
-def coded_signs(bits):
-	return np.array(bitstream.encode(bits)) * np.float32(-2) + np.float32(1)
-
-
-def frame_signs(data):
-	"""The channel's bits for a frame and for the first 6 bits of the next."""
-	return coded_signs(np.r_[np.unpackbits(bitstream.randomize(data[None])[0]), bitstream.ASM[:6]])
+	return bitstream.depuncture(y.view(np.float32), shift, count, bitstream.AHRPT)
 
 
 def solve_frame(soft, unknown, options, kind="whole"):
 	"""soft: the bits of a frame and of the marker after it, 0 where nothing was received. unknown: flags for the bytes
 	that are missing."""
-	bits = np.empty(FRAME_BITS + 6, np.uint8)
-	bits[:32] = bitstream.ASM
-	corrected, solved = np.zeros(4, int), np.zeros(4, bool)
-	data = np.empty(1024, np.uint8)
-	known, best = np.full(FRAME_BITS + 6 - 32, -1, np.int8), None
-	result = Frame(0, kind, None, corrected)
-	if not has_markers(soft, options.marker_agreement):
-		corrected[:] = -1
-		return result
-	soft = soft[:, :FRAME_BITS + 6]
-	for _ in range(options.rounds):
-		metric = bitstream.viterbi(soft[0, 32:], soft[1, 32:], bitstream.ASM_END, bitstream.ASM_BEGIN, bits[32:],
-			known)
-		if best is None:
-			best = metric
-			result.es_n0, result.errors = quality(soft, coded_signs(bits))
-		received = np.packbits(bits[:FRAME_BITS])
-		received[4:] ^= bitstream.RANDOMIZER
-		received[:4] = bitstream.MARKER
-		now = np.zeros(4, int)
-		bitstream.rs_correct_frame(received, unknown, now)
-		news = (now >= 0) & ~solved
-		corrected[~solved] = now[~solved]
-		if not news.any():
-			return result
-		solved |= news
-		for lane in np.flatnonzero(news):
-			data[4 + lane::4] = received[4 + lane::4]
-		if solved.all():
-			break
-		# The codewords that are solved are certain, and help with the bits between them
-		certain = np.zeros(1024, bool)
-		for lane in np.flatnonzero(solved):
-			certain[4 + lane::4] = True
-		sent = np.unpackbits(data[4:] ^ bitstream.RANDOMIZER).astype(np.int8)
-		known[:-6] = np.where(np.repeat(certain[4:], 8), sent, -1)
-	if solved.all() and data[4] >> 6 == VERSION and not is_periodic(data):
-		data[:4] = bitstream.MARKER
-		# Coded again, it has to be about as close to what was received as the best path was
-		signs = frame_signs(data)
-		if best - (soft * signs)[:, 32:].sum() < options.tolerance * np.abs(soft[:, 32:]).sum():
-			result.data = data
-			result.es_n0, result.errors = quality(soft, signs)
-	return result
-
-
-def is_periodic(data):
-	"""Whether the bits that were sent repeat after 96. Most such patterns are codewords without any errors, for example
-	when all of a codeword's symbols are the same. No signal at all gives bits that repeat after 1, and a strong
-	carrier, because of the puncturing, after 3. A satellite never sends them."""
-	sent = data[4:] ^ bitstream.RANDOMIZER
-	return np.mean(sent[12:] == sent[:-12]) > 0.5
-
-
-def quality(soft, signs):
-	"""Es/N0 in dB, and the share of wrong channel bits."""
-	agreement = (soft * signs)[soft != 0]
-	if agreement.size < FRAME_BITS / 8:
-		return np.nan, np.nan
-	return 10 * np.log10(agreement.mean() ** 2 / agreement.var()), np.mean(agreement < 0)
-
-
-def has_markers(soft, least):
-	"""Whether the markers at both ends of a frame are there and the right way up. One that is mostly missing doesn't
-	count, but then the other has to be complete."""
-	signs = np.array(MARKER_SIGNS)[:, 6:32]  # the first 6 bits depend on those before the marker
-	received = []
-	for at in (0, FRAME_BITS):
-		marker = soft[:, at + 6:at + 32]
-		count = np.count_nonzero(marker)
-		if count > 17:
-			received.append(count)
-			if (marker * signs).sum() < least * np.abs(marker).sum():
-				return False
-	return max(received, default=0) >= 34
+	solved = bitstream.solve_frame(soft, unknown, rounds=options.rounds)
+	data = solved.data if solved.data is not None and solved.data[4] >> 6 == VERSION else None
+	return Frame(0, kind, data, solved.corrected, solved.es_n0,
+		solved.wrong / solved.received if solved.received else np.nan)
 
 
 def join(before, after, frames, hole, options):
@@ -575,7 +481,8 @@ def join(before, after, frames, hole, options):
 	decoded[0, :32] = bitstream.ASM
 	bitstream.viterbi(ends[0][0, 32:], ends[0][1, 32:], bitstream.ASM_END, -1, decoded[0, 32:])
 	bitstream.viterbi(ends[1][0], ends[1][1], -1, bitstream.ASM_BEGIN, decoded[1])
-	fit = (ends[0] * coded_signs(decoded[0]) - ends[1] * coded_signs(decoded[1])).sum(0)
+	signs = [1 - 2 * np.array(bitstream.encode(side)).astype(int) for side in decoded]
+	fit = (ends[0] * signs[0] - ends[1] * signs[1]).sum(0)
 	change = int(np.argmax(np.cumsum(fit)[:present])) + 1
 	found = [part(before, after, change, hole, n, options) for n in range(frames)]
 	# Some losses look like nothing but a few other bits, such as one of exactly two symbols. Reed-Solomon corrects 64
@@ -586,14 +493,14 @@ def join(before, after, frames, hole, options):
 			moved = np.r_[decoded[0, :cut], np.zeros(hole, np.uint8), decoded[1, cut:]]
 			missing = np.zeros(moved.size, bool)
 			missing[cut:cut + hole] = hole > 16
-			data, unknown = np.packbits(moved[first:last]), np.packbits(missing[first:last]) != 0
-			data[4:] ^= bitstream.RANDOMIZER
+			data = bitstream.randomize(np.packbits(moved[first:last]))
+			unknown = np.packbits(missing[first:last]) != 0
 			if bitstream.rs_correct_frame(data, unknown, np.zeros(4, int)):
 				# The frame itself then tells where exactly it is
 				signs = np.zeros((2, 2, present + 6), np.float32)
 				for side, offset in enumerate((-first, hole - first)):
 					inside = (index + offset >= 32) & (index + offset < FRAME_BITS)
-					signs[side][:, inside] = frame_signs(data)[:, index[inside] + offset]
+					signs[side][:, inside] = bitstream.frame_signs(data)[:, index[inside] + offset]
 				change = int(np.argmax(np.cumsum((ends[0] * signs[0] - ends[1] * signs[1]).sum(0))[:present])) + 1
 				found[n] = part(before, after, change, hole, n, options)
 				if found[n].data is not None:

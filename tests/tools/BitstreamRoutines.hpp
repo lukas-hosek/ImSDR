@@ -20,5 +20,9 @@ void DecodeViterbi(const Arguments& arguments);
 // codeword and the number of corrected bytes as another one, 255 if there are too many errors.
 void CorrectReedSolomon(const Arguments& arguments);
 void Randomize(const Arguments& arguments);
+// Frames with so many codewords, each as its first soft bits with those of the marker after it, the second ones, the
+// first missing byte and their number. For each of them, 32-bit numbers: whether it is good, the bytes corrected in
+// each codeword, the wrong and the received bits. Then the frame itself.
+void DecodeCcsdsFrames(const Arguments& arguments);
 
 } // namespace tools
