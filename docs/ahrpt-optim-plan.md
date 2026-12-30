@@ -134,6 +134,8 @@ The caches aren't the main problem: the cycles that wait for memory are 9 % at 1
   | 48 | 3 | 42 | 6.9 | 10.2 |
   | 63 | 3 | 57 | 6.1 | 7.5 |
 
+  The recorded pass: 342,505 frames, the same as before between 32 and 800 s. The numbers in the tests that depend on where a window ends were adapted. The test of the SNR had only two or three windows to look at, each to 0.3 dB, though a single one spreads by 0.2 to 0.27 dB, as in the original decoder. Now the average of at least seven has to be right to 0.25 dB, and each one to 1 dB.
+
   63 frames would save another 13 %, about 3 % of a core. But the SNR and the constellation come once for each window, and they are what the antenna is pointed by. So that is for the user to decide.
 - [ ] **11. The whole decoder.** Profile it again, look for what is now the largest part, and measure the recorded pass from beginning to end, in the app too. All tests, also with both sanitizers.
 - [ ] **12. Review** of the whole branch by the `reviewer` agent.

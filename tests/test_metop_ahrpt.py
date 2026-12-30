@@ -158,7 +158,7 @@ def test_no_frames_without_a_signal(decode, measure):
 
 	def check(x):
 		windows = measure(x, RATE)
-		assert len(windows) >= 35
+		assert len(windows) >= size / RATE * FRAME_RATE / 27  # new frames in each
 		return windows["has_signal"].sum()
 	# Half a minute of noise for the frames, and another half for the windows
 	results = in_parallel(lambda number: len(decode(noise(number), RATE)), range(15))
@@ -169,16 +169,18 @@ def test_no_frames_without_a_signal(decode, measure):
 
 @functools.cache
 def signal_at(es_n0):
-	return signals.transmit(120, np.random.default_rng(int(es_n0 * 10)), RATE, es_n0=es_n0)
+	return signals.transmit(300, np.random.default_rng(int(es_n0 * 10)), RATE, es_n0=es_n0)
 
 
 @pytest.mark.parametrize("es_n0", [4, 6, 8, 10, 13, 16])
 def test_snr(measure, es_n0):
 	windows = measure(signal_at(es_n0).x, RATE)
 	full = windows[1:-3]  # the others are partly silent
-	assert len(full) >= 2
+	assert len(full) >= 7
 	assert np.all(full["has_signal"] == 1)
-	assert full["snr"] == pytest.approx(es_n0, abs=0.3)
+	# A window has only its 33 markers to measure it by
+	assert full["snr"] == pytest.approx(es_n0, abs=1)
+	assert full["snr"].mean() == pytest.approx(es_n0, abs=0.25)
 
 
 def test_pace_and_symbols(measure):
