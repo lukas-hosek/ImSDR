@@ -276,7 +276,7 @@ void SetBandEdge(RadioSettings& settings, BandEdge edge, double offset)
 static void LimitModeSettings(RadioMode mode, ModeSettings& settings, const ModeSettings& defaults)
 {
 	LimitEdges(mode, settings, defaults);
-	settings.snapHz = std::isfinite(settings.snapHz) ? FindNearest(kSnapSteps, settings.snapHz) : defaults.snapHz;
+	settings.snapHz = LimitSnapStep(settings.snapHz, defaults.snapHz);
 	// In whole dB, as the slider sets it
 	if (settings.squelch && !std::isfinite(*settings.squelch))
 		settings.squelch.reset();

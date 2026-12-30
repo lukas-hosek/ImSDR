@@ -261,6 +261,87 @@ TEST(BandsStayInsideTheSpan)
 	CHECK_EQUAL(demodulator.band.center, 84e6);
 }
 
+// The band of a satellite's signal, of which the ends may be cut off
+static FakeDemodulator& AddWideBand(DemodulatorsTester& tester, double sampleRate)
+{
+	tester.Sdr().sampleRate = sampleRate;
+	FakeDemodulator& demodulator = tester.Add();
+	demodulator.band.lowEdge = -1.87e6;
+	demodulator.band.highEdge = 1.87e6;
+	demodulator.band.neededReach = 1.1e6;
+	tester.receiver.Update();
+	return demodulator;
+}
+
+TEST(OnlyWhatABandNeedsHasToStayInsideTheSpan)
+{
+	DemodulatorsTester tester;
+	FakeDemodulator& demodulator = AddWideBand(tester, 2.4e6);
+	const auto check = [&](double sdr, double band)
+	{
+		tester.receiver.Update();
+		CHECK_EQUAL(tester.Sdr().tunerFrequency, sdr);
+		CHECK_EQUAL(demodulator.band.center, band);
+	};
+	check(100e6, 100e6);
+	// Up to 100 kHz beside the centre of the SDR, which then follows just as far as it takes
+	tester.receiver.TuneBand(demodulator, 100.1e6);
+	check(100e6, 100.1e6);
+	tester.receiver.TuneBand(demodulator, 99.9e6);
+	check(100e6, 99.9e6);
+	tester.receiver.TuneBand(demodulator, 100.3e6);
+	check(100.2e6, 100.3e6);
+	tester.receiver.TuneBand(demodulator, 90e6);
+	check(90.1e6, 90e6);
+	// A drag stops there
+	tester.receiver.MoveBand(demodulator, 95e6);
+	check(90.1e6, 90.2e6);
+	tester.receiver.MoveBand(demodulator, 80e6);
+	check(90.1e6, 90e6);
+
+	// The SDR's dial pushes it along
+	tester.receiver.TuneSdr(90.15e6);
+	check(90.15e6, 90.05e6);
+	tester.receiver.TuneSdr(100e6);
+	check(100e6, 99.9e6);
+	// So does another sample rate
+	tester.Sdr().sampleRate = 8e6;
+	tester.receiver.MoveBand(demodulator, 110e6);
+	check(100e6, 102.9e6);
+	tester.Sdr().sampleRate = 4e6;
+	check(100e6, 100.9e6);
+	tester.Sdr().sampleRate = 2.4e6;
+	check(100e6, 100.1e6);
+
+	// At the ends of what the SDR can receive
+	CHECK_EQUAL(tester.receiver.CenterRange(demodulator).lowest, 1e6 - 0.1e6);
+	CHECK_EQUAL(tester.receiver.CenterRange(demodulator).highest, 6000e6 + 0.1e6);
+
+	// If not even that fits, only the centre has to be inside
+	tester.Sdr().sampleRate = 2e6;
+	check(100e6, 100.1e6);
+	tester.receiver.TuneBand(demodulator, 101e6);
+	check(100e6, 101e6);
+	tester.receiver.TuneBand(demodulator, 101.5e6);
+	check(100.5e6, 101.5e6);
+	tester.receiver.TuneSdr(120e6);
+	check(120e6, 119e6);
+}
+
+TEST(OffsetLockKeepsTheDistanceOfABandThatIsCutOff)
+{
+	DemodulatorsTester tester;
+	FakeDemodulator& demodulator = AddWideBand(tester, 2.4e6);
+	tester.receiver.SetOffsetLock(true);
+	tester.receiver.TuneBand(demodulator, 100.08e6);
+	tester.receiver.TuneSdr(1'701e6);
+	tester.receiver.Update();
+	CHECK_EQUAL(demodulator.band.center, 1'701.08e6);
+	tester.receiver.TuneBandWithSdr(demodulator, 1'707e6);
+	CHECK_EQUAL(demodulator.band.center, 1'707e6);
+	CHECK_EQUAL(tester.Sdr().tunerFrequency, 1'706.92e6);
+}
+
 TEST(TuningABandMovesTheSdrJustEnough)
 {
 	DemodulatorsTester tester;

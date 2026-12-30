@@ -124,8 +124,11 @@ TEST(ReaderThatComesAfterTheAnnouncedEndWaitsForTheNextRun)
 	const auto early = base::MakeRef<StreamReader>(10ms);
 	const auto late = base::MakeRef<StreamReader>(10ms);
 	stream.Add(early);
+	CHECK(!stream.IsRunning());
 	producer.Begin();
+	CHECK(stream.IsRunning());
 	stream.AnnounceEnd();
+	CHECK(!stream.IsRunning());
 	stream.Add(late);
 	CHECK(producer.Publish());
 	stream.EndRun(RunEnd::Restarting);

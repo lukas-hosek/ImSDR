@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "engine/Receiver.hpp"
+#include "modules/demods/metop_ahrpt/MetopAhrptModule.hpp"
 #include "modules/demods/radio/RadioModule.hpp"
 #include "support/FakeDemodulator.hpp"
 #include "support/FakeSource.hpp"
@@ -31,6 +32,7 @@ struct BookmarkTester
 		registry.Add(FakeDemodulator::Type());
 		registry.Add(FakeDemodulator::Type<FakeDemodulator::kOtherTypeId>());
 		registry.Add(modules::RadioModule::Type());
+		registry.Add(modules::MetopAhrptModule::Type());
 	}
 
 	FakeSource& Sdr() { return dynamic_cast<FakeSource&>(receiver.Source()); }
@@ -371,6 +373,109 @@ TEST(LockedSdrAllowsOnlyDemodulatorsInsideTheSpan)
 	CHECK_EQUAL(demodulator.band.center, 102e6);
 	CHECK_EQUAL(tester.receiver.CenterFrequency(), 100e6);
 	CHECK(tester.receiver.IsSelected(demodulator));
+}
+
+TEST(LockedDemodulatorTakesNoBookmark)
+{
+	BookmarkTester tester;
+	FakeDemodulator& other = tester.Add(FakeDemodulator::kOtherTypeId);
+	const Bookmark forOther = tester.BookmarkAt(101e6);
+	FakeDemodulator& demodulator = tester.Add();
+	const Bookmark bookmark = tester.BookmarkAt(102e6);
+	demodulator.isRecordable = true;
+	demodulator.needsSdrLock = true;
+	demodulator.canTune = false;
+	tester.receiver.Update();
+	CHECK(tester.receiver.ObstacleTo(bookmark) == BookmarkObstacle::SdrLocked);
+	CHECK(tester.receiver.ObstacleTo(forOther) == BookmarkObstacle::None);
+	tester.receiver.Apply(bookmark);
+	CHECK_EQUAL(demodulator.band.center, 100e6);
+	CHECK(!demodulator.stateUse.has_value());
+	tester.receiver.Apply(forOther);
+	CHECK_EQUAL(other.band.center, 101e6);
+}
+
+// The band of a satellite's signal, of which the ends may be cut off
+TEST(BookmarkNeedsOnlyThePartOfItsBandThatMatters)
+{
+	BookmarkTester tester;
+	FakeDemodulator& demodulator = tester.Add();
+	demodulator.band = {.center = 100e6, .lowEdge = -1.87e6, .highEdge = 1.87e6, .neededReach = 1.1e6};
+	const auto obstacleAt = [&tester](double center)
+	{
+		return tester.receiver.ObstacleTo(tester.BookmarkAt(center));
+	};
+	// The span reaches from 46 to 304 MHz at most
+	tester.Sdr().tunerRange = {50e6, 300e6};
+	CHECK(obstacleAt(302.9e6) == BookmarkObstacle::None);
+	CHECK(obstacleAt(302.95e6) == BookmarkObstacle::OutOfRange);
+	CHECK(obstacleAt(47.1e6) == BookmarkObstacle::None);
+	CHECK(obstacleAt(47.05e6) == BookmarkObstacle::OutOfRange);
+	tester.receiver.Apply(tester.BookmarkAt(302.9e6));
+	CHECK_EQUAL(demodulator.band.center, 302.9e6);
+	CHECK_EQUAL(tester.receiver.CenterFrequency(), 300e6);
+
+	tester.receiver.TuneSdr(100e6);
+	tester.receiver.Update();
+	CHECK_EQUAL(demodulator.band.center, 102.9e6);
+	FakeDemodulator& recording = tester.Add(FakeDemodulator::kOtherTypeId);
+	recording.isRecordable = true;
+	recording.needsSdrLock = true;
+	tester.receiver.Update();
+	tester.receiver.Select(demodulator);
+	CHECK(obstacleAt(97.1e6) == BookmarkObstacle::None);
+	CHECK(obstacleAt(97.05e6) == BookmarkObstacle::OutsideLockedSpan);
+	recording.needsSdrLock = false;
+	tester.receiver.Update();
+
+	// From 96.8 to 99.2 MHz
+	const test::TemporaryFolder folder;
+	tester.receiver.OpenFile(kPlayer, test::WriteRecording(folder, "satellite", 2.4e6));
+	CHECK(obstacleAt(98.1e6) == BookmarkObstacle::None);
+	CHECK(obstacleAt(98.15e6) == BookmarkObstacle::OutsideFile);
+	tester.receiver.Apply(tester.BookmarkAt(97.9e6));
+	CHECK_EQUAL(demodulator.band.center, 97.9e6);
+	tester.receiver.Update();
+	CHECK_EQUAL(demodulator.band.center, 97.9e6);
+}
+
+TEST(BookmarkAddsASatelliteDecoder)
+{
+	BookmarkTester tester;
+	tester.Sdr().sampleRate = 2.4e6;
+	modules::IDemodulator& removed = *tester.receiver.AddDemodulator(modules::MetopAhrptModule::kTypeId);
+	const Bookmark bookmark = tester.BookmarkAt(1'701.3e6);
+	CHECK_EQUAL(bookmark.description, "MetOp AHRPT");
+	tester.receiver.RemoveDemodulator(removed);
+	tester.receiver.TuneSdr(1'701.35e6);
+	tester.receiver.Apply(bookmark);
+	const modules::IDemodulator* const added = tester.receiver.SelectedDemodulator();
+	CHECK(added != nullptr && added->TypeId() == modules::MetopAhrptModule::kTypeId);
+	CHECK_EQUAL(tester.receiver.ProposeBookmark().value_or(Bookmark()).band.center, 1'701.3e6);
+	// The signal's ends are outside, but that isn't a reason to move the SDR
+	CHECK_EQUAL(tester.receiver.CenterFrequency(), 1'701.35e6);
+}
+
+TEST(SatelliteDecoderLocksTheSdrFromRecOn)
+{
+	BookmarkTester tester;
+	modules::IDemodulator& decoder = *tester.receiver.AddDemodulator(modules::MetopAhrptModule::kTypeId);
+	const Bookmark bookmark = tester.BookmarkAt(101e6);
+	decoder.AsRecordable()->SetRecording(true);
+	tester.receiver.Update();
+	CHECK_EQUAL(tester.receiver.LockHolder(), "");
+	tester.Sdr().dspProducer.BeginRun({.sampleRate = 8e6, .maxBlockSamples = 1000});
+	CHECK_EQUAL(tester.receiver.LockHolder(), "MetOp AHRPT");
+	CHECK(tester.receiver.ObstacleTo(bookmark) == BookmarkObstacle::SdrLocked);
+	tester.receiver.TuneSdr(200e6);
+	tester.receiver.TuneBand(*decoder.AsTunable(), 102e6);
+	tester.receiver.Update();
+	CHECK_EQUAL(tester.receiver.CenterFrequency(), 100e6);
+	CHECK_EQUAL(decoder.AsTunable()->GetBand().center, 100e6);
+	decoder.AsRecordable()->SetRecording(false);
+	tester.receiver.TuneBand(*decoder.AsTunable(), 102e6);
+	CHECK_EQUAL(decoder.AsTunable()->GetBand().center, 102e6);
+	tester.Sdr().dspProducer.EndRun();
 }
 
 TEST(BookmarksDoNothingWhileTheReceiverCloses)

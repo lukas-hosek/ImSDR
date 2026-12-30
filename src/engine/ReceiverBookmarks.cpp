@@ -34,7 +34,12 @@ std::optional<Bookmark> Receiver::ProposeBookmark() const
 	bookmark.kind = Kind::Demodulator;
 	bookmark.demodulatorType = _selected->TypeId();
 	if (const modules::DemodulatorType* const type = FindDemodulatorType(bookmark.demodulatorType))
-		bookmark.description = std::format("{} · {}", type->name, tunable->ShortLabel());
+	{
+		bookmark.description = type->name;
+		// A kind that has no modes is called the same
+		if (const std::string label = tunable->ShortLabel(); label != type->name)
+			bookmark.description += std::format(" · {}", label);
+	}
 	return bookmark;
 }
 
@@ -52,8 +57,16 @@ BookmarkObstacle Receiver::ObstacleTo(const Bookmark& bookmark) const
 	// There is only one SDR and one recorder, so there is never another one that could take it
 	if (bookmark.kind != Kind::Demodulator && isLocked)
 		return BookmarkObstacle::SdrLocked;
+	// The one that it would go to may be what holds the lock
+	if (bookmark.kind == Kind::Demodulator)
+	{
+		modules::IDemodulator* const used = LastUsedDemodulator(bookmark.demodulatorType);
+		const modules::ITunable* const tunable = used != nullptr ? used->AsTunable() : nullptr;
+		if (tunable != nullptr && !tunable->CanTune())
+			return BookmarkObstacle::SdrLocked;
+	}
 
-	modules::Band band = bookmark.band;
+	modules::Band band = bookmark.band.Needed();
 	if (bookmark.kind == Kind::Baseband)
 	{
 		band.highEdge = _source->SampleRate() / 2;

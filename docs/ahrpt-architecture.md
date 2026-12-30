@@ -1,6 +1,6 @@
 # MetOp AHRPT decoder: architecture
 
-How ImSDR is to receive the AHRPT signal of the Metop satellites and write its frames to a CADU file. The design is decided, but nothing of it is built in C++ yet. The steps are in [ahrpt-plan.md](ahrpt-plan.md).
+How ImSDR is to receive the AHRPT signal of the Metop satellites and write its frames to a CADU file. The design is decided. What is built of it so far is in [ahrpt-plan.md](ahrpt-plan.md).
 
 - The signal itself is described in [metop-ahrpt-stream.md](metop-ahrpt-stream.md), and the UI on the canvas page "MetOp AHRPT · planned".
 - The name is "MetOp AHRPT", as the AHRPT of the Chinese Fengyun satellites is another signal.
@@ -359,6 +359,7 @@ The same pattern as the radio, and all that is special about this signal:
 | `MetopAhrptDecoder` | One window: connects the blocks of `dsp/` and `bitstream/`, with the numbers of AHRPT, and checks the version field |
 | `MetopAhrptFrameRow` | Frames in the order of their places, each of them once: those that a decoder tried several times, and later those that two windows have |
 | `MetopAhrptChain` | From the DSP stream to frames in order: front-end, windows, decode threads, frames that two windows both have, counting |
+| `MetopAhrptMeter` | The readings of the window: averages, the history and the latest symbols |
 | `MetopAhrptProcessor` | `IBlockProcessor`: connects the chain to settings, recording and status |
 | `MetopAhrptModule` | `IDemodulator`, `ITunable`, `IRecordable` |
 | `MetopAhrptPanel` | The window and its popover, in a library of its own |
@@ -404,7 +405,7 @@ struct MetopAhrptSettings
   - Below 2.2 MHz, only the centre is kept inside, as with every band that is too wide.
   - The decoder runs with any span, unlike a radio, which is silent when its band isn't entirely inside.
 - **The spectrum** marks each end of the span that cuts the band, with the kHz that are missing. The mark is amber when that end is less than 1.1 MHz from the centre of the band. If no frames arrive then, the header says "narrow span".
-- **Tuning** is off while it records, as for the recorder's slice, and `NeedsSdrLock()` is true.
+- **Tuning** is off while it records, as for the recorder's slice, and `NeedsSdrLock()` is true: from REC on, or from Play if REC was pressed before. A bookmark can't be applied to it then either.
 
 ### The constellation, on the GPU
 
@@ -438,7 +439,8 @@ decode thread: 512 symbols, 16-bit I and Q -> status -> panel -> gpu::Constellat
 | `RecordingStart`, `RecordingFileSpec` | Get `frameBytes`. A file of frames counts them as samples, here of 1024 bytes and 427.25 times a second |
 | `RecordingWriter`, `RecordingSwitch`, `RecordingFollower` | Used as they are |
 | `modules::ModuleRegistry` | One more type. The + menu and the sidebar get it from there |
-| `modules::Band` | Can say which part of it has to stay inside the span, here ±1.1 MHz, and `NearestCenter()` goes by that. Otherwise it is the whole band. The tuning rules in `engine::Receiver` stay as they are, and `ObstacleTo()` has to use the same part for bookmarks |
+| `modules::Band` | Can say which part of it has to stay inside the span, here ±1.1 MHz: `Needed()`. Otherwise it is the whole band. The tuning rules in `engine::Receiver` stay as they are, but place that part, and so does `ObstacleTo()` for bookmarks. The view of the spectrum still follows the whole band |
+| `dsp::BlockStream` | `IsRunning()`: the module holds the SDR lock only while something can be received |
 | The spectrum and the waterfall | Mark where the span cuts such a band. A drag stops at the same limit |
 | The icons, and the bookmarks | A satellite for the folded sidebar, and bookmarks of this type |
 

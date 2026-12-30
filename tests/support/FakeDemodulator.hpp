@@ -58,8 +58,11 @@ public:
 	int Number() const override { return _number; }
 	void SetInput(dsp::BlockStream* dspStream) override { input = dspStream; }
 	modules::Band GetBand() const override { return band; }
+	bool CanTune() const override { return canTune; }
 	void SetCenter(double hz, const dsp::Converter& newConverter) override
 	{
+		if (!canTune)
+			return;
 		++tuneCount;
 		band.center = hz;
 		converter = newConverter;
@@ -97,6 +100,7 @@ public:
 	dsp::BlockStream* input = nullptr;
 	dsp::QueueHealth health;
 	bool isTunable = true;
+	bool canTune = true;
 	bool isRecordable = false;
 	bool canRecord = true;
 	bool needsSdrLock = false;

@@ -24,6 +24,7 @@ public:
 	// When the producer has been told to end the run. A consumer that comes after that waits for the next one, as it
 	// would only get the last moment of this one.
 	void AnnounceEnd() { _isEndAnnounced = true; }
+	bool IsRunning() const; // until the end is announced
 	// Of the latest run, 0 before the first one. The runs of other streams have other numbers.
 	uint32_t RunId() const { return _runId; }
 	void Publish(const BlockRef& block); // producer's thread: never waits

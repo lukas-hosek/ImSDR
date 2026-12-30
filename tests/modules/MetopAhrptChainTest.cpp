@@ -41,7 +41,7 @@ public:
 
 	explicit FrameCollector(const AhrptSignal& signal) : _signal(signal) { frames.reserve(2 * signal.Frames().size()); }
 
-	void TakeWindow(const MetopAhrptDecoder::Result& window) override
+	void TakeWindow(const MetopAhrptDecoder::Result& window, double) override
 	{
 		++windows;
 		windowsWithSignal += window.hasSignal ? 1 : 0;

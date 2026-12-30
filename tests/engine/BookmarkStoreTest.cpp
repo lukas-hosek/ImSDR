@@ -64,6 +64,7 @@ TEST(BookmarksComeBackAfterEveryChange)
 	CHECK_EQUAL(signals[0].band.center, 14'200'000.5);
 	CHECK_EQUAL(signals[0].band.lowEdge, 300);
 	CHECK_EQUAL(signals[0].band.highEdge, 2700);
+	CHECK_EQUAL(signals[0].band.Needed().Width(), 2400);
 	CHECK_EQUAL(signals[0].state, R"({"mode":"usb"})");
 	CHECK(signals[1].kind == Bookmark::Kind::Baseband);
 	CHECK_EQUAL(signals[1].band.center, -5e6);
@@ -75,6 +76,20 @@ TEST(BookmarksComeBackAfterEveryChange)
 	CHECK_EQUAL(Names(afterACrash().Signals()), "one zwei \"three\"\n");
 	store.RemoveSignal(0);
 	CHECK_EQUAL(Names(afterACrash().Signals()), "zwei \"three\"\n");
+}
+
+TEST(BookmarksKnowHowMuchOfTheirBandIsNeeded)
+{
+	const test::TemporaryFolder folder;
+	const std::filesystem::path path = folder.Path() / "bookmarks.json";
+	BookmarkStore store(path);
+	Bookmark signal = MakeSignal("satellite");
+	signal.band = {.center = 1701.3e6, .lowEdge = -1.87e6, .highEdge = 1.87e6, .neededReach = 1.1e6};
+	store.Add(signal);
+	BookmarkStore loaded(path);
+	CHECK(loaded.Load().empty());
+	CHECK_EQUAL(loaded.Signals()[0].band.neededReach, 1.1e6);
+	CHECK_EQUAL(loaded.Signals()[0].band.Width(), 3.74e6);
 }
 
 TEST(PlacesBelongToTheirRecording)

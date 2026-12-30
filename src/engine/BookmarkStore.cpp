@@ -7,6 +7,7 @@
 #include "modules/SettingsJson.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <optional>
 #include <system_error>
@@ -31,6 +32,7 @@ struct SavedSignal
 	double center = 0; // Hz, RF, and the edges as offsets from it
 	double lowEdge = 0;
 	double highEdge = 0;
+	std::optional<double> neededReach; // none: all of the band
 	std::optional<glz::raw_json> settings;
 };
 
@@ -58,6 +60,17 @@ static std::optional<Saved> LoadSavedBookmark(const glz::raw_json& json, std::ve
 	return std::nullopt;
 }
 
+// JSON has no infinity
+static std::optional<double> SavedNeededReach(const modules::Band& band)
+{
+	return std::isfinite(band.neededReach) ? std::optional(band.neededReach) : std::nullopt;
+}
+
+static double LoadNeededReach(std::optional<double> saved)
+{
+	return saved ? std::abs(LimitSavedFrequency(*saved)) : modules::Band().neededReach;
+}
+
 std::vector<std::string> BookmarkStore::Load()
 {
 	std::error_code error;
@@ -82,6 +95,7 @@ std::vector<std::string> BookmarkStore::Load()
 					.center = LimitSavedFrequency(signal->center),
 					.lowEdge = LimitSavedFrequency(signal->lowEdge),
 					.highEdge = LimitSavedFrequency(signal->highEdge),
+					.neededReach = LoadNeededReach(signal->neededReach),
 				},
 				.state = signal->settings ? std::move(signal->settings->str) : std::string(),
 			});
@@ -121,6 +135,7 @@ void BookmarkStore::Save()
 			.center = signal.band.center,
 			.lowEdge = signal.band.lowEdge,
 			.highEdge = signal.band.highEdge,
+			.neededReach = SavedNeededReach(signal.band),
 			.settings = std::move(settings),
 		})});
 	}

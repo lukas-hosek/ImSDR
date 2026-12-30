@@ -166,6 +166,7 @@ public:
 	// Before the producer starts: allocates the queues and their blocks. The pool has to outlive the run's blocks.
 	void BeginRun(const StreamInfo& stream, BlockPool& pool);
 	void AnnounceEnd();     // when the producer has been told to end the run
+	bool IsRunning() const; // until the end is announced
 	uint32_t RunId() const; // of the latest run, 0 before the first one; other for every run of every stream
 	void Publish(const BlockRef& block); // producer's thread: never waits
 	void EndRun(RunEnd end);             // producer's thread, after its last Publish()
@@ -319,7 +320,10 @@ struct Band
 	double center = 0; // Hz, RF
 	double lowEdge = 0;
 	double highEdge = 0;
+	// Hz, to both sides of the centre: what is further out may be cut off by the end of the span
+	double neededReach = std::numeric_limits<double>::infinity();
 
+	Band Needed() const; // the part that has to stay inside the span
 	// The nearest one to the wanted centre with which the band lies inside the range, or only its centre if it is too
 	// wide. The span rule and the view of the spectrum both place bands with it.
 	double NearestCenter(double wanted, const FrequencyRange& range) const;
@@ -1206,7 +1210,7 @@ private:
 - `RadioSettings.hpp` also has what the panel and the chain share: `GetFilterEdges` (in LSB negative), the widths of the Filter keys and the edges that each sets, `ResetCurrentMode` and `LimitRadioSettings`, which brings every value read from JSON within the radio's limits.
 - `RadioSettingsJson.hpp` names the enums for Glaze. Only .cpp files include it.
 
-- Each mode keeps its own grid in `ModeSettings::snapHz`, one of `kSnapSteps`: 100 kHz in WFM, 12.5 kHz in NFM, 5 kHz in AM, 10 Hz in SSB and CW. The step "8.33 kHz" of the air band is exactly 25 kHz / 3. `SetBandEdge()` turns a dragged edge into the mode's edges: one edge in SSB, both in the others, and none in WFM.
+- Each mode keeps its own grid in `ModeSettings::snapHz`, one of `kSnapSteps` (`modules/SnapSteps.hpp`): 100 kHz in WFM, 12.5 kHz in NFM, 5 kHz in AM, 10 Hz in SSB and CW. The step "8.33 kHz" of the air band is exactly 25 kHz / 3. `SetBandEdge()` turns a dragged edge into the mode's edges: one edge in SSB, both in the others, and none in WFM.
 
 How a radio records:
 
@@ -1230,6 +1234,85 @@ void RadioPanel::DrawBody()
 		_radio.SetSettings(settings);
 }
 ```
+
+## Example: the MetOp AHRPT decoder
+
+It has the same parts as the radio, and records frames instead of audio:
+
+```cpp
+namespace modules
+{
+
+struct MetopAhrptControl // main -> processor, through a TripleBuffer
+{
+	double frequency = 1'701'300'000; // Hz, RF
+	dsp::Converter converter; // that gave this frequency
+	RecordingRequest recording;
+};
+
+struct MetopAhrptStatus // processor -> main, through a TripleBuffer
+{
+	bool isRunning = false; // blocks are coming in
+	bool isSpanNarrow = false; // less of the signal than kMetopAhrptNeededReach is inside
+	MetopAhrptReadings readings;
+	RecordingProgress recording;
+	uint64_t receivedFrames = 0; // in the file of that recording
+	uint64_t lostFrames = 0; // between those
+	dsp::QueueHealth decoding; // of the windows that wait for the decode threads
+};
+
+// What the window shows of the signal
+struct MetopAhrptReadings
+{
+	struct Second { bool hasSignal; float snr; float received; float lost; }; // the last two: shares of the frames
+
+	bool hasSignal = false; // in the last half second
+	float snr = 0; // Es/N0 in dB, over half a second
+	int receivedBits = 0; // over the last second
+	int wrongBits = 0; // on the channel, before any correction
+	float correctedBytes = 0; // in each codeword, on average
+
+	std::array<Second, 15 * 60> history; // begins with the first good frame
+	size_t seconds = 0;
+	std::array<Symbols, 4> symbols; // of the latest windows: that with the number n is at n % 4
+	uint32_t batchCount = 0;
+};
+
+// All the DSP: from one run of the DSP stream to frames in order. It has two threads of its own.
+class MetopAhrptChain final
+{
+public:
+	MetopAhrptChain(const dsp::StreamInfo& stream, IMetopAhrptOutput& output);
+	void Process(std::span<const std::complex<float>> samples, double offset,
+		std::chrono::system_clock::time_point time); // never waits
+	void SamplesLost(uint64_t count);
+	void Jump(); // what comes next is from another time
+	void Finish(); // decodes what is still there, and waits for it
+	dsp::QueueHealth Health() const; // of the windows that wait for its threads
+};
+
+// Gets what the chain finds, on the thread that calls the chain
+class IMetopAhrptOutput
+{
+public:
+	virtual void TakeWindow(const MetopAhrptDecoder::Result& window, double time) = 0;
+	virtual void TakeFrame(const MetopAhrptFrame& frame, uint64_t lostBefore,
+		std::chrono::system_clock::time_point time) = 0;
+};
+
+class MetopAhrptMeter final;     // makes the readings from windows and frames
+class MetopAhrptProcessor final; // IBlockProcessor: chain, meter, recording and status
+class MetopAhrptModule final;    // IDemodulator, ITunable, IRecordable
+
+}
+```
+
+- **The chain exists only while a run is going,** as its memory and threads depend on it. `StreamStarted()` makes it. `StreamEnded()` first has it decode what is left, which still goes into the file.
+- **The status is as of the last block.** It has 22 kB, most of it the history, and is published with every block.
+- **Between REC and the first good frame** no file exists, and the recording is `Armed`. The SDR is locked already, as long as the source is running, and `CanTune()` is false. Frequency and converter stay as they are until the file is finished, whatever the control says.
+- **`Restarting`** continues the file and the history. Any other end finishes the file, releases REC, and the next run begins a new history.
+- **`Health()`** combines the queue, the writer and the windows that were thrown away because the decode threads were too slow.
+- **The history** shows a dropout only once good frames come again, as until then the satellite may as well have set. 15 minutes without any end it.
 
 ## What the engine does
 
@@ -1261,6 +1344,7 @@ A band can leave the span in many ways: the SDR is retuned, a panel switches to 
 
 - **A band that sticks out** is moved inwards until it touches the edge. The SDR stays where it is.
 - **A band wider than the span** can't fit. Only its centre is kept inside the span. A radio is silent, and its header says why; the slice can't be recorded.
+- **Only `Band::Needed()` counts** for both, and for everything else that places a band in a range: tuning, dragging and bookmarks. For a radio and the slice that is the whole band. MetOp AHRPT needs only the inner ±1.1 MHz of its ±1.87 MHz.
 
 Tuning a demodulator past the edge with its dial, a click in the spectrum or a bookmark retunes the SDR, just enough. The engine tunes both in the same call, so the check finds nothing to correct. With the offset lock, the other bands move along in this call too, and stay inside the span for the same reason.
 
@@ -1277,7 +1361,7 @@ The source's `GetTunableRange()` is the only limit for tuning. The engine and th
 An `engine::Bookmark` has the `TypeId()` of the demodulator, the whole `Band` in RF and the JSON from `SaveState()`. `ReceiverBookmarks.cpp` has what the engine does with it:
 
 - **`ProposeBookmark()`** makes one of the selected module: a demodulator, the recorder's slice, or else only the SDR's centre frequency, which is a Baseband bookmark. Its name comes from the module's `ProposeBookmarkName()`. A player without a file has no centre frequency, so there is none of that kind.
-- **`ObstacleTo()`** says why one can't be applied at the moment, as a `BookmarkObstacle`. The UI turns it into text.
+- **`ObstacleTo()`** says why one can't be applied at the moment, as a `BookmarkObstacle`. The UI turns it into text. A demodulator that can't be tuned, because it records, takes no bookmark either: that counts as a locked SDR, which it always is then.
 - **`Apply()`** gives a demodulator's bookmark to the one of its type that was selected last, or to a new one, loads the state with `StateUse::Bookmark`, tunes it and selects it. With the offset lock on, the SDR moves by as much, except for a band that wasn't in the spectrum before: a new demodulator's, or that of a recorder which was in Full mode. For that, the receiver keeps its demodulators in the order in which they were selected. A slice's goes to the recorder, which switches to Slice. A Baseband bookmark only tunes the SDR.
 
 `engine::BookmarkStore` keeps them, with the places in recordings. The two lists, `ui::SpectrumBookmarks` in the top bar and `ui::PlaceBookmarks` in the transport bar, share their keys and the popover (`ui::BookmarkPopover`). A place is named by the selected module too.
@@ -1324,6 +1408,6 @@ When the source stops or is unplugged, the run ends. Open recordings are finishe
 | `modules/panels/` | `IModulePanel`, `IPanelHost`, `PanelRegistry`, `SampleRateSlider`, `DecimationKeys`, `AutomaticSlider`, `FilterSlider`, `CorrectionKeys`, `AdcMeter`, `SdrDeviceRows`, `RecordingRows`, the texts of a recording and of an SDR, `ToMeter()` |
 | `platform/` | The window, the file and folder dialog, the home, config and default recording folders (`Folders.hpp`), threads, the memory allocator |
 | `modules/sources/sdr/` | What every SDR needs: `SdrControl`, `SdrSession`, `SdrSource`, `SdrProvider` |
-| `modules/sources/hackrf/`, `modules/sources/airspy/`, `modules/sources/rtlsdr/`, `modules/sources/player/`, `modules/demods/radio/`, `modules/recorder/` | Two libraries each: `imsdr_hackrf` without ImGui, `imsdr_hackrf_panel` with it |
+| `modules/sources/hackrf/`, `modules/sources/airspy/`, `modules/sources/rtlsdr/`, `modules/sources/player/`, `modules/demods/radio/`, `modules/demods/metop_ahrpt/`, `modules/recorder/` | Two libraries each: `imsdr_hackrf` without ImGui, `imsdr_hackrf_panel` with it |
 | `engine/` | `Receiver`, `ConverterPresets`, `BookmarkStore`. Uses the modules, never the panels |
 | `app/` | `App` with the main loop, and `SessionFile` |

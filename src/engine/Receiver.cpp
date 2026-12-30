@@ -326,14 +326,14 @@ modules::IDemodulator* Receiver::FindDemodulator(const modules::IModule& module)
 modules::FrequencyRange Receiver::CenterRange(const modules::ITunable& tunable) const
 {
 	const modules::FrequencyRange range = _source->GetTunableRange();
-	const modules::Band band = tunable.GetBand();
+	const modules::Band band = tunable.GetBand().Needed();
 	return {band.NearestCenter(range.lowest, range), band.NearestCenter(range.highest, range)};
 }
 
 void Receiver::TuneBand(modules::ITunable& tunable, double centerHz)
 {
 	// Where it would have to be if the SDR stayed
-	const double nearest = tunable.GetBand().NearestCenter(centerHz, Span());
+	const double nearest = tunable.GetBand().Needed().NearestCenter(centerHz, Span());
 	if (nearest != centerHz)
 		TuneSdr(CenterFrequency() + centerHz - nearest);
 	// The SDR may not have got that far
@@ -352,7 +352,7 @@ void Receiver::MoveBand(modules::ITunable& tunable, double centerHz)
 {
 	if (!HasSpan())
 		return;
-	tunable.SetCenter(tunable.GetBand().NearestCenter(centerHz, Span()), Converter());
+	tunable.SetCenter(tunable.GetBand().Needed().NearestCenter(centerHz, Span()), Converter());
 	_tunedBand = tunable.GetBand();
 }
 
@@ -378,7 +378,7 @@ void Receiver::KeepBandsInsideSpan()
 	for (modules::ITunable* const tunable : Tunables())
 	{
 		const modules::Band band = tunable->GetBand();
-		const double center = band.NearestCenter(band.center, Span());
+		const double center = band.Needed().NearestCenter(band.center, Span());
 		if (center == band.center)
 			continue;
 		// A slice that isn't used doesn't show, so it would be a surprise at the edge. It waits in the middle.

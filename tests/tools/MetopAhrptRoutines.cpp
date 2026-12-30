@@ -67,7 +67,7 @@ static void Receive(const Arguments& arguments, modules::IMetopAhrptOutput& outp
 class FrameWriter final : public modules::IMetopAhrptOutput
 {
 public:
-	void TakeWindow(const MetopAhrptDecoder::Result&) override {}
+	void TakeWindow(const MetopAhrptDecoder::Result&, double) override {}
 	void TakeFrame(const MetopAhrptFrame& frame, uint64_t lostBefore, std::chrono::system_clock::time_point) override
 	{
 		WriteBlock<double>(std::array{frame.place / MetopAhrptDecoder::kSampleRate});
@@ -82,7 +82,7 @@ public:
 class WindowWriter final : public modules::IMetopAhrptOutput
 {
 public:
-	void TakeWindow(const MetopAhrptDecoder::Result& window) override
+	void TakeWindow(const MetopAhrptDecoder::Result& window, double) override
 	{
 		WriteBlock<float>(std::array{window.hasSignal ? 1.0f : 0.0f, window.snr, static_cast<float>(window.pace)});
 		WriteBlock<std::complex<int16_t>>(window.symbols);

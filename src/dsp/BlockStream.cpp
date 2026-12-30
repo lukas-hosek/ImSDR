@@ -12,13 +12,19 @@ void BlockStream::Add(base::Ref<StreamReader> reader)
 {
 	auto next = std::make_unique<State>(_state.Get());
 	base::Ref<StreamQueue> queue;
-	if (next->run && !next->run->End() && !_isEndAnnounced)
+	if (IsRunning())
 		queue = reader->Connect(next->run, *_pool);
 	next->consumers.push_back({reader, queue});
 	_state.Replace(std::move(next));
 
 	// The run may have ended before the producer could see this consumer, which then missed the notification
 	reader->Notify();
+}
+
+bool BlockStream::IsRunning() const
+{
+	const base::Ref<StreamRun>& run = _state.Get().run;
+	return run && !run->End() && !_isEndAnnounced;
 }
 
 void BlockStream::Remove(const StreamReader& reader)

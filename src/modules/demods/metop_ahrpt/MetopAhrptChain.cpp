@@ -202,15 +202,15 @@ void MetopAhrptChain::Collect(bool shouldWait)
 
 		if (window.result.hasSignal)
 			_pace = window.result.pace;
-		_output.TakeWindow(window.result);
+		// The next window has the frames from half a frame before this place on
+		const double end = window.start + static_cast<double>(MetopAhrptDecoder::kWindowSamples)
+			- MetopAhrptDecoder::kMarginSamples;
+		_output.TakeWindow(window.result, end / MetopAhrptDecoder::kSampleRate);
 		for (MetopAhrptFrame frame : window.result.frames.Frames())
 		{
 			frame.place += window.start;
 			_frames.Add(frame);
 		}
-		// The next window has the frames from half a frame before this place on
-		const double end = window.start + static_cast<double>(MetopAhrptDecoder::kWindowSamples)
-			- MetopAhrptDecoder::kMarginSamples;
 		Deliver(end - 0.75 * MetopAhrptDecoder::kFrameSamples, window);
 		_free.push_back(&window);
 	}

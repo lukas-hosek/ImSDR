@@ -40,10 +40,11 @@ imsdr_add_test(io
 imsdr_add_test(modules
 	SOURCES modules/AirspySourceTest.cpp modules/BasebandRecorderTest.cpp modules/FileEnvelopeTest.cpp
 		modules/FrontEndProcessorTest.cpp modules/HackRfSourceTest.cpp modules/MetopAhrptChainTest.cpp
-		modules/MetopAhrptDecoderTest.cpp modules/PlayerSourceTest.cpp modules/ProcessingThreadStressTest.cpp
-		modules/ProcessingThreadTest.cpp modules/RadioTest.cpp modules/RecordingSwitchTest.cpp
-		modules/RecordingWriterTest.cpp modules/RtlSdrLibraryTest.cpp modules/RtlSdrLossMeterTest.cpp
-		modules/RtlSdrSourceTest.cpp modules/SourcePipelineTest.cpp
+		modules/MetopAhrptDecoderTest.cpp modules/MetopAhrptMeterTest.cpp modules/MetopAhrptTest.cpp
+		modules/PlayerSourceTest.cpp modules/ProcessingThreadStressTest.cpp modules/ProcessingThreadTest.cpp
+		modules/RadioTest.cpp modules/RecordingSwitchTest.cpp modules/RecordingWriterTest.cpp
+		modules/RtlSdrLibraryTest.cpp modules/RtlSdrLossMeterTest.cpp modules/RtlSdrSourceTest.cpp
+		modules/SourcePipelineTest.cpp
 		support/AllocationCounter.cpp
 	LIBRARIES imsdr_modules imsdr_airspy imsdr_hackrf imsdr_metop_ahrpt imsdr_player imsdr_radio imsdr_recorder
 		imsdr_rtlsdr)
@@ -56,7 +57,7 @@ imsdr_add_test(panels
 imsdr_add_test(engine
 	SOURCES engine/BookmarkStoreTest.cpp engine/BookmarksTest.cpp engine/DemodulatorsTest.cpp
 		engine/ReceiverStateTest.cpp engine/ReceiverTest.cpp
-	LIBRARIES imsdr_engine imsdr_player imsdr_radio)
+	LIBRARIES imsdr_engine imsdr_metop_ahrpt imsdr_player imsdr_radio)
 # ThreadSanitizer can't see into the GPU drivers, and reports false races between their threads
 if(NOT IMSDR_SANITIZER STREQUAL "thread")
 	imsdr_add_test(gpu SOURCES gpu/SpectrumAnalyzerTest.cpp LIBRARIES imsdr_gpu)

@@ -32,8 +32,9 @@ class IMetopAhrptOutput
 public:
 	virtual ~IMetopAhrptOutput() = default;
 
-	// What a window says about the signal: everything but its frames, of which the next window can have some too
-	virtual void TakeWindow(const MetopAhrptDecoder::Result& window) = 0;
+	// What a window says about the signal: everything but its frames, of which the next window can have some too.
+	// time: how many seconds of the run have been decoded with it
+	virtual void TakeWindow(const MetopAhrptDecoder::Result& window, double time) = 0;
 	// Good or not, and each one once. lostBefore: how many were sent since the last good one and didn't arrive, for a
 	// good one. time: when it was received, or the default if the blocks have none.
 	virtual void TakeFrame(const MetopAhrptFrame& frame, uint64_t lostBefore,
