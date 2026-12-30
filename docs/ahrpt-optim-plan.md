@@ -2,7 +2,7 @@
 
 The decoder takes about half a core of the laptop that is meant for receiving in the field. This is where its cycles go, and the steps to make it cheaper without losing frames. How the decoder works is in [ahrpt-postmortem.md](ahrpt-postmortem.md) and [architecture.md](architecture.md#metop-ahrpt). The work follows [the radio](optimization/radio-postmortem.md) and [the Airspy thread](optimization/airspy-postmortem.md).
 
-**Progress:** 6 of 12 steps done, working on step 7.
+**Progress:** 7 of 12 steps done, working on step 8.
 
 ## The profile
 
@@ -110,8 +110,9 @@ The caches aren't the main problem: the cycles that wait for memory are 9 % at 1
   *Tests:* a signal that fills a tenth of the window, and spurs.
   *Done:* 30 → 6.3 cycles for a sample of the window: the fourth power goes through a filter of 7 taps to half the rate, and then into spectra of 4096 instead of 32,768 lines, each three quarters after the one before. A parabola through the highest line and its neighbours gives back the exact frequency; without it, 0.3 % of the marginal frames were missing. `carrier.py` measured the sensitivity: down to 0 dB, and with a signal in a twentieth of the window at 5 dB, the first candidate is always the right one. Without the filter, short signals were missed.
   **Without a signal, nothing else has to run:** the line of any signal that is good enough for frames has at least 25 times the median of all lines, and in noise the highest one has 1.7 times. So a candidate needs 3 times the median. In Mcycles for a window: 10 dB 45.9 → 38.4, no signal 51.9 → 3.4. Frames: −0.16 % of 23,716 marginal ones, 1.3 standard deviations. The recorded pass: 342,505.
-- [ ] **7. Preparing.** *High level:* shift, matched filter and normalizer in one pass, piece by piece. *Low level:* the sliding sum with several sums side by side, a reciprocal root instead of a root and a division.
+- [x] **7. Preparing.** *High level:* shift, matched filter and normalizer in one pass, piece by piece. *Low level:* the sliding sum with several sums side by side, a reciprocal root instead of a root and a division.
   *Tests:* against numpy; fades, silence, and levels from 1e-6 to 1e5.
+  *Done:* the power normalizer 9.4 → 1.9 cycles for a sample. It adds up the power of blocks of 16 samples, and its gain is a line between them: nothing changes that fast, and the sum in double precision no longer waits for itself at each sample. The matched filter 7.7 → 5.3, with 21 taps instead of 33. It is limited by its loads, as three of eight cross a cache line. In noise and in marginal signals even 13 taps lose no frame, but 21 suppress a neighbour as well as 33 (−44 and −46 dB). Not worth it: everything in one pass, piece by piece (0.4 cycles). In Mcycles for a window: 10 dB 38.4 → 35.0, 4 dB 76.9 → 70.6. Frames: +0.02 % of 23,678 marginal ones. The recorded pass: 342,504.
 - [ ] **8. Frames,** which matter in a weak signal. *High level:* what tells early that a frame is hopeless; decoding again only the parts that changed. *Low level:* 8-bit metrics, two bits per step, a faster way back, AVX-512.
   *Tests:* against the reference decoder; frames at 3.8 to 4.4 dB; the 180,000 simulated losses, with no wrong frame.
 - [ ] **9. Interpolator and rate conversion.** *High level:* one resampling instead of two in a row; a pace that is constant for a stretch. *Low level:* as for the resampler of the radio.

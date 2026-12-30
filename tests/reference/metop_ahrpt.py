@@ -136,7 +136,7 @@ def resampling_bank(rate):
 	return filter_bank(passband / rate, stopband / rate, reach)
 
 
-MATCHED = (root_raised_cosine(np.arange(-16, 17) / 2, ROLL_OFF) / 2).astype(np.float32)
+MATCHED = (root_raised_cosine(np.arange(-10, 11) / 2, ROLL_OFF) / 2).astype(np.float32)
 BETWEEN = filter_bank(0.41, 0.59, 8)
 
 
@@ -367,13 +367,21 @@ def with_signal(on, evidence, end_cost=14):
 	return parts
 
 
+def normalize_power(y, reach, block=16):
+	"""y with an average power of 1 around each sample: over reach blocks on both sides of the start of each block, and
+	with a gain that is a line in between"""
+	blocks = -(-y.size // block)
+	powers = np.sum(np.abs(np.pad(y, (0, blocks * block - y.size)).reshape(blocks, block)) ** 2, axis=1, dtype=np.float64)
+	padded = np.pad(powers, reach)
+	around = np.array([padded[k:k + 2 * reach].sum() for k in range(blocks + 1)]) / (2 * reach * block)
+	gains = 1 / np.sqrt(np.maximum(around, 1e-12))
+	return (y * np.interp(np.arange(y.size) / block, np.arange(blocks + 1), gains)).astype(np.complex64)
+
+
 def without_carrier(x, carrier):
 	"""x after the matched filter, with an average power of 1. carrier: as a share of the sample rate."""
 	turn = np.exp(-2j * np.pi * carrier * np.arange(x.size)).astype(np.complex64)
-	y = np.convolve(x * turn, MATCHED, mode="same")
-	length = int(FRAME) // 4
-	power = np.convolve(np.abs(y) ** 2, np.ones(length, np.float32) / length, mode="same")
-	return (y / np.sqrt(np.maximum(power, 1e-12))).astype(np.complex64)
+	return normalize_power(np.convolve(x * turn, MATCHED, mode="same"), int(FRAME / 8) // 16)
 
 
 @dataclasses.dataclass

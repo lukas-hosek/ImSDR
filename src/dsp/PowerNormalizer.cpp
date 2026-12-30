@@ -17,49 +17,59 @@ using base::Float8;
 constexpr float kLeastPower = 1e-12f; // silence stays silent
 
 PowerNormalizer::PowerNormalizer(size_t reach, size_t maxSamples)
-	: _reach(reach), _powers(maxSamples + 2 * reach + Float8::kSize)
+	: _reach(reach), _powers((maxSamples + kBlockSamples - 1) / kBlockSamples + 2 * reach + 1)
 {
 }
 
 void PowerNormalizer::Process(std::span<std::complex<float>> samples)
 {
-	const size_t count = samples.size();
-	assert(count + 2 * _reach + Float8::kSize <= _powers.Size());
-	float* const powers = _powers.Data() + _reach;
-	size_t i = 0;
-	for (; i + Float8::kSize <= count; i += Float8::kSize)
-		ComplexPowers(Float8::Load(&samples[i]), Float8::Load(&samples[i + Float8::kComplexSize])).Store(powers + i);
-	for (; i < count; ++i)
-		powers[i] = std::norm(samples[i]);
-	std::fill_n(powers + count, _reach + Float8::kSize, 0.0f);
+	const size_t whole = samples.size() / kBlockSamples;
+	std::array<std::complex<float>, kBlockSamples> rest{};
+	std::ranges::copy(samples.subspan(whole * kBlockSamples), rest.begin());
+	const size_t blocks = whole + (samples.size() % kBlockSamples != 0 ? 1 : 0);
+	assert(blocks + 2 * _reach + 1 <= _powers.size());
+	const auto blockAt = [&](size_t block) { return block < whole ? &samples[block * kBlockSamples] : rest.data(); };
+	float* const powers = _powers.data() + _reach;
+	for (size_t block = 0; block < blocks; ++block)
+		powers[block] = PowerOf(blockAt(block));
+	std::fill_n(powers + blocks, _reach + 1, 0.0f);
 
-	// The sum over the samples around each one. In double precision, so that errors don't add up either.
+	// The sum over the blocks around the start of one. In double precision, so that errors don't add up either.
 	double sum = 0;
-	for (size_t k = 0; k < _reach; ++k)
-		sum += powers[k];
-	const Float8 length(static_cast<float>(2 * _reach + 1));
-	const Float8 leastPower(kLeastPower);
-	for (i = 0; i < count; i += Float8::kComplexSize)
+	for (size_t block = 0; block < _reach; ++block)
+		sum += static_cast<double>(powers[block]);
+	const double scale = 1 / static_cast<double>(2 * _reach * kBlockSamples);
+	const auto gain = [&] { return 1 / std::sqrt(std::max(static_cast<float>(sum * scale), kLeastPower)); };
+	float current = gain();
+	for (size_t block = 0; block < blocks; ++block)
 	{
-		std::array<float, Float8::kComplexSize> sums;
-		for (size_t k = 0; k < sums.size(); ++k)
-		{
-			const float* const power = powers + i + k;
-			sum += static_cast<double>(power[_reach]);
-			sums[k] = static_cast<float>(sum);
-			sum -= static_cast<double>(*(power - _reach));
-		}
-		const Float8 level = Sqrt(Max(Float8::RepeatPairs(sums.data()) / length, leastPower));
-		if (i + Float8::kComplexSize <= count)
-			(Float8::Load(&samples[i]) / level).Store(&samples[i]);
-		else
-		{
-			std::array<float, Float8::kSize> levels;
-			level.Store(levels.data());
-			for (size_t k = i; k < count; ++k)
-				samples[k] /= levels[2 * (k - i)];
-		}
+		sum += static_cast<double>(powers[block + _reach]);
+		sum -= static_cast<double>(_powers[block]);
+		const float next = gain();
+		Amplify(blockAt(block), current, next);
+		current = next;
 	}
+	std::copy_n(rest.begin(), samples.size() % kBlockSamples, samples.subspan(whole * kBlockSamples).begin());
+}
+
+float PowerNormalizer::PowerOf(const std::complex<float>* block)
+{
+	Float8 sum;
+	for (size_t i = 0; i < kBlockSamples; i += Float8::kComplexSize)
+	{
+		const Float8 samples = Float8::Load(block + i);
+		sum = MultiplyAdd(samples, samples, sum);
+	}
+	return sum.Sum();
+}
+
+void PowerNormalizer::Amplify(std::complex<float>* block, float gain, float nextGain)
+{
+	static constexpr std::array<float, Float8::kComplexSize> kPlaces = {0, 1, 2, 3};
+	const float step = (nextGain - gain) / static_cast<float>(kBlockSamples);
+	const Float8 gains = MultiplyAdd(Float8::RepeatPairs(kPlaces.data()), Float8(step), Float8(gain));
+	for (size_t i = 0; i < kBlockSamples; i += Float8::kComplexSize)
+		(Float8::Load(block + i) * (gains + Float8(static_cast<float>(i) * step))).Store(block + i);
 }
 
 } // namespace dsp

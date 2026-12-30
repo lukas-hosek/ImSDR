@@ -118,7 +118,7 @@ TEST(SymbolsAreMadeWithoutAllocating)
 {
 	Samples samples = MakeSignal(20, 2e-5);
 	Samples steady = samples;
-	dsp::PowerNormalizer normalizer(1'000, steady.size());
+	dsp::PowerNormalizer normalizer(60, steady.size());
 	const dsp::Interpolator interpolator(16);
 	dsp::SymbolEqualizer equalizer(6);
 	dsp::PhaseTracker tracker(4, 64, 4, samples.size() / 2);

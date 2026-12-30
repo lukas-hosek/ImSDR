@@ -29,7 +29,10 @@ constexpr int kFrameVersion = 1; // the two bits after the marker, in every fram
 
 // Of the decoder
 constexpr size_t kCarrierFftSize = 4'096; // at one sample for each symbol
-constexpr size_t kMatchedTaps = 33;
+constexpr size_t kMatchedTaps = 21;
+// About an eighth of a frame, on each side of a sample
+constexpr size_t kPowerReach =
+	static_cast<size_t>(MetopAhrptDecoder::kFrameSamples / 8) / dsp::PowerNormalizer::kBlockSamples;
 constexpr float kMarkerLevel = 3.5f; // of the correlation, in a weak signal
 // The best places in noise have about this score. The markers of a signal together have to exceed it by kSignalScore,
 // which happens in noise once in many hours. A strong signal does so with three markers in a row. Fewer never do,
@@ -92,7 +95,7 @@ static std::vector<dsp::MarkerCorrelator::Pattern> MakeMarkerPatterns(const bits
 MetopAhrptDecoder::MetopAhrptDecoder()
 	: _code(0171, 0133, kPuncturing), _patterns(MakeMarkerPatterns(_code)),
 	  _carrierSearch(4, kMostCarrierOffset / kSampleRate, kCarrierFftSize), _shifter(kSampleRate),
-	  _matchedFilter(kMatchedTaps), _normalizer(static_cast<size_t>(kFrameSamples / 8), kWindowSamples),
+	  _matchedFilter(kMatchedTaps), _normalizer(kPowerReach, kWindowSamples),
 	  _correlator(_patterns, kMarkerLevel),
 	  _path({.frameSamples = kFrameSamples, .offsets = {0, kBitSamples, 2 * kBitSamples}, .patternStep = kFrameStep},
 		  kWindowSamples),

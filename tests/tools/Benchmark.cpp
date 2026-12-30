@@ -279,7 +279,7 @@ static void MeasureMarkersAndSymbols()
 		sample = {noise(random), noise(random)};
 
 	base::AlignedBuffer<Complex> faded(kSamples);
-	dsp::PowerNormalizer normalizer(1'365, kSamples);
+	dsp::PowerNormalizer normalizer(85, kSamples);
 	Measure("power normalizer", kRate, kSamples,
 		[&]
 		{

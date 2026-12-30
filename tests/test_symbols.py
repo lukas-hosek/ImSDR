@@ -342,17 +342,17 @@ def test_phase_of_known_symbols(run_dsp, power, block, reach, count):
 	assert np.all(turns == turns[0])
 
 
-@pytest.mark.parametrize("count, reach", [(1, 3), (10, 30), (11, 2), (4097, 100), (50_000, 1365)])
+@pytest.mark.parametrize("count, reach", [(1, 1), (10, 3), (16, 1), (33, 1), (4097, 7), (50_000, 85)])
 def test_power(run_dsp, count, reach):
 	"""A signal that fades, with silence inside"""
 	rng = np.random.default_rng(count)
 	x = rng.standard_normal(count) + 1j * rng.standard_normal(count)
 	x *= 10 ** (3 * np.sin(np.linspace(0, 10, count)))
-	x[count // 2:count // 2 + 3 * reach] = 0
-	result = run_dsp("normalize_power", x.astype(np.complex64), np.complex64, reach=reach)
-	power = np.convolve(np.abs(x) ** 2, np.ones(2 * reach + 1) / (2 * reach + 1))[reach:reach + count]
+	x[count // 2:count // 2 + 48 * reach] = 0
+	x = x.astype(np.complex64)
+	result = run_dsp("normalize_power", x, np.complex64, reach=reach)
 	assert np.all(result[x == 0] == 0)
-	assert np.allclose(result, x / np.sqrt(np.maximum(power, 1e-12)), rtol=1e-4, atol=1e-6)
+	assert np.allclose(result, metop_ahrpt.normalize_power(x, reach), rtol=1e-4, atol=1e-6)
 
 
 def learn(run_dsp, gathered, wanted, reach=OPTIONS.equalizer):
