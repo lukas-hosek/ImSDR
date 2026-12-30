@@ -19,6 +19,11 @@ constexpr int16_t kImpossible = std::numeric_limits<int16_t>::min();
 constexpr size_t kBitsBetweenLimits = 32;
 static_assert(kBitsBetweenLimits * 2 * SoftBits::kMost <= std::numeric_limits<int16_t>::max());
 
+// Parts of the way back that are gone at once, as each step has to wait for the one before
+constexpr size_t kPartsAtOnce = 4;
+// From wherever a way back begins, it meets the right one after a few dozen bits
+constexpr size_t kLeadBits = 96;
+
 ViterbiDecoder::ViterbiDecoder(const ConvolutionalCode& code, size_t maxBits) : _decisions(maxBits)
 {
 	assert((code.FirstGenerator() & code.SecondGenerator() & 1) == 1);
@@ -49,7 +54,7 @@ int64_t ViterbiDecoder::Decode(const SoftBits& received, const Ends& ends, const
 	const int64_t taken = known.mask.empty() ? FindPaths<false>(received, known) : FindPaths<true>(received, known);
 	const size_t last = static_cast<size_t>(
 		ends.last == kUnknown ? std::ranges::max_element(_metrics) - _metrics.begin() : ends.last);
-	TraceBack(static_cast<int>(last), count, bits);
+	TraceBack(static_cast<unsigned>(last), count, bits);
 	return taken + _metrics[last];
 }
 
@@ -111,23 +116,79 @@ int64_t ViterbiDecoder::FindPaths(const SoftBits& received, const KnownBits& kno
 	return taken;
 }
 
-void ViterbiDecoder::TraceBack(int state, size_t count, std::span<uint8_t> bits) const
+// The state of the best path before a bit, from the one after it
+unsigned ViterbiDecoder::StateBefore(unsigned state, size_t bit) const
 {
-	unsigned current = static_cast<unsigned>(state);
-	unsigned byte = 0;
-	for (size_t t = count; t-- > 0;)
+	// The newest bit is the lowest one of the state, and the highest one of its place among the 32 decisions of a pair
+	// of vectors
+	const unsigned place = (state & 32) | (state & 1) << 4 | (state >> 1 & 15);
+	return state >> 1 | static_cast<unsigned>(_decisions[bit] >> place & 1) << (ConvolutionalCode::kMemory - 1);
+}
+
+// Writes the bytes from first to end, from the state after them. Returns the state before them.
+unsigned ViterbiDecoder::TraceBytes(unsigned state, size_t first, size_t end, std::span<uint8_t> bits) const
+{
+	for (size_t byte = end; byte-- > first;)
 	{
-		// The newest bit is the lowest one of the state, and the highest one of its place among the 32 decisions of a
-		// pair of vectors
-		const unsigned newest = current & 1;
-		const unsigned place = (current & 32) | newest << 4 | (current >> 1 & 15);
-		byte |= newest << (7 - t % 8);
-		if (t % 8 == 0)
+		unsigned value = 0;
+		for (size_t place = 0; place < 8; ++place)
 		{
-			bits[t / 8] = static_cast<uint8_t>(byte);
-			byte = 0;
+			value |= (state & 1) << place;
+			state = StateBefore(state, 8 * byte + 7 - place);
 		}
-		current = current >> 1 | static_cast<unsigned>(_decisions[t] >> place & 1) << (ConvolutionalCode::kMemory - 1);
+		bits[byte] = static_cast<uint8_t>(value);
+	}
+	return state;
+}
+
+void ViterbiDecoder::TraceBack(unsigned state, size_t count, std::span<uint8_t> bits) const
+{
+	size_t bytes = count / 8;
+	if (count % 8 != 0)
+	{
+		unsigned value = 0;
+		for (size_t bit = count; bit-- > 8 * bytes;)
+		{
+			value |= (state & 1) << (7 - bit % 8);
+			state = StateBefore(state, bit);
+		}
+		bits[bytes] = static_cast<uint8_t>(value);
+	}
+	const size_t part = bytes / kPartsAtOnce;
+	if (8 * part < kLeadBits)
+	{
+		TraceBytes(state, 0, bytes, bits);
+		return;
+	}
+	state = TraceBytes(state, kPartsAtOnce * part, bytes, bits);
+
+	// Only the last part begins with the right state. The others begin with any one, further back.
+	std::array<unsigned, kPartsAtOnce> states{};
+	for (size_t bit = kLeadBits; bit-- > 0;)
+	{
+		for (size_t i = 0; i + 1 < kPartsAtOnce; ++i)
+			states[i] = StateBefore(states[i], 8 * (i + 1) * part + bit);
+	}
+	states.back() = state;
+	const std::array<unsigned, kPartsAtOnce> starts = states;
+	for (size_t byte = part; byte-- > 0;)
+	{
+		std::array<unsigned, kPartsAtOnce> values{};
+		for (size_t place = 0; place < 8; ++place)
+		{
+			for (size_t i = 0; i < kPartsAtOnce; ++i)
+			{
+				values[i] |= (states[i] & 1) << place;
+				states[i] = StateBefore(states[i], 8 * (i * part + byte) + 7 - place);
+			}
+		}
+		for (size_t i = 0; i < kPartsAtOnce; ++i)
+			bits[i * part + byte] = static_cast<uint8_t>(values[i]);
+	}
+	for (size_t i = kPartsAtOnce - 1; i-- > 0;)
+	{
+		if (states[i + 1] != starts[i])
+			states[i] = TraceBytes(states[i + 1], i * part, (i + 1) * part, bits);
 	}
 }
 

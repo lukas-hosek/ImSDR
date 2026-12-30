@@ -93,7 +93,9 @@ private:
 	void ReadSoftBits(std::span<const Complex> symbols, Complex markerPhase, size_t firstBit, std::span<int16_t> first,
 		std::span<int16_t> second);
 
+	double SnrOfMarkers() const;
 	void DecodeRow(const Row& row, Result& result);
+	bool IsTooNoisy(const bitstream::CcsdsFrameDecoder::Result& decoded) const;
 	void DecodeApart(const Stretch& stretch, size_t frame, Result& result);
 	void DecodeBreak(const Stretch& left, const Stretch& right, Result& result);
 	bool DecodeBetween(const Stretch& left, const Stretch& right, size_t margin, Result& result);

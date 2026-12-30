@@ -12,6 +12,8 @@
 namespace bitstream
 {
 
+using base::Shorts16;
+
 constexpr size_t kMarkerBits = CcsdsFrameDecoder::kMarkerBits;
 constexpr size_t kMarkerBytes = CcsdsFrameDecoder::kMarkerBytes;
 constexpr size_t kTailBits = ConvolutionalCode::kMemory; // of the marker after the last frame, which is known
@@ -131,19 +133,56 @@ size_t BrokenFrameDecoder::FindBreak(const CodedSides& sides) const
 	int64_t advantage = 0;
 	int64_t highest = 0;
 	size_t place = 1;
-	for (size_t bit = 0; bit < _received; ++bit)
+	const auto add = [&](size_t bit, int64_t more)
+	{
+		advantage += more;
+		if (bit > 0 && advantage <= highest)
+			return;
+		highest = advantage;
+		place = bit + 1;
+	};
+	const auto addOne = [&](size_t bit)
 	{
 		const BitFit before = FitOf(_before, sides.before, bit);
 		const BitFit after = FitOf(_after, sides.after, bit);
-		advantage += 2 * (after.contradiction - before.contradiction);
-		if (before.isKnown && after.isKnown)
-			advantage += before.level - after.level;
-		if (bit > 0 && advantage <= highest)
-			continue;
-		highest = advantage;
-		place = bit + 1;
+		const int64_t levels = before.isKnown && after.isKnown ? before.level - after.level : 0;
+		add(bit, 2 * (after.contradiction - before.contradiction) + levels);
+	};
+	// Where both sides are known, that is only how much better the one agrees than the other
+	const auto firstOf = [](const CodedSide& side) { return static_cast<ptrdiff_t>(side.begin) - side.offset; };
+	const auto endOf = [](const CodedSide& side) { return static_cast<ptrdiff_t>(side.end) - side.offset; };
+	const size_t firstCommon =
+		static_cast<size_t>(std::max<ptrdiff_t>({firstOf(sides.before), firstOf(sides.after), 0}));
+	const size_t endOfCommon = static_cast<size_t>(
+		std::clamp<ptrdiff_t>(std::min(endOf(sides.before), endOf(sides.after)), 0, static_cast<ptrdiff_t>(_received)));
+	size_t bit = 0;
+	for (; bit < std::min(firstCommon, _received); ++bit)
+		addOne(bit);
+	for (; bit + Shorts16::kSize <= endOfCommon; bit += Shorts16::kSize)
+	{
+		std::array<int16_t, Shorts16::kSize> advantages;
+		(AgreementsOf(_before, sides.before, bit) - AgreementsOf(_after, sides.after, bit)).Store(advantages.data());
+		for (size_t i = 0; i < advantages.size(); ++i)
+			add(bit + i, advantages[i]);
 	}
+	for (; bit < _received; ++bit)
+		addOne(bit);
 	return place;
+}
+
+// Of 16 bits from this one on: how clearly what was received agrees with them, or below 0, contradicts them
+base::Shorts16 BrokenFrameDecoder::AgreementsOf(const SoftBits& received, const CodedSide& side, size_t bit)
+{
+	const size_t coded = static_cast<size_t>(static_cast<ptrdiff_t>(bit) + side.offset);
+	const auto agreements = [&](std::span<const int16_t> soft, std::span<const uint8_t> bits)
+	{
+		const size_t byte = coded / 8;
+		const uint32_t three = static_cast<uint32_t>(bits[byte]) << 16 | static_cast<uint32_t>(bits[byte + 1]) << 8
+			| (byte + 2 < bits.size() ? bits[byte + 2] : 0u);
+		return Shorts16::Load(&soft[bit]).WithSigns(
+			Shorts16::SignsOfBits(static_cast<uint16_t>(three >> (8 - coded % 8))));
+	};
+	return agreements(received.first, side.first) + agreements(received.second, side.second);
 }
 
 // Of all that was received, but for what is skipped

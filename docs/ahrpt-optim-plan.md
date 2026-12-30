@@ -2,7 +2,7 @@
 
 The decoder takes about half a core of the laptop that is meant for receiving in the field. This is where its cycles go, and the steps to make it cheaper without losing frames. How the decoder works is in [ahrpt-postmortem.md](ahrpt-postmortem.md) and [architecture.md](architecture.md#metop-ahrpt). The work follows [the radio](optimization/radio-postmortem.md) and [the Airspy thread](optimization/airspy-postmortem.md).
 
-**Progress:** 7 of 12 steps done, working on step 8.
+**Progress:** 8 of 12 steps done, working on step 9.
 
 ## The profile
 
@@ -113,8 +113,11 @@ The caches aren't the main problem: the cycles that wait for memory are 9 % at 1
 - [x] **7. Preparing.** *High level:* shift, matched filter and normalizer in one pass, piece by piece. *Low level:* the sliding sum with several sums side by side, a reciprocal root instead of a root and a division.
   *Tests:* against numpy; fades, silence, and levels from 1e-6 to 1e5.
   *Done:* the power normalizer 9.4 → 1.9 cycles for a sample. It adds up the power of blocks of 16 samples, and its gain is a line between them: nothing changes that fast, and the sum in double precision no longer waits for itself at each sample. The matched filter 7.7 → 5.3, with 21 taps instead of 33. It is limited by its loads, as three of eight cross a cache line. In noise and in marginal signals even 13 taps lose no frame, but 21 suppress a neighbour as well as 33 (−44 and −46 dB). Not worth it: everything in one pass, piece by piece (0.4 cycles). In Mcycles for a window: 10 dB 38.4 → 35.0, 4 dB 76.9 → 70.6. Frames: +0.02 % of 23,678 marginal ones. The recorded pass: 342,504.
-- [ ] **8. Frames,** which matter in a weak signal. *High level:* what tells early that a frame is hopeless; decoding again only the parts that changed. *Low level:* 8-bit metrics, two bits per step, a faster way back, AVX-512.
+- [x] **8. Frames,** which matter in a weak signal. *High level:* what tells early that a frame is hopeless; decoding again only the parts that changed. *Low level:* 8-bit metrics, two bits per step, a faster way back, AVX-512.
   *Tests:* against the reference decoder; frames at 3.8 to 4.4 dB; the 180,000 simulated losses, with no wrong frame.
+  *Done:* the way back through Viterbi's decisions 12.3 → 6.1 cycles for a bit: four parts of the frame at once, each begun 96 bits after its end from any state. It is compared with the state that the next part really comes to, and gone again where it differs, so the result is always the exact one. Finding the break in a frame works on 16 bits at once.
+  **A hopeless frame isn't tried a second time:** the second attempt, as if a sample were missing in the frame, costs several times as much as the first. It also gets 4 to 15 % more of the frames at the limit of the SNR in which nothing is missing, so it can't go. But of 1,647 frames with 6 % wrong bits or more, it saved 5, and those with samples lost have more wrong bits than the SNR explains. So it is left out from 6 % on, if the noise explains them.
+  Not worth it: metrics of 8 bits (16.3 → 11.5 cycles, about 2 % of the decoder, and it would need a second attempt with 16 bits), and the branches by a shuffle (22.8). BMI2 would make the way back a tenth faster, but no other part gained from it. In Mcycles for a window: 10 dB 35.0 → 34.2, 4 dB 70.6 → 62.0, 4 dB with losses 86.4 → 74.0. The frames of 544 signals: 31,205 → 31,206, none wrong.
 - [ ] **9. Interpolator and rate conversion.** *High level:* one resampling instead of two in a row; a pace that is constant for a stretch. *Low level:* as for the resampler of the radio.
   *Tests:* against numpy, with errors of the clock of ±100 ppm.
 - [ ] **10. Windows.** Longer ones waste less: with 64 frames, an eighth is done twice instead of a quarter. In the prototype, they found as many frames. But they need twice the memory, and the L3 cache has only 6 MB. Measured last, as it depends on what the steps before leave.
@@ -129,6 +132,7 @@ The order follows the share of the cycles at 10 dB. If a step moves the shares, 
 |---|---|---|---|
 | 2, 3 | Two steps | Done together, in one commit | Both change how the equalizer keeps its samples |
 | 5 | Scores as exact as before, 1e-4 | 0.1 | Integers and the polynomial. The place of a marker still comes from floats |
+| 8 | 8-bit metrics, AVX-512 | Neither | 8 bits gain too little for a second kernel, and AVX-512 would need another one, for a part that is now a tenth of the decoder |
 | 2 | Learn from fewer symbols | From fewer blocks, but from every symbol in them | Fewer symbols in a block lost frames |
 
 ## Checks for the user

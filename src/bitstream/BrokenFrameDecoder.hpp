@@ -3,6 +3,7 @@
 #pragma once
 
 #include "base/AlignedBuffer.hpp"
+#include "base/Simd.hpp"
 #include "bitstream/CcsdsFrameDecoder.hpp"
 #include "bitstream/ConvolutionalCode.hpp"
 #include "bitstream/SoftBits.hpp"
@@ -67,6 +68,7 @@ private:
 	};
 
 	static BitFit FitOf(const SoftBits& received, const CodedSide& side, size_t bit);
+	static base::Shorts16 AgreementsOf(const SoftBits& received, const CodedSide& side, size_t bit);
 	CodedSides EncodeSides(size_t number, std::span<const uint8_t> frame, size_t buffer);
 	size_t FindBreak(const CodedSides& sides) const;
 	int64_t Contradiction(const CodedSides& sides, size_t breakPlace, BitRange skipped) const;

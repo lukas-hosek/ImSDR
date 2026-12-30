@@ -2,6 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "bitstream/Randomizer.hpp"
 
+#include <algorithm>
 #include <bit>
 
 namespace bitstream
@@ -25,11 +26,12 @@ Randomizer::Randomizer(int polynomial)
 
 void Randomizer::Apply(std::span<uint8_t> bytes) const
 {
-	size_t place = 0;
-	for (uint8_t& byte : bytes)
+	while (!bytes.empty())
 	{
-		byte ^= _sequence[place];
-		place = place + 1 == _sequence.size() ? 0 : place + 1;
+		const size_t count = std::min(bytes.size(), _sequence.size());
+		for (size_t i = 0; i < count; ++i)
+			bytes[i] ^= _sequence[i];
+		bytes = bytes.subspan(count);
 	}
 }
 

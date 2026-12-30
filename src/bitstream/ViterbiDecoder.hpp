@@ -46,7 +46,9 @@ private:
 
 	template <bool kHasKnownBits>
 	int64_t FindPaths(const SoftBits& received, const KnownBits& known);
-	void TraceBack(int state, size_t count, std::span<uint8_t> bits) const;
+	unsigned StateBefore(unsigned state, size_t bit) const;
+	unsigned TraceBytes(unsigned state, size_t first, size_t end, std::span<uint8_t> bits) const;
+	void TraceBack(unsigned state, size_t count, std::span<uint8_t> bits) const;
 
 	// For the older state with the oldest bit 0 and a new bit 0: 1 if the coded bit is a 0, and otherwise -1. The other
 	// three branches of a butterfly have the same or the opposite sign.

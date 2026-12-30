@@ -142,9 +142,7 @@ void MetopAhrptDecoder::Decode(std::span<const Complex> window, Result& result)
 		}
 		for (size_t i = 0; i + 1 < _stretches.size(); ++i)
 			DecodeBreak(_stretches[i], _stretches[i + 1], result);
-		constexpr double kLeastPower = 1e-9; // of the noise too, or the SNR could be infinite
-		const double ratio = std::max(_signalPower, kLeastPower) / std::max(_noisePower, kLeastPower);
-		result.snr = static_cast<float>(10 * std::log10(ratio));
+		result.snr = static_cast<float>(10 * std::log10(SnrOfMarkers()));
 		result.pace = _stretches.front().pace;
 	}
 	CopySymbols(result);
@@ -334,6 +332,13 @@ void MetopAhrptDecoder::AddToSnr(const Row& row)
 	}
 }
 
+// As a ratio of powers, from all rows so far
+double MetopAhrptDecoder::SnrOfMarkers() const
+{
+	constexpr double kLeastPower = 1e-9; // of the noise too, or the SNR could be infinite
+	return std::max(_signalPower, kLeastPower) / std::max(_noisePower, kLeastPower);
+}
+
 // How a marker is turned. The symbols begin with the period of the puncturing in which it begins.
 MetopAhrptDecoder::Complex MetopAhrptDecoder::MarkerPhase(std::span<const Complex> symbols, size_t pattern) const
 {
@@ -400,9 +405,22 @@ void MetopAhrptDecoder::DecodeRow(const Row& row, Result& result)
 		ReadSoftBits(symbols, phaseAt(bit) + phaseAt(bit + kFrameBits), bit, first, second);
 		_frame.place = place;
 		_frame.pattern = bit % kPeriodBits;
-		if (!AddFrame(_frameDecoder.Decode({first, second}, {}, _frame.bytes), result))
+		const bitstream::CcsdsFrameDecoder::Result decoded = _frameDecoder.Decode({first, second}, {}, _frame.bytes);
+		if (!AddFrame(decoded, result) && !IsTooNoisy(decoded))
 			DecodeApart(stretch, number, result);
 	}
+}
+
+// Whether a frame that couldn't be corrected has so many wrong bits that no other way to read it helps, and no more than
+// the noise explains. With samples missing in it, it has more.
+bool MetopAhrptDecoder::IsTooNoisy(const bitstream::CcsdsFrameDecoder::Result& decoded) const
+{
+	constexpr double kMostWrong = 0.06; // of all bits. Of the frames beyond it, 1 in 800 can be corrected after all.
+	constexpr double kTolerance = 1.2;
+	const double wrong =
+		static_cast<double>(decoded.wrongBits) / std::max(static_cast<double>(decoded.receivedBits), 1.0);
+	const double expected = std::erfc(std::sqrt(SnrOfMarkers() / 2)) / 2;
+	return wrong >= kMostWrong && wrong < kTolerance * expected;
 }
 
 // Decodes a frame once more, with the timing of each side taken from its own marker alone. A single lost sample, or one
