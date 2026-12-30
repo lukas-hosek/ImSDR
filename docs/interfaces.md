@@ -392,7 +392,7 @@ public:
 	virtual void SetRecordingFolder(const std::filesystem::path& folder) = 0;
 
 	// True while a recording needs samples without interruptions: the engine then locks the SDR, see "SDR lock".
-	// For the baseband recorder, and later for decoders such as HRPT. A pop in a radio's audio does no harm.
+	// For the baseband recorder and the decoders of satellites. A pop in a radio's audio does no harm.
 	virtual bool NeedsSdrLock() const { return false; }
 };
 

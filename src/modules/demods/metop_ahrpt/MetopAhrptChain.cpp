@@ -21,7 +21,7 @@ constexpr auto kSilentStart = static_cast<size_t>(MetopAhrptDecoder::kMarginSamp
 
 void MetopAhrptChain::Worker::Run(const std::string& name)
 {
-	base::SetUpCurrentThread(name, base::ThreadPriority::Normal);
+	base::SetUpCurrentThread(name, base::ThreadPriority::Raised);
 	base::FlushTinyNumbersToZero();
 	for (;;)
 	{

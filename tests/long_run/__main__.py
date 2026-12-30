@@ -5,8 +5,8 @@
 	.venv/bin/python -m tests.long_run --hours 8
 
 A random user clicks through the app: starts, stops and switches the source, tunes it, adds, changes and removes
-radios, records, plays the recordings back. The real HackRF receives. The app runs in a nested X server, so the
-computer stays usable, but no other program can have the HackRF meanwhile.
+radios and a decoder, records, plays the recordings back. The real HackRF receives. The app runs in a nested X server,
+so the computer stays usable, but no other program can have the HackRF meanwhile.
 
 For most of the time it is one process, whose memory is compared in the same state again and again. In the last part it
 is also closed and started again, whatever it is doing. Everything lands in build/long-run/<time>: journal.log with each
@@ -23,6 +23,8 @@ import sys
 import time
 import traceback
 from pathlib import Path
+
+import numpy as np
 
 from .app import App, wait_until
 from .controls import Controls, amber
@@ -49,6 +51,7 @@ WARM_UP_COMPARISONS = 3
 ALLOWED_GROWTH_MB = 20
 MAX_PROBLEMS = 300
 MIN_FREE_BYTES = 50_000_000_000
+AHRPT_FRAMES = 3000 # 7 s
 
 
 class LongRun:
@@ -130,8 +133,7 @@ class LongRun:
 		if session is None:
 			self._user.set_up([1], "hackrf")
 			return
-		receiver = session["receiver"]
-		self._user.set_up([radio["number"] for radio in receiver["demodulators"]], receiver["activeSource"])
+		self._user.set_up(self._app.saved_radios(), session["receiver"]["activeSource"])
 
 	def stop(self):
 		"""As the user closes the window, also during a recording"""
@@ -148,7 +150,7 @@ class LongRun:
 		radios = self._app.radios()
 		self._journal.action("restart")
 		self.stop()
-		saved = {radio["number"] for radio in self._app.session()["receiver"]["demodulators"]}
+		saved = set(self._app.saved_radios())
 		if saved != radios:
 			self._journal.problem("session", f"radios {sorted(radios)} were saved as {sorted(saved)}")
 		# Every mistake in the use of Vulkan would be in the log, which has to stay empty
@@ -238,8 +240,9 @@ class LongRun:
 
 
 def write_files(folder):
-	"""Recordings to play: a band with one signal of every kind, in each sample format, and once without metadata"""
-	from ..signals import band
+	"""Recordings to play: a band with one signal of every kind, in each sample format, and once without metadata, and
+	a signal for the decoder"""
+	from ..signals import band, metop_ahrpt, sigmf
 
 	paths = []
 	for data_type, seconds in (("ci8", 20), ("cu8", 5), ("ci16_le", 10), ("cf32_le", 10)):
@@ -249,7 +252,9 @@ def write_files(folder):
 	# Short enough for one line in the player's window
 	raw = folder / "files" / f"band_{band.SAMPLE_RATE}SPS_{band.CENTER_FREQUENCY}Hz.cs8"
 	raw.hardlink_to(paths[0].with_suffix(".sigmf-data"))
-	return [*paths, raw]
+	sent = metop_ahrpt.transmit(AHRPT_FRAMES, np.random.default_rng(1))
+	ahrpt = sigmf.write(folder / "files" / "ahrpt", sent.x, "ci8", round(sent.rate), band.CENTER_FREQUENCY)
+	return [*paths, raw, Path(ahrpt)]
 
 
 def stop_on_signal(number, frame):

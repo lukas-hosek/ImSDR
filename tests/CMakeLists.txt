@@ -113,6 +113,7 @@ if(EXISTS ${test_python})
 		"IMSDR_DSP_TOOL=${test_launcher_text} $<TARGET_FILE:imsdr_dsp_tool>"
 		"IMSDR_GPU_TOOL=${gpu_tool}"
 		"IMSDR_RECORD_TOOL=${test_launcher_text} $<TARGET_FILE:imsdr_record_tool>"
+		"IMSDR_SANITIZER=${IMSDR_SANITIZER}"
 		${gpu_test_environment})
 	set_tests_properties(python PROPERTIES ENVIRONMENT "${python_test_environment}")
 else()

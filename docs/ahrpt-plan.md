@@ -2,7 +2,7 @@
 
 Design: the canvas page "MetOp AHRPT · planned" and [ahrpt-architecture.md](ahrpt-architecture.md). The signal is described in [metop-ahrpt-stream.md](metop-ahrpt-stream.md).
 
-**Progress:** 11 of 13 steps done, working on step 12.
+**Progress:** 12 of 13 steps done, working on step 13.
 
 The order is from the inside out: first the algorithm, checked against the prototype (1 to 5), then the module without UI (6 to 8), then what is seen (9 to 11), and at last everything together (12 and 13). Up to step 10, the app stays as it is.
 
@@ -58,7 +58,7 @@ The order is from the inside out: first the algorithm, checked against the proto
 - [x] **11. The band in the spectrum:** the strips and tags where the span cuts it, in the spectrum and the waterfall, as on `AhrptMain`, `AhrptWide` and `AhrptSpectrum`.
   *Tests:* `BandOverlayTest`: no strips with a wide span; both, or only one; the number of kHz; amber from 1.1 MHz on; their tooltips; zoomed in, a strip only where the end of the span is visible. A drag stops where the engine stops the band. Radios and the slice look as before. The app against the plates.
   *Done:* 7 tests in `test_ui`, one of them with the real engine behind the drag, and all earlier ones of the overlay unchanged. The strips and tags of app and plate are the same under a magnifier, to a pixel. Tried with 3 and 1.5 MHz of the recorded pass, in a dark and a light theme and at 2x scale, with a radio beside it, zoomed in, and with Vulkan's validation, which was silent. The tag beside an edge that is dragged was one pixel too high, and is as on its plate now.
-- [ ] **12. Everything together,** in the app.
+- [x] **12. Everything together,** in the app.
   *Tests:*
   - The recorded pass, played and recorded with REC from before the signal to after it: the file has the same frames as in step 5, and "received" and "lost" agree with it.
   - SatDump, only run as a finished program, reads the file and makes pictures from it.
@@ -67,6 +67,14 @@ The order is from the inside out: first the algorithm, checked against the proto
   - All tests, also with both sanitizers.
 
   `tests/long_run` gets the new controls, and an action that adds the decoder, tunes it, records and removes it. architecture.md, interfaces.md and features.md are complete.
+  *Done:*
+  - The whole pass, played at its own pace and recorded: 342,503 frames in the file and under "received", 18 more than in step 5. The windows begin elsewhere, which matters only for the weakest frames. From 0:21 to 13:23, none of the prototype's frames is missing. "Lost" says 7,312. Together that is 349,815 frames from the first good one to the last, and the time between them has room for 349,814.5.
+  - SatDump read the file without a complaint and made pictures of all instruments. That of the AVHRR has 4,776 lines, from Norway to the Sahara, without a gap.
+  - The HackRF and the RTL-SDR weren't plugged in. Instead, the Airspy R2 received at 10 MS/s for 10 minutes, without the Bias-T: no sample lost, no window thrown away, no frame. And a signal of 8 dB at 20 MS/s was played in a loop for 10 minutes: 263,500 frames, all of them sent ones, and "lost" counted the 5 that the jumps back to the start had cut.
+  - Two radios, the baseband and the decoder recorded together for two minutes: the baseband file is a copy of its source to the last bit, and the CADU file has 49,691 frames in a row.
+  - The decoder takes 22 % of a core at 10 MS/s without a signal, and 27 % at 20 MS/s with one. The load of the GPU can't be read until the computer is restarted, as its driver was updated; step 9 has the time that the constellation takes.
+  - With all tests running beside the app, the decode threads came too late in four places. They have a raised priority now, see the deviations.
+  - All tests pass, also with both sanitizers, where the whole pass is left out: it would take a quarter of an hour. The new action of `tests/long_run` was tried 28 times by itself.
 - [ ] **13. Review** of the whole branch by the `reviewer` agent, which also gets the rule not to look at SatDump's code.
 
 ## Deviations from the plan
@@ -81,8 +89,11 @@ The order is from the inside out: first the algorithm, checked against the proto
 | 10 | At the narrowest sidebar with a scroll bar, the header has the time and the size | It has the time, and the size is cut off. At the usual width, both fit beside a scroll bar | There are 66 px for 86 px of text. The name, REC and the keys need the rest |
 | 10 | The window as on the plates | The dashes of the 4.5 dB line are 4 px long, on the plates 3 px, and the trace is 1.25 px wide, not 1.2 px | They are drawn with the code of the spectrum, and look like it. The plates follow at the wrap-up |
 | 11 | The tooltip of an amber strip asks for at least 2.4 MHz | It says 2.2 MHz | That is where the strip turns amber, and the overlay takes it from the band rather than from what an RTL-SDR offers. The plate follows at the wrap-up |
+| 12 | The decode threads have normal priority (in the architecture file) | Raised, like the radios | With all cores busy, windows were thrown away. Now they aren't, and two radios beside the decoder lose nothing even on two cores |
+| 12 | 10 minutes with the HackRF and the RTL-SDR | The Airspy R2 at 10 MS/s, and a file at 20 MS/s | Neither was plugged in. They are among the checks for the user |
 
 ## Checks for the user
+- [ ] The HackRF at 20 MS/s for 10 minutes on 1701.3 MHz, and an RTL-SDR at 2.4 MS/s: whether anything shows under Dropped. This needs no satellite
 - [ ] A real pass with the HackRF, recorded as CADU and as baseband at the same time: whether SatDump makes good pictures from both
 - [ ] A real pass with an RTL-SDR at 2.88 or 2.4 MS/s. So far, its span was only simulated, and its own noise at 1.7 GHz isn't known
 - [ ] Whether the SNR and the constellation help with pointing the antenna: whether they follow quickly enough, and are calm enough to read

@@ -301,7 +301,7 @@ DSP stream -> [queue 0.25 s] -> module's thread: DownConverter, fills windows
 - Windows are handed out in turns, and the results are collected in turns. So the frames stay in order without any sorting. Each queue is a `base::SpscQueue`, and the decode threads wait on a semaphore as the disk threads do. A flag in each window says when it is done, so the results need no queues. There is no lock.
 - Each decode thread has 112 ms for a window and needs about 15 to 30 ms. If 10 windows are waiting or being decoded, the next one is thrown away. Its frames count as lost, and nothing else suffers.
 - The memory: 11 windows of 2.8 MB, and about 12 MB for each decoder. All of it is allocated in `StreamStarted()`.
-- The decode threads have normal priority, so that they never keep the radios or the front-end waiting.
+- The decode threads have raised priority, like the radios. With the normal one, windows were thrown away in four places while all of ImSDR's tests ran beside it, as the threads then waited 13 % of the time instead of 1.5 %. The radios don't suffer: two of them beside the decoder, on only two cores, lose nothing, and their queues stay nearly empty.
 
 A pool with more threads isn't needed: two have at least a fourfold reserve on a fast PC, and a twofold one on the slow one.
 

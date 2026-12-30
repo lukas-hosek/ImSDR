@@ -102,7 +102,15 @@ class App:
 
 	def radios(self):
 		"""The numbers of the radios that exist"""
-		return {int(name.split()[1]) for name in self.threads() if name.startswith("radio ") and name[6:].isdigit()}
+		return self._demodulators("radio")
+
+	def decoders(self):
+		"""The numbers of the MetOp AHRPT decoders that exist"""
+		return self._demodulators("ahrpt")
+
+	def _demodulators(self, thread):
+		names = (name.split() for name in self.threads())
+		return {int(words[1]) for words in names if len(words) == 2 and words[0] == thread and words[1].isdigit()}
 
 	def open_files(self):
 		paths = []
@@ -115,6 +123,11 @@ class App:
 
 	def session(self):
 		return json.loads((self.config / "session.json").read_text())
+
+	def saved_radios(self):
+		"""The numbers of those in the session, in the order of the sidebar"""
+		demodulators = self.session()["receiver"]["demodulators"]
+		return [each["number"] for each in demodulators if each["type"] == "radio"]
 
 	def bookmark_count(self):
 		path = self.config / "bookmarks.json"

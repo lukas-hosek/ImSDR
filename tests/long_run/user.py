@@ -49,6 +49,7 @@ class User:
 			(6, self.record_baseband),
 			(8, self.measure_recording),
 			(5, self.change_recorder),
+			(6, self.use_decoder),
 			(5, self.change_gains),
 			(5, self.change_rate),
 			(6, self.switch_source),
@@ -133,6 +134,8 @@ class User:
 		self.radios += sorted(actual - set(self.radios))
 		for index in range(len(self.radios)):
 			self._set_open(radio_y(index), False)
+		if self._app.decoders():
+			self._ui.click(controls.REMOVE_X, radio_y(len(self.radios)))
 		self._fold_recorder()
 
 	def set_up(self, radios, source):
@@ -343,7 +346,7 @@ class User:
 			return
 		number = min(set(range(1, MAX_RADIOS + 2)) - set(self.radios))
 		self._did("add a radio", f"number {number}")
-		self._ui.click(*controls.ADD_RADIO)
+		self._ui.click(*controls.ADD_DEMODULATOR)
 		time.sleep(0.2)
 		self._ui.click(*controls.ADD_RADIO_ROW)
 		if self._expect(f"radio {number} isn't added", lambda: number in self._app.radios()):
@@ -439,6 +442,46 @@ class User:
 		self._app.answer_dialog("folder", self._random.choice([None, *self._recordings.folders]))
 		self._ui.pick_row(x, y, self._random.randint(0, 2))
 		time.sleep(0.5)
+
+	# The MetOp AHRPT decoder. It is only there during its action, and its window is then the last one.
+
+	def use_decoder(self):
+		y = radio_y(len(self.radios))
+		self._did("use the decoder")
+		self._ui.click(*controls.ADD_DEMODULATOR)
+		time.sleep(0.2)
+		self._ui.click(*controls.ADD_DECODER_ROW)
+		if not self._expect("the decoder isn't added", lambda: self._app.decoders() == {1}):
+			return
+		time.sleep(self._random.choice((0.2, 3))) # with its window open, for a while or not
+		if not self._set_open(y, False):
+			return
+		if self._random.random() < 0.8:
+			megahertz = 100.0 if self.source == "player" else self._any_frequency()
+			offset = controls.DECODER_DIAL_OFFSET
+			if self._is_baseband_recording():
+				offset += controls.LOCKED_DIAL_SHIFT
+			self._journal.write(f"  tuned to {self._type_frequency(offset, megahertz)}")
+		if self._random.random() < 0.8:
+			self._press_decoder_record(y)
+		meanwhile = (self.play_or_stop, self.play_and_stop_quickly, self.type_sdr_frequency, self.record_radio,
+			self.record_baseband, self.use_transport, self.navigate_spectrum, self.listen)
+		for action in self._random.choices(meanwhile, k=self._random.randint(1, 4)):
+			action()
+		# Without this, removing it ends the recording. A stop of the source has ended it already.
+		if self._ui.is_record_key_on(controls.RECORD_X, y) and self._random.random() < 0.7:
+			self._press_decoder_record(y)
+		self._remove_decoder()
+
+	def _press_decoder_record(self, y):
+		before = self._ui.is_record_key_on(controls.RECORD_X, y)
+		self._ui.click(controls.RECORD_X, y)
+		self._expect(f"REC of the decoder stays {'on' if before else 'off'}",
+			lambda: self._ui.is_record_key_on(controls.RECORD_X, y) != before, LONG_PATIENCE)
+
+	def _remove_decoder(self):
+		self._ui.click(controls.REMOVE_X, radio_y(len(self.radios)))
+		self._expect("the decoder isn't removed", lambda: not self._app.decoders(), LONG_PATIENCE)
 
 	# Recordings
 

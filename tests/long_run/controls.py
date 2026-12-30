@@ -31,12 +31,14 @@ RAIL_SOURCE = (27, 94)
 RAIL_FIRST_RADIO = (27, 119)
 RAIL_PITCH = 25
 RAIL_RECORDER = (27, 848)
-ADD_RADIO = (320, 127)
+ADD_DEMODULATOR = (320, 127)
 ADD_RADIO_ROW = (400, 137)
+ADD_DECODER_ROW = (400, 159)
 
 # The eleven digits of a dial, without the points between them
 DIGITS = [322 + 12 * place for place in range(14) if place not in (2, 6, 10)]
 RADIO_DIAL_OFFSET = 299
+DECODER_DIAL_OFFSET = 323 # that of the MetOp AHRPT decoder, whose name is longer
 
 PANEL_MARGIN_X = 14 # no control reaches into it
 CHEVRON_X = 24

@@ -4,6 +4,7 @@
 docs/ahrpt-architecture.md"""
 import dataclasses
 import functools
+import os
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -189,6 +190,7 @@ def test_pace_and_symbols(measure):
 
 
 @pytest.mark.skipif(not PASS_FILE.with_suffix(".reference.cadu").exists(), reason="the recording isn't there")
+@pytest.mark.skipif(bool(os.environ.get("IMSDR_SANITIZER")), reason="it would take a quarter of an hour")
 def test_recorded_pass(run_dsp):
 	"""Metop-C from the HackRF, in pieces that overlap, against what the prototype got from it"""
 	pieces, overlap = 48, int(0.3 * RATE)

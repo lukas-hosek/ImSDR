@@ -5,7 +5,7 @@ The engineering side of the ImSDR design. It began with the notes on the [design
 ## Modules
 
 - **IQ sources**: HackRF, Airspy R2, RTL-SDR and the baseband player; other Airspys later. Exactly one is active, and its settings fill the SDR window.
-- **Demodulators**: zero or more instances, added and removed at runtime. Radio first (WFM, NFM, AM, USB, LSB, CW); LRPT, HRPT and LRIT/HRIT later. Each provides a window body, a settings popover, its band for the spectrum, a warning for its header and its row in the status bar's tooltip.
+- **Demodulators**: zero or more instances, added and removed at runtime. [Radio](#radio) (WFM, NFM, AM, USB, LSB, CW) and [MetOp AHRPT](#metop-ahrpt); LRPT, HRPT and LRIT/HRIT later. Each provides a window body, a settings popover, its band for the spectrum, a warning for its header and its row in the status bar's tooltip.
 - **Baseband recorder**: records the full span, or a slice that is tuned like a demodulator.
 
 Demodulators, the recorder and the source share one API: serialize and deserialize to JSON everything their UI can set, and propose a bookmark name. The same JSON stores bookmarks and restores the session. Frequencies are stored next to it, by the engine.
@@ -114,7 +114,7 @@ Main thread: UI, spectrum FFT, drawing
 | Envelope, for a file being played | Reads short pieces spread over the whole file once, for the level along it in the transport bar | Normal |
 | Front-end | Conversion, level, DC block, shift, decimation, IQ balancer; publishes the DSP stream | Raised |
 | One per demodulator | Its whole chain, up to the audio queue. That of the MetOp AHRPT decoder only cuts the signal into windows, and collects the frames | Raised |
-| Decoder, two for each MetOp AHRPT decoder | A window of the signal at a time, see [there](#metop-ahrpt) | Normal |
+| Decoder, two for each MetOp AHRPT decoder | A window of the signal at a time, see [there](#metop-ahrpt) | Raised |
 | Recorder | Slice extraction and format conversion | Raised |
 | Disk, one per radio and one for the recorder | Opens, writes and closes the files | Normal |
 | Device control | All calls that configure the hardware | Normal |
@@ -316,7 +316,7 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 - **cf32 tag** (decimated or slice): ci16 by default, with ±1.0 at ±16384. cf32 when the effective bits exceed about 14, or when the user picks it.
 - **A slice** has the sample rate of its width: 500 kHz, 1, 2, 4 or 8 MHz. `dsp::DownConverter` cuts it out, as it does with a radio's channel, and keeps its inner 90% free of folded signals.
 - No dither and no noise shaping: the signal's own noise is well above one ci16 step.
-- **SDR lock:** a module can ask for it while it records, because an interruption would ruin data such as HRPT. The SDR's tuning, sample rate, decimation, analog filter and PPM correction are then locked, and so are all converter settings. The baseband recorder uses it in Full and Slice mode, and later decoders will. Radio doesn't: a short pop in the audio does no harm.
+- **SDR lock:** a module can ask for it while it records, because an interruption would ruin data such as HRPT. The SDR's tuning, sample rate, decimation, analog filter and PPM correction are then locked, and so are all converter settings. The baseband recorder uses it in Full and Slice mode, and so does the MetOp AHRPT decoder. Radio doesn't: a short pop in the audio does no harm.
 - So a baseband recording is one file with one sample rate and one centre frequency. Lost samples, and a jump in a file being played, begin a new capture segment. A looping file is one continuous signal: going back to the start is not a jump.
 - The baseband recorder also records from a file being played: Slice cuts a part out of a wide recording. Full converts it to another format or, with the player's decimation on, to a lower sample rate; with neither, it copies the file's own bytes.
 - A recording keeps the time at which the signal was received, also when it is made from a file.
@@ -626,7 +626,7 @@ At the first start, and when the receiver's part can't be read, there is one rad
 
 `engine::BookmarkStore` keeps all bookmarks of the user in a file of their own, `bookmarks.json`, and replaces it with every change. So a crash loses none, and a damaged session can't take them along. There are two kinds:
 
-- **Signals**, for the spectrum, in the order in which they were added: a radio, a slice or only the centre frequency ("Baseband"), each with its name, a description for the list such as "Radio · WFM", its band and the module's state.
+- **Signals**, for the spectrum, in the order in which they were added: a demodulator, a slice or only the centre frequency ("Baseband"), each with its name, a description for the list such as "Radio · WFM", its band and the module's state.
 - **Places in recordings**, for the player, kept by the path of the recording and in the order of time. A place is a fraction of the recording's length, so it stays right if the user corrects the sample rate. The recordings themselves aren't changed.
 
 Each bookmark is parsed on its own, as in the session. One that can't be read is left out and told on stderr, and the file is copied to `bookmarks.json.broken`, because the next change replaces it. If the file can't be written, the status bar says so until a change is saved.
@@ -634,6 +634,6 @@ Each bookmark is parsed on its own, as in the session. One that can't be read is
 ## Files on disk
 
 - App state: `$XDG_CONFIG_HOME/imsdr/`, by default `~/.config/imsdr/`, which `platform::ConfigFolder()` knows. `session.json` and `bookmarks.json` are replaced through a second file (`io::ReplaceOwnFile()`), so they are never half written. They are indented by 4 spaces, for people to read and edit with ImSDR closed: `modules::SettingsToFileJson()` indents the whole document, also the embedded states, and `SettingsFromFileJson()` minifies them again when reading
-- Default folders for recordings: `~/ImSDR/Recordings` for the radios and `~/ImSDR/Baseband` for the baseband recorder, each made when the first recording in it begins. `platform::DefaultRecordingFolder()` and `platform::DefaultBasebandFolder()` have them, with the home folder that SDL gives
+- Default folders for recordings: `~/ImSDR/Recordings` for the demodulators and `~/ImSDR/Baseband` for the baseband recorder, each made when the first recording in it begins. `platform::DefaultRecordingFolder()` and `platform::DefaultBasebandFolder()` have them, with the home folder that SDL gives
 - `cmake --install` puts the binary in `bin/`, the launcher's entry `data/imsdr.desktop` in `share/applications/` and the icon `data/imsdr.svg` in `share/icons/hicolor/scalable/apps/`. The entry finds the window by its class, `imsdr`, the app id that `platform::Window` gives SDL.
 - The window's own icon is drawn by `platform::RenderAppIcon` from the same strokes as the SVG, so no image library is needed; a test keeps the two the same. X11 gets it at 64 px, which the window manager scales, Wayland at 16 to 128 px to choose from.

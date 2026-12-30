@@ -9,6 +9,7 @@ A software-defined radio receiver for Linux, written in C++23 with [Dear ImGui](
 - **Sources:** the HackRF, the Airspy R2 and RTL-SDR sticks with all their settings, also through an up- or down-converter. Or baseband recordings, in the [SigMF](https://sigmf.org) format or raw as [SatDump](https://github.com/SatDump/SatDump) writes them, with a bar to scrub through them
 - **Spectrum and waterfall**, calculated and drawn by the GPU
 - **Radios:** WFM in stereo with the station name and radio text from RDS, NFM, AM, USB, LSB and CW. They have a squelch, tone squelch (CTCSS), automatic gain, a noise blanker, an automatic notch, noise reduction and a peak filter for CW. Several can receive at once, anywhere in the span
+- **Metop's weather satellites:** a decoder for their AHRPT signal at 1701.3 MHz. It writes the frames that it received to a CADU file, from which SatDump and other programs make pictures. It shows the signal's strength, constellation and bit errors, which helps with pointing the antenna
 - **Recording:** the audio of each radio as WAV, if you like only while its squelch is open. And the baseband as SigMF: the whole span, or a slice cut out of it
 - **Bookmarks** for frequencies with everything set for them, and for places in a recording
 - It tells you when samples were lost, and where. At the next start, everything is as you left it
@@ -87,7 +88,7 @@ In the spectrum and the waterfall:
 - Drag the levels at the top and bottom of the scale to change the range of colours
 - Click a bookmark's tag to go there
 
-Radio recordings go to `~/ImSDR/Recordings` and baseband recordings to `~/ImSDR/Baseband`, unless you pick another folder. While the baseband is recorded, the tuning and the sample rate of the SDR are locked.
+Recordings of radios and of the Metop decoder go to `~/ImSDR/Recordings` and baseband recordings to `~/ImSDR/Baseband`, unless you pick another folder. While the baseband or Metop is recorded, the tuning and the sample rate of the SDR are locked.
 
 If your SDR isn't found although it is plugged in, your user may not be allowed to use it: `sudo usermod -aG plugdev $USER`, then log in again.
 
