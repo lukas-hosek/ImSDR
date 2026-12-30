@@ -328,16 +328,6 @@ inline Float8 Angle(Float8 real, Float8 imaginary)
 	return Float8(_mm256_or_ps(upper.Value(), _mm256_and_ps(imaginary.Value(), signBit)));
 }
 
-// The values of a function at eight positions, from 0 on. table: its values at whole numbers, one more than the highest
-// position. Between them, it is taken as a line.
-inline Float8 LookUpBetween(const float* table, Float8 positions)
-{
-	const __m256i indices = _mm256_cvttps_epi32(positions.Value());
-	const Float8 before(_mm256_i32gather_ps(table, indices, sizeof(float)));
-	const Float8 after(_mm256_i32gather_ps(table + 1, indices, sizeof(float)));
-	return MultiplyAdd(after - before, positions - Float8(_mm256_cvtepi32_ps(indices)), before);
-}
-
 // For the calling thread: numbers too small for the normal format become zero. Filters produce them as they fade out
 // after a signal ends, and the CPU calculates with them many times slower.
 inline void FlushTinyNumbersToZero()

@@ -122,6 +122,17 @@ def test_carrier_at_any_level(run_dsp, level):
 	assert result[0] == pytest.approx(expected[0], abs=1e-8)
 
 
+@pytest.mark.parametrize("level", [20, 200])
+def test_carrier_beside_impulses(run_dsp, level):
+	"""Single samples, so many times as strong as the signal"""
+	clean = receive("good", "ahrpt").x
+	x = clean.copy()
+	x[10_000::100_000] += level * np.sqrt(np.mean(np.abs(x) ** 2))
+	result = run_dsp("find_carriers", x, np.float64, power=4, reach=CARRIER_REACH, size=4096)
+	assert result == pytest.approx(metop_ahrpt.find_carriers(x, 4, CARRIER_REACH, 4096), abs=1e-8)
+	assert result[0] == pytest.approx(metop_ahrpt.find_carriers(clean, 4, CARRIER_REACH, 4096)[0], abs=0.1 / 8192 / 4)
+
+
 @pytest.mark.parametrize("frequency", [-0.05, 0.02, 0.0501])
 def test_carrier_of_bpsk(run_dsp, frequency):
 	"""A line of the spectrum is 1 / 8192 of the sample rate"""

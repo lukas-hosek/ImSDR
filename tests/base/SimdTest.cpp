@@ -154,6 +154,18 @@ TEST(RealAndImaginaryPartsSplitAndJoin)
 	CHECK(ToArray(second) == ToArray(Float8::Load(numbers.data() + 4)));
 }
 
+TEST(RealAndImaginaryPartsSplitUnordered)
+{
+	std::array<float, 16> numbers;
+	std::iota(numbers.begin(), numbers.end(), 0.0f);
+	const auto [real, imaginary] =
+		base::SplitRealImaginaryUnordered(Float8::Load(&numbers[0]), Float8::Load(&numbers[8]));
+	const std::array<float, 8> even = {0, 2, 8, 10, 4, 6, 12, 14};
+	const std::array<float, 8> odd = {1, 3, 9, 11, 5, 7, 13, 15};
+	CHECK(ToArray(real) == even);
+	CHECK(ToArray(imaginary) == odd);
+}
+
 TEST(ComplexNumbersAreAddedTimesI)
 {
 	CHECK((ToArray(AddTimesI(Float8(0), Float8::Load(kCounting.data()))) ==
@@ -229,12 +241,27 @@ TEST(HigherElementsBecomeBits)
 	CHECK_EQUAL(HigherBits(Float8::Load(kCounting.data()), Float8(6)), 0b11000000u);
 }
 
-TEST(TableIsLookedUpBetweenItsValues)
+TEST(ReciprocalsAndInverseRootsAreExact)
 {
-	const std::array<float, 5> table = {10, 20, 0, 4, 5};
-	const std::array<float, 8> positions = {0, 0.5f, 1, 1.25f, 2, 2.75f, 3, 3.5f};
-	const std::array<float, 8> expected = {10, 15, 20, 15, 0, 3, 4, 4.5f};
-	CHECK(ToArray(LookUpBetween(table.data(), Float8::Load(positions.data()))) == expected);
+	for (float base = 1e-6f; base < 1e6f; base *= 3)
+	{
+		const Float8 values = Float8::Load(kCounting.data()) * Float8(base);
+		const std::array<float, 8> ones = ToArray(Reciprocal(values) * values);
+		const Float8 inverseRoots = InverseSqrt(values);
+		const std::array<float, 8> squares = ToArray(inverseRoots * inverseRoots * values);
+		for (int i = 0; i < 8; ++i)
+		{
+			CHECK_NEAR(ones[i], 1, 5e-7);
+			CHECK_NEAR(squares[i], 1, 1e-6);
+		}
+	}
+}
+
+TEST(SignsFlipWhereOthersAreNegative)
+{
+	const std::array<float, 8> signs = {1, -1, 0, -0.5f, 3, -7, 2, -2};
+	const std::array<float, 8> expected = {1, -2, 3, -4, 5, -6, 7, -8};
+	CHECK(ToArray(FlipWhereNegative(Float8::Load(kCounting.data()), Float8::Load(signs.data()))) == expected);
 }
 
 TEST(PowersOfComplexNumbersAreInOrder)

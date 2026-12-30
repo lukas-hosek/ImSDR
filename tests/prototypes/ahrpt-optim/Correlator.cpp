@@ -19,6 +19,16 @@
 using base::Float8;
 using Complex = std::complex<float>;
 
+// The values of a function at eight positions, from 0 on. table: its values at whole numbers, one more than the highest
+// position. Between them, it is taken as a line.
+static Float8 LookUpBetween(const float* table, Float8 positions)
+{
+	const __m256i indices = _mm256_cvttps_epi32(positions.Value());
+	const Float8 before(_mm256_i32gather_ps(table, indices, sizeof(float)));
+	const Float8 after(_mm256_i32gather_ps(table + 1, indices, sizeof(float)));
+	return MultiplyAdd(after - before, positions - Float8(_mm256_cvtepi32_ps(indices)), before);
+}
+
 constexpr size_t kSamples = 349'525;
 constexpr size_t kPatterns = 3;
 constexpr size_t kPiece = 1024;

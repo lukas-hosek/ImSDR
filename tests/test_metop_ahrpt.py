@@ -44,6 +44,7 @@ CASES = {
 	"1, 5 or 100 samples lost": Case(0.97, {"es_n0": 10}, 8, (1, 5, 100)),
 	"1000 samples lost": Case(0.96, {"es_n0": 10}, 8, (1000,)),
 	"4.5 dB, 100 samples lost": Case(0.93, {"es_n0": 4.5}, 8, (100,)),
+	"4.5 dB, 1 or 2 samples lost": Case(0.95, {"es_n0": 4.5}, 8, (1, 2)),
 	"RTL-SDR at 2.88 MS/s, 5 dB": Case(0.99, {"es_n0": 5, "span": "rtl-2.88", "offset": 5e3}, rate=2.88e6),
 	"RTL-SDR at 2.4 MS/s, 5.5 dB": Case(0.99, {"es_n0": 5.5, "span": "rtl-2.4", "offset": 5e3}, rate=2.4e6),
 	"RTL-SDR at 2.4 MS/s, 100 kHz beside, 7 dB":
@@ -128,6 +129,16 @@ def test_fades(decode):
 		if frame.data is not None])[0] for signal in sent]
 	assert 0.3 < np.mean(expected) < 0.9
 	assert np.mean(arrived) >= np.mean(expected) - 0.015
+
+
+@pytest.mark.parametrize("level", [10, 100])
+def test_impulses(decode, level):
+	"""Single samples, so many times as strong as the signal. They may cost bits, but no frames."""
+	def check(signal):
+		signal.x[30_000::200_000] += level * np.sqrt(np.mean(np.abs(signal.x) ** 2))
+		return check_frames(decode, signal)[:-1]
+	sent = [send(Case(0, {"es_n0": 5}), number) for number in range(3)]
+	assert np.mean(in_parallel(check, sent)) > 0.99
 
 
 @pytest.mark.parametrize("level", [-12, -3])

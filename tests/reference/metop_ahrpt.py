@@ -157,6 +157,7 @@ def find_carriers(x, power, reach, size, count=3):
 	a part of the window. In noise, no line has much more than the median. reach: how far from 0 it is searched. size: of
 	the spectra, at half the rate."""
 	x = x / np.sqrt(np.mean(np.abs(x) ** 2))
+	x = x / np.maximum(np.abs(x) / 3, 1)  # so that an impulse doesn't raise all lines
 	near, far = 0.31329966, -0.09104062  # half a band, with the least error up to 0.215 of the rate
 	halved = np.convolve(x ** power, [far, 0, near, 0.5, near, 0, far], "valid")[::2]
 	shape = np.hanning(size + 1)[:-1].astype(np.float32)

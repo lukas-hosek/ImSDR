@@ -279,7 +279,10 @@ TEST(AhrptRecordingEndsWithTheRun)
 	tester.Record(true);
 	tester.Send(MakeAhrptSamples(signal));
 	CHECK_EQUAL(tester.processor.LatestStatus().recording.requestId, 2u);
-	CHECK_NEAR(static_cast<double>(tester.processor.LatestStatus().receivedFrames), 100, 27); // a window more or less
+	tester.processor.StreamEnded(dsp::RunEnd::Stopped);
+	// The last frames of the signal before are still in the windows when it begins
+	CHECK(tester.processor.LatestStatus().receivedFrames >= 100);
+	CHECK(tester.processor.LatestStatus().receivedFrames < 100 + 33);
 }
 
 TEST(AhrptCountsWhatIsLostBetweenTheFramesOfAFile)

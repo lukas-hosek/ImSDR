@@ -25,6 +25,8 @@ constexpr float kLeastProminence = 3;
 constexpr float kNearTap = 0.31329966f;
 constexpr float kFarTap = -0.09104062f;
 constexpr size_t kFilterTaps = 7;
+// Times the average power. An impulse would otherwise hide the signal's line, as its eighth power counts in all lines.
+constexpr float kMostPower = 9;
 constexpr size_t kPiece = 512; // samples at half the rate
 
 CarrierSearch::CarrierSearch(int power, double reach, size_t fftSize)
@@ -105,10 +107,13 @@ void CarrierSearch::RaiseAndHalve(std::span<const std::complex<float>> samples, 
 	std::span<std::complex<float>> halved)
 {
 	const Float8 scales(scale);
+	const Float8 limit(kMostPower);
 	const auto raise = [&](const std::complex<float>* source)
 	{
 		const Float8 sample = Float8::Load(source) * scales;
-		const Float8 square = ComplexMultiply(sample, sample);
+		const Float8 squares = sample * sample;
+		const Float8 power = squares + SwapRealImaginary(squares);
+		const Float8 square = ComplexMultiply(sample, sample) * Reciprocal(Max(power, limit)) * limit;
 		return _power == 2 ? square : ComplexMultiply(square, square);
 	};
 	const Float8 middleTap(0.5f);

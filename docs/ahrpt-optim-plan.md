@@ -2,7 +2,7 @@
 
 The decoder takes about half a core of the laptop that is meant for receiving in the field. This is where its cycles go, and the steps to make it cheaper without losing frames. How the decoder works is in [ahrpt-postmortem.md](ahrpt-postmortem.md) and [architecture.md](architecture.md#metop-ahrpt). The work follows [the radio](optimization/radio-postmortem.md) and [the Airspy thread](optimization/airspy-postmortem.md).
 
-**Progress:** 10 of 12 steps done, working on step 11.
+**Progress:** 11 of 12 steps done, working on step 11, the last one.
 
 ## The profile
 
@@ -138,7 +138,16 @@ The caches aren't the main problem: the cycles that wait for memory are 9 % at 1
 
   63 frames would save another 13 %, about 3 % of a core. But the SNR and the constellation come once for each window, and they are what the antenna is pointed by. So that is for the user to decide.
 - [ ] **11. The whole decoder.** Profile it again, look for what is now the largest part, and measure the recorded pass from beginning to end, in the app too. All tests, also with both sanitizers.
-- [ ] **12. Review** of the whole branch by the `reviewer` agent.
+- [x] **12. Review** of the whole branch by the `reviewer` agent.
+  *Done:* it came before step 11 was finished, and found five things. All were right, and are fixed:
+  - **An impulse hid the whole signal,** since step 6. The search for the carrier takes the fourth power, so one sample that is 14 times as strong as the signal raised all lines above the threshold. With one of 20 times every 40 ms, no frame was left, where the original decoder got all. Now samples with more than 9 times the average power are limited to that. It is better than the original: that lost all frames with impulses of 200 times, and with bursts of 0.2 ms at 10 times the level. Now none and 7 % are lost. Limits of 1 to 4 times cost frames beside a spur.
+  - A limit in `AhrptRecordingEndsWithTheRun` was too loose. The test now ends the run and counts exactly what has to be there.
+  - The second attempt had no test: now there is one with 1 or 2 samples lost at 4.5 dB, which fails without it.
+  - `LookUpBetween()` was no longer used, and four new helpers for SIMD had no test.
+  - Outdated numbers and a misplaced sentence in architecture.md.
+
+  **Looking for more of the kind** showed that step 2 had cost robustness too: beside a spur almost as strong as the signal (−2 dB at an SNR of 7 dB), three rough rounds of learning got 29 of 90 frames, and the original 89. With four it is 82, and beyond that, where the original gets few, more than it. That costs 4 % of the cycles.
+  The recorded pass afterwards: 342,531 frames.
 
 The order follows the share of the cycles at 10 dB. If a step moves the shares, the next ones are put into a new order.
 

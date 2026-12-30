@@ -45,7 +45,7 @@ constexpr size_t kEqualizerReach = 6; // symbols
 // The equalizer learns from whole blocks of so many symbols, evenly spread. Its first rounds only have to get the
 // decisions right, for which a quarter of a window is enough. In the last one, the noise in the filter counts.
 constexpr size_t kLearningBlock = 1024;
-constexpr int kRoughRounds = 3;
+constexpr int kRoughRounds = 4; // with fewer, a spur nearly as strong as the signal is too much
 constexpr size_t kRoughSymbols = 32'768; // at least
 constexpr double kLeastLearningFrames = 8;
 constexpr size_t kPhaseBlock = 64; // symbols
