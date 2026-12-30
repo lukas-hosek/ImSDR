@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+
+// Turns the ink on each pixel into its colour, in the same place. It has the opacity of the ink.
+#version 460
+#extension GL_EXT_buffer_reference : require
+
+layout(local_size_x = 64) in;
+
+layout(buffer_reference, std430) buffer Pixels { uint values[]; };
+
+layout(push_constant) uniform Constants
+{
+	Pixels pixels;
+	uint size; // pixels, of the square
+	uint color; // red is the lowest byte
+	float inkSteps; // as in AddDots.comp
+	uint padding;
+};
+
+void main()
+{
+	if (gl_GlobalInvocationID.x >= size)
+		return;
+	const uint index = gl_GlobalInvocationID.y * size + gl_GlobalInvocationID.x;
+	const float opacity = (1.0 - exp(-float(pixels.values[index]) / inkSteps)) * float(color >> 24);
+	pixels.values[index] = color & 0xffffff | uint(round(opacity)) << 24;
+}

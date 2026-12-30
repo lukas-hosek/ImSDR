@@ -35,9 +35,13 @@
 #include "dsp/StereoDecoder.hpp"
 #include "dsp/SymbolEqualizer.hpp"
 #include "dsp/ToneSquelch.hpp"
+#include "gpu/Constellation.hpp"
+#include "gpu/Device.hpp"
+#include "gpu/Instance.hpp"
 #include "modules/demods/metop_ahrpt/MetopAhrptDecoder.hpp"
 #include "modules/demods/radio/RadioChain.hpp"
 #include "support/AhrptSignal.hpp"
+#include "support/ImageReader.hpp"
 
 #include <algorithm>
 #include <array>
@@ -416,6 +420,48 @@ static void MeasureMetopAhrpt()
 	measure("MetOp AHRPT, no signal", -30, 0);
 }
 
+// The time of the GPU, with that for handing it the work
+static void MeasureConstellation()
+{
+	const gpu::Instance instance({}, false);
+	const gpu::Device device(instance);
+	gpu::Constellation constellation(device);
+	std::mt19937 random(1);
+	std::normal_distribution<float> noise(0, 6'000);
+	std::vector<std::complex<int16_t>> symbols(512);
+	for (std::complex<int16_t>& symbol : symbols)
+		symbol = {static_cast<int16_t>(noise(random)), static_cast<int16_t>(noise(random))};
+
+	std::printf("Constellation of 2048 dots, on %s\n", device.Name().data());
+	for (const uint32_t size : {306u, 612u})
+	{
+		const float scale = static_cast<float>(size) / 306;
+		const gpu::ConstellationView view{
+			.size = size,
+			.reach = 16'384,
+			.dotSize = 1.6f * scale,
+			.opacities = {0.95f, 0.6f, 0.35f, 0.2f},
+			.color = 0xffffffff,
+		};
+		const gpu::Image image(device, {size, size});
+		const auto drawAll = [&](int count)
+		{
+			const auto begin = std::chrono::steady_clock::now();
+			for (int drawing = 0; drawing < count; ++drawing)
+			{
+				constellation.AddBatch(symbols);
+				constellation.Draw(view, image);
+			}
+			tests::ReadImage(device, image, {1, 1}); // waits for all
+			return std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - begin).count();
+		};
+		drawAll(10);
+		constexpr int kDrawings = 2'000;
+		const double time = drawAll(kDrawings) / kDrawings;
+		std::printf("  %-40s %8.1f us\n", std::format("{0} x {0} pixels", size).c_str(), time);
+	}
+}
+
 } // namespace tools
 
 int main()
@@ -429,4 +475,5 @@ int main()
 	tools::MeasureMarkersAndSymbols();
 	tools::MeasureBitstream();
 	tools::MeasureMetopAhrpt();
+	tools::MeasureConstellation();
 }

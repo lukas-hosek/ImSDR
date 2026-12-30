@@ -972,7 +972,22 @@ public:
 	virtual void DrawSettings() {}                     // the content of the cog's popover
 };
 
-// What a panel asks of the window that it is in, for what needs the operating system
+// Shows the latest symbols of a digital signal as dots
+class IConstellationView
+{
+public:
+	virtual ~IConstellationView() = default;
+
+	// Symbols that were received together, 4096 at most. The last four batches are shown, the older the fainter.
+	virtual void AddBatch(std::span<const std::complex<int16_t>> symbols) = 0;
+	virtual void Clear() = 0;
+	// Once per frame, into a square of the window that has its top left corner at min. reach: the value of the real or
+	// the imaginary part at its edges.
+	virtual void Draw(ImVec2 min, float size, float reach, ImU32 color) = 0;
+};
+
+// What a panel asks of the window that it is in, for what needs the operating system, the GPU or the rest of the
+// receiver
 class IPanelHost
 {
 public:
@@ -984,6 +999,7 @@ public:
 	virtual void AskForRecordingFolder(IModule& module) = 0;
 	// For the screen, with "~" for the home folder: "~/ImSDR/Recordings"
 	virtual std::string DescribeFolder(const std::filesystem::path& folder) const = 0;
+	virtual std::unique_ptr<IConstellationView> CreateConstellationView() const = 0;
 };
 
 using PanelFactory = std::unique_ptr<IModulePanel> (*)(IModule& module, IPanelHost& host);
@@ -1005,7 +1021,7 @@ The sidebar draws what all modules share: header, REC key, cog, close key, popov
 3. "armed", or the time and the size, "03:41 · 4.4 GB", in the accent colour, also while the end of the file is being written
 4. the panel's `Summary()`, in muted italics, only while the window is folded. The HackRF, the RTL-SDR and the player have one. A module that records needs none, as its header is for the recording
 
-`ui/RecordingLook.hpp` has the red and the key, and `modules/panels/RecordingText.hpp` writes times as "03:41", sizes and the time left, for whatever else shows a recording. `ui::PanelHost` implements `IPanelHost`: the source picker opens files, and it shows the system's folder dialog and gives the folder to the module, if that still exists when the dialog closes. A panel only draws its own controls, laid out with `bevel::Form`. Rows that several panels have are classes in `modules/panels/`, such as `SampleRateSlider`, `DecimationKeys`, `CorrectionKeys` and `AdcMeter`, `AutomaticSlider` with an Auto key at its end, `FilterSlider`, which is one for the analog filter of an SDR, `SdrDeviceRows` with the serial number, the PPM, a note about the hardware and Reset in the popover of an SDR, and `RecordingRows` with the folder and the name of the recordings. `ToMeter()` in `LevelScale.hpp` gives all meters the same scale. A short explanation goes behind a row's control with `Form::Info()`. The spectrum draws the bands from `ITunable`, so no module draws on it.
+`ui/RecordingLook.hpp` has the red and the key, and `modules/panels/RecordingText.hpp` writes times as "03:41", sizes and the time left, for whatever else shows a recording. `ui::PanelHost` implements `IPanelHost`: the source picker opens files, and it shows the system's folder dialog and gives the folder to the module, if that still exists when the dialog closes. Its constellations are `ui::ConstellationView`s, which the GPU draws. So the panels don't link Vulkan, and their tests need no GPU. A panel only draws its own controls, laid out with `bevel::Form`. Rows that several panels have are classes in `modules/panels/`, such as `SampleRateSlider`, `DecimationKeys`, `CorrectionKeys` and `AdcMeter`, `AutomaticSlider` with an Auto key at its end, `FilterSlider`, which is one for the analog filter of an SDR, `SdrDeviceRows` with the serial number, the PPM, a note about the hardware and Reset in the popover of an SDR, and `RecordingRows` with the folder and the name of the recordings. `ToMeter()` in `LevelScale.hpp` gives all meters the same scale. A short explanation goes behind a row's control with `Form::Info()`. The spectrum draws the bands from `ITunable`, so no module draws on it.
 
 ## Registration
 
@@ -1405,7 +1421,7 @@ When the source stops or is unplugged, the run ends. Open recordings are finishe
 | `audio/` | `Mixer`, `MixerInput`, `IAudioOut`, `SdlAudioOut` |
 | `io/` | The file formats: reading SigMF and raw IQ, writing SigMF, WAV and RF64, recording names; later FLAC |
 | `modules/` | The interfaces, `ModuleRegistry`, `ProcessingThread`, `LevelRelay`, `SourcePipeline`, `RecordingWriter`, `RecordingSwitch` and `RecordingFollower` |
-| `modules/panels/` | `IModulePanel`, `IPanelHost`, `PanelRegistry`, `SampleRateSlider`, `DecimationKeys`, `AutomaticSlider`, `FilterSlider`, `CorrectionKeys`, `AdcMeter`, `SdrDeviceRows`, `RecordingRows`, the texts of a recording and of an SDR, `ToMeter()` |
+| `modules/panels/` | `IModulePanel`, `IPanelHost`, `IConstellationView`, `PanelRegistry`, `SampleRateSlider`, `DecimationKeys`, `AutomaticSlider`, `FilterSlider`, `CorrectionKeys`, `AdcMeter`, `SdrDeviceRows`, `RecordingRows`, the texts of a recording and of an SDR, `ToMeter()` |
 | `platform/` | The window, the file and folder dialog, the home, config and default recording folders (`Folders.hpp`), threads, the memory allocator |
 | `modules/sources/sdr/` | What every SDR needs: `SdrControl`, `SdrSession`, `SdrSource`, `SdrProvider` |
 | `modules/sources/hackrf/`, `modules/sources/airspy/`, `modules/sources/rtlsdr/`, `modules/sources/player/`, `modules/demods/radio/`, `modules/demods/metop_ahrpt/`, `modules/recorder/` | Two libraries each: `imsdr_hackrf` without ImGui, `imsdr_hackrf_panel` with it |

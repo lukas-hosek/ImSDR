@@ -62,9 +62,10 @@ imsdr_add_test(engine
 if(NOT IMSDR_SANITIZER STREQUAL "thread")
 	imsdr_add_test(gpu SOURCES gpu/SpectrumAnalyzerTest.cpp LIBRARIES imsdr_gpu)
 	imsdr_add_test(ui
-		SOURCES ui/BandOverlayTest.cpp ui/BookmarkUiTest.cpp ui/ComboBoxTest.cpp ui/ConverterPickerTest.cpp
-			ui/DisplayPopoverTest.cpp ui/DockWindowTest.cpp ui/EditableListTest.cpp ui/FormTest.cpp
-			ui/FramePacerTest.cpp ui/FrequencyAxisTest.cpp ui/FrequencyDialTest.cpp ui/GreyedOutTest.cpp
+		SOURCES ui/BandOverlayTest.cpp ui/BookmarkUiTest.cpp ui/ComboBoxTest.cpp
+			ui/ConstellationViewTest.cpp ui/ConverterPickerTest.cpp ui/DisplayPopoverTest.cpp
+			ui/DockWindowTest.cpp ui/EditableListTest.cpp ui/FormTest.cpp ui/FramePacerTest.cpp
+			ui/FrequencyAxisTest.cpp ui/FrequencyDialTest.cpp ui/GreyedOutTest.cpp
 			ui/HealthTooltipTest.cpp ui/KeyGroupTest.cpp ui/LevelMeterTest.cpp ui/LiveSpectrumTest.cpp
 			ui/ModuleWindowTest.cpp ui/NumberFieldTest.cpp ui/OffsetLockKeyTest.cpp
 			ui/OpenRefusedDialogTest.cpp ui/PopoverTest.cpp ui/QuitDialogTest.cpp ui/ScrollBarTest.cpp
@@ -119,8 +120,8 @@ else()
 endif()
 
 add_executable(imsdr_benchmark tools/Benchmark.cpp)
-target_link_libraries(imsdr_benchmark PRIVATE imsdr_test_support imsdr_bitstream imsdr_dsp imsdr_metop_ahrpt
-	imsdr_radio)
+target_link_libraries(imsdr_benchmark PRIVATE imsdr_test_support imsdr_bitstream imsdr_dsp imsdr_gpu
+	imsdr_metop_ahrpt imsdr_radio)
 imsdr_set_compile_options(imsdr_benchmark)
 
 # Receive with the SDR that is plugged in. They aren't tests, as they need the hardware

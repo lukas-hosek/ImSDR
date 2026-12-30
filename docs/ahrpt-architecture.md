@@ -415,16 +415,16 @@ The CPU never touches a single dot. It copies each new batch of symbols to the G
 decode thread: 512 symbols, 16-bit I and Q -> status -> panel -> gpu::Constellation -> image -> one ImGui call
                                                                    |
                                     AddDots.comp: one run per symbol, adds its dot to the pixels
-                                    DrawDots.comp: one run per pixel, brightness -> colour
+                                    DrawDots.comp: one run per pixel, sum -> opacity
 ```
 
 | | |
 |---|---|
-| `gpu::Constellation` | Keeps the last 4 batches in the GPU's memory, up to 4096 symbols each, and draws them: `AddBatch()`, `Clear()`, `Draw(view, image)`. The view has the size, the size of a dot, the scale, the brightness of each batch and the colours. It works for any modulation |
+| `gpu::Constellation` | Keeps the last 4 batches in the GPU's memory, up to 4096 symbols each, and draws them: `AddBatch()`, `Clear()`, `Draw(view, image)`. The view has the size, the size of a dot, the scale, the opacity of each batch and the colour. The picture is transparent where no dots are, so that the cross behind it shows. It works for any modulation |
 | `ui::ConstellationView` | Shows it with `ImGuiImage`. Only new symbols, another size or another theme draw the picture again: 18 times a second, not with each frame |
 | `modules::IConstellationView` | What the panel sees of it. The panel gets one from `IPanelHost::CreateConstellationView()` |
 
-- **Compute shaders, as for the waterfall.** They add up the brightness in a buffer, with atomic additions, and need no descriptors and no new kind of pipeline. The alternative is a graphics pipeline that draws points, called from within ImGui's frame. It would be the first one in `gpu/`, would have to match ImGui's render pass, and couldn't be tested through `imsdr_gpu_tool`.
+- **Compute shaders, as for the waterfall.** They add up how much the dots hide in a buffer, with atomic additions, and need no descriptors and no new kind of pipeline. The alternative is a graphics pipeline that draws points, called from within ImGui's frame. It would be the first one in `gpu/`, would have to match ImGui's render pass, and couldn't be tested through `imsdr_gpu_tool`.
 - **All batches are drawn again each time,** rather than fading the old picture. So a new size, scale or theme loses nothing, as with the waterfall's history. It's little work: 2048 dots of about 9 pixels each.
 - **The panel stays free of Vulkan,** because it knows only the interface. `test_panels` goes on without a GPU, with a fake that remembers the batches.
 - **ImGui still draws** the frame of the well and the two lines of the cross. The SNR graph is one line of at most 900 points and its area, as the spectrum's trace is.

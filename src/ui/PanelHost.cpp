@@ -5,6 +5,7 @@
 #include "io/DiskSpace.hpp"
 #include "modules/IRecordable.hpp"
 #include "platform/Folders.hpp"
+#include "ui/ConstellationView.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -12,8 +13,9 @@
 namespace ui
 {
 
-PanelHost::PanelHost(const platform::Window& window, SourcePicker& sourcePicker, engine::Receiver& receiver)
-	: _sourcePicker(sourcePicker), _receiver(receiver), _folderDialog(window)
+PanelHost::PanelHost(const platform::Window& window, const gpu::Device& device, SourcePicker& sourcePicker,
+	engine::Receiver& receiver)
+	: _device(device), _sourcePicker(sourcePicker), _receiver(receiver), _folderDialog(window)
 {
 }
 
@@ -31,6 +33,11 @@ void PanelHost::AskForRecordingFolder(modules::IModule& module)
 std::string PanelHost::DescribeFolder(const std::filesystem::path& folder) const
 {
 	return platform::DescribeFolder(folder);
+}
+
+std::unique_ptr<modules::IConstellationView> PanelHost::CreateConstellationView() const
+{
+	return std::make_unique<ConstellationView>(_device);
 }
 
 bool PanelHost::Exists(const modules::IModule& module) const

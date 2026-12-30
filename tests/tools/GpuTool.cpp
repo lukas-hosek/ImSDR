@@ -3,6 +3,7 @@
 
 // Runs one routine of the GPU over the samples on stdin, see Tool.hpp. Vulkan's validation layer watches all of them.
 
+#include "gpu/Constellation.hpp"
 #include "gpu/Device.hpp"
 #include "gpu/Instance.hpp"
 #include "gpu/SpectrumAnalyzer.hpp"
@@ -11,7 +12,9 @@
 #include "tools/Tool.hpp"
 
 #include <chrono>
+#include <complex>
 #include <numeric>
+#include <string>
 #include <thread>
 
 namespace tools
@@ -108,7 +111,46 @@ static void Waterfall(const Arguments& arguments)
 	WriteBlock<uint32_t>(tests::ReadImage(device, image, {view.width, view.height}));
 }
 
+// Draws all batches of symbols, as many of them as the constellation keeps. Each starts with the number of its symbols,
+// 32 bits long, or with -1 to clear the constellation.
+static void Constellation(const Arguments& arguments)
+{
+	const gpu::Instance instance({}, true);
+	const gpu::Device device(instance);
+	gpu::ConstellationView view{
+		.size = static_cast<uint32_t>(arguments.Integer("size")),
+		.reach = static_cast<float>(arguments.Number("reach")),
+		.dotSize = static_cast<float>(arguments.Number("dot_size")),
+		.color = static_cast<uint32_t>(arguments.Number("color")),
+	};
+	for (size_t age = 0; age < view.opacities.size(); ++age)
+		view.opacities[age] = static_cast<float>(arguments.Number("opacity" + std::to_string(age)));
+	const gpu::Image image(device, {view.size + 100, view.size + 10});
+	const gpu::Image smallImage(device, {5, 5});
+	gpu::ConstellationView smallView = view;
+	smallView.size = 5;
+
+	gpu::Constellation constellation(device);
+	const bool drawEach = arguments.Integer("draw_each") != 0;
+	for (auto count = ReadBlock<int32_t>(1); !count.empty(); count = ReadBlock<int32_t>(1))
+	{
+		if (count[0] < 0)
+			constellation.Clear();
+		else
+			constellation.AddBatch(ReadBlock<std::complex<int16_t>>(static_cast<size_t>(count[0])));
+		// Earlier pictures of any size must not leave anything behind
+		if (drawEach)
+		{
+			constellation.Draw(smallView, smallImage);
+			constellation.Draw(view, image);
+		}
+	}
+	constellation.Draw(view, image);
+	WriteBlock<uint32_t>(tests::ReadImage(device, image, {view.size, view.size}));
+}
+
 static const Routines kRoutines = {
+	{"constellation", Constellation},
 	{"name", PrintName},
 	{"spectrum", Spectrum},
 	{"waterfall", Waterfall},

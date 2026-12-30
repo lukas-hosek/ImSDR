@@ -39,7 +39,8 @@ MainView::MainView(const platform::Window& window, const gpu::Device& device, co
 	LiveSpectrum& spectrum)
 	: _window(window), _receiver(receiver), _bookmarkStore(bookmarks), _spectrum(spectrum),
 	  _playKey("play", {{"play", bevel::icons::DrawPlay}}),
-	  _sourcePicker(window, registry, receiver, _openRefusedDialog), _panelHost(window, _sourcePicker, receiver),
+	  _sourcePicker(window, registry, receiver, _openRefusedDialog),
+	  _panelHost(window, device, _sourcePicker, receiver),
 	  _sdrDial("sdr", "SDR"), _converterPicker(receiver), _offsetLockKey(receiver), _bookmarks(receiver, bookmarks),
 	  _sidebar(registry, panels, _panelHost, receiver), _spectrumView(device), _transportBar(receiver, bookmarks)
 {

@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+
+// Adds a dot for each symbol of a batch to the ink on the pixels. Ink is the logarithm of how much still shines
+// through, so that dots lie over one another like glass, and in any order.
+#version 460
+#extension GL_EXT_buffer_reference : require
+
+layout(local_size_x = 64) in;
+
+layout(buffer_reference, std430) readonly buffer Symbols { uint values[]; }; // I in the lower 16 bits, Q in the upper
+layout(buffer_reference, std430) buffer Pixels { uint ink[]; };
+
+layout(push_constant) uniform Constants
+{
+	Symbols symbols;
+	Pixels pixels;
+	uint symbolCount;
+	uint size; // pixels, of the square
+	float pixelsPerUnit;
+	float dotSize; // pixels, of a square dot
+	float opacity;
+	float inkSteps; // for one unit of the natural logarithm
+};
+
+void main()
+{
+	if (gl_GlobalInvocationID.x >= symbolCount)
+		return;
+	const int symbol = int(symbols.values[gl_GlobalInvocationID.x]);
+	const vec2 offset = vec2(bitfieldExtract(symbol, 0, 16), -bitfieldExtract(symbol, 16, 16)) * pixelsPerUnit;
+	const vec2 begin = 0.5 * float(size) + offset - 0.5 * dotSize;
+	const vec2 end = begin + dotSize;
+	const ivec2 first = max(ivec2(floor(begin)), 0);
+	const ivec2 last = min(ivec2(ceil(end)), int(size)) - 1;
+	for (int y = first.y; y <= last.y; ++y)
+	{
+		for (int x = first.x; x <= last.x; ++x)
+		{
+			const vec2 pixel = vec2(x, y);
+			const vec2 covered = min(end, pixel + 1) - max(begin, pixel);
+			// Nothing shines through a dot that hides all, which would be endless ink
+			const float hidden = min(covered.x * covered.y * opacity, 0.9995);
+			atomicAdd(pixels.ink[uint(y) * size + uint(x)], uint(round(-log(1.0 - hidden) * inkSteps)));
+		}
+	}
+}

@@ -2,7 +2,7 @@
 
 Design: the canvas page "MetOp AHRPT · planned" and [ahrpt-architecture.md](ahrpt-architecture.md). The signal is described in [metop-ahrpt-stream.md](metop-ahrpt-stream.md).
 
-**Progress:** 8 of 13 steps done, working on step 9.
+**Progress:** 9 of 13 steps done, working on step 10.
 
 The order is from the inside out: first the algorithm, checked against the prototype (1 to 5), then the module without UI (6 to 8), then what is seen (9 to 11), and at last everything together (12 and 13). Up to step 10, the app stays as it is.
 
@@ -49,8 +49,9 @@ The order is from the inside out: first the algorithm, checked against the proto
   *Tests:* `MetopAhrptTest`: REC before a signal, during one, and without one, which leaves no file. The file begins with the first good frame and ends with the last one. The source stops while it records. The SDR is locked from REC on. Thrown-away windows are in `Health()`. Settings survive saving, and damaged ones get their defaults.
   `test_engine`, with a band that needs ±1.1 MHz: at 2.4 MS/s, tuning by 100 kHz leaves the SDR, and further takes it along just as far as needed. The SDR's dial, a new rate and the offset lock; below 2.2 MHz; bookmarks near the edge of a file and of a locked span. The rules for radios and the slice stay as they are.
   *Done:* 19 tests in `test_modules` for the meter, the processor and the module, among them that the processor doesn't allocate while it receives, and 6 in `test_engine` for the span, the offset lock, bookmarks and the SDR lock. Both programs with both sanitizers too. The lists of frames in the files are complete and in order. New rules that turned up: a demodulator that records takes no bookmark, the frequency is fixed until the file is finished, and the history goes on after a new sample rate.
-- [ ] **9. The constellation on the GPU:** `gpu::Constellation` with its two shaders, `ui::ConstellationView`, and `IPanelHost::CreateConstellationView()`.
+- [x] **9. The constellation on the GPU:** `gpu::Constellation` with its two shaders, `ui::ConstellationView`, and `IPanelHost::CreateConstellationView()`.
   *Tests:* `test_constellation.py` against numpy, through `imsdr_gpu_tool`, on the real GPU and on `llvmpipe`, with Vulkan's validation: dots at the edge and outside, the ages, sizes, scales and colours. `test_ui`: it is drawn again only for new symbols, another size or another theme. The time for one drawing goes into the benchmark's output.
+  *Done:* 13 tests against numpy, on a GeForce RTX 5080 and on `llvmpipe`, without a word from the validation: no value is off by more than 1 of 255. The memory for the batches is also tested where it is used again while the GPU still draws. 2048 dots take 17 µs at 306 pixels and 39 µs at 612, and 0.2 and 0.3 ms on `llvmpipe`. NVIDIA's driver had been updated without a restart of the computer and found no GPU, so its tests ran with a copy of the libraries that fit the running kernel.
 - [ ] **10. The window and its settings:** `MetopAhrptPanel`, as on the plates `AhrptWindow`, `AhrptStates` and `PopAhrpt`. The module goes into the registry, so + offers it. The satellite for the folded sidebar, and bookmarks of this kind.
   *Tests:* `MetopAhrptPanelTest`, without a GPU: every state of `AhrptStates`, REC, folding, the cog's popover, the time and size beside the name at the narrowest sidebar with a scroll bar, and the graph after 15 minutes. `test_ui`: the menu of +, the key in the folded sidebar, saving and applying a bookmark. The app against the plates with the `gui-test` skill, whose SKILL.md gets the new window, and Vulkan's validation.
 - [ ] **11. The band in the spectrum:** the strips and tags where the span cuts it, in the spectrum and the waterfall, as on `AhrptMain`, `AhrptWide` and `AhrptSpectrum`.
