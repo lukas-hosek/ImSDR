@@ -230,10 +230,10 @@ def best_path(score, offsets, step, pace, slide_cost, jump_cost):
 
 
 @numba.njit(cache=True)
-def best_levels(rest, break_cost, outlier_costs):
+def best_levels(rest, lane, break_cost, outlier_costs):
 	"""The most likely true places if they stay the same except for a few breaks. rest: the measured ones, in units of
-	their noise. outlier_costs: what it costs at most that one is off. For each, the number of the one whose place is
-	taken for its whole stretch."""
+	their noise. lane: stays the same too, also if as many samples as whole frames have are missing. outlier_costs: what
+	it costs at most that one is off. For each, the number of the one whose place is taken for its whole stretch."""
 	count = rest.size
 	cost = np.zeros(count)
 	came = np.empty((count, count), np.int32)
@@ -243,7 +243,9 @@ def best_levels(rest, break_cost, outlier_costs):
 		for level in range(count):
 			came[k, level] = best if base < cost[level] else level
 		for level in range(count):
-			cost[level] = min(cost[level], base) + min((rest[k] - rest[level]) ** 2, outlier_costs[k])
+			is_same = lane[k] == lane[level]
+			own = min((rest[k] - rest[level]) ** 2, outlier_costs[k]) if is_same else outlier_costs[k]
+			cost[level] = min(cost[level], base) + own
 	out = np.empty(count, np.int32)
 	level = np.argmin(cost)
 	for k in range(count - 1, -1, -1):
@@ -299,7 +301,7 @@ def find_runs(shift, place, evidence, form, break_cost):
 	outlier_costs = np.clip(3 * (evidence.astype(np.float64) - 4), 4, 40)
 	for _ in range(2):
 		rest = place - k * pace
-		level = best_levels(rest / noise, break_cost, outlier_costs)
+		level = best_levels(rest / noise, (shift - form.step * k) % lanes, break_cost, outlier_costs)
 		edges = np.r_[0, np.flatnonzero(np.diff(level)) + 1, len(place)]
 		stretches = []
 		for first, last in zip(edges, edges[1:]):

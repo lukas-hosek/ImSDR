@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <numbers>
 #include <numeric>
+#include <optional>
 #include <random>
 #include <span>
 #include <vector>
@@ -46,6 +47,7 @@ public:
 			std::ranges::generate(frame, [&random] { return static_cast<uint8_t>(random() >> 8); });
 			std::ranges::copy(bitstream::CcsdsFrameDecoder::kMarker, frame.begin());
 			frame[4] = 0x43; // the version, and the number of the satellite
+			SetNumber(frame, static_cast<size_t>(&frame - _frames.data()));
 			AddCheckBytes(frame);
 			const size_t first = sent.size();
 			sent.insert(sent.end(), frame.begin(), frame.end());
@@ -78,6 +80,12 @@ public:
 	}
 
 	const std::vector<Frame>& Frames() const { return _frames; }
+	// Of a frame with these bytes, or nothing if it isn't one of these
+	std::optional<size_t> NumberOf(const Frame& frame) const
+	{
+		const size_t number = size_t{frame[6]} << 16 | size_t{frame[7]} << 8 | frame[8];
+		return number < _frames.size() && _frames[number] == frame ? std::optional(number) : std::nullopt;
+	}
 
 	// Of the first frame, or of another one, in samples. Another one can be between two of them.
 	static double PlaceOf(double frame, double sampleRate)
@@ -121,6 +129,14 @@ private:
 	static constexpr std::array<bitstream::ConvolutionalCode::Places, 3> kPlaces = {{{0, 1}, {-1, 3}, {2, -1}}};
 	static constexpr int kReach = 8; // symbols on each side of a pulse
 	static constexpr int kSteps = 256; // of the pulse in a symbol
+
+	// As the satellite does
+	static void SetNumber(Frame& frame, size_t number)
+	{
+		frame[6] = static_cast<uint8_t>(number >> 16);
+		frame[7] = static_cast<uint8_t>(number >> 8);
+		frame[8] = static_cast<uint8_t>(number);
+	}
 
 	// They are what is missing in a codeword of which only the data is known
 	static void AddCheckBytes(Frame& frame)

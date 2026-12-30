@@ -424,7 +424,7 @@ bool MetopAhrptDecoder::DecodeBetween(const Stretch& left, const Stretch& right,
 	const size_t lastPattern = PatternOf(right, static_cast<ptrdiff_t>(lastMarker));
 	constexpr double kUncertainty = 0.02;
 	size_t count = std::max<size_t>(1, static_cast<size_t>(std::ceil(received - kUncertainty)));
-	while ((firstPattern + count * kFrameStep) % kPeriodBits != lastPattern)
+	while (MetopAhrptFrame::PatternAfter(firstPattern, count) != lastPattern)
 		++count;
 	const double missing = std::round((static_cast<double>(count) - received) * static_cast<double>(kFrameBits));
 	const size_t missingBits = static_cast<size_t>(std::max(missing, 0.0));
@@ -458,7 +458,7 @@ bool MetopAhrptDecoder::DecodeBetween(const Stretch& left, const Stretch& right,
 			_frame.place = begin + afterMarker(firstBit);
 		else
 			_frame.place = begin + afterMarker(std::max(breakPlace, firstBit - std::min(firstBit, missingBits)));
-		_frame.pattern = (firstPattern + number * kFrameStep) % kPeriodBits;
+		_frame.pattern = MetopAhrptFrame::PatternAfter(firstPattern, number);
 		isComplete = AddFrame(decoded, result) && isComplete;
 	}
 	return isComplete;

@@ -39,8 +39,8 @@ imsdr_add_test(io
 	LIBRARIES imsdr_io)
 imsdr_add_test(modules
 	SOURCES modules/AirspySourceTest.cpp modules/BasebandRecorderTest.cpp modules/FileEnvelopeTest.cpp
-		modules/FrontEndProcessorTest.cpp modules/HackRfSourceTest.cpp modules/MetopAhrptDecoderTest.cpp
-		modules/PlayerSourceTest.cpp modules/ProcessingThreadStressTest.cpp
+		modules/FrontEndProcessorTest.cpp modules/HackRfSourceTest.cpp modules/MetopAhrptChainTest.cpp
+		modules/MetopAhrptDecoderTest.cpp modules/PlayerSourceTest.cpp modules/ProcessingThreadStressTest.cpp
 		modules/ProcessingThreadTest.cpp modules/RadioTest.cpp modules/RecordingSwitchTest.cpp
 		modules/RecordingWriterTest.cpp modules/RtlSdrLibraryTest.cpp modules/RtlSdrLossMeterTest.cpp
 		modules/RtlSdrSourceTest.cpp modules/SourcePipelineTest.cpp

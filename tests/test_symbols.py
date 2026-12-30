@@ -219,6 +219,16 @@ def test_stretches_of_random_markers(run_dsp, form_name):
 		assert result == pytest.approx(expected.reshape(-1, 6), abs=1e-5)
 
 
+def test_stretches_when_whole_frames_are_missing(run_dsp):
+	"""All markers are on one line then, and only the puncturing shows that frames are missing"""
+	form = FORMATS["ahrpt"][0]
+	k = np.arange(32)
+	places = 50 + k * form.frame + np.random.default_rng(1).normal(0, 0.1, k.size)
+	shift = (form.step * k + (k >= 5) + (k >= 20)) % len(form.offsets)
+	result = find_stretches(run_dsp, form, shift, places, np.full(k.size, 10.0))
+	assert result[:, :3].tolist() == [[0, 4, 0], [5, 19, 1], [20, 31, 2]]
+
+
 # From the signal to its symbols
 
 SYMBOL_CASES = {

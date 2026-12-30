@@ -2,7 +2,7 @@
 
 Design: the canvas page "MetOp AHRPT · planned" and [ahrpt-architecture.md](ahrpt-architecture.md). The signal is described in [metop-ahrpt-stream.md](metop-ahrpt-stream.md).
 
-**Progress:** 5 of 13 steps done, working on step 6.
+**Progress:** 6 of 13 steps done, working on step 7.
 
 The order is from the inside out: first the algorithm, checked against the prototype (1 to 5), then the module without UI (6 to 8), then what is seen (9 to 11), and at last everything together (12 and 13). Up to step 10, the app stays as it is.
 
@@ -39,8 +39,9 @@ The order is from the inside out: first the algorithm, checked against the proto
   The SNR is right to 0.3 dB from 4 to 16 dB with a full span. The recorded pass, if the file is there: at most 0.05 % fewer frames than the 342,525 of the prototype, all 328,150 from 32 to 800 s, and each the same as there. The whole decoder goes into the benchmark: at most 25 % of a core with a good signal, and 40 % with a weak one, on a Ryzen 9 9950X3D.
   *Done:* all of these limits are met, with 570 frames for each case, no wrong frame, and none twice. Over 1344 frames each, the C++ decoder gets as many as the prototype within the statistical error, and mostly a few more. A minute of noise has no frame and no window with a signal, and neither had a quarter of an hour, tried by hand. The SNR is right to 0.1 dB from 4 to 10 dB. The recorded pass gives 342,485 frames, 40 fewer than the prototype, all from 32 s to 800 s that the prototype has, and each the same. A good signal takes 23 % of a core, and one at 4 dB takes 32 %, or 37 % with lost samples.
   A spur inside the signal costs nothing up to half of the signal's power. One as strong as the whole signal hides it.
-- [ ] **6. `MetopAhrptChain`:** the front-end, the windows, the two decode threads, the frames in order, and counting what was received and lost.
+- [x] **6. `MetopAhrptChain`:** the front-end, the windows, the two decode threads, the frames in order, and counting what was received and lost.
   *Tests:* `test_modules`, with a synthetic signal: the same frames in the same order as from one thread, whatever the size of the blocks. Each frame once, though two windows have it. Losses with a known and an unknown length, more than three frames too; a retune; a jump in a file; another sample rate. When the decode threads are held up, windows are thrown away, counted, and nothing waits. Closing while windows are being decoded. No allocation on any of the threads after the stream has started. With ThreadSanitizer and AddressSanitizer.
+  *Done:* all of this, with every frame checked against those that were sent, and both sanitizers silent. `imsdr_dsp_tool` now decodes with the chain, so the synthetic signals and the recorded pass of step 5 test it too: the count of lost frames is right in all of them, also with fades and random losses. The jump in a file turned up a mistake of the algorithm: if exactly whole frames are missing, all markers lie on one line, and frames beside the gap were thrown away. Another place in the puncturing now counts as another line, in the reference too. The results of step 5 stay the same.
 - [ ] **7. CADU files.** `io::FileFormat::Cadu` with its writer, and recordings that count in units other than samples: here 1024 bytes, 427.25 times a second.
   *Tests:* `test_io` and `RecordingWriterTest`: the file has exactly the frames that were written, and time, size and name are right. A full disk, and a file that fails. All earlier tests of WAV and SigMF recordings pass unchanged.
 - [ ] **8. The module:** `MetopAhrptProcessor` and `MetopAhrptModule`, with settings, recording and the readings of the window. `modules::Band` says which part of it has to stay inside the span, and bookmarks go by that too. The module isn't in the registry yet, so the app doesn't show it.

@@ -13,8 +13,8 @@ from .conftest import ROOT
 from .reference import metop_ahrpt
 from .signals import metop_ahrpt as signals
 
-FRAME = np.dtype([("seconds", "f8"), ("is_good", "i4"), ("pattern", "i4"), ("corrected", "i4", 4),
-	("wrong_bits", "i4"), ("received_bits", "i4"), ("bytes", "u1", 1024)])
+FRAME = np.dtype([("seconds", "f8"), ("is_good", "i4"), ("lost_before", "i4"), ("pattern", "i4"),
+	("corrected", "i4", 4), ("wrong_bits", "i4"), ("received_bits", "i4"), ("bytes", "u1", 1024)])
 WINDOW = np.dtype([("has_signal", "f4"), ("snr", "f4"), ("pace", "f4"), ("symbols", "i2", (512, 2))])
 FRAME_RATE = 3.5e6 / 8192
 
@@ -96,6 +96,7 @@ def check_frames(decode, signal):
 	number = np.array([numbers[frame.tobytes()] for frame in good["bytes"]])
 	assert np.all(np.diff(number) > 0)
 	assert np.array_equal(good["pattern"], 2 * number % 3)
+	assert np.array_equal(good["lost_before"][1:], np.diff(number) - 1)
 	# In samples at two for each symbol. At the ends of the signal and beside a loss, a place is less certain.
 	error = (good["seconds"] - signals.places(signal)[number] / signal.rate) * 14e6 / 3
 	delay = np.median(error)  # of the filters before the decoder

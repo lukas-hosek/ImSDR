@@ -314,11 +314,15 @@ void MarkerPath::CutIntoLevels(std::span<const Marker> markers)
 		const double afterBreak = costs[best] + kBreakCost;
 		// The clearer a marker is, the less likely it is at a wrong place
 		const double mostCost = std::clamp(3 * (static_cast<double>(markers[k].score) - 4), 4.0, 40.0);
+		const size_t lane = LaneOf(markers[k].pattern, k);
 		for (size_t level = 0; level < count; ++level)
 		{
 			_levelsBefore[k * count + level] = afterBreak < costs[level] ? best : level;
 			const double distance = _rests[k] / _noise - _rests[level] / _noise;
-			costs[level] = std::min(costs[level], afterBreak) + std::min(distance * distance, mostCost);
+			// By chance, as many samples as whole frames have can be missing. Then only the pattern shows it.
+			const bool isSameLane = LaneOf(markers[level].pattern, level) == lane;
+			const double cost = isSameLane ? std::min(distance * distance, mostCost) : mostCost;
+			costs[level] = std::min(costs[level], afterBreak) + cost;
 		}
 	}
 	if (count == 0)

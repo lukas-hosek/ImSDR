@@ -3,6 +3,7 @@
 #include "support/AllocationCounter.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdlib>
 #include <new>
 
@@ -10,12 +11,15 @@ namespace test
 {
 
 static thread_local uint64_t allocationCount = 0;
+static std::atomic<uint64_t> totalAllocationCount = 0;
 
 uint64_t AllocationCount() { return allocationCount; }
+uint64_t TotalAllocationCount() { return totalAllocationCount; }
 
 static void* TryAllocate(size_t size, size_t alignment) noexcept
 {
 	++allocationCount;
+	++totalAllocationCount;
 	// The size has to be a multiple of the alignment, and new never returns null for 0
 	return std::aligned_alloc(alignment, std::max<size_t>(1, (size + alignment - 1) / alignment) * alignment);
 }

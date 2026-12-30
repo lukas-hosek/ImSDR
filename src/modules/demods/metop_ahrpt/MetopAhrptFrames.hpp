@@ -21,12 +21,19 @@ struct MetopAhrptFrame
 	static constexpr double kSamples = 8 * kBytes * 4 / 3.0; // at the rate of the decoder
 
 	double place = 0; // where it begins, in samples
-	size_t pattern = 0; // its place in the puncturing, which goes on by 2 of 3 from one frame to the next
+	size_t pattern = 0; // its place in the puncturing
 	bool isGood = false;
 	std::array<int, kCodewords> corrected{}; // bytes in each codeword, or CcsdsFrameDecoder::kFailed
 	int wrongBits = 0; // on the channel
 	int receivedBits = 0;
 	std::array<uint8_t, kBytes> bytes{}; // corrected and not randomized, if it is good
+
+	// The pattern of the frame so many frames after one with this pattern
+	static constexpr size_t PatternAfter(size_t pattern, uint64_t frames)
+	{
+		constexpr uint64_t kPeriodBits = 3;
+		return (pattern + frames * (8 * kBytes % kPeriodBits)) % kPeriodBits;
+	}
 };
 
 // Frames in the order of their places. If one was decoded several times, it is there once.

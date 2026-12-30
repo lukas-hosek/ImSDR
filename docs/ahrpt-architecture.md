@@ -83,7 +83,7 @@ A window has a signal if some stretch of step 7 is better than what noise has. T
 
 **6. Best path.** A dynamic programme finds the most likely row of places, from frame to frame. For each frame the place can stay, move by one half symbol, as the clock drifts, or jump anywhere, if samples were lost. A jump costs 14 nats, which is about the chance of a loss times the 32,768 places where the next marker can be. So a single noise peak never makes one, but a few clear markers do. It works on all places at once, so it needs no lock and no search.
 
-**7. Stretches.** The places are measured more finely, to about 0.2 half symbols. They have to lie on a line, whose slope is the error of the clock. Where the line breaks, samples are missing. The window becomes stretches without a loss, and each has one line for the timing. Markers that are clearly off are ignored. A stretch ends where 14 nats speak against a signal, as the row of the best places goes on through noise and silence.
+**7. Stretches.** The places are measured more finely, to about 0.2 half symbols. They have to lie on a line, whose slope is the error of the clock, and their places in the puncturing have to follow each other. Where the line breaks, samples are missing. The window becomes stretches without a loss, and each has one line for the timing. Markers that are clearly off are ignored. A stretch ends where 14 nats speak against a signal, as the row of the best places goes on through noise and silence.
 
 **8. Equalizer.** A filter of 25 complex coefficients at half symbols. It is learned by least squares from the window itself, as the one that brings the symbols closest to their own decisions, in 5 rounds. It makes up for the edges that a narrow span cuts off, and for the analog filters. With a full span it changes nothing.
 
@@ -290,7 +290,7 @@ On a much slower PC, such as the Core i7-5820K that ImSDR's other numbers are fr
 DSP stream -> [queue 0.25 s] -> module's thread: DownConverter, fills windows
                                     |  window 0, 2, 4, ...  -> [queue] -> decode thread 1 --+
                                     |  window 1, 3, 5, ...  -> [queue] -> decode thread 2 --+
-                                    +<-- frames, in the order of the windows <-- [queues] --+
+                                    +<-- the windows, in their order, with frames ----------+
                                     |
                                     +--> RecordingWriter -> disk thread
                                     +--> status -> main thread
@@ -298,8 +298,8 @@ DSP stream -> [queue 0.25 s] -> module's thread: DownConverter, fills windows
 
 - The module's thread does a few percent of a core at a steady pace, so it never falls behind.
 - The reserve comes after the front-end, where a second of signal takes only 37 MB, whatever the span is.
-- Windows are handed out in turns, and the results are collected in turns. So the frames stay in order without any sorting. Each queue is a `base::SpscQueue`, and the decode threads wait on a semaphore as the disk threads do. There is no lock.
-- Each decode thread has 112 ms for a window and needs about 15 to 30 ms. If both are ever behind by 4 windows each, the next window is thrown away. Its frames count as lost, and nothing else suffers.
+- Windows are handed out in turns, and the results are collected in turns. So the frames stay in order without any sorting. Each queue is a `base::SpscQueue`, and the decode threads wait on a semaphore as the disk threads do. A flag in each window says when it is done, so the results need no queues. There is no lock.
+- Each decode thread has 112 ms for a window and needs about 15 to 30 ms. If 10 windows are waiting or being decoded, the next one is thrown away. Its frames count as lost, and nothing else suffers.
 - The memory: 11 windows of 2.8 MB, and about 12 MB for each decoder. All of it is allocated in `StreamStarted()`.
 - The decode threads have normal priority, so that they never keep the radios or the front-end waiting.
 
@@ -448,7 +448,7 @@ decode thread: 512 symbols, 16-bit I and Q -> status -> panel -> gpu::Constellat
 - **The frames** come from the chain in order. The one that two windows both have is written once, told by its place.
 - **REC released** ends the file with the last frame that is decoded by then, about 0.2 s behind the signal. **The source stopping** first decodes what is still in the windows.
 - **Received** counts the good frames in the file. **Lost** counts the places between two good frames where one should be: the distance of their places, divided by the length of a frame, both as measured. So a dropout counts once the signal is back, and nothing is added after the satellite has set.
-- **Lost samples** that the source reports go into the places. If it doesn't know how many, as with the HackRF, the markers tell, but only up to three frames, 7 ms. A longer loss then counts as one to three frames.
+- **Lost samples** that the source reports go into the places. If it doesn't know how many, as with the HackRF, the markers tell, but only up to three frames, 7 ms: the place in the puncturing repeats after three. A longer loss then counts as up to three frames.
 
 | Event | What happens |
 |---|---|

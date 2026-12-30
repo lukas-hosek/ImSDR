@@ -99,7 +99,7 @@ Every independent consumer of samples has its own thread and its own queue. A sl
 USB thread --+-- raw --------------> recorder -> disk buffer -> disk thread
              +-> front-end --+-----> recorder (slice or decimated)
                              +-----> radio 1 -> audio queue -> SDL audio
-                             +-----> MetOp AHRPT (later) -> own decode/write threads
+                             +-----> MetOp AHRPT -> two decode threads
                              +-----> spectrum (skips if late)
 Device control thread, one per kind of SDR: tuning, gain, loss counter
 Main thread: UI, spectrum FFT, drawing
@@ -113,7 +113,8 @@ Main thread: UI, spectrum FFT, drawing
 | Player, instead of the USB thread | Reads the file, and delivers the blocks at the rate at which they were received | Raised |
 | Envelope, for a file being played | Reads short pieces spread over the whole file once, for the level along it in the transport bar | Normal |
 | Front-end | Conversion, level, DC block, shift, decimation, IQ balancer; publishes the DSP stream | Raised |
-| One per demodulator | Its whole chain, up to the audio queue | Raised |
+| One per demodulator | Its whole chain, up to the audio queue. That of the MetOp AHRPT decoder only cuts the signal into windows, and collects the frames | Raised |
+| Decoder, two for each MetOp AHRPT decoder | A window of the signal at a time, see [there](#metop-ahrpt) | Normal |
 | Recorder | Slice extraction and format conversion | Raised |
 | Disk, one per radio and one for the recorder | Opens, writes and closes the files | Normal |
 | Device control | All calls that configure the hardware | Normal |
@@ -193,7 +194,6 @@ Main thread: UI, spectrum FFT, drawing
   - **Tuners:** only the R820T, which includes the R820T2, and the R828D of the RTL-SDR Blog V4. The V4 was never tried. ImSDR treats it like the V3 apart from HF, and that comes from librtlsdr's source. Another tuner ends the run with an error that names it, as its gains, filters and frequencies differ.
   - Most sticks have the serial number 00000001. The second one with the same number becomes "00000001 #2", also for its saved settings. If two such sticks are swapped, so are their settings. Only the Bias-T isn't: once a stick was plugged in or unplugged, the switch goes off as soon as nothing is received. ImSDR looks for sticks only once a second, though: if one of two equal ones is unplugged and Play is pressed within that second, the other can get the voltage.
   - The device isn't opened when it is plugged in, as there is no firmware version to read. It would take a second, and take the device from the kernel's TV driver. So the tuner's name is only known after the first start. The TV driver needs no blacklisting.
-- A heavy decoder may use more threads internally. Demodulated symbols are small, so it can buffer many seconds of them.
 - The spectrum FFT runs on the main thread for now. Its code knows nothing about frames, so that it can move to its own thread later.
 
 ### Why these limits
@@ -480,6 +480,35 @@ The FM demodulator of WFM gives the multiplex at 384 kHz: the sum of both channe
 - The station toggles a flag with each new radio text. The old text stays until the new one is complete: every segment up to its end, a carriage return, or all 16.
 - The characters are those of RDS's table in IEC 62106, which `dsp::RdsToUtf8` converts. Those it doesn't define become spaces.
 - Retuning by any amount, a switch of mode and the end of a run forget all of it. While a run goes on, the radio's status holds what has come so far. The radio's window shows "RDS · name · text" under the meter, broken into lines where needed, and a bookmark of the radio proposes the station's name.
+
+## MetOp AHRPT
+
+The signal of the Metop satellites at 1701.3 MHz: 2.33 million symbols of QPSK in a second, in frames of 1024 bytes. What is known of it is in [metop-ahrpt-stream.md](metop-ahrpt-stream.md).
+
+`MetopAhrptChain` makes frames of one run of the DSP stream:
+
+```
+DSP stream -> module's thread: DownConverter to 14/3 MS/s, fills windows
+                 |  window 0, 2, 4, ...  -> queue -> decode thread 1: MetopAhrptDecoder
+                 |  window 1, 3, 5, ...  -> queue -> decode thread 2: MetopAhrptDecoder
+                 +<- the windows in their order: frames, SNR, symbols
+```
+
+- **Windows** have 32 frames, 75 ms. The outer 4 frames at each end only help with those between them, and belong to the windows before and after. So a window has nothing in common with the others, and there is no lock that a fade or a lost sample could end.
+- **The module's thread** needs only a few percent of a core at a steady pace. It hands the windows out in turns, and collects them in the same order: each has a flag that says when it is done. `MetopAhrptFrameRow` keeps each frame once, whichever of two windows had it, or both.
+- **If the decode threads are too late,** 10 windows are waiting for them or being decoded, more than half a second. The next one is thrown away, which `Health()` counts like the lost blocks of a queue. Nothing waits.
+- **At the end of a run,** what is still in the windows is decoded, and the module's thread waits for it.
+- **Lost frames** are counted between two good ones: the distance of their places, with the samples that the source says are missing, divided by the length of a frame as it was measured. The place in the puncturing tells the number modulo 3 too. So with samples lost that nobody knows of, as with the HackRF, it is right up to about three frames. What the user jumps over in a file doesn't count.
+- A sample rate of 4 MS/s or more has the whole signal. With less, the edges are missing: the equalizer makes up for much of it, down to 2.4 MS/s.
+
+`MetopAhrptDecoder` connects the blocks for [frames and symbols](#frames-and-symbols) and for [bits and frames](#bits-and-frames) with the numbers of this signal, for one window:
+
+1. It moves the carrier to 0 Hz, applies the matched filter, and looks for the markers. If those of no stretch are clearly better than the best places in noise, it tries the next candidate for the carrier. Without any, there is no signal, and nothing is decoded.
+2. It reads each stretch on its own timing, learns the equalizer from the window itself, and follows the phase. The SNR comes from the markers alone, as their symbols are known.
+3. It decodes each frame from its marker to the next one, and those across a break from both sides. A frame that fails is tried once more as if a sample were missing in it.
+4. A good frame also has the right version in its header. Nothing else in it is looked at.
+
+At 4.5 dB, 98 % of the frames arrive, and at 5 dB nearly all. A good signal takes 23 % of a core on a Ryzen 9 9950X3D, a weak one with lost samples 37 %.
 
 ## Audio
 

@@ -2,18 +2,20 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 #include "tools/MetopAhrptRoutines.hpp"
 
-#include "dsp/DownConverter.hpp"
-#include "modules/demods/metop_ahrpt/MetopAhrptDecoder.hpp"
+#include "modules/demods/metop_ahrpt/MetopAhrptChain.hpp"
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
-#include <functional>
+#include <stdexcept>
+#include <thread>
 
 namespace tools
 {
 
+using modules::MetopAhrptChain;
 using modules::MetopAhrptDecoder;
 using modules::MetopAhrptFrame;
 
@@ -33,9 +35,8 @@ static std::vector<Complex> ReadSignal(std::ifstream& file, size_t& left)
 	return samples;
 }
 
-// Calls take(result, start) for each window, whose first sample is number start of the signal
-static void DecodeWindows(const Arguments& arguments,
-	const std::function<void(MetopAhrptDecoder::Result& result, double start)>& take)
+// Sends the signal through the chain, as fast as it is decoded
+static void Receive(const Arguments& arguments, modules::IMetopAhrptOutput& output)
 {
 	std::ifstream file;
 	size_t left = 0;
@@ -47,69 +48,58 @@ static void DecodeWindows(const Arguments& arguments,
 		file.seekg(static_cast<std::streamoff>(2 * arguments.Number("first")));
 		left = static_cast<size_t>(arguments.Number("count"));
 	}
-	constexpr double kPassband = 1.95e6;
-	dsp::DownConverter converter(arguments.Number("rate"), MetopAhrptDecoder::kSampleRate, kPassband, kReadSamples);
-	converter.SetCenter(arguments.Number("offset"));
-	MetopAhrptDecoder decoder;
-	MetopAhrptDecoder::Result result;
-	// Silence in the first margin
-	std::vector<Complex> signal(static_cast<size_t>(MetopAhrptDecoder::kMarginSamples));
-	double start = -static_cast<double>(signal.size());
-	const auto decode = [&]
-	{
-		decoder.Decode(std::span(signal).first(MetopAhrptDecoder::kWindowSamples), result);
-		take(result, start);
-		signal.erase(signal.begin(), signal.begin() + MetopAhrptDecoder::kWindowStep);
-		start += static_cast<double>(MetopAhrptDecoder::kWindowStep);
-	};
-	std::vector<Complex> converted(static_cast<size_t>(converter.MaxOutputSamples()));
+	const dsp::StreamInfo stream = {.sampleRate = arguments.Number("rate"), .maxBlockSamples = kReadSamples};
+	MetopAhrptChain chain(stream, output);
 	for (auto samples = ReadSignal(file, left); !samples.empty(); samples = ReadSignal(file, left))
 	{
-		const int count = converter.Process(samples, converted.data());
-		signal.insert(signal.end(), converted.begin(), converted.begin() + count);
-		while (signal.size() >= MetopAhrptDecoder::kWindowSamples)
-			decode();
+		chain.Process(samples, arguments.Number("offset"), {});
+		while (chain.Health().fill > 0.5f)
+		{
+			std::this_thread::sleep_for(std::chrono::microseconds(200));
+			chain.Process({}, arguments.Number("offset"), {});
+		}
 	}
-	signal.resize(MetopAhrptDecoder::kWindowSamples + MetopAhrptDecoder::kWindowStep);
-	decode();
-	decode();
+	chain.Finish();
+	if (chain.Health().gaps > 0)
+		throw std::runtime_error("windows were thrown away");
 }
 
-void DecodeMetopAhrpt(const Arguments& arguments)
+class FrameWriter final : public modules::IMetopAhrptOutput
 {
-	modules::MetopAhrptFrameRow row(256);
-	const auto write = [](const MetopAhrptFrame& frame)
+public:
+	void TakeWindow(const MetopAhrptDecoder::Result&) override {}
+	void TakeFrame(const MetopAhrptFrame& frame, uint64_t lostBefore, std::chrono::system_clock::time_point) override
 	{
 		WriteBlock<double>(std::array{frame.place / MetopAhrptDecoder::kSampleRate});
-		WriteBlock<int32_t>(std::array{frame.isGood ? 1 : 0, static_cast<int32_t>(frame.pattern)});
+		WriteBlock<int32_t>(std::array{frame.isGood ? 1 : 0, static_cast<int32_t>(lostBefore),
+			static_cast<int32_t>(frame.pattern)});
 		WriteBlock<int32_t>(frame.corrected);
 		WriteBlock<int32_t>(std::array{frame.wrongBits, frame.receivedBits});
 		WriteBlock<uint8_t>(frame.bytes);
-	};
-	double end = 0;
-	DecodeWindows(arguments,
-		[&](const MetopAhrptDecoder::Result& result, double start)
-		{
-			for (MetopAhrptFrame frame : result.frames.Frames())
-			{
-				frame.place += start;
-				row.Add(frame);
-			}
-			end = start + static_cast<double>(MetopAhrptDecoder::kWindowSamples) - MetopAhrptDecoder::kMarginSamples;
-			// The next window may have the last ones too
-			row.TakeBefore(end - 0.75 * MetopAhrptFrame::kSamples, write);
-		});
-	row.TakeBefore(end + MetopAhrptFrame::kSamples, write);
+	}
+};
+
+class WindowWriter final : public modules::IMetopAhrptOutput
+{
+public:
+	void TakeWindow(const MetopAhrptDecoder::Result& window) override
+	{
+		WriteBlock<float>(std::array{window.hasSignal ? 1.0f : 0.0f, window.snr, static_cast<float>(window.pace)});
+		WriteBlock<std::complex<int16_t>>(window.symbols);
+	}
+	void TakeFrame(const MetopAhrptFrame&, uint64_t, std::chrono::system_clock::time_point) override {}
+};
+
+void DecodeMetopAhrpt(const Arguments& arguments)
+{
+	FrameWriter writer;
+	Receive(arguments, writer);
 }
 
 void MeasureMetopAhrpt(const Arguments& arguments)
 {
-	DecodeWindows(arguments,
-		[](const MetopAhrptDecoder::Result& result, double)
-		{
-			WriteBlock<float>(std::array{result.hasSignal ? 1.0f : 0.0f, result.snr, static_cast<float>(result.pace)});
-			WriteBlock<std::complex<int16_t>>(result.symbols);
-		});
+	WindowWriter writer;
+	Receive(arguments, writer);
 }
 
 } // namespace tools
