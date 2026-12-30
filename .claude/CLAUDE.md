@@ -46,9 +46,14 @@ A large feature, one with new UI or several steps, is built in these stages; in 
 5. **Review:** the `reviewer` agent reviews the work independently. Give it the range of commits, the plan and the architecture file, but not your view of the code. Usually it reviews the whole branch once, as the plan's last step; a really large feature gets a review after each step. Fix what it finds in a commit of its own, and write in the plan what it found, what was fixed, and what was rejected and why.
 6. **Handover:** tell the user what is done and what to try. They use the feature for a while.
 7. **Wrap-up**, on the user's go:
+   - First of all, while the architecture file and the plan are still there, write the postmortem, `docs/<feature>-postmortem.md`, for a reader who doesn't know the feature. `docs/ahrpt-postmortem.md` and `docs/airspy-spurs-postmortem.md` are examples. It has:
+     - A simple explanation of what the problem is
+     - Which algorithm was chosen to solve it, and why
+     - How it performed, with tables and measurements, also what it can't do and what wasn't tested
+     - The other approaches that were explored, and why they weren't chosen
    - Bring the canvas up to date with the `design-sync` skill: the plates and notes of the feature's page show the app as it is and get their ✓, and the page is renamed to "<Feature> · implemented". The mock and the other pages that show the change follow
    - Move the feature to Implemented in `docs/features.md`, with a screenshot of its UI
-   - Check that architecture.md and interfaces.md have everything of the architecture file that is still true. Then delete it and the plan, and move the checks for the user that are still open to `docs/features.md`
+   - Check that architecture.md and interfaces.md have everything of the architecture file that is still true, except what is in the postmortem. Link the postmortem from `docs/features.md` and architecture.md. Then delete the architecture file and the plan, and move the checks for the user that are still open to `docs/features.md`
    - Commit
 8. **Merge**, when the user agrees: merge the branch into `main`, fast-forward, and push `main`. If `main` has moved on, ask whether to merge or rebase.
 
@@ -130,7 +135,7 @@ src/
   modules/      interfaces and shared classes: IModule, IIqSource, IDemodulator, ITunable, IRecordable, module registry, processing thread
     panels/     IModulePanel, the panel registry, and rows and texts that several panels have
     sources/    sdr/ (what every SDR needs), hackrf/, airspy/, rtlsdr/, player/ (a source but not an SDR)
-    demods/     radio/
+    demods/     radio/, metop_ahrpt/
     recorder/
   engine/       Receiver: active source, demodulators, converter, span rules, bookmarks
   ui/           main view, top bar, sidebar, spectrum, waterfall, status bar, popovers
