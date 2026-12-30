@@ -275,7 +275,7 @@ struct BookmarkTagsTester
 		if (const std::optional<size_t> index = bookmarkTags.HandleClicks(spectrum, axis, tags))
 			clicked.push_back(*index);
 		if (hasBand)
-			hasBandAction |= overlay.Render(spectrum, ImRect(0, 320, 1000, 600), axis, bands).has_value();
+			hasBandAction |= overlay.Render(spectrum, ImRect(0, 320, 1000, 600), axis, axis.Range(), bands).has_value();
 		bookmarkTags.Draw(spectrum, axis, tags);
 	}};
 	static constexpr float kTagsY = 285;

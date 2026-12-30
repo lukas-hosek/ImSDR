@@ -2,7 +2,7 @@
 
 Design: the canvas page "MetOp AHRPT · planned" and [ahrpt-architecture.md](ahrpt-architecture.md). The signal is described in [metop-ahrpt-stream.md](metop-ahrpt-stream.md).
 
-**Progress:** 10 of 13 steps done, working on step 11.
+**Progress:** 11 of 13 steps done, working on step 12.
 
 The order is from the inside out: first the algorithm, checked against the prototype (1 to 5), then the module without UI (6 to 8), then what is seen (9 to 11), and at last everything together (12 and 13). Up to step 10, the app stays as it is.
 
@@ -55,8 +55,9 @@ The order is from the inside out: first the algorithm, checked against the proto
 - [x] **10. The window and its settings:** `MetopAhrptPanel`, as on the plates `AhrptWindow`, `AhrptStates` and `PopAhrpt`. The module goes into the registry, so + offers it. The satellite for the folded sidebar, and bookmarks of this kind.
   *Tests:* `MetopAhrptPanelTest`, without a GPU: every state of `AhrptStates`, REC, folding, the cog's popover, the time and size beside the name at the narrowest sidebar with a scroll bar, and the graph after 15 minutes. `test_ui`: the menu of +, the key in the folded sidebar, saving and applying a bookmark. The app against the plates with the `gui-test` skill, whose SKILL.md gets the new window, and Vulkan's validation.
   *Done:* 12 tests of the window in `test_panels`, and the menu, the key of the folded sidebar and the header in `test_ui`; the bookmarks have theirs in `test_engine` since step 8. All of them with the address sanitizer too. The app beside the plates at 1x scale, with the recorded pass from before its first frame to after its last one: the places and sizes are the same, Vulkan's validation was silent. A name was missing that both the window and the dial above the spectrum can show, so a demodulator has a `Title()` now, and tags have numbers only where there are two of a kind.
-- [ ] **11. The band in the spectrum:** the strips and tags where the span cuts it, in the spectrum and the waterfall, as on `AhrptMain`, `AhrptWide` and `AhrptSpectrum`.
+- [x] **11. The band in the spectrum:** the strips and tags where the span cuts it, in the spectrum and the waterfall, as on `AhrptMain`, `AhrptWide` and `AhrptSpectrum`.
   *Tests:* `BandOverlayTest`: no strips with a wide span; both, or only one; the number of kHz; amber from 1.1 MHz on; their tooltips; zoomed in, a strip only where the end of the span is visible. A drag stops where the engine stops the band. Radios and the slice look as before. The app against the plates.
+  *Done:* 7 tests in `test_ui`, one of them with the real engine behind the drag, and all earlier ones of the overlay unchanged. The strips and tags of app and plate are the same under a magnifier, to a pixel. Tried with 3 and 1.5 MHz of the recorded pass, in a dark and a light theme and at 2x scale, with a radio beside it, zoomed in, and with Vulkan's validation, which was silent. The tag beside an edge that is dragged was one pixel too high, and is as on its plate now.
 - [ ] **12. Everything together,** in the app.
   *Tests:*
   - The recorded pass, played and recorded with REC from before the signal to after it: the file has the same frames as in step 5, and "received" and "lost" agree with it.
@@ -79,6 +80,7 @@ The order is from the inside out: first the algorithm, checked against the proto
 | 8 | The processor makes the readings | `MetopAhrptMeter` | It is the larger part, and can be tested without samples |
 | 10 | At the narrowest sidebar with a scroll bar, the header has the time and the size | It has the time, and the size is cut off. At the usual width, both fit beside a scroll bar | There are 66 px for 86 px of text. The name, REC and the keys need the rest |
 | 10 | The window as on the plates | The dashes of the 4.5 dB line are 4 px long, on the plates 3 px, and the trace is 1.25 px wide, not 1.2 px | They are drawn with the code of the spectrum, and look like it. The plates follow at the wrap-up |
+| 11 | The tooltip of an amber strip asks for at least 2.4 MHz | It says 2.2 MHz | That is where the strip turns amber, and the overlay takes it from the band rather than from what an RTL-SDR offers. The plate follows at the wrap-up |
 
 ## Checks for the user
 - [ ] A real pass with the HackRF, recorded as CADU and as baseband at the same time: whether SatDump makes good pictures from both

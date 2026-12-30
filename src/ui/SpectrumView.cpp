@@ -133,7 +133,9 @@ SpectrumViewActions SpectrumView::Render(ImVec2 size, const gpu::SpectrumRange& 
 	RenderSplitter(ImRect(area.Min.x, splitterTop, area.Max.x, waterfallTop), regionsHeight);
 	// Last, as they lie over everything, but give way to the items drawn before
 	actions.bookmark = _bookmarkTags.HandleClicks(spectrumArea, axis, bookmarks);
-	actions.band = _bandOverlay.Render(spectrumArea, waterfallArea, axis, bands);
+	const modules::FrequencyRange received{
+		span.centerFrequency - span.sampleRate / 2, span.centerFrequency + span.sampleRate / 2};
+	actions.band = _bandOverlay.Render(spectrumArea, waterfallArea, axis, received, bands);
 	_bookmarkTags.Draw(spectrumArea, axis, bookmarks);
 	ImGui::PopFont();
 	ImGui::PopID();

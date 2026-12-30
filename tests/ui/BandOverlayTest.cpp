@@ -1,9 +1,17 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
+#include "engine/Receiver.hpp"
+#include "modules/demods/metop_ahrpt/MetopAhrptModule.hpp"
+#include "support/FakeSource.hpp"
 #include "support/ImGuiTester.hpp"
 #include "support/Test.hpp"
+#include "support/TestContext.hpp"
 #include "ui/BandOverlay.hpp"
 
+#include <cctype>
+#include <imgui_bevel/Style.hpp>
+#include <set>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -44,6 +52,7 @@ struct BandOverlayTester
 	std::vector<BandMarker> markers;
 	std::vector<BandAction> actions;
 	modules::FrequencyRange visible{99.9e6, 100.1e6};
+	modules::FrequencyRange span = visible;
 	bool hasButton = false;
 	bool opensPopup = false;
 	BandOverlay overlay;
@@ -65,7 +74,7 @@ struct BandOverlayTester
 		}
 		const FrequencyAxis axis(visible, 0, 1000);
 		if (const std::optional<BandAction> action =
-				overlay.Render(ImRect(0, 0, 1000, 300), ImRect(0, 320, 1000, 600), axis, markers))
+				overlay.Render(ImRect(0, 0, 1000, 300), ImRect(0, 320, 1000, 600), axis, span, markers))
 		{
 			actions.push_back(*action);
 			Apply(*action);
@@ -342,6 +351,192 @@ TEST(BandsGiveWayToWhatIsHeld)
 	tester.gui.Release(ImGuiMouseButton_Right);
 	CHECK_EQUAL(tester.actions.size(), 1u);
 	CHECK_EQUAL(tester.markers[0].band.center, 100e6);
+}
+
+// The band of the MetOp AHRPT decoder in the span of an RTL-SDR, or in the part of it that is visible
+struct CutBandTester : BandOverlayTester
+{
+	explicit CutBandTester(double spanWidth, double fromCenter = 0)
+	{
+		markers.clear();
+		markers.push_back({.band = {.center = kSdrCenter + fromCenter, .lowEdge = -kReach, .highEdge = kReach,
+			.neededReach = 1.1e6}, .tag = "MetOp AHRPT · 1701.300", .snapStep = 100e3, .isSelected = true});
+		SetSpan(spanWidth);
+	}
+
+	void SetSpan(double width)
+	{
+		span = {kSdrCenter - width / 2, kSdrCenter + width / 2};
+		visible = span;
+		gui.Frame();
+	}
+
+	// What has this colour in the first or the last 9 px of the view
+	static ImRect StripAt(bool isLow, ImU32 color, float top = 0, float bottom = 300)
+	{
+		// The lines go beyond it, where they are clipped
+		return test::ImGuiTester::Extent(color, ImRect(isLow ? -1.0f : 990.0f, top, isLow ? 10.0f : 1001.0f, bottom));
+	}
+	static bool HasStrip(bool isLow, ImU32 color)
+	{
+		const ImRect strip = StripAt(isLow, color, 40);
+		const ImRect below = StripAt(isLow, bevel::WithAlpha(color, 0.7f), 320, 600);
+		CHECK_EQUAL(strip.GetWidth() > 0, below.GetWidth() > 0);
+		return strip.GetWidth() > 7 && strip.GetHeight() > 240 && below.GetHeight() > 260;
+	}
+	// Any colour that a strip can have
+	static bool HasAnyStrip(bool isLow)
+	{
+		const bevel::Palette& colors = bevel::GetStyle().colors;
+		return HasStrip(isLow, colors.accentText) || HasStrip(isLow, colors.valueText) || HasStrip(isLow, colors.warn);
+	}
+
+	// The tag beside a strip
+	ImRect Tag(bool isLow, ImU32 color) const
+	{
+		return test::ImGuiTester::Extent(color, ImRect(isLow ? 45.0f : 800.0f, 34, isLow ? 200.0f : 988.0f, 56));
+	}
+	std::string TooltipAt(ImVec2 position)
+	{
+		gui.MoveTo(position);
+		// Without its line breaks
+		std::string text;
+		for (const char letter : gui.ReadText())
+		{
+			if (!std::isspace(static_cast<unsigned char>(letter)))
+				text += letter;
+			else if (!text.ends_with(' '))
+				text += ' ';
+		}
+		return text;
+	}
+
+	static constexpr double kSdrCenter = 1'701.3e6;
+	static constexpr double kReach = 1'866'667;
+};
+
+TEST(CutsAreMarkedAtBothEndsOfTheSpan)
+{
+	const bevel::Palette& colors = bevel::GetStyle().colors;
+	CutBandTester tester(3.8e6);
+	CHECK(!tester.HasAnyStrip(true) && !tester.HasAnyStrip(false));
+	CHECK(tester.Tag(true, colors.accentText).GetWidth() < 0);
+	tester.SetSpan(2.4e6);
+	CHECK(tester.HasStrip(true, colors.accentText) && tester.HasStrip(false, colors.accentText));
+	// The texts begin right of the levels' labels, and end 14 px from the end
+	CHECK_NEAR(tester.Tag(true, colors.accentText).Min.x, 52 + 7, 2);
+	CHECK_NEAR(tester.Tag(false, colors.accentText).Max.x, 1000 - 14 - 7, 2);
+	CHECK_NEAR(tester.Tag(true, colors.accentText).GetWidth(), tester.Tag(false, colors.accentText).GetWidth(), 1);
+
+	tester.markers[0].isSelected = false;
+	tester.gui.Frame();
+	CHECK(tester.HasStrip(true, colors.valueText) && tester.HasStrip(false, colors.valueText));
+	CHECK(!tester.HasStrip(true, colors.accentText));
+}
+
+TEST(CutIsMarkedOnlyWhereTheSpanEndsInsideTheBand)
+{
+	CutBandTester tester(3.6e6, 0.2e6);
+	CHECK(!tester.HasAnyStrip(true) && tester.HasAnyStrip(false));
+	tester.markers[0].band.center -= 0.4e6;
+	tester.gui.Frame();
+	CHECK(tester.HasAnyStrip(true) && !tester.HasAnyStrip(false));
+}
+
+// 1.1 MHz from the centre of the band
+TEST(CutsWarnOnceTheyReachWhatIsNeeded)
+{
+	const bevel::Palette& colors = bevel::GetStyle().colors;
+	CutBandTester tester(2.4e6, 100e3);
+	CHECK(tester.HasStrip(true, colors.accentText) && tester.HasStrip(false, colors.accentText));
+	tester.markers[0].band.center += 5e3;
+	tester.gui.Frame();
+	CHECK(tester.HasStrip(true, colors.accentText) && tester.HasStrip(false, colors.warn));
+	CHECK(tester.Tag(false, colors.warn).GetWidth() > 50);
+	tester.markers[0].band.center = CutBandTester::kSdrCenter;
+	tester.SetSpan(2e6);
+	CHECK(tester.HasStrip(true, colors.warn) && tester.HasStrip(false, colors.warn));
+}
+
+TEST(CutsTellWhatTheyMean)
+{
+	CutBandTester tester(2.4e6);
+	const std::string calm = "That matters only while the signal is weak";
+	const std::string warning = "Use a span of at least 2.2 MHz";
+	CHECK(!tester.TooltipAt({500, 200}).contains("The span ends here"));
+	CHECK(tester.TooltipAt({80, 44}).contains(calm));
+	CHECK(tester.TooltipAt({950, 44}).contains(calm));
+	// Not while something is dragged across it
+	tester.gui.MoveTo({400, 200});
+	tester.gui.Press();
+	CHECK(!tester.TooltipAt({950, 44}).contains(calm));
+	tester.gui.Release();
+	tester.SetSpan(1.8e6);
+	CHECK(tester.TooltipAt({80, 44}).contains(warning));
+	CHECK(!tester.TooltipAt({80, 80}).contains(warning));
+}
+
+TEST(CutsAreShownOnlyWhereTheEndOfTheSpanIsVisible)
+{
+	CutBandTester tester(2.4e6);
+	// The lower half, and then the middle
+	tester.visible = {tester.span.lowest, CutBandTester::kSdrCenter};
+	tester.gui.Frame();
+	CHECK(tester.HasAnyStrip(true) && !tester.HasAnyStrip(false));
+	tester.visible = {CutBandTester::kSdrCenter - 0.5e6, CutBandTester::kSdrCenter + 0.5e6};
+	tester.gui.Frame();
+	CHECK(!tester.HasAnyStrip(true) && !tester.HasAnyStrip(false));
+	CHECK(tester.Tag(true, bevel::GetStyle().colors.accentText).GetWidth() < 0);
+}
+
+// The engine leaves the band where 1.1 MHz of it still fit
+TEST(DragOfACutBandStopsWhereTheEngineStopsIt)
+{
+	std::set<test::FakeSource*> fakes;
+	modules::ModuleRegistry registry = test::MakeSources(fakes);
+	registry.Add(modules::MetopAhrptModule::Type());
+	test::TestContext app;
+	engine::Receiver receiver(registry, app.context, {"fake", "1"});
+	test::FakeSource& sdr = dynamic_cast<test::FakeSource&>(receiver.Source());
+	sdr.sampleRate = 2.4e6;
+	receiver.TuneSdr(CutBandTester::kSdrCenter);
+	modules::ITunable& decoder = *receiver.AddDemodulator(modules::MetopAhrptModule::kTypeId)->AsTunable();
+	receiver.Update();
+	CHECK_EQUAL(decoder.GetBand().center, CutBandTester::kSdrCenter);
+
+	CutBandTester tester(2.4e6);
+	const auto dragTo = [&](float x)
+	{
+		tester.gui.MoveTo({500, 20});
+		tester.gui.Press();
+		for (int step = 1; step <= 10; ++step)
+		{
+			const size_t before = tester.actions.size();
+			tester.gui.MoveTo({500 + (x - 500) * static_cast<float>(step) / 10, 20});
+			for (size_t i = before; i < tester.actions.size(); ++i)
+			{
+				if (tester.actions[i].kind == BandAction::Kind::Move)
+					receiver.MoveBand(decoder, tester.actions[i].center);
+			}
+			tester.markers[0].band = decoder.GetBand();
+		}
+		tester.gui.Release();
+	};
+	dragTo(900);
+	CHECK_EQUAL(decoder.GetBand().center, CutBandTester::kSdrCenter + 100e3);
+	CHECK_EQUAL(receiver.CenterFrequency(), CutBandTester::kSdrCenter);
+	const bevel::Palette& colors = bevel::GetStyle().colors;
+	tester.gui.Frame();
+	CHECK(tester.HasStrip(true, colors.accentText) && tester.HasStrip(false, colors.accentText));
+}
+
+// A radio that is wider than the span is silent, and its window says so
+TEST(BandsThatAreNeededWholeHaveNoCuts)
+{
+	CutBandTester tester(2.4e6);
+	tester.markers[0].band.neededReach = modules::Band().neededReach;
+	tester.gui.Frame();
+	CHECK(!tester.HasAnyStrip(true) && !tester.HasAnyStrip(false));
 }
 
 } // namespace ui

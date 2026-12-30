@@ -9,7 +9,9 @@
 #include <cmath>
 #include <format>
 #include <imgui_bevel/Bevel.hpp>
+#include <imgui_bevel/Paragraph.hpp>
 #include <imgui_bevel/Style.hpp>
+#include <numbers>
 
 namespace ui
 {
@@ -19,7 +21,7 @@ constexpr float kTagFontSize = 11.0f;
 // Between a tag's outer edge and its text: the border and the line height of the plates count too
 constexpr ImVec2 kTagPadding(8, 5);
 constexpr float kTagTop = 8;
-constexpr ImVec2 kEdgeTagPadding(7, 4.5f);
+constexpr ImVec2 kSmallTagPadding(7, 4.5f);
 constexpr float kEdgeTagGap = 8;
 constexpr float kEdgeTagRise = 22; // its top above the grips
 constexpr float kCenterZoneWidth = 12;
@@ -28,6 +30,18 @@ constexpr ImVec2 kGripSize(6, 22);
 // Of the spectrum's height, from the top
 constexpr float kGripTop = 0.42f;
 constexpr float kEdgeTagLevel = 0.44f;
+
+constexpr float kCutWidth = 9;
+// Across its lines, which rise to the right
+constexpr float kHatchSpacing = 6;
+constexpr float kHatchLineWidth = 2;
+constexpr float kCutWaterfallAlpha = 0.7f;
+constexpr float kCutTagTop = 34; // under the tags of the bands
+// From the end of the span. At the lower one, the labels of the levels are in the way.
+constexpr float kLowCutTagGap = 52;
+constexpr float kHighCutTagGap = 14;
+constexpr float kCutTooltipWidth = 240;
+constexpr double kLeastCut = 500; // Hz: less isn't worth a word
 
 struct BandOverlayColors
 {
@@ -60,7 +74,7 @@ double BandMarker::Snapped(double center) const
 }
 
 std::optional<BandAction> BandOverlay::Render(const ImRect& spectrum, const ImRect& waterfall,
-	const FrequencyAxis& axis, std::span<const BandMarker> markers)
+	const FrequencyAxis& axis, const modules::FrequencyRange& span, std::span<const BandMarker> markers)
 {
 	if (axis.Range().Width() <= 0)
 		return std::nullopt;
@@ -73,8 +87,10 @@ std::optional<BandAction> BandOverlay::Render(const ImRect& spectrum, const ImRe
 	{
 		for (const BandMarker& marker : markers)
 		{
-			if (marker.isSelected == isSelected)
-				DrawMarker(spectrum, waterfall, axis, marker);
+			if (marker.isSelected != isSelected)
+				continue;
+			DrawMarker(spectrum, waterfall, axis, marker);
+			RenderCuts(spectrum, waterfall, axis, span, marker);
 		}
 	}
 	if (isOnEdge)
@@ -261,6 +277,22 @@ void BandOverlay::DrawEdgeLine(const ImRect& spectrum, const FrequencyAxis& axis
 	draw->PopClipRect();
 }
 
+static ImVec2 SmallTagSize(const std::string& text)
+{
+	ImGui::PushFont(nullptr, kTagFontSize);
+	const ImVec2 size = ImGui::CalcTextSize(text.c_str());
+	ImGui::PopFont();
+	return size + ImVec2(Scaled(2 * kSmallTagPadding.x), Scaled(2 * kSmallTagPadding.y));
+}
+
+static void DrawSmallTag(ImDrawList* draw, ImVec2 min, ImU32 color, const std::string& text)
+{
+	bevel::Bevel::DrawTag(draw, ImRect(min, min + SmallTagSize(text)));
+	ImGui::PushFont(nullptr, kTagFontSize);
+	draw->AddText(min + ImVec2(Scaled(kSmallTagPadding.x), Scaled(kSmallTagPadding.y)), color, text.c_str());
+	ImGui::PopFont();
+}
+
 void BandOverlay::DrawEdgeTag(const ImRect& spectrum, const FrequencyAxis& axis, const BandMarker& marker, Part edge)
 {
 	ImDrawList* const draw = ImGui::GetWindowDrawList();
@@ -271,17 +303,71 @@ void BandOverlay::DrawEdgeTag(const ImRect& spectrum, const FrequencyAxis& axis,
 	draw->PushClipRect(spectrum.Min, spectrum.Max, true);
 
 	const std::string text = std::format("{} {:.0f} Hz", isLow ? "low" : "high", std::abs(offset));
-	ImGui::PushFont(nullptr, kTagFontSize);
-	const ImVec2 padding(Scaled(kEdgeTagPadding.x), Scaled(kEdgeTagPadding.y));
-	const ImVec2 size = ImGui::CalcTextSize(text.c_str()) + padding * 2;
+	const float width = SmallTagSize(text).x;
 	const float gap = Scaled(kEdgeTagGap);
 	// On the other side if it doesn't fit
-	const float left = x + gap + size.x <= spectrum.Max.x ? x + gap : x - gap - size.x;
-	const ImVec2 min(left, std::round(spectrum.Min.y + spectrum.GetHeight() * kEdgeTagLevel) - Scaled(kEdgeTagRise));
-	bevel::Bevel::DrawTag(draw, ImRect(min, min + size));
-	draw->AddText(min + padding, color, text.c_str());
-	ImGui::PopFont();
+	const float left = x + gap + width <= spectrum.Max.x ? x + gap : x - gap - width;
+	const float top = std::round(spectrum.Min.y + spectrum.GetHeight() * kEdgeTagLevel) - Scaled(kEdgeTagRise);
+	DrawSmallTag(draw, ImVec2(left, top), color, text);
 	draw->PopClipRect();
+}
+
+static void DrawHatching(ImDrawList* draw, const ImRect& area, ImU32 color)
+{
+	// Along the left edge, where the lines are cut at 45 degrees
+	const float spacing = kHatchSpacing * std::numbers::sqrt2_v<float> * bevel::DpiScale();
+	const float thickness = kHatchLineWidth * std::numbers::sqrt2_v<float> * bevel::DpiScale();
+	const float width = area.GetWidth();
+	draw->PushClipRect(area.Min, area.Max, true);
+	for (float y = area.Min.y; y - width < area.Max.y; y += spacing)
+	{
+		draw->AddQuadFilled(ImVec2(area.Min.x, y), ImVec2(area.Max.x, y - width),
+			ImVec2(area.Max.x, y + thickness - width), ImVec2(area.Min.x, y + thickness), color);
+	}
+	draw->PopClipRect();
+}
+
+void BandOverlay::RenderCuts(const ImRect& spectrum, const ImRect& waterfall, const FrequencyAxis& axis,
+	const modules::FrequencyRange& span, const BandMarker& marker)
+{
+	const modules::Band& band = marker.band;
+	const modules::Band needed = band.Needed();
+	// The others are kept inside the span, or can't be received at all
+	if (needed.Width() >= band.Width())
+		return;
+	const bevel::Palette& colors = bevel::GetStyle().colors;
+	const modules::FrequencyRange& visible = axis.Range();
+	ImDrawList* const draw = ImGui::GetWindowDrawList();
+	const float width = Scaled(kCutWidth);
+	for (const bool isLow : {true, false})
+	{
+		const double end = isLow ? span.lowest : span.highest;
+		const double cut = isLow ? end - band.Lowest() : band.Highest() - end;
+		if (cut < kLeastCut || end < visible.lowest || end > visible.highest)
+			continue;
+		const bool isTooMuch = (isLow ? end - needed.Lowest() : needed.Highest() - end) >= kLeastCut;
+		const ImU32 color = isTooMuch ? colors.warn : marker.isSelected ? colors.accentText : colors.valueText;
+		const float x = std::round(axis.PositionOf(end));
+		const float left = isLow ? x : x - width;
+		DrawHatching(draw, ImRect(left, spectrum.Min.y, left + width, spectrum.Max.y), color);
+		DrawHatching(draw, ImRect(left, waterfall.Min.y, left + width, waterfall.Max.y),
+			bevel::WithAlpha(color, kCutWaterfallAlpha));
+
+		const std::string text = std::format("{:.0f} kHz cut off", cut / 1e3);
+		const ImVec2 size = SmallTagSize(text);
+		const ImVec2 min(isLow ? x + Scaled(kLowCutTagGap) : x - Scaled(kHighCutTagGap) - size.x,
+			spectrum.Min.y + Scaled(kCutTagTop));
+		draw->PushClipRect(spectrum.Min, spectrum.Max, true);
+		DrawSmallTag(draw, min, color, text);
+		draw->PopClipRect();
+		if (!ImGui::IsItemHovered() || ImGui::IsItemActive() || !ImGui::IsMouseHoveringRect(min, min + size))
+			continue;
+		const std::string explanation = isTooMuch
+			? std::format("The span ends here, and cuts off so much of the signal that only a strong one can be "
+				"decoded. Use a span of at least {:.1f} MHz.", needed.Width() / 1e6)
+			: "The span ends here, and cuts off this much of the signal. That matters only while the signal is weak.";
+		bevel::Tooltip(explanation.c_str(), Scaled(kCutTooltipWidth));
+	}
 }
 
 } // namespace ui
