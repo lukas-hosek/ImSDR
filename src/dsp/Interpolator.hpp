@@ -6,6 +6,7 @@
 
 #include <complex>
 #include <cstddef>
+#include <cstdint>
 #include <span>
 
 namespace dsp
@@ -25,6 +26,14 @@ public:
 		std::span<std::complex<float>> results) const;
 
 private:
+	// place: a fixed-point number of samples, from the first one that the filter needs on
+	static size_t SampleOf(int64_t place);
+	static size_t FilterIndex(int64_t place);
+	const float* FilterOf(int64_t place) const;
+	static size_t RunLength(int64_t place, int64_t distance);
+	void ReadRun(const std::complex<float>* samples, const float* filter,
+		std::span<std::complex<float>> results) const;
+
 	size_t _length;
 	// The filter for evenly spaced places between two samples. Each coefficient is there twice in a row.
 	base::AlignedBuffer<float> _filters;

@@ -2,7 +2,7 @@
 
 The decoder takes about half a core of the laptop that is meant for receiving in the field. This is where its cycles go, and the steps to make it cheaper without losing frames. How the decoder works is in [ahrpt-postmortem.md](ahrpt-postmortem.md) and [architecture.md](architecture.md#metop-ahrpt). The work follows [the radio](optimization/radio-postmortem.md) and [the Airspy thread](optimization/airspy-postmortem.md).
 
-**Progress:** 8 of 12 steps done, working on step 9.
+**Progress:** 9 of 12 steps done, working on step 10.
 
 ## The profile
 
@@ -118,8 +118,11 @@ The caches aren't the main problem: the cycles that wait for memory are 9 % at 1
   *Done:* the way back through Viterbi's decisions 12.3 → 6.1 cycles for a bit: four parts of the frame at once, each begun 96 bits after its end from any state. It is compared with the state that the next part really comes to, and gone again where it differs, so the result is always the exact one. Finding the break in a frame works on 16 bits at once.
   **A hopeless frame isn't tried a second time:** the second attempt, as if a sample were missing in the frame, costs several times as much as the first. It also gets 4 to 15 % more of the frames at the limit of the SNR in which nothing is missing, so it can't go. But of 1,647 frames with 6 % wrong bits or more, it saved 5, and those with samples lost have more wrong bits than the SNR explains. So it is left out from 6 % on, if the noise explains them.
   Not worth it: metrics of 8 bits (16.3 → 11.5 cycles, about 2 % of the decoder, and it would need a second attempt with 16 bits), and the branches by a shuffle (22.8). BMI2 would make the way back a tenth faster, but no other part gained from it. In Mcycles for a window: 10 dB 35.0 → 34.2, 4 dB 70.6 → 62.0, 4 dB with losses 86.4 → 74.0. The frames of 544 signals: 31,205 → 31,206, none wrong.
-- [ ] **9. Interpolator and rate conversion.** *High level:* one resampling instead of two in a row; a pace that is constant for a stretch. *Low level:* as for the resampler of the radio.
+- [x] **9. Interpolator and rate conversion.** *High level:* one resampling instead of two in a row; a pace that is constant for a stretch. *Low level:* as for the resampler of the radio.
   *Tests:* against numpy, with errors of the clock of ±100 ppm.
+  *Done:* the interpolator 1099 → 417 µs for a window. The sender's clock is off by a few ppm only, so the nearest of its 256 filters stays the same for dozens to thousands of samples. For such a run it is an ordinary filter with 32 results side by side. All frames are the same as before. In Mcycles for a window: 10 dB 34.2 → 33.0, 4 dB 62.0 → 58.3.
+  The resampler of the rate conversion was then the largest routine, with 13 % of the cycles in the recorded pass. For AHRPT it now suppresses what is folded onto the signal by 60 dB instead of 86, with 32 instead of 48 coefficients. One resampling instead of two isn't possible: the markers have to be found before the timing is known. Not done: a table without interpolation for ratios such as 7/9, which would save another 3 %, in a second kind of resampler.
+  The recorded pass: 342,491 frames instead of 342,498, all between 32 and 800 s the same. **One limit of a test was loosened:** the places of the frames have to be right to 0.5 samples instead of 0.4. With the new delay of the filter, the windows begin elsewhere, and one of the signals with phase noise had 3 of its 96 frames beyond 0.4. Over 800 such signals, the errors are spread as before: 99.89 % below 0.4 instead of 99.91 %, 99.95 % below 0.5 in both, and before the change such a signal turned up too.
 - [ ] **10. Windows.** Longer ones waste less: with 64 frames, an eighth is done twice instead of a quarter. In the prototype, they found as many frames. But they need twice the memory, and the L3 cache has only 6 MB. Measured last, as it depends on what the steps before leave.
   *Tests:* the whole recorded pass, retunes, jumps, and how late the frames come.
 - [ ] **11. The whole decoder.** Profile it again, look for what is now the largest part, and measure the recorded pass from beginning to end, in the app too. All tests, also with both sanitizers.

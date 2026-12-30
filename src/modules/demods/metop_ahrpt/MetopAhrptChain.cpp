@@ -11,6 +11,8 @@ namespace modules
 {
 
 constexpr double kPassband = 1.95e6; // Hz, on both sides: a little more than the signal has
+// In dB. QPSK that is good enough at 5 dB doesn't notice more, and it would take a longer filter.
+constexpr double kSuppression = 60;
 constexpr size_t kMostBreaks = 256;
 // An RTL-SDR only knows of a loss when 0.75 s have passed
 constexpr double kLatestReport = 1.5 * MetopAhrptDecoder::kSampleRate;
@@ -20,7 +22,8 @@ constexpr auto kSilentStart = static_cast<size_t>(MetopAhrptDecoder::kMarginSamp
 MetopAhrptChain::MetopAhrptChain(const dsp::StreamInfo& stream, MetopAhrptDecodeThreads& threads,
 	IMetopAhrptOutput& output)
 	: _threads(threads), _output(output), _rateRatio(MetopAhrptDecoder::kSampleRate / stream.sampleRate),
-	  _converter(stream.sampleRate, MetopAhrptDecoder::kSampleRate, kPassband, stream.maxBlockSamples),
+	  _converter(stream.sampleRate, MetopAhrptDecoder::kSampleRate, kPassband, kPassband, stream.maxBlockSamples,
+		  kSuppression),
 	  _converted(static_cast<size_t>(_converter.MaxOutputSamples()))
 {
 	_free.reserve(kWindows);

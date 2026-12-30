@@ -17,12 +17,15 @@ namespace dsp
 class Resampler final
 {
 public:
+	static constexpr double kUsualSuppression = 86;
+
 	// Rates and frequencies in Hz. The signal stays intact up to the passband's edge, which is below half of both
 	// rates. What would be folded onto it is suppressed by at least 80 dB.
 	Resampler(double inputRate, double outputRate, double passband, int maxInputSamples);
 	// Suppresses everything from the stopband's edge on. At most the lower rate without the passband, so that nothing
-	// is folded onto it.
-	Resampler(double inputRate, double outputRate, double passband, double stopband, int maxInputSamples);
+	// is folded onto it. suppression: in dB. With less than usual, the filter is shorter.
+	Resampler(double inputRate, double outputRate, double passband, double stopband, int maxInputSamples,
+		double suppression = kUsualSuppression);
 
 	// Multiplies the output rate from the next call on. Near 1: the filter stays the same.
 	void SetCorrection(double factor);

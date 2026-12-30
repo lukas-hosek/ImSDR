@@ -17,16 +17,22 @@ DownConverter::DownConverter(double inputRate, double outputRate, double passban
 }
 
 DownConverter::DownConverter(double inputRate, double outputRate, double passband, double cleanBand,
-	int maxInputSamples)
+	int maxInputSamples, double suppression)
 	: _decimation(ChooseDecimation(inputRate, outputRate, passband)),
 	  // The steps may each hold back samples that come with the next call
 	  _maxOutputSamples(static_cast<int>(std::ceil(maxInputSamples * outputRate / inputRate)) + 2),
 	  _decimator(inputRate, _decimation, std::min(cleanBand, kUsableShare * inputRate / _decimation)),
 	  _resampler(inputRate / _decimation, outputRate,
-		  std::min(passband, kUsableShare * std::min(inputRate / _decimation, outputRate)),
-		  kPieceSamples / _decimation + 1),
+		  ResamplerPassband(inputRate, outputRate, passband),
+		  std::min(inputRate / _decimation, outputRate) - ResamplerPassband(inputRate, outputRate, passband),
+		  kPieceSamples / _decimation + 1, suppression),
 	  _decimated(static_cast<size_t>(kPieceSamples / _decimation + 1))
 {
+}
+
+double DownConverter::ResamplerPassband(double inputRate, double outputRate, double passband) const
+{
+	return std::min(passband, kUsableShare * std::min(inputRate / _decimation, outputRate));
 }
 
 // Not below the output's rate, even if the passband would fit: the last step would have to be steep, and the resampler

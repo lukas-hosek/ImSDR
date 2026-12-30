@@ -300,7 +300,7 @@ static void MeasureMarkersAndSymbols()
 
 	const dsp::Interpolator interpolator(16);
 	base::AlignedBuffer<Complex> onTime(kSamples - 1);
-	Measure("interpolator", kRate, kSamples, [&] { interpolator.Read(samples.Span(), 0.5, 1, onTime.Span()); });
+	Measure("interpolator", kRate, kSamples, [&] { interpolator.Read(samples.Span(), 0.5, 1 - 5e-6, onTime.Span()); });
 	dsp::SymbolEqualizer equalizer(6);
 	base::AlignedBuffer<Complex> symbols(kSamples / 2);
 	Measure("equalizer, once", kRate, kSamples, [&] { equalizer.Equalize(onTime.Span(), symbols.Span()); });

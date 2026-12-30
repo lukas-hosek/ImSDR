@@ -21,7 +21,6 @@ constexpr int kFilterBits = 7;
 constexpr int kFilterCount = 1 << kFilterBits;
 // Of a position, for the part between two samples
 constexpr int kFractionBits = 44;
-constexpr double kResamplerStopbandDb = 86;
 constexpr double kMaxCorrection = 0.01;
 
 Resampler::Resampler(double inputRate, double outputRate, double passband, int maxInputSamples)
@@ -29,13 +28,14 @@ Resampler::Resampler(double inputRate, double outputRate, double passband, int m
 {
 }
 
-Resampler::Resampler(double inputRate, double outputRate, double passband, double stopband, int maxInputSamples)
+Resampler::Resampler(double inputRate, double outputRate, double passband, double stopband, int maxInputSamples,
+	double suppression)
 	: _exactStep(inputRate / outputRate), _step(ToPosition(_exactStep)),
 	  _maxOutputSamples(static_cast<int>(std::ceil(maxInputSamples / _exactStep * (1 + kMaxCorrection))) + 1)
 {
 	assert(passband < stopband && stopband <= std::min(inputRate, outputRate) - passband);
 	const double cutoff = (passband + stopband) / 2 / inputRate;
-	const size_t length = static_cast<size_t>(KaiserLength(kResamplerStopbandDb, (stopband - passband) / inputRate));
+	const size_t length = static_cast<size_t>(KaiserLength(suppression, (stopband - passband) / inputRate));
 	_length = (length + base::Float8::kSize - 1) / base::Float8::kSize * base::Float8::kSize;
 
 	_filters.Reset(2 * kFilterCount * _length);
@@ -50,7 +50,7 @@ Resampler::Resampler(double inputRate, double outputRate, double passband, doubl
 			const double distance = static_cast<double>(k) - (reach - 1) - static_cast<double>(i) / kFilterCount;
 			const double angle = 2 * std::numbers::pi * cutoff * distance;
 			const double ideal = angle == 0 ? 1 : std::sin(angle) / angle;
-			exact[k] = ideal * KaiserWindow(distance / reach, kResamplerStopbandDb);
+			exact[k] = ideal * KaiserWindow(distance / reach, suppression);
 			sum += exact[k];
 		}
 		for (size_t k = 0; k < _length; ++k)

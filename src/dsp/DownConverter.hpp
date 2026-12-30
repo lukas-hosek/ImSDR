@@ -21,7 +21,9 @@ public:
 	DownConverter(double inputRate, double outputRate, double passband, int maxInputSamples);
 	// Beyond the passband, there may be folded signals from anywhere in the input. With a clean band that is wider,
 	// only the neighbours of the output's span get into it, which takes a little longer.
-	DownConverter(double inputRate, double outputRate, double passband, double cleanBand, int maxInputSamples);
+	// suppression: of what the change of the rate folds onto the passband, in dB
+	DownConverter(double inputRate, double outputRate, double passband, double cleanBand, int maxInputSamples,
+		double suppression = Resampler::kUsualSuppression);
 
 	// Where the band's centre is in the input, from the middle
 	void SetCenter(double hz) { _decimator.SetShift(-hz); }
@@ -35,6 +37,7 @@ private:
 	static constexpr int kPieceSamples = 4096;
 
 	static int ChooseDecimation(double inputRate, double outputRate, double passband);
+	double ResamplerPassband(double inputRate, double outputRate, double passband) const;
 
 	int _decimation;
 	int _maxOutputSamples;

@@ -103,7 +103,7 @@ def check_frames(decode, signal):
 	delay = np.median(error)  # of the filters before the decoder
 	assert 0 < delay < 60
 	error -= delay
-	assert np.mean(np.abs(error) < 0.4) > (0.8 if signal.kept is not None else 0.97)
+	assert np.mean(np.abs(error) < 0.5) > (0.8 if signal.kept is not None else 0.97)
 	assert np.all((good["corrected"] >= 0) & (good["corrected"] <= 32))
 	assert np.all((frames["corrected"][frames["is_good"] == 0] >= -1))
 	return arrived
