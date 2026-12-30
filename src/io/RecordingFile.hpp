@@ -18,7 +18,8 @@ namespace io
 enum class FileFormat
 {
 	SigMf,
-	Wav // 16-bit stereo, as RF64 beyond 4 GB
+	Wav, // 16-bit stereo, as RF64 beyond 4 GB
+	Cadu // the frames of a satellite, one after the other
 };
 
 // What a new recording needs to know before its first sample
@@ -29,6 +30,7 @@ struct RecordingFileSpec
 	std::string name; // without the extension, and without the number that keeps it unique
 	dsp::SampleFormat sampleFormat = dsp::SampleFormat::Ci16;
 	double sampleRate = 0;
+	int frameBytes = 0; // CADU only
 	std::string description; // SigMF only
 };
 

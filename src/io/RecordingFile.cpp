@@ -3,6 +3,7 @@
 #include "io/RecordingFile.hpp"
 
 #include "base/Paths.hpp"
+#include "io/CaduWriter.hpp"
 #include "io/SigMfWriter.hpp"
 #include "io/WavWriter.hpp"
 
@@ -28,6 +29,8 @@ static std::vector<std::filesystem::path> PathsOfRecording(FileFormat format, co
 	};
 	if (format == FileFormat::Wav)
 		return {withExtension(".wav")};
+	if (format == FileFormat::Cadu)
+		return {withExtension(".cadu")};
 	return {withExtension(".sigmf-data"), withExtension(".sigmf-meta")};
 }
 
@@ -36,6 +39,8 @@ static std::expected<std::unique_ptr<IRecordingFile>, std::string> CreateRecordi
 {
 	if (spec.format == FileFormat::Wav)
 		return WavWriter::Create(paths[0], static_cast<uint32_t>(std::lround(spec.sampleRate)));
+	if (spec.format == FileFormat::Cadu)
+		return CaduWriter::Create(paths[0], static_cast<uint32_t>(spec.frameBytes));
 	return SigMfWriter::Create(paths[0], paths[1],
 		{.format = spec.sampleFormat, .sampleRate = spec.sampleRate, .description = spec.description,
 			.captures = {first}});

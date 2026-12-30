@@ -441,9 +441,12 @@ struct RecordingStart
 {
 	dsp::SampleFormat format = dsp::SampleFormat::Ci16;
 	double sampleRate = 0;
+	int frameBytes = 0; // in a file of frames: how long each is
 	double centerFrequency = 0;  // Hz, RF
 	uint64_t skippedSamples = 0; // lost right before this segment
 	std::chrono::system_clock::time_point time; // of the first sample, from its block; the default if it has none
+
+	int BytesPerSample() const;
 };
 
 class RecordingWriter final
@@ -473,6 +476,7 @@ public:
 }
 ```
 
+- A file of frames, such as CADU, counts them as samples: `frameBytes` is the length of one, and `sampleRate` says how many come in a second. So the time in the file, the size of the buffer and `lostSamples` are right for it too. `Write()` gets only whole frames.
 - The buffer holds 4 s of samples in the format that is written, so a slice needs far less of it than the full span. It is made of pieces of about 1/16 s, from 64 KiB to 8 MiB, the most being for cf32 at 20 MS/s. The disk thread makes them when a file begins, before it opens the file, and frees them once the processing thread has ended the file.
 - Four more pieces always exist, as the first samples come before the disk thread has made the others. `permanentBytes` is their size together: 256 KiB for a radio, and 8 MiB for the baseband recorder, whose blocks have up to 1 MiB.
 - The processing thread fills a piece and passes it to the disk thread through an `SpscQueue`, and gets empty ones back through another. Both queues have room for every piece, so a push never fails. A piece carries what happens before its samples: the file or a segment begins. An empty piece carries that at once when a spare one is there, so the disk thread hears of a new file before its samples arrive.
@@ -545,7 +549,8 @@ The files themselves:
 namespace io
 {
 
-enum class FileFormat { SigMf, Wav }; // WAV: 16-bit stereo, as RF64 beyond 4 GB
+// WAV: 16-bit stereo, as RF64 beyond 4 GB. CADU: the frames of a satellite, one after the other.
+enum class FileFormat { SigMf, Wav, Cadu };
 
 struct RecordingFileSpec
 {
@@ -554,6 +559,7 @@ struct RecordingFileSpec
 	std::string name; // without the extension and the number that keeps it unique
 	dsp::SampleFormat sampleFormat;
 	double sampleRate;
+	int frameBytes; // CADU only
 	std::string description; // SigMF only
 };
 
@@ -562,7 +568,7 @@ class IRecordingFile
 {
 public:
 	virtual const std::filesystem::path& Path() const = 0; // of the file with the samples
-	virtual std::expected<void, std::string> BeginSegment(const SigMfCapture& capture) = 0; // WAV: nothing
+	virtual std::expected<void, std::string> BeginSegment(const SigMfCapture& capture) = 0; // only SigMF has them
 	virtual std::expected<void, std::string> Write(std::span<const std::byte> samples) = 0;
 	virtual std::expected<void, std::string> Flush() = 0; // so that a crash keeps what was written
 	virtual std::expected<void, std::string> Finish() = 0; // also after an error
@@ -579,7 +585,8 @@ std::string ExpandRecordingName(std::string_view pattern, const RecordingNameFie
 
 - An existing file is never overwritten. The new one gets a number at the end of its name: "Name_2.wav". A SigMF name is taken if either of its files exists. The file is made with `std::ios::noreplace`, so a file that another program makes at the same moment is safe too.
 - `SigMfWriter` writes the metadata before the first sample, and again for each segment, through a `.part` file that then takes its place. So it is complete whenever the program stops, and a data file cut off in the middle of a sample can still be read.
-- `WavWriter`'s header always has room for RF64's sizes: a `JUNK` chunk that becomes `ds64` beyond 4 GB (EBU Tech 3306). `Finish()` goes by the size of the file, so after a full disk the header gives the whole frames that made it.
+- `WavWriter` and `CaduWriter` derive from `FrameFileWriter`, which writes frames of the same length behind a header, or without one as in CADU. Its `Finish()` goes by the size of the file, so after a full disk the file ends with the last whole frame that made it, and the header fits.
+- The header of a WAV file always has room for RF64's sizes: a `JUNK` chunk that becomes `ds64` beyond 4 GB (EBU Tech 3306).
 - A failed write says "Disk full" when the disk has less than 1 MB left, and "Can't write the file" otherwise.
 - `io::GetDiskSpace()` tells how much room a folder has, also one that doesn't exist yet.
 - The name's fields, which are filled in for every module by the same code: `{date}` and `{time}` are those of the first sample in UTC, as in "2026-12-13" and "08-30-15 UTC", without colons because Windows and FAT disks don't allow them; `{freq}` is the RF centre in MHz, with only the decimals that it needs, as in "1703 MHz" or "446.00625 MHz"; `{rate}` the sample rate with "k" or "M", as in "8M". A radio also has `{label}` and `{mode}`, as in "WFM", and the baseband recorder `{format}`, as in "ci8". Anything else stays as written, also a field that the module doesn't have. An empty pattern stands for the module's default. Characters that a file name can't have on Linux or Windows become "_", and dots and spaces at the end are dropped.

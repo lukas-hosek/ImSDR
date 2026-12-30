@@ -2,7 +2,7 @@
 
 Design: the canvas page "MetOp AHRPT · planned" and [ahrpt-architecture.md](ahrpt-architecture.md). The signal is described in [metop-ahrpt-stream.md](metop-ahrpt-stream.md).
 
-**Progress:** 6 of 13 steps done, working on step 7.
+**Progress:** 7 of 13 steps done, working on step 8.
 
 The order is from the inside out: first the algorithm, checked against the prototype (1 to 5), then the module without UI (6 to 8), then what is seen (9 to 11), and at last everything together (12 and 13). Up to step 10, the app stays as it is.
 
@@ -42,8 +42,9 @@ The order is from the inside out: first the algorithm, checked against the proto
 - [x] **6. `MetopAhrptChain`:** the front-end, the windows, the two decode threads, the frames in order, and counting what was received and lost.
   *Tests:* `test_modules`, with a synthetic signal: the same frames in the same order as from one thread, whatever the size of the blocks. Each frame once, though two windows have it. Losses with a known and an unknown length, more than three frames too; a retune; a jump in a file; another sample rate. When the decode threads are held up, windows are thrown away, counted, and nothing waits. Closing while windows are being decoded. No allocation on any of the threads after the stream has started. With ThreadSanitizer and AddressSanitizer.
   *Done:* all of this, with every frame checked against those that were sent, and both sanitizers silent. `imsdr_dsp_tool` now decodes with the chain, so the synthetic signals and the recorded pass of step 5 test it too: the count of lost frames is right in all of them, also with fades and random losses. The jump in a file turned up a mistake of the algorithm: if exactly whole frames are missing, all markers lie on one line, and frames beside the gap were thrown away. Another place in the puncturing now counts as another line, in the reference too. The results of step 5 stay the same.
-- [ ] **7. CADU files.** `io::FileFormat::Cadu` with its writer, and recordings that count in units other than samples: here 1024 bytes, 427.25 times a second.
+- [x] **7. CADU files.** `io::FileFormat::Cadu` with its writer, and recordings that count in units other than samples: here 1024 bytes, 427.25 times a second.
   *Tests:* `test_io` and `RecordingWriterTest`: the file has exactly the frames that were written, and time, size and name are right. A full disk, and a file that fails. All earlier tests of WAV and SigMF recordings pass unchanged.
+  *Done:* a CADU file has the frames and nothing else, also when the disk fills up in the middle of one, tried on a real disk of 1 MB too. Time, size, name, the buffer of 4 s and the losses are right with frames of 1024 bytes. The writer of WAV had all that such a file needs, so both share it as `io::FrameFileWriter` now, and all earlier tests of recordings pass unchanged.
 - [ ] **8. The module:** `MetopAhrptProcessor` and `MetopAhrptModule`, with settings, recording and the readings of the window. `modules::Band` says which part of it has to stay inside the span, and bookmarks go by that too. The module isn't in the registry yet, so the app doesn't show it.
   *Tests:* `MetopAhrptTest`: REC before a signal, during one, and without one, which leaves no file. The file begins with the first good frame and ends with the last one. The source stops while it records. The SDR is locked from REC on. Thrown-away windows are in `Health()`. Settings survive saving, and damaged ones get their defaults.
   `test_engine`, with a band that needs ±1.1 MHz: at 2.4 MS/s, tuning by 100 kHz leaves the SDR, and further takes it along just as far as needed. The SDR's dial, a new rate and the offset lock; below 2.2 MHz; bookmarks near the edge of a file and of a locked span. The rules for radios and the slice stay as they are.

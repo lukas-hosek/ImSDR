@@ -328,6 +328,7 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 - A recording can be read whatever happens to the program: SigMF metadata is complete before the first sample and is replaced in one step for each segment, and every second the data goes to the system and a WAV header is brought up to date. A crash loses at most that second and what was in the buffer.
 - Baseband format: SigMF. FLAC and WAV/RF64 may come later.
 - Audio format: WAV first, 16-bit at 48 kHz, as RF64 beyond 4 GB. FLAC comes later and is then the default. The file is always stereo, because a radio can change between WFM and a mono mode while it records. It holds the audio before the volume, with 1.0 at full scale.
+- Frames of a satellite: CADU, with nothing in the file but the frames, each with its sync marker.
 - A radio can leave out everything while its squelch is closed. It stays one file, so the times of the single transmissions are lost. Each transmission keeps its fade-out, so it doesn't end with a click.
 - Only standard SigMF fields, no extension of our own. `core:frequency` is the RF centre, so the player needs no converter. Device, gain, converter and processing go into `core:description` as readable text, as they are when the file begins.
 - Every recording is upright. With a mirroring converter, the recorder swaps I and Q of raw samples as it writes them.

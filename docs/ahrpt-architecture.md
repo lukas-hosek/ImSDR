@@ -434,8 +434,8 @@ decode thread: 512 symbols, 16-bit I and Q -> status -> panel -> gpu::Constellat
 |---|---|
 | `src/CMakeLists.txt`, `CLAUDE.md` | The library `bitstream`, beside `dsp`: it never includes ImGui, SDL or Vulkan either |
 | `modules::IPanelHost` | Gets `CreateConstellationView()` |
-| `io::FileFormat` | Gets `Cadu`, with a `CaduWriter`: the frames one after the other, no header, `.cadu` |
-| `RecordingStart`, `RecordingFileSpec` | Say how many bytes one unit has and how many units come in a second, here 1024 and 427.25, where they now take both from the sample format |
+| `io::FileFormat` | Gets `Cadu`, with a `CaduWriter`: the frames one after the other, no header, `.cadu`. It shares `FrameFileWriter` with `WavWriter` |
+| `RecordingStart`, `RecordingFileSpec` | Get `frameBytes`. A file of frames counts them as samples, here of 1024 bytes and 427.25 times a second |
 | `RecordingWriter`, `RecordingSwitch`, `RecordingFollower` | Used as they are |
 | `modules::ModuleRegistry` | One more type. The + menu and the sidebar get it from there |
 | `modules::Band` | Can say which part of it has to stay inside the span, here ±1.1 MHz, and `NearestCenter()` goes by that. Otherwise it is the whole band. The tuning rules in `engine::Receiver` stay as they are, and `ObstacleTo()` has to use the same part for bookmarks |

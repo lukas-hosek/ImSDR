@@ -82,6 +82,7 @@ static io::RecordingFileSpec MakeSpec(const test::TemporaryFolder& folder, io::F
 		.name = std::move(name),
 		.sampleFormat = dsp::SampleFormat::Ci16,
 		.sampleRate = 48'000,
+		.frameBytes = 1024,
 		.description = "HackRF One, LNA 24 dB",
 	};
 }
@@ -345,4 +346,47 @@ TEST(WavHoldsOnly16BitSamples)
 	spec.sampleFormat = dsp::SampleFormat::Cf32;
 	CHECK(!io::CreateRecordingFile(spec, kFirstCapture).has_value());
 	CHECK(std::filesystem::is_empty(folder.Path()));
+}
+
+TEST(CaduFileHasNothingButItsFrames)
+{
+	const test::TemporaryFolder folder;
+	folder.Write("Test.cadu", "taken");
+	auto file = io::CreateRecordingFile(MakeSpec(folder, io::FileFormat::Cadu), kFirstCapture);
+	const std::filesystem::path path = folder.Path() / "Test_2.cadu";
+	CHECK((*file)->Path() == path);
+	CHECK(ReadFileBytes(path).empty());
+
+	const std::vector<std::byte> frames = test::MakeCi16Samples(0, 5 * 256);
+	CHECK((*file)->Write(std::span(frames).first(2 * 1024)).has_value());
+	CHECK((*file)->Flush().has_value());
+	CHECK_EQUAL(std::filesystem::file_size(path), 2u * 1024u);
+	// A CADU file has no place for it
+	CHECK((*file)->BeginSegment({.firstSample = 2, .frequency = 100e6}).has_value());
+	CHECK((*file)->Write(std::span(frames).subspan(2 * 1024)).has_value());
+	CHECK((*file)->Finish().has_value());
+	CHECK(ReadFileBytes(path) == frames);
+	CHECK_EQUAL(std::filesystem::file_size(folder.Path() / "Test.cadu"), 5u);
+}
+
+TEST(CaduFileWithoutFramesIsEmpty)
+{
+	const test::TemporaryFolder folder;
+	auto file = io::CreateRecordingFile(MakeSpec(folder, io::FileFormat::Cadu), kFirstCapture);
+	CHECK((*file)->Finish().has_value());
+	CHECK_EQUAL(std::filesystem::file_size(folder.Path() / "Test.cadu"), 0u);
+}
+
+TEST(CaduFileEndsWithAWholeFrameAfterAnError)
+{
+	const test::TemporaryFolder folder;
+	auto file = io::CreateRecordingFile(MakeSpec(folder, io::FileFormat::Cadu), kFirstCapture);
+	const std::vector<std::byte> frames = test::MakeCi16Samples(0, 20 * 256);
+	{
+		const FileSizeLimit limit(7 * 1024 + 500);
+		const bool wasWritten = (*file)->Write(frames).has_value() && (*file)->Flush().has_value();
+		CHECK(!wasWritten);
+	}
+	static_cast<void>((*file)->Finish());
+	CHECK(std::ranges::equal(ReadFileBytes(folder.Path() / "Test.cadu"), std::span(frames).first(7 * 1024)));
 }

@@ -124,6 +124,15 @@ def test_full_disk_stops_a_wav_recording(tmp_path):
 	assert 0 < frames == frames_in_file
 
 
+def test_full_disk_stops_a_cadu_recording(tmp_path):
+	output, folder = record_on_full_disk(tmp_path, "cadu", 109_376, 0)
+	assert output.splitlines()[-1].startswith("end Failed ") and output.rstrip().endswith(" Disk full, stopped")
+	data = (folder / "record.cadu").read_bytes()
+	# Only whole frames
+	assert 0 < len(data) <= 1 << 20 and len(data) % 1024 == 0
+	assert np.array_equal(np.frombuffer(data, np.int16).reshape(-1, 2), expected_samples(np.arange(len(data) // 4)))
+
+
 @pytest.mark.skipif(not os.environ.get("IMSDR_LARGE_TESTS"), reason="writes 4.4 GB; set IMSDR_LARGE_TESTS=1")
 def test_wav_beyond_4_gb_becomes_rf64(tmp_path):
 	result = subprocess.run(record_command(tmp_path, "wav", 48_000, 4.4e9 / 4 / 48_000, fast=1), capture_output=True,

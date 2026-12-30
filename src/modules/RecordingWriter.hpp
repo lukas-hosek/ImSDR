@@ -39,9 +39,12 @@ struct RecordingStart
 {
 	dsp::SampleFormat format = dsp::SampleFormat::Ci16;
 	double sampleRate = 0;
+	int frameBytes = 0; // in a file of frames: how long each is. It counts as a sample then, and has no format.
 	double centerFrequency = 0; // Hz, RF
 	uint64_t skippedSamples = 0; // lost right before this segment
 	std::chrono::system_clock::time_point time; // of the first sample, from its block; the default if it has none
+
+	int BytesPerSample() const { return frameBytes > 0 ? frameBytes : dsp::BytesPerSample(format); }
 };
 
 // Writes the files of one module on a disk thread of its own, from a buffer that holds 4 s of samples

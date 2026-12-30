@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <fstream>
 #include <functional>
 #include <mutex>
@@ -568,6 +569,59 @@ TEST(RecordingWriterKeepsTheWavHeaderUpToDate)
 	writer.EndFile();
 	CHECK(UpdateWriterUntilState(writer, State::Off));
 	CHECK_EQUAL(headerDataBytes(), 40'384u * 4);
+}
+
+// The frames of a satellite, of which each counts as a sample: 1024 bytes, 427.25 times a second
+static modules::RecordingStart MakeFrameStart()
+{
+	return {.sampleRate = 427.25, .frameBytes = 1024, .centerFrequency = 1701.3e6, .time = kWriterTestTime};
+}
+
+TEST(RecordingWriterCountsFrames)
+{
+	const test::TemporaryFolder folder;
+	modules::RecordingWriter writer("Disk");
+	writer.SetTarget({
+		.format = io::FileFormat::Cadu,
+		.folder = folder.Path(),
+		.namePattern = "{date} {time} {label} {freq}",
+		.label = "MetOp AHRPT",
+	});
+	writer.BeginFile(MakeFrameStart());
+	const std::vector<std::byte> frames = test::MakeCi16Samples(0, 1709 * 256);
+	for (size_t frame = 0; frame < 1709; ++frame)
+		CHECK(writer.Write(std::span(frames).subspan(frame * 1024, 1024)));
+	writer.EndFile();
+	CHECK(UpdateWriterUntilState(writer, State::Off));
+	CHECK_EQUAL(writer.Status().seconds, 4.0);
+	CHECK_EQUAL(writer.Status().bytes, frames.size());
+	CHECK_EQUAL(writer.Status().fileName.View(), "2026-12-13 08-00-00 UTC MetOp AHRPT 1701.3 MHz.cadu");
+	CHECK(ReadWriterTestFile(folder.Path() / writer.Status().fileName.View()) == frames);
+}
+
+TEST(RecordingWriterBuffersAndLosesWholeFrames)
+{
+	test::FakeRecordingDiskScope disk;
+	modules::RecordingWriter writer("Disk", test::OpenFakeRecordingFile);
+	writer.BeginFile(MakeFrameStart());
+	CHECK(test::UpdateUntil(writer, [&] { return disk->openCount == 1; }));
+	CHECK_EQUAL(disk->spec.frameBytes, 1024);
+	CHECK_EQUAL(disk->spec.sampleRate, 427.25);
+	disk->isHeld = true;
+	const std::vector<std::byte> frame = test::MakeCi16Samples(0, 256);
+	int accepted = 0;
+	while (writer.Write(frame))
+		++accepted;
+	CHECK(accepted / 427.25 >= 4 && accepted / 427.25 < 5.5);
+	CHECK(!writer.Write(frame));
+	writer.Update();
+	CHECK_EQUAL(writer.Status().lostSamples, 2u);
+	CHECK_EQUAL(writer.Health().gaps, 1u);
+	CHECK(std::abs(writer.Health().lostSeconds - 2 / 427.25) < 1e-9);
+	disk->isHeld = false;
+	writer.EndFile();
+	CHECK(UpdateWriterUntilState(writer, State::Off));
+	CHECK_EQUAL(disk->bytes.size(), size_t(accepted) * 1024);
 }
 
 TEST(RecordingWriterCloseFinishesTheOpenFile)

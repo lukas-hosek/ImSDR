@@ -67,7 +67,7 @@ RecordingWriter::~RecordingWriter()
 
 size_t RecordingWriter::PieceBytes(const RecordingStart& start)
 {
-	const double bytesPerSecond = start.sampleRate * dsp::BytesPerSample(start.format);
+	const double bytesPerSecond = start.sampleRate * start.BytesPerSample();
 	const size_t pieceBytes =
 		size_t(std::ceil(bytesPerSecond / kPiecesPerSecond / kSmallestPieceBytes)) * kSmallestPieceBytes;
 	return std::clamp(pieceBytes, kSmallestPieceBytes, kLargestPieceBytes);
@@ -83,7 +83,7 @@ void RecordingWriter::BeginFile(const RecordingStart& start)
 	EndFile();
 	_isFileOpen = true;
 	++_fileNumber;
-	_bytesPerSample = dsp::BytesPerSample(start.format);
+	_bytesPerSample = start.BytesPerSample();
 	_sampleRate = start.sampleRate;
 	_pieceBytes = PieceBytes(start);
 	_spareBytes = 0;
@@ -361,7 +361,7 @@ void RecordingWriter::BeginDiskFile(const Mark& mark)
 		EndDiskFile();
 	const RecordingStart& start = mark.start;
 	_isFileActive = true;
-	_diskBytesPerSample = dsp::BytesPerSample(start.format);
+	_diskBytesPerSample = start.BytesPerSample();
 	_bytesInFile = 0;
 	_skippedInFile = 0;
 	_disk.fileNumber = mark.fileNumber;
@@ -382,7 +382,7 @@ void RecordingWriter::BeginDiskFile(const Mark& mark)
 	const io::RecordingNameFields nameFields = {
 		.label = target.label,
 		.mode = target.mode,
-		// All WAV files have the same
+		// All files of the other kinds have the same
 		.format = target.format == io::FileFormat::SigMf ? dsp::NameOf(start.format) : "",
 		.centerFrequency = start.centerFrequency,
 		.sampleRate = start.sampleRate,
@@ -395,6 +395,7 @@ void RecordingWriter::BeginDiskFile(const Mark& mark)
 			.name = io::ExpandRecordingName(target.namePattern, nameFields),
 			.sampleFormat = start.format,
 			.sampleRate = start.sampleRate,
+			.frameBytes = start.frameBytes,
 			.description = target.description,
 		},
 		{.frequency = start.centerFrequency, .time = RecordedTime(start), .globalIndex = 0});

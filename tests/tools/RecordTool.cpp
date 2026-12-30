@@ -3,8 +3,9 @@
 // Records with ImSDR's own classes, for tests/test_recording.py.
 //
 // A known signal with a RecordingWriter, for the tests that kill it, fill its disk or need a large file:
-// imsdr_record_tool record folder=<path> format=sigmf|wav rate=<Hz> seconds=<n> fast=0|1 segment=<samples>
-// Sample g of the signal, counting the skipped ones, holds g: I = g & 0xFFFF and Q = g >> 16, as 16-bit numbers.
+// imsdr_record_tool record folder=<path> format=sigmf|wav|cadu rate=<Hz> seconds=<n> fast=0|1 segment=<samples>
+// Sample g of the signal, counting the skipped ones, holds g: I = g & 0xFFFF and Q = g >> 16, as 16-bit numbers. In
+// CADU, 256 of them make a frame.
 // In real time, unless fast=1: then as fast as the disk takes it. With segment=N, 1000 samples are skipped after
 // every N, and a capture segment begins. Prints "file <name>" once the file is open, and at the end
 // "end <state> <bytes> <lost samples> <error>".
@@ -29,6 +30,7 @@ using namespace std::chrono_literals;
 
 constexpr int64_t kRecordToolBlock = 4096;
 constexpr int64_t kRecordToolSkip = 1000;
+constexpr int kRecordToolFrameSamples = 256;
 
 static std::string_view NameOfRecordingState(modules::RecordingStatus::State state)
 {
@@ -49,8 +51,18 @@ static std::string_view NameOfRecordingState(modules::RecordingStatus::State sta
 	return "";
 }
 
+static io::FileFormat FileFormatNamed(std::string_view name)
+{
+	using enum io::FileFormat;
+	for (const auto& [format, formatName] : {std::pair{SigMf, "sigmf"}, {Wav, "wav"}, {Cadu, "cadu"}})
+		if (name == formatName)
+			return format;
+	throw std::runtime_error("no such format: " + std::string(name));
+}
+
 static void Record(const tools::Arguments& arguments)
 {
+	const io::FileFormat format = FileFormatNamed(arguments.Text("format"));
 	const double sampleRate = arguments.Number("rate");
 	const auto sampleCount = static_cast<int64_t>(arguments.Number("seconds") * sampleRate);
 	const bool isFast = arguments.Integer("fast") != 0;
@@ -58,7 +70,7 @@ static void Record(const tools::Arguments& arguments)
 
 	modules::RecordingWriter writer("Disk");
 	writer.SetTarget({
-		.format = arguments.Text("format") == "wav" ? io::FileFormat::Wav : io::FileFormat::SigMf,
+		.format = format,
 		.folder = base::PathFromUtf8(arguments.Text("folder")),
 		.namePattern = "record",
 		.label = "Record tool",
@@ -66,6 +78,11 @@ static void Record(const tools::Arguments& arguments)
 	const auto startTime = std::chrono::system_clock::now();
 	const auto startOfLoop = std::chrono::steady_clock::now();
 	modules::RecordingStart start = {.sampleRate = sampleRate, .centerFrequency = 100e6, .time = startTime};
+	if (format == io::FileFormat::Cadu)
+	{
+		start.sampleRate = sampleRate / kRecordToolFrameSamples;
+		start.frameBytes = kRecordToolFrameSamples * dsp::BytesPerSample(start.format);
+	}
 	writer.BeginFile(start);
 
 	std::vector<int16_t> block;
