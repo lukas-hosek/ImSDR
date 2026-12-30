@@ -90,8 +90,9 @@ void StatusBar::Render(ImVec2 position, float width, const engine::Receiver& rec
 	// Both keep the warning colour for the rest of the run, as the tooltip tells where it happened
 	const uint32_t droppedCount = receiver.DroppedCount();
 	const bool hasLost = droppedCount > 0;
+	// Always as wide as two digits, so that the readouts after it stay in place
 	const ImRect buffer =
-		AppendReadout(cursor, bar, "Buffer", std::format("{:.0f} %", receiver.BufferFill() * 100), hasLost);
+		AppendReadout(cursor, bar, "Buffer", std::format("{:2.0f} %", receiver.BufferFill() * 100), hasLost);
 	const ImRect dropped = AppendReadout(cursor, bar, "Dropped", std::format("{}", droppedCount), hasLost);
 	AppendReadout(cursor, bar, "CPU", std::format("{} %", _cpuPercent));
 	ImGui::PopFont();

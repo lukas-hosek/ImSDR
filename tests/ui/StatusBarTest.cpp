@@ -83,6 +83,20 @@ TEST(StatusBarTurnsAmberWhenSamplesAreLost)
 	CHECK(!tester.IsTooltipShown({amber.Min.x + 3, 300}));
 }
 
+TEST(StatusBarStaysInPlaceWhileTheBufferFills)
+{
+	StatusBarTester tester;
+	// Amber, to find the readouts
+	tester.Fake().health = {.fill = 0.09f, .gaps = 1};
+	CHECK(tester.gui.ReadText().contains("  9 %"));
+	const ImRect amber = StatusBarTester::Amber();
+	CHECK(!StatusBarTester::IsEmpty(amber));
+
+	tester.Fake().health.fill = 0.1f;
+	CHECK(tester.gui.ReadText().contains("10 %"));
+	CHECK_EQUAL(StatusBarTester::Amber().Max.x, amber.Max.x);
+}
+
 TEST(StatusBarTooltipHasARowPerModule)
 {
 	StatusBarTester tester;
