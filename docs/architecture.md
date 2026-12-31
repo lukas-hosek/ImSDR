@@ -519,7 +519,7 @@ DSP stream -> module's thread: DownConverter to 14/3 MS/s, fills windows
 - **The SDR is locked** from REC on, also while the decoder waits for the signal, so that nothing interrupts the pass. The decoder's own frequency is then fixed too.
 - **The span** may be narrower than the signal, or not have it in the middle. The decoder runs all the same. Only when it receives nothing does the window say that the span is too narrow.
 
-At 4.5 dB, 98 % of the frames arrive, and at 5 dB nearly all. A good signal takes 23 % of a core on a Ryzen 9 9950X3D, a weak one with lost samples 37 %.
+At 4.5 dB, 98 % of the frames arrive, and at 5 dB nearly all. On a Core i5-1035G1, a laptop's, the decode threads take 20 % of a core with a good signal, about twice as much with a weak one with lost samples, and 2 % without a signal.
 
 ## Audio
 
@@ -583,7 +583,7 @@ Blocks of `dsp/` for signals that are sent in frames, each with the same marker 
 - `dsp::SymbolEqualizer` filters it into symbols, and learns the filter by least squares: it brings the symbols closest to what was decided for them. A few rounds, each with the decisions of the one before, are enough, and all but the last can do with a part of the symbols. Those have to be blocks of neighbours: they all use the same samples, so learning from fewer of them saves little and costs frames. The filter makes up for the edges that a narrow span cuts off, and does nothing with a flat signal. The caller decides, so it works for any modulation.
 - `dsp::PhaseTracker` follows what is left of the carrier in BPSK or QPSK, from blocks of symbols before and after each one. Where the signal breaks off, only those on one side count.
 
-For 32 frames of 1024 bytes at 3.5 Mbit/s, finding them takes 3 ms on a Ryzen 9 9950X3D, and making symbols of them 7 ms with 5 rounds of learning.
+`imsdr_benchmark` measures each of them.
 
 ## Bits and frames
 

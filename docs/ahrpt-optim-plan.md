@@ -2,7 +2,7 @@
 
 The decoder takes about half a core of the laptop that is meant for receiving in the field. This is where its cycles go, and the steps to make it cheaper without losing frames. How the decoder works is in [ahrpt-postmortem.md](ahrpt-postmortem.md) and [architecture.md](architecture.md#metop-ahrpt). The work follows [the radio](optimization/radio-postmortem.md) and [the Airspy thread](optimization/airspy-postmortem.md).
 
-**Progress:** 11 of 12 steps done, working on step 11, the last one.
+**Progress:** all 12 steps done. What is left are the checks for the user.
 
 ## The profile
 
@@ -137,7 +137,32 @@ The caches aren't the main problem: the cycles that wait for memory are 9 % at 1
   The recorded pass: 342,505 frames, the same as before between 32 and 800 s. The numbers in the tests that depend on where a window ends were adapted. The test of the SNR had only two or three windows to look at, each to 0.3 dB, though a single one spreads by 0.2 to 0.27 dB, as in the original decoder. Now the average of at least seven has to be right to 0.25 dB, and each one to 1 dB.
 
   63 frames would save another 13 %, about 3 % of a core. But the SNR and the constellation come once for each window, and they are what the antenna is pointed by. So that is for the user to decide.
-- [ ] **11. The whole decoder.** Profile it again, look for what is now the largest part, and measure the recorded pass from beginning to end, in the app too. All tests, also with both sanitizers.
+- [x] **11. The whole decoder.** Profile it again, look for what is now the largest part, and measure the recorded pass from beginning to end, in the app too. All tests, also with both sanitizers.
+  *Done:* the largest routine is now the resampler of the rate conversion, with 12 % of all cycles, then the correlator and Viterbi with 9 % each. Nothing stands out any more.
+
+  In Mcycles for 24 new frames, 56 ms of signal:
+
+  | | Before | Now | |
+  |---|---|---|---|
+  | 10 dB | 85.2 | 31.5 | −63 % |
+  | 5 dB | 85.2 | 31.5 | −63 % |
+  | 4 dB | 121.8 | 57.3 | −53 % |
+  | 10 dB with losses | 82.5 | 32.4 | −61 % |
+  | 4 dB with losses | 137.7 | 69.8 | −49 % |
+  | No signal | 69.2 | 3.4 | −95 % |
+
+  The IPC stayed at 2.75 with a good signal: the work got less, rather than faster to begin.
+
+  In the app, on the real display at 6:45 of the recorded pass, over 10 s, in % of a core. The original and the new one were run twice each, in turns:
+
+  | | Before | Now |
+  |---|---|---|
+  | The two decode threads | 64.2 | 19.6 |
+  | The module's thread, with the rate conversion | 5.4 | 4.4 |
+  | Main thread | 8.9 | 8.1 |
+  | Whole app, with one radio | 85.6 | 38.8 |
+
+  All tests pass in the normal build. With both sanitizers, neither of which reports anything, all but two or three of `test_slice_holds_the_same_signals` pass. These record a file that plays in real time, and lose samples because this laptop is too slow for that with a sanitizer: the original code fails the same ones, in 4 of 4 runs with ThreadSanitizer and 3 of 3 with AddressSanitizer.
 - [x] **12. Review** of the whole branch by the `reviewer` agent.
   *Done:* it came before step 11 was finished, and found five things. All were right, and are fixed:
   - **An impulse hid the whole signal,** since step 6. The search for the carrier takes the fourth power, so one sample that is 14 times as strong as the signal raised all lines above the threshold. With one of 20 times every 40 ms, no frame was left, where the original decoder got all. Now samples with more than 9 times the average power are limited to that. It is better than the original: that lost all frames with impulses of 200 times, and with bursts of 0.2 ms at 10 times the level. Now none and 7 % are lost. Limits of 1 to 4 times cost frames beside a spur.
@@ -162,4 +187,5 @@ The order follows the share of the cycles at 10 dB. If a step moves the shares, 
 
 ## Checks for the user
 - [ ] Whether windows of 63 frames are worth it, see step 10.
-- [ ] A live pass, on battery.
+- [ ] A live pass, on battery: the frames, the CPU, and whether the SNR and the constellation still follow the antenna well with 16 updates a second instead of 18.
+- [ ] Whether `"jobs": 0` in `CMakePresets.json` should be a number: with it, a full build starts as many compilers as there are files, which ran this laptop out of memory.
