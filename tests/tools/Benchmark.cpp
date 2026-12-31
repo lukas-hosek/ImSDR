@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
 
-// Measures how much of a CPU core each DSP routine needs at the HackRF's highest rate. Run by hand, not by CTest.
+// Measures how much of a CPU core each DSP routine needs at the HackRF's highest rate, and what the GPU needs for its part.
+// Run by hand, not by CTest.
 
 #include "base/AlignedBuffer.hpp"
 #include "bitstream/CcsdsFrameDecoder.hpp"
@@ -38,6 +39,8 @@
 #include "gpu/Constellation.hpp"
 #include "gpu/Device.hpp"
 #include "gpu/Instance.hpp"
+#include "gpu/SpectrumAnalyzer.hpp"
+#include "gpu/Waterfall.hpp"
 #include "modules/demods/metop_ahrpt/MetopAhrptDecoder.hpp"
 #include "modules/demods/radio/RadioChain.hpp"
 #include "support/AhrptSignal.hpp"
@@ -53,6 +56,7 @@
 #include <numbers>
 #include <random>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace tools
@@ -464,18 +468,122 @@ static void MeasureConstellation()
 	}
 }
 
+// The share of the GPU that the spectrum needs at 20 MS/s, with the time for handing it the work
+static void MeasureSpectrum()
+{
+	const gpu::Instance instance({}, false);
+	const gpu::Device device(instance);
+	std::mt19937 random(1);
+	std::normal_distribution<float> noise(0, 0.1f);
+	std::vector<Complex> block(kBlockSamples);
+	for (Complex& sample : block)
+		sample = {noise(random), noise(random)};
+
+	std::printf("Spectrum at 20 MS/s, on %s\n", device.Name().data());
+	for (int size = gpu::SpectrumAnalyzer::kMinSize; size <= gpu::SpectrumAnalyzer::kMaxSize; size *= 2)
+	{
+		gpu::SpectrumAnalyzer analyzer(device, {.size = size});
+		gpu::SpectrumLine line;
+		// Returns the time until the lines are there, for each second of signal
+		const auto analyze = [&](int lines)
+		{
+			const auto begin = std::chrono::steady_clock::now();
+			std::span<const Complex> rest;
+			while (lines > 0)
+			{
+				if (rest.empty())
+					rest = block;
+				rest = rest.subspan(analyzer.Process(rest, {.sampleRate = kSampleRate}));
+				while (analyzer.ReadLine(line))
+					--lines;
+			}
+			return std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
+		};
+		const int linesPerSecond = analyzer.Settings().lineRate;
+		analyze(linesPerSecond / 2); // until the GPU's clock is up
+		std::printf("  %-40s %8.1f %%\n", std::format("FFT of {}", size).c_str(), analyze(linesPerSecond) * 100);
+	}
+}
+
+static void MeasureWaterfall()
+{
+	const gpu::Instance instance({}, false);
+	const gpu::Device device(instance);
+	constexpr uint32_t kWidth = 1'084;
+	constexpr uint32_t kHeight = 490;
+	const gpu::Image image(device, {kWidth, kHeight});
+	std::mt19937 random(1);
+	std::uniform_real_distribution<float> power(1e-12f, 1e-6f);
+
+	std::printf("Waterfall of %u x %u pixels, on %s\n", kWidth, kHeight, device.Name().data());
+	for (const size_t size : {16'384u, 65'536u, 262'144u})
+	{
+		gpu::Waterfall waterfall(device);
+		gpu::SpectrumLine line{.range = {.sampleRate = kSampleRate}, .power = std::vector<float>(size)};
+		std::ranges::generate(line.power, [&] { return power(random); });
+		for (uint32_t row = 0; row < kHeight; ++row)
+			waterfall.AddLine(line);
+		gpu::WaterfallView view{
+			.width = kWidth,
+			.height = kHeight,
+			.lowestFrequency = -kSampleRate / 2,
+			.highestFrequency = kSampleRate / 2,
+		};
+		const auto measure = [&](const char* name, auto&& draw)
+		{
+			draw();
+			tests::ReadImage(device, image, {1, 1}); // waits for all
+			constexpr int kPictures = 50;
+			const auto begin = std::chrono::steady_clock::now();
+			for (int picture = 0; picture < kPictures; ++picture)
+				draw();
+			tests::ReadImage(device, image, {1, 1});
+			const std::chrono::duration<double, std::micro> time = std::chrono::steady_clock::now() - begin;
+			std::printf("  %-40s %8.1f us\n", std::format("{} bins, {}", size, name).c_str(), time.count() / kPictures);
+		};
+		measure("a new line", [&]
+		{
+			waterfall.AddLine(line);
+			waterfall.Draw(view, image);
+		});
+		measure("another view", [&]
+		{
+			view.lowestFrequency += 100;
+			waterfall.Draw(view, image);
+		});
+	}
+}
+
+struct Benchmark
+{
+	std::string_view name;
+	void (*run)();
+};
+
+constexpr Benchmark kBenchmarks[] = {
+	{"front-end", MeasureFrontEnd},
+	{"real-samples", MeasureRealSamples},
+	{"radio", MeasureRadio},
+	{"noise-filters", MeasureNoiseFilters},
+	{"broadcast", MeasureBroadcast},
+	{"audio", MeasureAudio},
+	{"symbols", MeasureMarkersAndSymbols},
+	{"bitstream", MeasureBitstream},
+	{"metop-ahrpt", MeasureMetopAhrpt},
+	{"gpu-constellation", MeasureConstellation},
+	{"gpu-spectrum", MeasureSpectrum},
+	{"gpu-waterfall", MeasureWaterfall},
+};
+
 } // namespace tools
 
-int main()
+// With an argument, only the benchmarks whose names contain it
+int main(int argc, char** argv)
 {
-	tools::MeasureFrontEnd();
-	tools::MeasureRealSamples();
-	tools::MeasureRadio();
-	tools::MeasureNoiseFilters();
-	tools::MeasureBroadcast();
-	tools::MeasureAudio();
-	tools::MeasureMarkersAndSymbols();
-	tools::MeasureBitstream();
-	tools::MeasureMetopAhrpt();
-	tools::MeasureConstellation();
+	const std::string_view wanted = argc > 1 ? argv[1] : "";
+	for (const tools::Benchmark& benchmark : tools::kBenchmarks)
+	{
+		if (benchmark.name.contains(wanted))
+			benchmark.run();
+	}
 }
