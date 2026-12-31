@@ -48,10 +48,19 @@ inline std::vector<uint32_t> ReadImage(const gpu::Device& device, const gpu::Ima
 		.dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT,
 		.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT,
 	};
+	// The image can be read or drawn again afterwards
+	VkImageMemoryBarrier2 restored = barrier;
+	restored.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+	restored.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+	restored.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+	restored.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+	restored.newLayout = gpu::Image::kLayout;
 	const VkDependencyInfo readBackDependency{
 		.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
 		.memoryBarrierCount = 1,
 		.pMemoryBarriers = &readBack,
+		.imageMemoryBarrierCount = 1,
+		.pImageMemoryBarriers = &restored,
 	};
 	vkCmdPipelineBarrier2(commands, &readBackDependency);
 	ring.Submit();

@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <deque>
 #include <optional>
+#include <vector>
 
 namespace gpu
 {
@@ -20,7 +21,7 @@ namespace gpu
 struct WaterfallView
 {
 	uint32_t width = 0; // pixels
-	uint32_t height = 0; // pixels: one for each row
+	uint32_t height = 0; // pixels: one for each row, and at most Waterfall::kMaxRows
 	double lowestFrequency = 0; // Hz, at the left edge
 	double highestFrequency = 0; // Hz, at the right edge
 	float minDb = -120;
@@ -61,6 +62,7 @@ private:
 		uint64_t begin = 0; // in all the words ever written
 		uint32_t size = 0; // bins
 		SpectrumRange range;
+		uint64_t version = 0; // of the waterfall, when the last line was added
 	};
 
 	void StartRow(const SpectrumLine& line);
@@ -74,8 +76,14 @@ private:
 
 	Buffer _levels; // a ring of rows
 	Buffer _uploads; // one part for each submission
-	std::optional<Buffer> _pixels; // of the last picture
+	// The last picture, a ring of rows, so that a new line needs only one row drawn
+	std::optional<Buffer> _pixels;
 	VkDeviceSize _pixelsBytes = 0;
+	WaterfallView _drawnView;
+	std::vector<uint64_t> _drawnVersions; // of the row of the history in each row of pixels, 0 without one
+	uint32_t _topRow = 0; // of the picture, in the ring
+	uint64_t _rowsStarted = 0;
+	uint64_t _rowsDrawn = 0; // how many had started by the last picture
 
 	std::deque<Row> _rows; // the newest is the last
 	uint64_t _end = 0; // of the newest row

@@ -127,7 +127,7 @@ The time without it, with everything else in place. At 262,144 the time depends 
 
 ## The waterfall
 
-**Only new rows are drawn.** `gpu::Waterfall` keeps the pixels of the last picture as a ring of rows, and what each of them shows: the row of the history, and how many lines it had then. `Draw()` compares that with what each row should show now, and has only the others drawn. A new line then costs one row instead of 490, and nothing has to be moved. When the view changes, such as with a zoom, all rows differ and are drawn. The table of rows for the shader gets the place of each in the picture. The picture is copied from the ring to the image in up to two pieces.
+**Only new rows are drawn.** `gpu::Waterfall` keeps the pixels of the last picture as a ring of rows, and what each of them shows: a version, which a row of the history gets anew with every line that goes into it. `Draw()` compares that with what each row should show now, and has only the others drawn. A new line then costs one row instead of 490, and nothing has to be moved. When the view changes, such as with a zoom, all rows differ and are drawn. The table of rows for the shader gets the place of each in the picture. The picture is copied from the ring to the image in up to two pieces.
 
 **A second, coarse row.** Behind the levels of each row are the strongest of every 16 bins, 1/16 of the memory. A pixel takes the bins at its ends from the fine row and everything in between from the coarse one, so that it finds exactly the same level. Both are read 16 bytes at a time. `AddToRow.comp` writes both rows. The history gets 272 MB instead of 256, so that it still holds as many rows.
 

@@ -58,7 +58,7 @@ Image::~Image()
 	vkFreeMemory(_device.Handle(), _memory, nullptr);
 }
 
-void Image::RecordCopy(VkCommandBuffer commands, const Buffer& pixels, VkExtent2D size) const
+void Image::RecordCopy(VkCommandBuffer commands, const Buffer& pixels, VkExtent2D size, uint32_t firstRow) const
 {
 	const VkMemoryBarrier2 pixelsWritten{
 		.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
@@ -89,11 +89,21 @@ void Image::RecordCopy(VkCommandBuffer commands, const Buffer& pixels, VkExtent2
 	};
 	vkCmdPipelineBarrier2(commands, &dependency);
 
-	const VkBufferImageCopy region{
-		.imageSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .layerCount = 1},
-		.imageExtent = {size.width, size.height, 1},
+	const uint32_t rowsUntilEnd = size.height - firstRow;
+	const VkBufferImageCopy regions[] = {
+		{
+			.bufferOffset = VkDeviceSize{firstRow} * size.width * sizeof(uint32_t),
+			.imageSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .layerCount = 1},
+			.imageExtent = {size.width, rowsUntilEnd, 1},
+		},
+		{
+			.imageSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .layerCount = 1},
+			.imageOffset = {0, static_cast<int32_t>(rowsUntilEnd), 0},
+			.imageExtent = {size.width, firstRow, 1},
+		},
 	};
-	vkCmdCopyBufferToImage(commands, pixels.Handle(), _image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+	vkCmdCopyBufferToImage(commands, pixels.Handle(), _image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+		firstRow > 0 ? 2 : 1, regions);
 
 	const VkMemoryBarrier2 pixelsRead{
 		.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,

@@ -2,7 +2,7 @@
 
 Design: [gpu-optim-architecture.md](gpu-optim-architecture.md). There is no page on the canvas, as nothing changes on the screen.
 
-**Progress:** 4 of 7 steps done, working on step 4.
+**Progress:** 5 of 7 steps done, working on step 6.
 
 The user asked for the whole plan to be carried out in one go, on 2026-12-31, without waiting between the stages.
 
@@ -20,8 +20,9 @@ The user asked for the whole plan to be carried out in one go, on 2026-12-31, wi
 - [x] **3. The FFT in two halves.** `FftColumns.comp` and `FftRows.comp` replace `Fft.comp` and `AddPower.comp`, with small tables, batches and partial sums.
   *Tests:* `test_spectrum.py` and `test_gpu`, with unchanged limits, on both drivers.
   *Done:* all tests pass with unchanged limits, on both drivers. In the app's own code, with blocks of 131,072 samples, the spectrum takes 8 to 15 % of the GPU instead of 36 to 60 %, for example 9.4 % instead of 45 % with 16,384 samples: 4 to 5 times less at every size. That is a little more than in the lab, as a block makes two batches with fewer transforms. `maintenance4` had to be enabled, a mandatory feature of Vulkan 1.3, as the C++ code sets the size of the workgroups. The twiddles inside of a half come from the big table too, which saves two tables.
-- [ ] **4. Only new rows of the waterfall are drawn.**
+- [x] **4. Only new rows of the waterfall are drawn.**
   *Tests:* new ones in `test_waterfall.py`: pictures after every line are those that would be drawn at once.
+  *Done:* the pictures after every line are those that would be drawn at once, and also after 400 random lines, zooms, retunes, resizes and changes of the palette; with a mistake on purpose, a row that keeps its old version, that test fails. On top of step 5, a new line costs 0.22 ms instead of 1.64 with 16,384 bins, and about 0.5 instead of 3.4 with 262,144, which is 3.5 to 7 % of the GPU. In the whole app, on the laptop's own display, the GPU is busy for 19 % at 323 MHz instead of 23 % at 403 MHz, a third less work, and at 262,144 bins 27 % at 466 MHz instead of 33 % at 482, with 2.2 W instead of 2.8. That is worth its 37 lines, so it stays. `ReadImage` of the tests left the image in another layout, which only shows now that a picture is drawn onto the last one; it puts it back.
 - [x] **5. The coarse row.** `AddToRow.comp` writes it, and `DrawWaterfall.comp` uses it.
   *Tests:* `test_waterfall.py`, with new cases for wide pixels.
   *Done:* the pictures are the same as those of numpy, also with 17 to 330 bins for a pixel. A whole picture takes 1.6 ms instead of 2.6 with 16,384 bins, 2.7 instead of 16.3 with 65,536, and 3.1 instead of 66 with 262,144.

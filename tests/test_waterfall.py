@@ -19,12 +19,12 @@ def noise(count, size=4096, centre=CENTRE, rate=RATE, seed=1):
 	return [Line((10 ** random.uniform(-13, -1, size)).astype(np.float32), centre, rate) for _ in range(count)]
 
 
-def run(run_gpu, lines, view, lines_per_row=1):
+def run(run_gpu, lines, view, lines_per_row=1, draw_each=False):
 	"""The picture that the GPU draws, like that of waterfall.draw()"""
 	data = b"".join(np.array([line.centre, line.rate, len(line.power)]).tobytes() + line.power.tobytes()
 		for line in lines)
 	pixels = run_gpu("waterfall", np.frombuffer(data, np.uint8), np.uint32, lines_per_row=lines_per_row,
-		width=view.width, height=view.height, lowest=repr(view.lowest), highest=repr(view.highest),
+		draw_each=int(draw_each), width=view.width, height=view.height, lowest=repr(view.lowest), highest=repr(view.highest),
 		min_db=view.min_db, max_db=view.max_db).astype(int)
 	# The tool gives colour n the value n, and the background a value above
 	return np.where(pixels < 256, pixels, waterfall.BACKGROUND).reshape(view.height, view.width)
@@ -113,6 +113,22 @@ def test_a_row_keeps_the_strongest_line(run_gpu):
 	lines = [*noise(10), *noise(6, centre=CENTRE + 1e5, seed=2)]
 	result = check(run_gpu, lines, replace(FULL, height=8), lines_per_row=4)
 	assert np.count_nonzero(result[:, 400] != waterfall.BACKGROUND) == 5
+
+
+def test_drawn_after_every_line(run_gpu):
+	"""More lines than the picture has rows, with several in each row and a retune"""
+	lines = [*noise(70), *noise(50, centre=CENTRE + 1e5, seed=2)]
+	view = replace(FULL, height=30)
+	assert_equal(run(run_gpu, lines, view, 3, draw_each=True), waterfall.draw(lines, view, 3))
+
+
+def test_old_rows_leave_a_picture_that_is_drawn_after_every_line(run_gpu):
+	"""The memory has room for 512 rows of this size, fewer than the picture"""
+	lines = noise(3, 262_144) * 180
+	view = View(60, 530, CENTRE - 10_000, CENTRE + 10_000)
+	result = run(run_gpu, lines, view, draw_each=True)
+	assert np.all(result[512:] == waterfall.BACKGROUND)
+	assert_equal(result[:512], waterfall.draw(lines, view)[:512])
 
 
 def test_longer_than_the_memory(run_gpu):

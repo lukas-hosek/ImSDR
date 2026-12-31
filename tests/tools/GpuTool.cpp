@@ -72,7 +72,7 @@ static void Spectrum(const Arguments& arguments)
 }
 
 // Draws the waterfall of all lines. Each starts with three doubles: centre frequency, sample rate and size. Colour n
-// gets the value n.
+// gets the value n. With draw_each=1, the picture is drawn after every line, so that only its new rows are.
 static void Waterfall(const Arguments& arguments)
 {
 	const gpu::Instance instance({}, true);
@@ -92,6 +92,7 @@ static void Waterfall(const Arguments& arguments)
 
 	gpu::Waterfall waterfall(device);
 	waterfall.SetLinesPerRow(arguments.Integer("lines_per_row"));
+	const bool drawEach = arguments.Integer("draw_each") != 0;
 	for (auto header = ReadBlock<double>(3); !header.empty(); header = ReadBlock<double>(3))
 	{
 		const gpu::SpectrumLine line{
@@ -106,6 +107,8 @@ static void Waterfall(const Arguments& arguments)
 			smallView.width = smallView.height = 2;
 			waterfall.Draw(smallView, smallImage);
 		}
+		if (drawEach)
+			waterfall.Draw(view, image);
 	}
 	waterfall.Draw(view, image);
 	WriteBlock<uint32_t>(tests::ReadImage(device, image, {view.width, view.height}));

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <limits>
 
 namespace gpu
 {
@@ -33,11 +34,9 @@ struct DrawWaterfallConstants
 	VkDeviceAddress colors;
 	VkDeviceAddress pixels;
 	uint32_t width;
-	uint32_t rowCount;
 	uint32_t background;
 	float lowestLevel;
 	float colorsPerLevel;
-	uint32_t padding;
 };
 
 struct DrawnRow
@@ -46,7 +45,7 @@ struct DrawnRow
 	float firstBin;
 	float binsPerPixel;
 	uint32_t size;
-	uint32_t padding;
+	uint32_t place;
 };
 
 // 16 bits hold levels from -200 to 56 dB in steps that are much finer than the colours
@@ -97,6 +96,7 @@ void Waterfall::StartRow(const SpectrumLine& line)
 	while (_rows.size() > kMaxRows || _rows.front().begin + kLevelsWords < _end)
 		_rows.pop_front();
 	_linesInRow = 0;
+	++_rowsStarted;
 }
 
 void Waterfall::AddLine(const SpectrumLine& line)
@@ -125,7 +125,7 @@ void Waterfall::AddLine(const SpectrumLine& line)
 	_addToRow.Run(commands, constants, _rows.back().size / kBinsPerGroupWord);
 	_commands.Submit();
 	++_linesInRow;
-	++_version;
+	_rows.back().version = ++_version;
 }
 
 void Waterfall::Clear()
@@ -139,12 +139,13 @@ void Waterfall::SetFrequencyOffset(double hz)
 	if (hz == _frequencyOffset)
 		return;
 	_frequencyOffset = hz;
+	_drawnVersions.clear();
 	++_version;
 }
 
 void Waterfall::Draw(const WaterfallView& view, const Image& image)
 {
-	assert(view.width > 0 && view.height > 0 && view.width <= image.Extent().width &&
+	assert(view.width > 0 && view.height > 0 && view.height <= kMaxRows && view.width <= image.Extent().width &&
 		view.height <= image.Extent().height);
 	assert(view.highestFrequency > view.lowestFrequency && view.maxDb > view.minDb);
 	const VkDeviceSize pixelsBytes = VkDeviceSize{view.width} * view.height * sizeof(uint32_t);
@@ -153,27 +154,47 @@ void Waterfall::Draw(const WaterfallView& view, const Image& image)
 		_commands.WaitForAll();
 		_pixelsBytes = VkDeviceSize{image.Extent().width} * image.Extent().height * sizeof(uint32_t);
 		_pixels.emplace(_device, BufferUse::GpuOnly, _pixelsBytes);
+		_drawnVersions.clear();
 	}
+	if (view != _drawnView || _drawnVersions.empty())
+	{
+		_drawnView = view;
+		constexpr uint64_t kNothingDrawn = std::numeric_limits<uint64_t>::max();
+		_drawnVersions.assign(view.height, kNothingDrawn);
+	}
+	// The rows that are already there move down
+	const uint64_t newRows = _rowsStarted - _rowsDrawn;
+	_topRow = (_topRow + view.height - static_cast<uint32_t>(newRows % view.height)) % view.height;
+	_rowsDrawn = _rowsStarted;
 
 	const VkCommandBuffer commands = _commands.Begin();
 	const VkDeviceSize upload = UploadOffset();
 	const std::span<DrawnRow> table{
 		reinterpret_cast<DrawnRow*>(_uploads.Items<std::byte>().data() + upload), kMaxRows};
-	const uint32_t rowCount = std::min(static_cast<uint32_t>(_rows.size()), view.height);
-	for (uint32_t index = 0; index < rowCount; ++index)
+	uint32_t changedRows = 0;
+	for (uint32_t index = 0; index < view.height; ++index)
 	{
-		const Row& row = _rows[_rows.size() - 1 - index];
+		const uint32_t place = (_topRow + index) % view.height;
+		const Row row = index < _rows.size() ? _rows[_rows.size() - 1 - index] : Row();
+		if (_drawnVersions[place] == row.version)
+			continue;
+		_drawnVersions[place] = row.version;
+		DrawnRow& drawn = table[changedRows++];
+		drawn = {.place = place};
+		if (row.size == 0)
+			continue;
 		const double binWidth = row.range.sampleRate / row.size;
 		// A bin lies around its frequency, and the centre has bin size / 2
 		const double centerFrequency = row.range.centerFrequency + _frequencyOffset;
 		const double firstBin = (view.lowestFrequency - centerFrequency) / binWidth + row.size / 2 + 0.5;
-		table[index] = {
+		drawn = {
 			.levels = AddressOf(row),
 			// After a large retune it can be too far away for the shader's integers
 			.firstBin = static_cast<float>(std::clamp(firstBin, -1e9, 1e9)),
 			.binsPerPixel =
 				static_cast<float>((view.highestFrequency - view.lowestFrequency) / view.width / binWidth),
 			.size = row.size,
+			.place = place,
 		};
 	}
 	const size_t colorsOffset = (upload + kRowTableBytes) / sizeof(uint32_t);
@@ -185,13 +206,12 @@ void Waterfall::Draw(const WaterfallView& view, const Image& image)
 		.colors = _uploads.Address() + upload + kRowTableBytes,
 		.pixels = _pixels->Address(),
 		.width = view.width,
-		.rowCount = rowCount,
 		.background = view.background,
 		.lowestLevel = (view.minDb - kLowestDb) * kStepsPerDb,
 		.colorsPerLevel = static_cast<float>(view.colors.size() - 1) / ((view.maxDb - view.minDb) * kStepsPerDb),
 	};
-	_drawWaterfall.Run(commands, constants, view.width, view.height);
-	image.RecordCopy(commands, *_pixels, {view.width, view.height});
+	_drawWaterfall.Run(commands, constants, view.width, changedRows);
+	image.RecordCopy(commands, *_pixels, {view.width, view.height}, _topRow);
 	_commands.Submit();
 }
 

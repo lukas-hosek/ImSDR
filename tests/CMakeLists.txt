@@ -60,7 +60,7 @@ imsdr_add_test(engine
 	LIBRARIES imsdr_engine imsdr_metop_ahrpt imsdr_player imsdr_radio)
 # ThreadSanitizer can't see into the GPU drivers, and reports false races between their threads
 if(NOT IMSDR_SANITIZER STREQUAL "thread")
-	imsdr_add_test(gpu SOURCES gpu/SpectrumAnalyzerTest.cpp LIBRARIES imsdr_gpu)
+	imsdr_add_test(gpu SOURCES gpu/SpectrumAnalyzerTest.cpp gpu/WaterfallTest.cpp LIBRARIES imsdr_gpu)
 	imsdr_add_test(ui
 		SOURCES ui/BandOverlayTest.cpp ui/BookmarkUiTest.cpp ui/ComboBoxTest.cpp
 			ui/ConstellationViewTest.cpp ui/ConverterPickerTest.cpp ui/DisplayPopoverTest.cpp

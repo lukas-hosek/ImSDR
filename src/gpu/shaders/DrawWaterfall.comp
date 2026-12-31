@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
 
-// Colours the visible part of the waterfall's history. Each row of pixels shows one row of the history.
+// Colours rows of pixels, each of which shows the visible part of one row of the waterfall's history
 #version 460
 #extension GL_EXT_buffer_reference : require
 
@@ -16,8 +16,8 @@ struct Row
 	Levels levels;
 	float firstBin; // at the left edge; may be outside of the row
 	float binsPerPixel;
-	uint size;
-	uint padding;
+	uint size; // 0 without a row of the history
+	uint place; // of the row of pixels
 };
 
 layout(buffer_reference, std430) readonly buffer Rows { Row values[]; };
@@ -30,11 +30,9 @@ layout(push_constant) uniform Constants
 	Colors colors;
 	Pixels pixels;
 	uint width;
-	uint rowCount;
 	uint background; // where there is no signal
 	float lowestLevel; // gets the first colour
 	float colorsPerLevel;
-	uint padding;
 };
 
 // Only the levels whose places are in the range, and 0 for the others
@@ -72,14 +70,11 @@ uint StrongestBin(Row row, uint first, uint last)
 	return level;
 }
 
-uint ColorAt(uvec2 position)
+uint ColorAt(Row row, uint x)
 {
-	if (position.y >= rowCount)
-		return background;
-	Row row = rows.values[position.y];
 	// Every bin belongs to exactly one pixel, so that zooming out doesn't lose a narrow signal
-	const int first = int(floor(row.firstBin + float(position.x) * row.binsPerPixel));
-	const int next = int(floor(row.firstBin + float(position.x + 1) * row.binsPerPixel));
+	const int first = int(floor(row.firstBin + float(x) * row.binsPerPixel));
+	const int next = int(floor(row.firstBin + float(x + 1) * row.binsPerPixel));
 	if (first < 0 || first >= int(row.size))
 		return background;
 
@@ -90,6 +85,9 @@ uint ColorAt(uvec2 position)
 
 void main()
 {
-	if (gl_GlobalInvocationID.x < width)
-		pixels.values[gl_GlobalInvocationID.y * width + gl_GlobalInvocationID.x] = ColorAt(gl_GlobalInvocationID.xy);
+	const uint x = gl_GlobalInvocationID.x;
+	if (x >= width)
+		return;
+	Row row = rows.values[gl_GlobalInvocationID.y];
+	pixels.values[row.place * width + x] = ColorAt(row, x);
 }
