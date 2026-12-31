@@ -1,6 +1,6 @@
 # The MetOp AHRPT decoder: a postmortem
 
-ImSDR receives the AHRPT signal of the Metop weather satellites and writes its frames to a CADU file, from which SatDump and other programs make pictures. This is what makes that hard, how the decoder works, how well it does, and what was tried on the way. The work was done on the branch `ahrpt` in December 2026. How the code works today is also in [architecture.md](architecture.md#metop-ahrpt), more briefly, and everything about the signal is in [metop-ahrpt-stream.md](metop-ahrpt-stream.md).
+ImSDR receives the AHRPT signal of the Metop weather satellites and writes its frames to a CADU file, from which SatDump and other programs make pictures. This is what makes that hard, how the decoder works, how well it does, and what was tried on the way. The work was done on the branch `ahrpt` in December 2026. How the code works today is also in [architecture.md](architecture.md#metop-ahrpt), more briefly, and everything about the signal is in [metop-ahrpt-stream.md](metop-ahrpt-stream.md). The decoder was made three times as fast afterwards, see [that postmortem](ahrpt-optim-postmortem.md). It works the same way, but some numbers here, such as the length of a window, are those from before.
 
 **In short:** each frame begins with a marker that is always the same. The decoder looks for these markers first, and then decodes what lies between two of them.
 
@@ -217,7 +217,7 @@ This is why the app keeps the inner ±1.1 MHz of the band inside the span, and m
 
 ### What it costs
 
-The C++ decoder, on a Ryzen 9 9950X3D:
+The C++ decoder, on a Ryzen 9 9950X3D, before [its optimization](ahrpt-optim-postmortem.md):
 
 | | Of a core |
 |---|---|

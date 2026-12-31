@@ -94,7 +94,7 @@ A decoder for the live signal of the weather satellites Metop-B and Metop-C, at 
 
 The window shows the signal-to-noise ratio, large enough to point an antenna by, with a mark at the 4.5 dB that it takes, its course over 15 minutes with the lost frames below it, the constellation, the share of wrong bits, and how much Reed-Solomon had to correct. While it records, it counts the frames received and lost, and its header has the time and the size. The cog's popover has the folder and the name of the file, the label and "Snap to".
 
-It decodes weak signals, and goes on at once after a fade or lost samples. The signal is 3.73 MHz wide, but a narrower span does too: an RTL-SDR needs 0.2 dB more signal at 2.88 MS/s and 0.6 dB more at 2.4 MS/s. The spectrum marks where the span cuts the signal off, in the warning colour where it cuts off much. [How it works, and how it performs](ahrpt-postmortem.md).
+It decodes weak signals, and goes on at once after a fade or lost samples. The signal is 3.73 MHz wide, but a narrower span does too: an RTL-SDR needs 0.2 dB more signal at 2.88 MS/s and 0.6 dB more at 2.4 MS/s. The spectrum marks where the span cuts the signal off, in the warning colour where it cuts off much. On a laptop, it takes about a quarter of a CPU core. [How it works, and how it performs](ahrpt-postmortem.md), and [how it became that fast](ahrpt-optim-postmortem.md).
 
 ![The decoder during a recorded pass of Metop-C](features/metop-ahrpt.png)
 
@@ -225,6 +225,8 @@ What no automatic test can tell, and is still to be checked:
 - MetOp AHRPT during a real pass with the HackRF, recorded as CADU and as baseband at the same time: whether SatDump makes good pictures from both
 - MetOp AHRPT during a real pass with an RTL-SDR at 2.88 or 2.4 MS/s. So far, its span was only simulated, and its own noise at 1.7 GHz isn't known
 - Whether the SNR and the constellation of MetOp AHRPT help with pointing the antenna: whether they follow quickly enough, and are calm enough to read
+- MetOp AHRPT during a real pass on a laptop on battery: the CPU load, and whether anything shows under Dropped
+- Whether windows of 63 frames instead of 33 are worth it in MetOp AHRPT: about 3 % of a core less, but the SNR and the constellation would come only 7.5 times a second instead of 16, see [the postmortem](ahrpt-optim-postmortem.md#what-else-was-tried)
 - The window of MetOp AHRPT during a real pass: whether the graph, "received" and "lost" say what one wants to know
 - The feel of tuning, clicking and dragging in the spectrum, zooming, panning and the wheel over the digits
 - With the offset lock on, the feel of a drag with the right button: the 6 px before it begins, and the jumps of 100 kHz when zoomed in. And whether the audio sounds as expected meanwhile
