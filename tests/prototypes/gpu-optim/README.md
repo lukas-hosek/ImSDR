@@ -1,6 +1,6 @@
 # Prototypes for the optimization of the GPU side
 
-They found where the time goes on a laptop with Intel's integrated GPU, and compared ways to calculate the spectrum and to draw the waterfall. "The app's own FFT" in them is the one from before the optimization, whose shaders are kept here as `shaders/Fft.comp` and `shaders/AddPower.comp`. `imsdr_benchmark gpu` measures the one that the app has now.
+They found where the time goes on a laptop with Intel's integrated GPU, and compared ways to calculate the spectrum and to draw the waterfall. What came out of it is in [the postmortem](../../../docs/gpu-optim-postmortem.md). "The app's own FFT" in them is the one from before the optimization, whose shaders are kept here as `shaders/Fft.comp` and `shaders/AddPower.comp`. `imsdr_benchmark gpu` measures the one that the app has now.
 
 The lab first has to be built, from the repository root:
 ```sh

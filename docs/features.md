@@ -68,7 +68,7 @@ The padlock key right of the radio's dial locks the radios and the recorder's sl
 
 ### Spectrum and waterfall
 
-They are calculated and drawn by the GPU, with ImSDR's own FFT in a Vulkan compute shader. The wheel zooms around the pointer, down to 50 kHz, and a drag with the middle button or the scroll bar under the frequencies moves the part that is visible. When a radio or the slice is tuned, the visible part follows as far as it takes to show it. Dragging the ends of the dB axis sets the range of the colours, for both at once. A dashed line marks the centre of the span. The Display popover sets the size, the window and the averaging of the FFT, the line rate, the waterfall's palette and speed, and a cap on the frame rate that saves power. The palettes are Classic, Turbo and Gray, and Navy, Crimson and hax0r, which match the themes of these names.
+They are calculated and drawn by the GPU, with ImSDR's own FFT in a Vulkan compute shader. The wheel zooms around the pointer, down to 50 kHz, and a drag with the middle button or the scroll bar under the frequencies moves the part that is visible. When a radio or the slice is tuned, the visible part follows as far as it takes to show it. Dragging the ends of the dB axis sets the range of the colours, for both at once. A dashed line marks the centre of the span. The Display popover sets the size, the window and the averaging of the FFT, the line rate, the waterfall's palette and speed, and a cap on the frame rate that saves power. All of it runs at full speed on a laptop's integrated GPU too, also with the largest FFT, and keeps it busy for only about a fifth of the time. [How it became that fast](gpu-optim-postmortem.md). The palettes are Classic, Turbo and Gray, and Navy, Crimson and hax0r, which match the themes of these names.
 
 ![The spectrum and the waterfall with two radios](features/spectrum.png)
 
@@ -228,6 +228,7 @@ What no automatic test can tell, and is still to be checked:
 - MetOp AHRPT during a real pass on a laptop on battery: the CPU load, and whether anything shows under Dropped
 - Whether windows of 63 frames instead of 33 are worth it in MetOp AHRPT: about 3 % of a core less, but the SNR and the constellation would come only 7.5 times a second instead of 16, see [the postmortem](ahrpt-optim-postmortem.md#what-else-was-tried)
 - The window of MetOp AHRPT during a real pass: whether the graph, "received" and "lost" say what one wants to know
+- The spectrum and the waterfall on a GeForce, beside those from before [their optimization](gpu-optim-postmortem.md), commit 9074162, also with an FFT of 1024: they should look the same. So far, the two were only compared on the CPU, with `llvmpipe`
 - The feel of tuning, clicking and dragging in the spectrum, zooming, panning and the wheel over the digits
 - With the offset lock on, the feel of a drag with the right button: the 6 px before it begins, and the jumps of 100 kHz when zoomed in. And whether the audio sounds as expected meanwhile
 - A real converter

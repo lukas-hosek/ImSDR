@@ -41,7 +41,7 @@ The MetOp AHRPT decoder has a tall window, as its constellation is square: with 
 The nested display is Xephyr (packages `xserver-xephyr` and `xinput`), an X server that shows its screen of 1600 × 1000 in a window. `nested_display.py` gives it that window, which is minimized as soon as it appears and never takes the focus. The app has a pointer and a focus of its own there, and the user can go on working. They can open the window from the panel to watch. What they do over it is ignored, only closing it ends the app. The commands after `start` use the display that `start` chose.
 
 Use `--native` only for what the nested display can't show, and tell the user before, as it takes their pointer:
-- **Speed:** Vulkan runs on the real GPU in both, but showing a frame in the nested display is slow and takes a whole CPU core.
+- **Speed:** showing a frame in the nested display is slow and takes a whole CPU core. With an NVIDIA GPU, Vulkan still runs on it there. With Mesa's drivers, such as Intel's on the laptop, it runs on the CPU, with `llvmpipe`, as the nested display has no DRI3.
 - **The desktop:** what its window manager and its file dialogs do, and the icon.
 - **A window larger than 1600 × 1000**, such as 1440 × 900 at 2x scale.
 
