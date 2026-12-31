@@ -69,7 +69,7 @@ Each half does its 32 to 512 points in shared memory, in two or three stages of 
 
 **Few lookups:**
 - Twiddles between the halves: from the table of N values, one for each butterfly and up to three for the powers of two. The others are products of these.
-- Twiddles inside of a half: three lookups for a butterfly of radix 8, two for radix 4, and products of them.
+- Twiddles inside of a half: from the same table, three lookups for a butterfly of radix 8, two for radix 4, and products of them.
 - The window: min(N, 8192) pairs of a value and the difference to the next one, with linear interpolation. That is accurate to 1e-7. A short stretch, before a retune, reads it with a larger step, as it does today.
 
 **Bindings.** The two shaders reach their buffers through push descriptors instead of addresses. The driver then has cheaper instructions for them: that saves 15 to 20 % of the time, 1.1 to 1.7 % of the GPU. And Vulkan's validation sees which buffers they use, so it reports a missing barrier between the passes, which it can't with addresses. `VK_KHR_push_descriptor` is an extension of Vulkan 1.3, which all drivers for desktops have. The other shaders keep their addresses, where speed doesn't matter.

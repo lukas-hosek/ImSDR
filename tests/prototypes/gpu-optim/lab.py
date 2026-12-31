@@ -11,7 +11,8 @@ import numpy as np
 HERE = pathlib.Path(__file__).parent
 ROOT = HERE.parents[2]
 BUILD = ROOT / "build" / "gpu-optim"
-APP_SHADERS = ROOT / "src" / "gpu" / "shaders"
+# Those of the app before the optimization
+APP_SHADERS = HERE / "shaders"
 RING = 1 << 21
 WORK = 1 << 20
 RATE = 20e6

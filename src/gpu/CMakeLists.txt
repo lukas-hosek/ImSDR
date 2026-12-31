@@ -22,6 +22,6 @@ function(imsdr_add_shader target shader)
 	target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 endfunction()
 
-foreach(shader Fft AddPower FinishLine AddToRow DrawWaterfall AddDots DrawDots)
+foreach(shader FftColumns FftRows FinishLine AddToRow DrawWaterfall AddDots DrawDots)
 	imsdr_add_shader(imsdr_gpu shaders/${shader}.comp)
 endforeach()

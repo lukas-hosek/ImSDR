@@ -43,8 +43,8 @@ bool HasRequiredFeatures(VkPhysicalDevice device)
 		.pNext = &features12,
 	};
 	vkGetPhysicalDeviceFeatures2(device, &features);
-	return features13.dynamicRendering && features13.synchronization2 && features12.bufferDeviceAddress &&
-		features12.timelineSemaphore;
+	return features13.dynamicRendering && features13.synchronization2 && features13.maintenance4 &&
+		features12.bufferDeviceAddress && features12.timelineSemaphore;
 }
 
 // The largest workgroups of the FFT have this much
@@ -98,6 +98,8 @@ Device::Device(const Instance& instance, const Surface* surface)
 		.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
 		.synchronization2 = VK_TRUE,
 		.dynamicRendering = VK_TRUE,
+		// Shaders whose workgroups get their size from the C++ code
+		.maintenance4 = VK_TRUE,
 	};
 	const VkPhysicalDeviceVulkan12Features features12{
 		.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,

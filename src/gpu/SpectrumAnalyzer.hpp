@@ -70,11 +70,10 @@ public:
 	static constexpr int kMaxSize = 1 << 18;
 
 private:
-	struct FftPass
+	struct WindowValue
 	{
-		std::unique_ptr<ComputePipeline> pipeline;
-		uint32_t radix;
-		uint32_t transformedLength;
+		float value;
+		float differenceToNext;
 	};
 
 	// What the GPU does in one go. Ends at most one line.
@@ -105,18 +104,24 @@ private:
 	const Device& _device;
 	const SpectrumSettings _settings;
 	const uint32_t _size;
+	// A transform is calculated as a matrix: first its columns, then its rows
+	const uint32_t _columnLength;
+	const uint32_t _rowLength;
+	// The transforms that run at once are divided into this many parts, whose powers are added up apart
+	const uint32_t _partCount;
 
-	std::vector<FftPass> _passes;
-	std::optional<ComputePipeline> _addPower;
+	std::unique_ptr<ComputePipeline> _fftColumns;
+	std::unique_ptr<ComputePipeline> _fftRows;
+	uint32_t _rowsPerGroup = 0;
 	std::optional<ComputePipeline> _finishLine;
 
 	Buffer _samples; // a ring
 	Buffer _window;
 	Buffer _twiddles;
-	std::array<Buffer, 2> _work; // the passes read one and write the other, in turns
-	Buffer _powerSum;
+	Buffer _work; // between columns and rows
+	Buffer _powerSums;
 	Buffer _lines; // one for each submission
-	double _windowSum = 0;
+	double _windowMean = 0;
 
 	// Enough for the blocks and the lines of 100 ms, should the caller be late
 	static constexpr uint32_t kSubmissions = 16;

@@ -3,6 +3,7 @@
 #include "gpu/SpectrumAnalyzer.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 #include <stdexcept>
@@ -12,21 +13,21 @@ namespace gpu
 {
 
 // Compiled from shaders/ by the build
-constexpr uint32_t kFftShader[] =
-#include "shaders/Fft.comp.inc"
+constexpr uint32_t kFftColumnsShader[] =
+#include "shaders/FftColumns.comp.inc"
 	;
-constexpr uint32_t kAddPowerShader[] =
-#include "shaders/AddPower.comp.inc"
+constexpr uint32_t kFftRowsShader[] =
+#include "shaders/FftRows.comp.inc"
 	;
 constexpr uint32_t kFinishLineShader[] =
 #include "shaders/FinishLine.comp.inc"
 	;
 
 // The same layout as in the shaders
-struct FftConstants
+struct FftColumnsConstants
 {
 	uint32_t size;
-	uint32_t transformedLength;
+	uint32_t rowLength;
 	uint32_t firstSample;
 	uint32_t hop;
 	uint32_t ringMask;
@@ -34,33 +35,60 @@ struct FftConstants
 	float windowStep;
 };
 
-struct AddPowerConstants
+struct FftRowsConstants
 {
-	VkDeviceAddress spectra;
-	VkDeviceAddress powerSum;
 	uint32_t size;
+	uint32_t rowCount;
 	uint32_t transformCount;
+	uint32_t transformsPerPart;
 	uint32_t isFirst;
-	uint32_t padding;
 };
 
 struct FinishLineConstants
 {
-	VkDeviceAddress powerSum;
+	VkDeviceAddress powerSums;
 	VkDeviceAddress line;
 	uint32_t size;
+	uint32_t partCount;
 	float scale;
+	uint32_t padding;
 };
 
-constexpr uint32_t kMaxRadix = 16;
+// How a workgroup does transforms of one length, see shaders/Fft.glsl
+struct FftShape
+{
+	uint32_t length;
+	std::array<uint32_t, 3> radices;
+	uint32_t rowsPerGroup;
+};
+
+// The fastest ones on an integrated GPU of Intel, where the time matters most
+constexpr std::array kFftShapes{
+	FftShape{32, {8, 4, 1}, 4},
+	FftShape{64, {8, 8, 1}, 2},
+	FftShape{128, {8, 4, 4}, 2},
+	FftShape{256, {8, 8, 4}, 4},
+	FftShape{512, {8, 8, 8}, 4},
+};
+constexpr uint32_t kColumnsPerGroup = 8; // a cache line of 64 bytes
+constexpr uint32_t kHeldValues = 16; // of one invocation
+// Rows are this long, unless the columns would be too short or too long
+constexpr uint32_t kRowLength = 64;
+// With linear interpolation, more values wouldn't make the window more accurate than a float
+constexpr uint32_t kMaxWindowValues = 8192;
+// Transforms of this size or a larger one have enough rows to keep the GPU busy
+constexpr uint32_t kSizeForOnePart = 16384;
+
 // Neighbouring transforms share 75% of their samples. The window fades out both ends of a transform, so with a smaller
 // overlap some samples would hardly count.
 constexpr uint32_t kHopsPerTransform = 4;
 // 100 ms at 20 MS/s
 constexpr uint64_t kRingSamples = 1 << 21;
 constexpr uint64_t kMaxSubmissionSamples = 1 << 18;
-// As many transforms as fit into this run at once
-constexpr uint32_t kWorkSamples = 1 << 20;
+// As many transforms as fit into this run at once. The second half of the transform finds the results of the first one
+// still in the cache then.
+constexpr uint32_t kWorkSamples = 1 << 18;
+static_assert(kWorkSamples >= SpectrumAnalyzer::kMaxSize);
 
 static uint32_t CheckedSize(int size)
 {
@@ -70,14 +98,23 @@ static uint32_t CheckedSize(int size)
 	return static_cast<uint32_t>(size);
 }
 
+static std::unique_ptr<ComputePipeline> MakeFftPipeline(const Device& device, std::span<const uint32_t> shader,
+	uint32_t constantsBytes, uint32_t boundBuffers, const FftShape& shape, uint32_t lanes)
+{
+	const uint32_t specialization[] = {
+		shape.length / kHeldValues * lanes, shape.radices[0], shape.radices[1], shape.radices[2], lanes};
+	return std::make_unique<ComputePipeline>(device, shader, constantsBytes, specialization, boundBuffers);
+}
+
 SpectrumAnalyzer::SpectrumAnalyzer(const Device& device, const SpectrumSettings& settings)
 	: _device(device), _settings(settings), _size(CheckedSize(settings.size)),
+	  _columnLength(std::clamp(_size / kRowLength, kFftShapes.front().length, kFftShapes.back().length)),
+	  _rowLength(_size / _columnLength), _partCount(std::max(kSizeForOnePart / _size, 1u)),
 	  _samples(device, BufferUse::Upload, kRingSamples * sizeof(std::complex<float>)),
-	  _window(device, BufferUse::Upload, _size * sizeof(float)),
+	  _window(device, BufferUse::Upload, std::min(_size, kMaxWindowValues) * sizeof(WindowValue)),
 	  _twiddles(device, BufferUse::Upload, _size * sizeof(std::complex<float>)),
-	  _work{Buffer(device, BufferUse::GpuOnly, kWorkSamples * sizeof(std::complex<float>)),
-		  Buffer(device, BufferUse::GpuOnly, kWorkSamples * sizeof(std::complex<float>))},
-	  _powerSum(device, BufferUse::GpuOnly, _size * sizeof(float)),
+	  _work(device, BufferUse::GpuOnly, kWorkSamples * sizeof(std::complex<float>)),
+	  _powerSums(device, BufferUse::GpuOnly, VkDeviceSize{_partCount} * _size * sizeof(float)),
 	  _lines(device, BufferUse::ReadBack, VkDeviceSize{kSubmissions} * _size * sizeof(float)),
 	  _commands(device, kSubmissions)
 {
@@ -87,27 +124,27 @@ SpectrumAnalyzer::SpectrumAnalyzer(const Device& device, const SpectrumSettings&
 
 void SpectrumAnalyzer::CreatePipelines()
 {
-	for (uint32_t transformedLength = 1; transformedLength < _size;)
-	{
-		const uint32_t radix = std::min(kMaxRadix, _size / transformedLength);
-		const uint32_t specialization[] = {radix, transformedLength == 1 ? VK_TRUE : VK_FALSE};
-		_passes.push_back({
-			.pipeline = std::make_unique<ComputePipeline>(_device, kFftShader, sizeof(FftConstants), specialization, 4),
-			.radix = radix,
-			.transformedLength = transformedLength,
-		});
-		transformedLength *= radix;
-	}
-	_addPower.emplace(_device, kAddPowerShader, sizeof(AddPowerConstants));
+	const FftShape& columns = *std::ranges::find(kFftShapes, _columnLength, &FftShape::length);
+	const FftShape& rows = *std::ranges::find(kFftShapes, _rowLength, &FftShape::length);
+	_rowsPerGroup = rows.rowsPerGroup;
+	_fftColumns = MakeFftPipeline(
+		_device, kFftColumnsShader, sizeof(FftColumnsConstants), 4, columns, kColumnsPerGroup);
+	_fftRows = MakeFftPipeline(_device, kFftRowsShader, sizeof(FftRowsConstants), 3, rows, _rowsPerGroup);
 	_finishLine.emplace(_device, kFinishLineShader, sizeof(FinishLineConstants));
 }
 
 void SpectrumAnalyzer::CreateTables()
 {
-	const std::vector<float> window = dsp::MakeWindow(_settings.window, _settings.size);
-	std::ranges::copy(window, _window.Items<float>().begin());
-	for (const float value : window)
-		_windowSum += value;
+	const std::span<WindowValue> table = _window.Items<WindowValue>();
+	const std::vector<float> window = dsp::MakeWindow(_settings.window, static_cast<int>(table.size()));
+	double sum = 0;
+	for (size_t index = 0; index < table.size(); ++index)
+	{
+		// The window is periodic: the first value also follows the last one
+		table[index] = {window[index], window[(index + 1) % window.size()] - window[index]};
+		sum += window[index];
+	}
+	_windowMean = sum / static_cast<double>(table.size());
 
 	// Calculated here, because Vulkan doesn't promise that a shader's sine is accurate
 	const std::span<std::complex<float>> twiddles = _twiddles.Items<std::complex<float>>();
@@ -248,46 +285,40 @@ void SpectrumAnalyzer::PrepareSum(const SpectrumRange& range, uint32_t length)
 void SpectrumAnalyzer::RecordTransforms(
 	VkCommandBuffer commands, uint64_t firstSample, uint32_t length, uint32_t count)
 {
-	const Buffer* source = &_samples;
-	const Buffer* target = &_work[0];
-	const Buffer* other = &_work[1];
-	for (const FftPass& pass : _passes)
-	{
-		const FftConstants constants{
-			.size = _size,
-			.transformedLength = pass.transformedLength,
-			.firstSample = static_cast<uint32_t>(firstSample % kRingSamples),
-			.hop = _hop,
-			.ringMask = static_cast<uint32_t>(kRingSamples - 1),
-			.sampleCount = length,
-			.windowStep = static_cast<float>(_size) / static_cast<float>(length),
-		};
-		const VkBuffer buffers[] = {source->Handle(), target->Handle(), _twiddles.Handle(), _window.Handle()};
-		const uint32_t groups = (count * (_size / pass.radix) + ComputePipeline::kGroupSize - 1) / ComputePipeline::kGroupSize;
-		pass.pipeline->RunBound(commands, constants, buffers, {groups, 1});
-		AddComputeBarrier(commands);
-		source = target;
-		std::swap(target, other);
-	}
-	const AddPowerConstants constants{
-		.spectra = source->Address(),
-		.powerSum = _powerSum.Address(),
+	const FftColumnsConstants columns{
 		.size = _size,
+		.rowLength = _rowLength,
+		.firstSample = static_cast<uint32_t>(firstSample % kRingSamples),
+		.hop = _hop,
+		.ringMask = static_cast<uint32_t>(kRingSamples - 1),
+		.sampleCount = length,
+		.windowStep = static_cast<float>(_window.Items<WindowValue>().size()) / static_cast<float>(length),
+	};
+	const VkBuffer columnsBuffers[] = {_samples.Handle(), _work.Handle(), _twiddles.Handle(), _window.Handle()};
+	_fftColumns->RunBound(commands, columns, columnsBuffers, {_rowLength / kColumnsPerGroup, count});
+	AddComputeBarrier(commands);
+
+	const FftRowsConstants rows{
+		.size = _size,
+		.rowCount = _columnLength,
 		.transformCount = count,
+		.transformsPerPart = (count + _partCount - 1) / _partCount,
 		.isFirst = _summedTransforms == 0 ? 1u : 0u,
 	};
-	_addPower->Run(commands, constants, _size);
+	const VkBuffer rowsBuffers[] = {_work.Handle(), _powerSums.Handle(), _twiddles.Handle()};
+	_fftRows->RunBound(commands, rows, rowsBuffers, {_columnLength / _rowsPerGroup, _partCount});
 	AddComputeBarrier(commands);
 	_summedTransforms += count;
 }
 
 void SpectrumAnalyzer::RecordLine(VkCommandBuffer commands)
 {
-	const double windowSum = _windowSum * _summedLength / _size;
+	const double windowSum = _windowMean * _summedLength;
 	const FinishLineConstants constants{
-		.powerSum = _powerSum.Address(),
+		.powerSums = _powerSums.Address(),
 		.line = _lines.Address() + _commands.Submitted() % kSubmissions * _size * sizeof(float),
 		.size = _size,
+		.partCount = _partCount,
 		.scale = static_cast<float>(1 / (static_cast<double>(_summedTransforms) * windowSum * windowSum)),
 	};
 	_finishLine->Run(commands, constants, _size);

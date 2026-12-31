@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+
+// The first half of a forward Fourier transform of size samples, over many transforms at once (the four-step algorithm).
+// Seen as a matrix with rows of rowLength samples, one after another, it windows the samples, transforms the columns,
+// and multiplies by the twiddles between the halves. FftRows.comp does the rest.
+// Each workgroup does kLanes neighbouring columns, which fill whole cache lines.
+#version 460
+#extension GL_EXT_control_flow_attributes : require
+
+layout(std430, binding = 0) readonly buffer Samples { vec2 values[]; } samples; // a ring
+layout(std430, binding = 1) writeonly buffer Work { vec2 values[]; } work;
+layout(std430, binding = 2) readonly buffer Twiddles { vec2 values[]; } twiddles;
+layout(std430, binding = 3) readonly buffer Window { vec2 values[]; } window; // each with the difference to the next
+
+layout(push_constant) uniform Constants
+{
+	uint size;
+	uint rowLength;
+	uint firstSample; // where in the ring the first transform begins
+	uint hop; // from the beginning of one transform to the next
+	uint ringMask;
+	uint sampleCount; // of one transform. If they are fewer than size, zeros follow.
+	float windowStep; // in the table, from one sample to the next, so that the window always ends with the last one
+};
+
+#include "Fft.glsl"
+
+float WindowAt(uint index)
+{
+	const float position = float(index) * windowStep;
+	const uint before = uint(position);
+	const vec2 value = window.values[before];
+	return value.x + value.y * (position - float(before));
+}
+
+void main()
+{
+	const uint lane = gl_LocalInvocationID.x % kLanes;
+	const uint invocation = gl_LocalInvocationID.x / kLanes;
+	const uint column = gl_WorkGroupID.x * kLanes + lane;
+	const uint transform = gl_WorkGroupID.y;
+
+	[[unroll]] for (uint i = 0; i < kHeld; ++i)
+	{
+		const uint index = InputOf(invocation, i) * rowLength + column;
+		held[i] = vec2(0.0);
+		if (index < sampleCount)
+			held[i] = samples.values[(firstSample + transform * hop + index) & ringMask] * WindowAt(index);
+	}
+	Transform(lane, invocation);
+
+	// The twiddle of row and column is exp(-2 pi i * row * column / size)
+	FindPowers(column * (kLength / kLastRadix), kLastRadix);
+	[[unroll]] for (uint butterfly = 0; butterfly < kHeld / kLastRadix; ++butterfly)
+	{
+		const vec2 first = twiddles.values[column * (invocation + butterfly * kStride)];
+		[[unroll]] for (uint i = 0; i < kLastRadix; ++i)
+		{
+			const uint index = butterfly * kLastRadix + i;
+			const vec2 twiddle = i == 0 ? first : Multiply(first, powers[i]);
+			work.values[transform * size + FrequencyOf(invocation, index) * rowLength + column] =
+				Multiply(held[index], twiddle);
+		}
+	}
+}

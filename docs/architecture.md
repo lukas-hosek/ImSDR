@@ -256,9 +256,14 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 - `base/` has a small wrapper around the SIMD types. Algorithms use only that, never raw intrinsics.
 - What finds the frames of a digital signal is in `dsp/`, see [Frames and symbols](#frames-and-symbols). What comes after the symbols, such as error correction, is in `bitstream/`, see [Bits and frames](#bits-and-frames).
 - There are no scalar C++ versions. The reference implementations are written in Python with numpy, and tests compare the C++ output with them.
-- **GPU**: our own FFT as a Vulkan compute shader. It does forward transforms of power-of-two sizes with the Stockham algorithm. Twiddle factors are precomputed, because Vulkan doesn't guarantee accurate `sin` and `cos`. Tests compare it with numpy, on the real GPU and on `llvmpipe`, a Vulkan driver that runs on the CPU.
+- **GPU**: our own FFT in Vulkan compute shaders, for forward transforms of 1024 to 262,144 samples, powers of two. Memory is what limits it, not arithmetic, so a sample goes there only once on its way:
+  - A transform is calculated as a matrix, in two halves (the four-step algorithm). `FftColumns.comp` windows the samples and transforms the columns; `FftRows.comp` transforms the rows and adds up the power of many transforms, so that only the sums go to memory. Within a half, each workgroup does its 32 to 512 points in shared memory, in stages of radix 8 and 4 (Stockham's algorithm).
+  - The transforms go through in batches of 2 MB, so that the second half finds the results of the first one in the cache.
+  - Twiddle factors are precomputed, because Vulkan doesn't guarantee accurate `sin` and `cos`. Most are products of a few from the table, as looking all of them up is slower. The window is interpolated between at most 8192 values.
+  - The buffers of these two shaders are bound, with push descriptors, instead of passed as addresses: that is faster on Intel's GPUs, and lets Vulkan's validation find a missing barrier between them.
+  - Tests compare it with numpy, on the real GPU and on `llvmpipe`, a Vulkan driver that runs on the CPU.
 - `gpu::Constellation` draws the symbols of a digital signal, up to 4096 in each of the last four batches, with two more shaders. The first runs once for each symbol and adds its dot to the pixels that it covers, with soft edges; the second turns the sums into opacities. What is added is the logarithm of how much still shines through, so dots lie over one another as if they had been drawn one by one, whatever their order. The CPU only copies the symbols, and ImGui shows the picture as one image. `ui::ConstellationView` has it drawn again only when it looks different: 2048 dots take 17 µs on a GeForce RTX 5080, and 0.2 ms on `llvmpipe`.
-- Shaders are GLSL in `gpu/shaders/`. The build compiles them with `glslc` and embeds them in the program. They reach all buffers through addresses in their push constants, so compute shaders need no descriptors.
+- Shaders are GLSL in `gpu/shaders/`. The build compiles them with `glslc` and embeds them in the program. All but those of the FFT reach their buffers through addresses in their push constants, so they need no descriptors.
 
 ## Spectrum timing
 

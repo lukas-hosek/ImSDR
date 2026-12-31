@@ -2,7 +2,7 @@
 
 Design: [gpu-optim-architecture.md](gpu-optim-architecture.md). There is no page on the canvas, as nothing changes on the screen.
 
-**Progress:** 2 of 7 steps done, working on step 3.
+**Progress:** 3 of 7 steps done, working on step 4.
 
 The user asked for the whole plan to be carried out in one go, on 2026-12-31, without waiting between the stages.
 
@@ -17,8 +17,9 @@ The user asked for the whole plan to be carried out in one go, on 2026-12-31, wi
 - [x] **2. Bindings.** `gpu::ComputePipeline` can bind storage buffers with push descriptors, and `gpu::Device` checks for the extension and the shared memory.
   *Tests:* the FFT as it is, moved to bindings, still matches numpy, without a word from Vulkan's validation.
   *Done:* all tests of the GPU and the UI pass on both drivers. The old algorithm takes 32 to 57 % of the GPU instead of 37 to 65 %, about 15 % less. With a barrier left out on purpose, the validation reports `SYNC-HAZARD-READ-AFTER-WRITE`: it can check the barriers of bound buffers.
-- [ ] **3. The FFT in two halves.** `FftColumns.comp` and `FftRows.comp` replace `Fft.comp` and `AddPower.comp`, with small tables, batches and partial sums.
+- [x] **3. The FFT in two halves.** `FftColumns.comp` and `FftRows.comp` replace `Fft.comp` and `AddPower.comp`, with small tables, batches and partial sums.
   *Tests:* `test_spectrum.py` and `test_gpu`, with unchanged limits, on both drivers.
+  *Done:* all tests pass with unchanged limits, on both drivers. In the app's own code, with blocks of 131,072 samples, the spectrum takes 8 to 15 % of the GPU instead of 36 to 60 %, for example 9.4 % instead of 45 % with 16,384 samples: 4 to 5 times less at every size. That is a little more than in the lab, as a block makes two batches with fewer transforms. `maintenance4` had to be enabled, a mandatory feature of Vulkan 1.3, as the C++ code sets the size of the workgroups. The twiddles inside of a half come from the big table too, which saves two tables.
 - [ ] **4. Only new rows of the waterfall are drawn.**
   *Tests:* new ones in `test_waterfall.py`: pictures after every line are those that would be drawn at once.
 - [ ] **5. The coarse row.** `AddToRow.comp` writes it, and `DrawWaterfall.comp` uses it.

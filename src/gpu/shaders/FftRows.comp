@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+
+// The second half of the transforms that FftColumns.comp has begun: it transforms the rows, and adds up the power that
+// all of the transforms found at each frequency. Each workgroup does kLanes neighbouring rows, of one transform after
+// another, so that only the sums go to memory. Short rows are too few to keep the GPU busy, so the transforms can be
+// divided into parts, each with workgroups and sums of its own.
+#version 460
+#extension GL_EXT_control_flow_attributes : require
+
+layout(std430, binding = 0) readonly buffer Work { vec2 values[]; } work;
+layout(std430, binding = 1) buffer PowerSums { float values[]; } powerSums; // size values for each part
+layout(std430, binding = 2) readonly buffer Twiddles { vec2 values[]; } twiddles;
+
+layout(push_constant) uniform Constants
+{
+	uint size;
+	uint rowCount;
+	uint transformCount;
+	uint transformsPerPart; // the last parts may have fewer
+	uint isFirst; // the sums start with these transforms
+};
+
+#include "Fft.glsl"
+
+float power[kHeld];
+
+void main()
+{
+	const uint lane = gl_LocalInvocationID.x % kLanes;
+	const uint invocation = gl_LocalInvocationID.x / kLanes;
+	const uint row = gl_WorkGroupID.x * kLanes + lane;
+	const uint part = gl_WorkGroupID.y;
+
+	[[unroll]] for (uint i = 0; i < kHeld; ++i)
+		power[i] = 0.0;
+	const uint end = min((part + 1) * transformsPerPart, transformCount);
+	for (uint transform = part * transformsPerPart; transform < end; ++transform)
+	{
+		[[unroll]] for (uint i = 0; i < kHeld; ++i)
+			held[i] = work.values[transform * size + row * kLength + InputOf(invocation, i)];
+		Transform(lane, invocation);
+		[[unroll]] for (uint i = 0; i < kHeld; ++i)
+			power[i] += dot(held[i], held[i]);
+	}
+
+	[[unroll]] for (uint i = 0; i < kHeld; ++i)
+	{
+		const uint bin = part * size + row + rowCount * FrequencyOf(invocation, i);
+		powerSums.values[bin] = (isFirst != 0 ? 0.0 : powerSums.values[bin]) + power[i];
+	}
+}

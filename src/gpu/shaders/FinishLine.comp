@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
 
-// Turns the sum of the powers into a line of the spectrum: their average, from the lowest frequency to the highest
+// Turns the sums of the powers into a line of the spectrum: their average, from the lowest frequency to the highest
 #version 460
 #extension GL_EXT_buffer_reference : require
 
 layout(local_size_x = 64) in;
 
-layout(buffer_reference, std430) readonly buffer PowerSum { float values[]; };
+layout(buffer_reference, std430) readonly buffer PowerSums { float values[]; };
 layout(buffer_reference, std430) writeonly buffer Line { float values[]; };
 
 layout(push_constant) uniform Constants
 {
-	PowerSum powerSum;
+	PowerSums powerSums; // size values for each part
 	Line line;
 	uint size;
+	uint partCount;
 	float scale;
+	uint padding;
 };
 
 void main()
@@ -23,5 +25,8 @@ void main()
 	const uint position = gl_GlobalInvocationID.x;
 	// The transform puts the centre first and the negative frequencies behind the positive ones
 	const uint bin = (position + size / 2) & (size - 1);
-	line.values[position] = powerSum.values[bin] * scale;
+	float sum = 0.0;
+	for (uint part = 0; part < partCount; ++part)
+		sum += powerSums.values[part * size + bin];
+	line.values[position] = sum * scale;
 }
