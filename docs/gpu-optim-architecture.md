@@ -124,7 +124,7 @@ The time without it, with everything else in place. At 262,144 the time depends 
 | A gap of 1 to 3 cache lines between the rows of the work buffer, against conflicts in the cache | No difference. From 65,536 on, the time still varies by up to 40 % with the memory that a run happens to get |
 | Taking turns in shared memory to save a barrier | No faster |
 | Sharing work between overlapping transforms | Not built. With the window applied to the spectrum instead of the samples, the quarters that transforms share could be transformed once. But each quarter then gives N values, so only the first radix-4 step is saved, and windowing needs the neighbours of each bin |
-| Less overlap, 50 % instead of 75 % | Not built: half the work, but some samples then hardly count. **This is the user's decision,** see below |
+| Less overlap, 50 % instead of 75 % | Not built: half the work, but some samples then hardly count. The user decided to keep 75 %, see below |
 
 ## The waterfall
 
@@ -173,5 +173,5 @@ With 262,144 bins, the app now draws 60 frames and 25 lines per second, instead 
 
 ## Decisions for the user
 
-- **Overlap:** 50 % instead of 75 % would halve what is left of the FFT. The spectrum would look a little noisier, and a short burst between two transforms could show weaker. Recommended: keep 75 %, as the FFT now needs only 8 to 16 % of the GPU.
+- **Overlap:** 50 % instead of 75 % would halve what is left of the FFT. The spectrum would look a little noisier, and a short burst between two transforms could show weaker. The user decided to keep 75 %, as the FFT now needs only 8 to 16 % of the GPU.
 - **Other GPUs:** all numbers are from this laptop. The design uses nothing that is specific to Intel, but its shapes were chosen here. On the desktop with the GeForce, only correctness and a rough comparison are needed, as it has power to spare.

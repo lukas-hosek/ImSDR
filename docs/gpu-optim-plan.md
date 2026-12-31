@@ -46,8 +46,6 @@ The user asked for the whole plan to be carried out in one go, on 2026-12-31, wi
 
   Rejected: dropping the limit of the window's table, which the review doubted. Measured again, it saves 2 % of the GPU with 262,144 bins, for a single constant.
 
-  Left to the user: `.claude/CLAUDE.md` still says that the validation doesn't see missing barriers for buffers. Since step 2, it does see those of the FFT's bound buffers.
-
 ## Deviations from the plan
 | Step | The plan said | Done instead | Why |
 |---|---|---|---|
@@ -57,4 +55,4 @@ The user asked for the whole plan to be carried out in one go, on 2026-12-31, wi
 ## Checks for the user
 - [ ] On the desktop with the GeForce RTX 5080: the spectrum and the waterfall look as before, also with 1024 bins, and `imsdr_benchmark gpu` isn't slower than at commit 9074162, the first one that has these benchmarks. That commit still has the old FFT and waterfall.
 - [ ] With a real SDR: the spectrum and the waterfall while tuning, zooming and panning.
-- [ ] Decide on the overlap, see the architecture file.
+- [x] Decide on the overlap: it stays at 75 %.

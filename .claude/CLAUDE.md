@@ -46,7 +46,7 @@ A large feature, one with new UI or several steps, is built in these stages; in 
 5. **Review:** the `reviewer` agent reviews the work independently. Give it the range of commits, the plan and the architecture file, but not your view of the code. Usually it reviews the whole branch once, as the plan's last step; a really large feature gets a review after each step. Fix what it finds in a commit of its own, and write in the plan what it found, what was fixed, and what was rejected and why.
 6. **Handover:** tell the user what is done and what to try. They use the feature for a while.
 7. **Wrap-up**, on the user's go:
-   - First of all, while the architecture file and the plan are still there, write the postmortem, `docs/<feature>-postmortem.md`, for a reader who doesn't know the feature. `docs/ahrpt-postmortem.md` and `docs/airspy-spurs-postmortem.md` are examples. It has:
+   - First of all, while the architecture file and the plan are still there, write a postmortem document, `docs/<feature>-postmortem.md`, for a reader who doesn't know the feature. The postmortem should contain:
      - A simple explanation of what the problem is
      - Which algorithm was chosen to solve it, and why
      - How it performed, with tables and measurements, also what it can't do and what wasn't tested
@@ -95,7 +95,7 @@ Everything that isn't a large feature: fixes and small changes, without a branch
 ## Build and test
 - `cmake --workflow --preset app` builds only the app, `build/imsdr`, on which `.vscode/` relies. `--preset default` builds and runs all tests, and `thread` and `address` do it with sanitizers. Don't build at -O0: DSP is too slow there
 - ThreadSanitizer crashes at startup on this kernel unless address randomisation is off. CTest sees to it; by hand, use `setarch -R`
-- `./build/imsdr --vulkan-validation` reports Vulkan mistakes on stderr. Run it after every change to Vulkan code: it must stay silent. It doesn't see missing barriers for buffers, which shaders reach by address
+- `./build/imsdr --vulkan-validation` reports Vulkan mistakes on stderr. Run it after every change to Vulkan code: it must stay silent. It finds missing barriers only for buffers that are bound, such as those of the spectrum's FFT, not for those that shaders reach by address
 - Use Python freely, in `.venv/bin/python`. Install packages without asking, and pin them in `requirements.txt`
 - **The system disk is failing**, since 2026-12-19 and until the user says that it was replaced. It's nothing serious: everything is backed up, and a replacement is on its way. So build in `build/` and write to it as usual, large files too. Only if a recording loses samples, look for "hard resetting link" in `dmesg -T` first
 
