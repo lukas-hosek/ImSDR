@@ -5,7 +5,6 @@
 // A transform of N samples takes several passes, and the product of their radices is N. No pass works in place: each
 // one writes its results in an order that leaves the last pass with the frequencies sorted.
 #version 460
-#extension GL_EXT_buffer_reference : require
 #extension GL_EXT_control_flow_attributes : require
 
 layout(local_size_x = 64) in;
@@ -14,16 +13,14 @@ layout(constant_id = 0) const uint kRadix = 16;
 // The first pass takes its values from the ring of samples, and applies the window where the others apply twiddles
 layout(constant_id = 1) const bool kIsFirstPass = false;
 
-layout(buffer_reference, std430) readonly buffer ComplexInput { vec2 values[]; };
-layout(buffer_reference, std430) writeonly buffer ComplexOutput { vec2 values[]; };
-layout(buffer_reference, std430) readonly buffer Window { float values[]; };
+// The ring of samples or the results of the pass before
+layout(std430, binding = 0) readonly buffer Source { vec2 values[]; } source;
+layout(std430, binding = 1) writeonly buffer Target { vec2 values[]; } target;
+layout(std430, binding = 2) readonly buffer Twiddles { vec2 values[]; } twiddles; // exp(-2 pi i n / size), n below size
+layout(std430, binding = 3) readonly buffer Window { float values[]; } window;
 
 layout(push_constant) uniform Constants
 {
-	ComplexInput source; // the ring of samples or the results of the pass before
-	ComplexOutput target;
-	ComplexInput twiddles; // exp(-2 pi i n / size) for n below size
-	Window window;
 	uint size;
 	uint transformedLength; // the product of the radices of all passes before this one
 	uint firstSample; // where in the ring the first transform begins

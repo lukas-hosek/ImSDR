@@ -5,12 +5,16 @@
 #include "gpu/Check.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cassert>
 #include <optional>
 #include <stdexcept>
 #include <string_view>
 
 namespace gpu
 {
+
+constexpr size_t kMaxBoundBuffers = 8;
 
 int RankDeviceType(VkPhysicalDeviceType type)
 {
@@ -43,14 +47,15 @@ bool HasRequiredFeatures(VkPhysicalDevice device)
 		features12.timelineSemaphore;
 }
 
-bool HasSwapchain(VkPhysicalDevice device)
+// The largest workgroups of the FFT have this much
+constexpr uint32_t kSharedMemoryBytes = 32 << 10;
+
+bool HasExtension(VkPhysicalDevice device, std::string_view name)
 {
 	const auto extensions = Enumerate<VkExtensionProperties>(
 		vkEnumerateDeviceExtensionProperties, device, static_cast<const char*>(nullptr));
-	return std::ranges::any_of(extensions, [](const VkExtensionProperties& extension)
-	{
-		return std::string_view(extension.extensionName) == VK_KHR_SWAPCHAIN_EXTENSION_NAME;
-	});
+	return std::ranges::any_of(
+		extensions, [&](const VkExtensionProperties& extension) { return name == extension.extensionName; });
 }
 
 // A queue family that does everything the app needs. Every desktop GPU has one.
@@ -100,17 +105,21 @@ Device::Device(const Instance& instance, const Surface* surface)
 		.timelineSemaphore = VK_TRUE,
 		.bufferDeviceAddress = VK_TRUE,
 	};
-	const char* const extension = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
+	std::vector<const char*> extensions{VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME};
+	if (surface != nullptr)
+		extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
 	const VkDeviceCreateInfo info{
 		.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
 		.pNext = &features12,
 		.queueCreateInfoCount = 1,
 		.pQueueCreateInfos = &queue,
-		.enabledExtensionCount = surface != nullptr ? 1u : 0u,
-		.ppEnabledExtensionNames = &extension,
+		.enabledExtensionCount = static_cast<uint32_t>(extensions.size()),
+		.ppEnabledExtensionNames = extensions.data(),
 	};
 	Check(vkCreateDevice(_physicalDevice, &info, nullptr, &_device), "Creating the Vulkan device");
 	vkGetDeviceQueue(_device, _queueFamily, 0, &_queue);
+	_pushDescriptors = reinterpret_cast<PFN_vkCmdPushDescriptorSetKHR>(
+		vkGetDeviceProcAddr(_device, "vkCmdPushDescriptorSetKHR"));
 }
 
 Device::~Device() { vkDestroyDevice(_device, nullptr); }
@@ -134,6 +143,27 @@ uint32_t Device::SelectMemoryType(
 	throw std::runtime_error("The GPU has no suitable memory");
 }
 
+void Device::PushBuffers(
+	VkCommandBuffer commands, VkPipelineLayout layout, std::span<const VkBuffer> buffers) const
+{
+	std::array<VkDescriptorBufferInfo, kMaxBoundBuffers> infos;
+	std::array<VkWriteDescriptorSet, kMaxBoundBuffers> writes;
+	assert(buffers.size() <= writes.size());
+	const uint32_t count = static_cast<uint32_t>(buffers.size());
+	for (uint32_t index = 0; index < count; ++index)
+	{
+		infos[index] = {.buffer = buffers[index], .range = VK_WHOLE_SIZE};
+		writes[index] = {
+			.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+			.dstBinding = index,
+			.descriptorCount = 1,
+			.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+			.pBufferInfo = &infos[index],
+		};
+	}
+	_pushDescriptors(commands, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 0, count, writes.data());
+}
+
 void Device::SelectPhysicalDevice(const Instance& instance, const Surface* surface)
 {
 	int bestRank = -1;
@@ -144,7 +174,9 @@ void Device::SelectPhysicalDevice(const Instance& instance, const Surface* surfa
 		const int rank = RankDeviceType(properties.deviceType);
 		// The version goes first: the features below can only be queried on a 1.3 device
 		if (rank <= bestRank || properties.apiVersion < kApiVersion || !HasRequiredFeatures(candidate) ||
-			(surface != nullptr && !HasSwapchain(candidate)))
+			!HasExtension(candidate, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME) ||
+			properties.limits.maxComputeSharedMemorySize < kSharedMemoryBytes ||
+			(surface != nullptr && !HasExtension(candidate, VK_KHR_SWAPCHAIN_EXTENSION_NAME)))
 			continue;
 		const std::optional<uint32_t> family = FindQueueFamily(candidate, surface);
 		if (!family)
@@ -155,7 +187,7 @@ void Device::SelectPhysicalDevice(const Instance& instance, const Surface* surfa
 		_name = properties.deviceName;
 	}
 	if (_physicalDevice == VK_NULL_HANDLE)
-		throw std::runtime_error("No GPU with Vulkan 1.3 is available");
+		throw std::runtime_error("No GPU is available that has Vulkan 1.3 with push descriptors");
 }
 
 } // namespace gpu

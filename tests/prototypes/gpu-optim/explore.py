@@ -31,7 +31,7 @@ def two_pass(size, columns=(8, 4), subgroup=0, bindings=0, first=None, batch=Non
 	line.buffer("local_b", lab.roots(b))
 	batch = max(min(batch or line.count, line.count), parts)
 	for index in range(2 if pipelined else 1):
-		line.buffer(f"work{index}", bytes=batch * size * 8)
+		line.buffer(f"work{index}", bytes=batch * a * (b + options.get("GAP", 0)) * 8)
 
 	def add(last, start, wait):
 		work = f"work{start // batch % 2 if pipelined else 0}"

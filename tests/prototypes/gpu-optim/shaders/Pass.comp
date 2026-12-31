@@ -49,6 +49,10 @@
 #ifndef TURNS
 #define TURNS 0
 #endif
+// So many unused values follow each row in the work buffer
+#ifndef GAP
+#define GAP 0
+#endif
 #ifndef R2
 #define R2 1
 #endif
@@ -268,7 +272,7 @@ void main()
 #else
 			const vec2 value = Multiply(v[m * kLastRadix + i], Twiddle(k1 * n2));
 #endif
-			work.values[transform * size + k1 * otherLength + n2] = STORED(value);
+			work.values[(transform * LENGTH + k1) * (otherLength + GAP) + n2] = STORED(value);
 		}
 	}
 #else
@@ -287,7 +291,7 @@ void main()
 #if WHOLE
 				v[m * R0 + i] = source.values[(firstSample + transform * hop + index) & ringMask] * WindowAt(index);
 #else
-				v[m * R0 + i] = vec2(work.values[transform * size + k1 * LENGTH + index]);
+				v[m * R0 + i] = vec2(work.values[(transform * otherLength + k1) * (LENGTH + GAP) + index]);
 #endif
 			}
 		}

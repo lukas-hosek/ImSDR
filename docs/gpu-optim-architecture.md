@@ -67,12 +67,12 @@ Each half does its 32 to 512 points in shared memory, in two or three stages of 
 
 **Partial sums.** With short rows, a batch gives too few workgroups to keep the GPU busy. So below N = 16,384, a batch is divided into 16,384 / N parts, whose sums are kept apart. `FinishLine.comp` adds up the parts at the end of a line.
 
-**Small tables,** which always stay in the cache:
-- Twiddles between the halves: exp(−2πi n / N) = fine[n mod 512] × coarse[n / 512], 512 values each. An invocation looks up one for each butterfly and three for the powers of two, and gets the others as products.
+**Few lookups:**
+- Twiddles between the halves: from the table of N values, one for each butterfly and up to three for the powers of two. The others are products of these.
 - Twiddles inside of a half: three lookups for a butterfly of radix 8, two for radix 4, and products of them.
 - The window: min(N, 8192) pairs of a value and the difference to the next one, with linear interpolation. That is accurate to 1e-7. A short stretch, before a retune, reads it with a larger step, as it does today.
 
-**Bindings.** The two shaders reach their buffers through push descriptors instead of addresses. The driver then has cheaper instructions for them: 15 to 20 % of the time. `VK_KHR_push_descriptor` is an extension of Vulkan 1.3, which all drivers for desktops have. The other shaders keep their addresses, where it doesn't matter.
+**Bindings.** The two shaders reach their buffers through push descriptors instead of addresses. The driver then has cheaper instructions for them: that saves 15 to 20 % of the time, 1.1 to 1.7 % of the GPU. And Vulkan's validation sees which buffers they use, so it reports a missing barrier between the passes, which it can't with addresses. `VK_KHR_push_descriptor` is an extension of Vulkan 1.3, which all drivers for desktops have. The other shaders keep their addresses, where speed doesn't matter.
 
 ### What it gains
 
@@ -101,7 +101,6 @@ The time without it, with everything else in place. At 262,144 the time depends 
 | Pairs in shared memory, instead of two arrays | 0.97 | 1.04 | 2.22 |
 | Products of twiddles between the halves | 1.32 | 1.30 | 2.06 |
 | Products of twiddles inside of a half | 1.00 | 1.04 | 2.21 |
-| Two small tables of twiddles instead of one of size N | 0.93 | 0.92 | 2.17 |
 | A window of at most 8192 values | 0.97 | 0.92 | 2.16 |
 | Batches of 2 MB, instead of 8 | 1.27 | 1.07 | 1.42 |
 | Rows of 64 points, instead of equal halves | – | 1.10 | 1.93 |
@@ -120,6 +119,8 @@ The time without it, with everything else in place. At 262,144 the time depends 
 | Subgroups of 16 or 32 invocations | 45 % and 8 times slower. The driver takes 8 by itself |
 | The whole transform in one workgroup, up to N = 4096 | 1 % of the GPU less at 1024, but slower at 4096, and one more shader |
 | The second half of a batch beside the first half of the next | Slower, with more memory in use |
+| Two tables of 512 twiddles, for coarse and fine steps, instead of one of size N | No difference at any size, once measured with enough rounds |
+| A gap of 1 to 3 cache lines between the rows of the work buffer, against conflicts in the cache | No difference. From 65,536 on, the time still varies by up to 40 % with the memory that a run happens to get |
 | Taking turns in shared memory to save a barrier | No faster |
 | Sharing work between overlapping transforms | Not built. With the window applied to the spectrum instead of the samples, the quarters that transforms share could be transformed once. But each quarter then gives N values, so only the first radix-4 step is saved, and windowing needs the neighbours of each bin |
 | Less overlap, 50 % instead of 75 % | Not built: half the work, but some samples then hardly count. **This is the user's decision,** see below |
@@ -154,7 +155,7 @@ ImGui's main window gets the flag `NoBackground`, as the swapchain has already c
 
 - `test_spectrum.py` compares all sizes, windows, block lengths and short stretches with numpy, on the real GPU and on llvmpipe, with Vulkan's validation. Its limits stay as they are.
 - `test_waterfall.py` compares pictures with numpy. New: a picture drawn after every line has to be the same as one drawn at the end, also with several lines in a row, when old rows leave the history, and between changes of the view; and wide pixels whose ends fall anywhere in the coarse row.
-- Vulkan's validation doesn't see missing barriers for buffers that shaders reach by address. The buffers of the FFT are now bound, so its synchronization validation can check them.
+- The buffers of the FFT are bound, so Vulkan's synchronization validation checks its barriers in every run of the tests.
 
 ## Decisions for the user
 

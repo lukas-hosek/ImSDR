@@ -5,6 +5,7 @@
 #include "gpu/Instance.hpp"
 #include "gpu/Surface.hpp"
 
+#include <span>
 #include <string>
 
 namespace gpu
@@ -29,6 +30,9 @@ public:
 	[[nodiscard]] uint32_t SelectMemoryType(
 		uint32_t allowedTypes, VkMemoryPropertyFlags required, VkMemoryPropertyFlags preferred) const;
 
+	// Binds storage buffers for the compute shaders that follow, numbered from 0. layout has to be made for that.
+	void PushBuffers(VkCommandBuffer commands, VkPipelineLayout layout, std::span<const VkBuffer> buffers) const;
+
 	[[nodiscard]] VkDevice Handle() const noexcept { return _device; }
 	[[nodiscard]] VkPhysicalDevice PhysicalDevice() const noexcept { return _physicalDevice; }
 	[[nodiscard]] VkQueue Queue() const noexcept { return _queue; }
@@ -45,6 +49,7 @@ private:
 	std::string _name;
 	VkDevice _device = VK_NULL_HANDLE;
 	VkQueue _queue = VK_NULL_HANDLE;
+	PFN_vkCmdPushDescriptorSetKHR _pushDescriptors = nullptr;
 };
 
 } // namespace gpu

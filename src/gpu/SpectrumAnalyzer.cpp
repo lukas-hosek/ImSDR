@@ -25,10 +25,6 @@ constexpr uint32_t kFinishLineShader[] =
 // The same layout as in the shaders
 struct FftConstants
 {
-	VkDeviceAddress source;
-	VkDeviceAddress target;
-	VkDeviceAddress twiddles;
-	VkDeviceAddress window;
 	uint32_t size;
 	uint32_t transformedLength;
 	uint32_t firstSample;
@@ -36,7 +32,6 @@ struct FftConstants
 	uint32_t ringMask;
 	uint32_t sampleCount;
 	float windowStep;
-	uint32_t padding;
 };
 
 struct AddPowerConstants
@@ -97,7 +92,7 @@ void SpectrumAnalyzer::CreatePipelines()
 		const uint32_t radix = std::min(kMaxRadix, _size / transformedLength);
 		const uint32_t specialization[] = {radix, transformedLength == 1 ? VK_TRUE : VK_FALSE};
 		_passes.push_back({
-			.pipeline = std::make_unique<ComputePipeline>(_device, kFftShader, sizeof(FftConstants), specialization),
+			.pipeline = std::make_unique<ComputePipeline>(_device, kFftShader, sizeof(FftConstants), specialization, 4),
 			.radix = radix,
 			.transformedLength = transformedLength,
 		});
@@ -253,16 +248,12 @@ void SpectrumAnalyzer::PrepareSum(const SpectrumRange& range, uint32_t length)
 void SpectrumAnalyzer::RecordTransforms(
 	VkCommandBuffer commands, uint64_t firstSample, uint32_t length, uint32_t count)
 {
-	VkDeviceAddress source = _samples.Address();
-	VkDeviceAddress target = _work[0].Address();
-	VkDeviceAddress other = _work[1].Address();
+	const Buffer* source = &_samples;
+	const Buffer* target = &_work[0];
+	const Buffer* other = &_work[1];
 	for (const FftPass& pass : _passes)
 	{
 		const FftConstants constants{
-			.source = source,
-			.target = target,
-			.twiddles = _twiddles.Address(),
-			.window = _window.Address(),
 			.size = _size,
 			.transformedLength = pass.transformedLength,
 			.firstSample = static_cast<uint32_t>(firstSample % kRingSamples),
@@ -271,13 +262,15 @@ void SpectrumAnalyzer::RecordTransforms(
 			.sampleCount = length,
 			.windowStep = static_cast<float>(_size) / static_cast<float>(length),
 		};
-		pass.pipeline->Run(commands, constants, count * (_size / pass.radix));
+		const VkBuffer buffers[] = {source->Handle(), target->Handle(), _twiddles.Handle(), _window.Handle()};
+		const uint32_t groups = (count * (_size / pass.radix) + ComputePipeline::kGroupSize - 1) / ComputePipeline::kGroupSize;
+		pass.pipeline->RunBound(commands, constants, buffers, {groups, 1});
 		AddComputeBarrier(commands);
 		source = target;
 		std::swap(target, other);
 	}
 	const AddPowerConstants constants{
-		.spectra = source,
+		.spectra = source->Address(),
 		.powerSum = _powerSum.Address(),
 		.size = _size,
 		.transformCount = count,

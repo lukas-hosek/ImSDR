@@ -17,7 +17,7 @@ enum class BufferUse
 	ReadBack // written by the GPU, read by the CPU
 };
 
-// Memory that shaders reach through its address, without any descriptors
+// Memory for shaders, which reach it through its address or have it bound
 class Buffer final
 {
 public:
