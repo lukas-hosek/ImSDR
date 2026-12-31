@@ -171,7 +171,7 @@ TEST(PalettesRunThroughTheirStops)
 	}
 }
 
-TEST(PalettesOfThemesGetLighterWithTheLevel)
+TEST(PalettesOfThemesMatchThem)
 {
 	for (const char* const name : {"Navy", "Crimson", "hax0r"})
 	{
@@ -181,6 +181,9 @@ TEST(PalettesOfThemesGetLighterWithTheLevel)
 			continue;
 		// As dark as the spectrum above the waterfall
 		CHECK_EQUAL(palette->stops.front(), bevel::FindTheme(name)->palette.wellFill);
+		// hax0r has the yellow and the darker red of Classic
+		if (palette->name == std::string_view("hax0r"))
+			continue;
 		std::vector<float> luminances;
 		for (const uint32_t color : palette->Colors())
 		{
