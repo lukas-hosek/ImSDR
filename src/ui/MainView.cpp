@@ -39,6 +39,8 @@ void MainView::Render(ImVec2 position, ImVec2 size)
 {
 	ImGui::SetNextWindowPos(position);
 	ImGui::SetNextWindowSize(size);
+	// The swapchain has cleared everything to this colour already. NoBackground would remove the border, too
+	ImGui::SetNextWindowBgAlpha(0);
 	constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
 		ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollWithMouse;
 	_panelHost.Update();

@@ -2,7 +2,7 @@
 
 Design: [gpu-optim-architecture.md](gpu-optim-architecture.md). There is no page on the canvas, as nothing changes on the screen.
 
-**Progress:** 5 of 7 steps done, working on step 6.
+**Progress:** 6 of 7 steps done, working on step 7.
 
 The user asked for the whole plan to be carried out in one go, on 2026-12-31, without waiting between the stages.
 
@@ -26,8 +26,9 @@ The user asked for the whole plan to be carried out in one go, on 2026-12-31, wi
 - [x] **5. The coarse row.** `AddToRow.comp` writes it, and `DrawWaterfall.comp` uses it.
   *Tests:* `test_waterfall.py`, with new cases for wide pixels.
   *Done:* the pictures are the same as those of numpy, also with 17 to 330 bins for a pixel. A whole picture takes 1.6 ms instead of 2.6 with 16,384 bins, 2.7 instead of 16.3 with 65,536, and 3.1 instead of 66 with 262,144.
-- [ ] **6. The background is painted once.**
+- [x] **6. The background is painted once.**
   *Tests:* screenshots before and after are identical.
+  *Done:* the window is identical in all three themes, except for the CPU load in the status bar. ImGui's `NoBackground` would also have removed the border, so only the fill is left out, with one line. In the whole app, on the laptop's own display and measured twice in turns, the GPU is busy for 17.6 % instead of 19.4 %, at the same clock.
 - [ ] **7. Review** of the whole branch by the `reviewer` agent, after measuring the whole app and running all tests, also with the sanitizers.
 
 ## Deviations from the plan
