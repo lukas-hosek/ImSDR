@@ -98,7 +98,7 @@ def best(size, batch_samples=2 ** 18, parts=None, **options):
 	"""Everything that helped"""
 	first = options.pop("first", min(max(size // 64, 32), 512))
 	batch = max(batch_samples // size, 1)
-	chosen = dict(bindings=2, POWERS=1, PAIRS=1, LEVELS=1, LOCAL_POWERS=1, WINDOW_TABLE=min(size, 8192),
+	chosen = dict(bindings=2, POWERS=1, PAIRS=1, LOCAL_POWERS=1, WINDOW_TABLE=min(size, 8192),
 		columns=(8, 4 if size // first in (32, 256, 512) else 2))
 	return two_pass(size, first=first, batch=batch, parts=parts or max(16384 // size, 1), **{**chosen, **options})
 
@@ -134,7 +134,7 @@ def ablation():
 			"two arrays instead of pairs": dict(PAIRS=0),
 			"a lookup for each twiddle between": dict(POWERS=0),
 			"a lookup for each twiddle inside": dict(LOCAL_POWERS=0),
-			"one big table of twiddles": dict(LEVELS=0),
+			"two small tables of twiddles": dict(LEVELS=1),
 			"the whole window": dict(WINDOW_TABLE=0),
 			"64 transforms or more in a batch": dict(batch_samples=2 ** 20),
 			"equal halves": dict(first=first),

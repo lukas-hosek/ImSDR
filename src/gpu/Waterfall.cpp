@@ -24,7 +24,7 @@ struct AddToRowConstants
 	float lowestDb;
 	float stepsPerDb;
 	uint32_t isFirst;
-	uint32_t padding;
+	uint32_t size;
 };
 
 struct DrawWaterfallConstants
@@ -52,9 +52,11 @@ struct DrawnRow
 // 16 bits hold levels from -200 to 56 dB in steps that are much finer than the colours
 constexpr float kLowestDb = -200;
 constexpr float kStepsPerDb = 256;
+// A row has a level for each bin, and one for each group of 16 bins
 constexpr uint32_t kBinsPerWord = 2;
+constexpr uint32_t kBinsPerGroupWord = 32;
 // 2048 rows of 65536 bins, more than a 4K screen can show
-constexpr VkDeviceSize kLevelsBytes = VkDeviceSize{256} << 20;
+constexpr VkDeviceSize kLevelsBytes = VkDeviceSize{272} << 20;
 constexpr uint64_t kLevelsWords = kLevelsBytes / sizeof(uint32_t);
 constexpr uint32_t kSubmissions = 8;
 // For a line, or for the table of rows with the colours behind it
@@ -86,7 +88,7 @@ void Waterfall::SetLinesPerRow(int count)
 void Waterfall::StartRow(const SpectrumLine& line)
 {
 	const uint32_t size = static_cast<uint32_t>(line.power.size());
-	const uint64_t words = size / kBinsPerWord;
+	const uint64_t words = size / kBinsPerWord + size / kBinsPerGroupWord;
 	// A row is in one piece. If it doesn't fit in front of the ring's end, that rest stays unused.
 	const uint64_t untilWrap = kLevelsWords - _end % kLevelsWords;
 	const uint64_t begin = words <= untilWrap ? _end : _end + untilWrap;
@@ -118,8 +120,9 @@ void Waterfall::AddLine(const SpectrumLine& line)
 		.lowestDb = kLowestDb,
 		.stepsPerDb = kStepsPerDb,
 		.isFirst = _linesInRow == 0 ? 1u : 0u,
+		.size = _rows.back().size,
 	};
-	_addToRow.Run(commands, constants, _rows.back().size / kBinsPerWord);
+	_addToRow.Run(commands, constants, _rows.back().size / kBinsPerGroupWord);
 	_commands.Submit();
 	++_linesInRow;
 	++_version;

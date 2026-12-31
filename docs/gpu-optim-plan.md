@@ -2,7 +2,7 @@
 
 Design: [gpu-optim-architecture.md](gpu-optim-architecture.md). There is no page on the canvas, as nothing changes on the screen.
 
-**Progress:** 3 of 7 steps done, working on step 4.
+**Progress:** 4 of 7 steps done, working on step 4.
 
 The user asked for the whole plan to be carried out in one go, on 2026-12-31, without waiting between the stages.
 
@@ -22,8 +22,9 @@ The user asked for the whole plan to be carried out in one go, on 2026-12-31, wi
   *Done:* all tests pass with unchanged limits, on both drivers. In the app's own code, with blocks of 131,072 samples, the spectrum takes 8 to 15 % of the GPU instead of 36 to 60 %, for example 9.4 % instead of 45 % with 16,384 samples: 4 to 5 times less at every size. That is a little more than in the lab, as a block makes two batches with fewer transforms. `maintenance4` had to be enabled, a mandatory feature of Vulkan 1.3, as the C++ code sets the size of the workgroups. The twiddles inside of a half come from the big table too, which saves two tables.
 - [ ] **4. Only new rows of the waterfall are drawn.**
   *Tests:* new ones in `test_waterfall.py`: pictures after every line are those that would be drawn at once.
-- [ ] **5. The coarse row.** `AddToRow.comp` writes it, and `DrawWaterfall.comp` uses it.
+- [x] **5. The coarse row.** `AddToRow.comp` writes it, and `DrawWaterfall.comp` uses it.
   *Tests:* `test_waterfall.py`, with new cases for wide pixels.
+  *Done:* the pictures are the same as those of numpy, also with 17 to 330 bins for a pixel. A whole picture takes 1.6 ms instead of 2.6 with 16,384 bins, 2.7 instead of 16.3 with 65,536, and 3.1 instead of 66 with 262,144.
 - [ ] **6. The background is painted once.**
   *Tests:* screenshots before and after are identical.
 - [ ] **7. Review** of the whole branch by the `reviewer` agent, after measuring the whole app and running all tests, also with the sanitizers.
@@ -32,6 +33,7 @@ The user asked for the whole plan to be carried out in one go, on 2026-12-31, wi
 | Step | The plan said | Done instead | Why |
 |---|---|---|---|
 | 3 | Two small tables of twiddles, 512 values each | One table of N values, as before | Measured again with more rounds, the small ones gain nothing at any size |
+| 4, 5 | Only new rows first, then the coarse row | The other way round | The user doubts that drawing only new rows gains much. It has to show that on top of the faster drawing |
 
 ## Checks for the user
 - [ ] On the desktop with the GeForce RTX 5080: the spectrum and the waterfall look as before, and `imsdr_benchmark` isn't slower than on `main`.

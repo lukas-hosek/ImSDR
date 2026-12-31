@@ -61,6 +61,19 @@ def test_zoomed_in(run_gpu):
 	check(run_gpu, noise(30), View(801, 40, CENTRE + 123_456, CENTRE + 123_456 + 60_000))
 
 
+def test_wide_pixels(run_gpu):
+	"""Pixels of 17 to 330 bins that begin and end anywhere, with a single strong bin in some of them"""
+	size = 262_144
+	random = np.random.default_rng(3)
+	lines = noise(6, size)
+	for line in lines:
+		line.power *= 1e-4
+		line.power[random.integers(0, size, 400)] = 1e-2
+	for width, visible in [(797, 1), (1601, 0.37), (1999, 0.13)]:
+		lowest = CENTRE - RATE / 2 * visible + 321
+		check(run_gpu, lines, View(width, 6, lowest, lowest + RATE * visible))
+
+
 def test_more_than_the_span(run_gpu):
 	result = check(run_gpu, noise(30), View(1000, 40, CENTRE - RATE, CENTRE + RATE))
 	assert np.all(result[:30, 251:749] != waterfall.BACKGROUND)

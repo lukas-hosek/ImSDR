@@ -7,7 +7,9 @@
 
 layout(local_size_x = 64) in;
 
-layout(buffer_reference, std430) readonly buffer Levels { uint values[]; }; // two in each, 16 bits long
+// Two levels in each number, 16 bits long: first those of all bins, and then the strongest of every kBinsPerGroup bins
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Levels { uvec4 values[]; };
+const uint kBinsPerGroup = 16;
 
 struct Row
 {
@@ -35,9 +37,39 @@ layout(push_constant) uniform Constants
 	uint padding;
 };
 
-uint LevelAt(Levels levels, uint bin)
+// Only the levels whose places are in the range, and 0 for the others
+uvec4 LevelsInside(uvec4 levels, uvec4 places, uint first, uint last)
 {
-	return levels.values[bin / 2] >> (bin % 2 * 16) & 0xffff;
+	return levels * uvec4(greaterThanEqual(places, uvec4(first))) * uvec4(lessThanEqual(places, uvec4(last)));
+}
+
+// The strongest of the levels at the places from first to last
+uint StrongestLevel(Levels levels, uint first, uint last)
+{
+	uvec4 strongest = uvec4(0);
+	for (uint index = first / 8; index <= last / 8; ++index)
+	{
+		const uvec4 pairs = levels.values[index];
+		const uvec4 places = index * 8 + uvec4(0, 2, 4, 6);
+		strongest = max(strongest, LevelsInside(pairs & 0xffff, places, first, last));
+		strongest = max(strongest, LevelsInside(pairs >> 16, places + 1, first, last));
+	}
+	return max(max(strongest.x, strongest.y), max(strongest.z, strongest.w));
+}
+
+uint StrongestBin(Row row, uint first, uint last)
+{
+	const uint firstGroup = (first + kBinsPerGroup - 1) / kBinsPerGroup;
+	const uint endGroup = (last + 1) / kBinsPerGroup;
+	if (firstGroup >= endGroup)
+		return StrongestLevel(row.levels, first, last);
+	// Most bins of a wide pixel are in whole groups. That leaves those before and after them.
+	uint level = StrongestLevel(row.levels, row.size + firstGroup, row.size + endGroup - 1);
+	if (first < firstGroup * kBinsPerGroup)
+		level = max(level, StrongestLevel(row.levels, first, firstGroup * kBinsPerGroup - 1));
+	if (last >= endGroup * kBinsPerGroup)
+		level = max(level, StrongestLevel(row.levels, endGroup * kBinsPerGroup, last));
+	return level;
 }
 
 uint ColorAt(uvec2 position)
@@ -52,10 +84,7 @@ uint ColorAt(uvec2 position)
 		return background;
 
 	const uint end = uint(clamp(next, first + 1, int(row.size)));
-	uint level = 0;
-	for (uint bin = uint(first); bin < end; ++bin)
-		level = max(level, LevelAt(row.levels, bin));
-	const float color = (float(level) - lowestLevel) * colorsPerLevel;
+	const float color = (float(StrongestBin(row, uint(first), end - 1)) - lowestLevel) * colorsPerLevel;
 	return colors.values[uint(clamp(round(color), 0.0, 255.0))];
 }
 

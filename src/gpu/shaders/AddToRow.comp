@@ -2,14 +2,15 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 
 // Adds a line of the spectrum to a row of the waterfall's history, which keeps the strongest level at each frequency.
-// Each item is two bins, because a row has 16 bits for each.
+// Behind the levels of all bins, the row has the strongest of every 16 bins, for DrawWaterfall.comp.
 #version 460
 #extension GL_EXT_buffer_reference : require
+#extension GL_EXT_control_flow_attributes : require
 
 layout(local_size_x = 64) in;
 
 layout(buffer_reference, std430) readonly buffer Line { float power[]; };
-layout(buffer_reference, std430) buffer Row { uint levels[]; };
+layout(buffer_reference, std430) buffer Row { uint levels[]; }; // two in each, 16 bits long
 
 layout(push_constant) uniform Constants
 {
@@ -18,7 +19,7 @@ layout(push_constant) uniform Constants
 	float lowestDb;
 	float stepsPerDb;
 	uint isFirst; // the row is new
-	uint padding;
+	uint size;
 };
 
 float Level(uint bin)
@@ -31,12 +32,24 @@ float Level(uint bin)
 
 void main()
 {
-	const uint pair = gl_GlobalInvocationID.x;
-	uvec2 levels = uvec2(clamp(round(vec2(Level(2 * pair), Level(2 * pair + 1))), 0.0, 65535.0));
-	if (isFirst == 0)
+	// An item is 32 bins, which make 16 words of levels and one of the strongest
+	const uint firstWord = gl_GlobalInvocationID.x * 16;
+	uint strongest[2];
+	[[unroll]] for (uint group = 0; group < 2; ++group)
 	{
-		const uint before = row.levels[pair];
-		levels = max(levels, uvec2(before & 0xffff, before >> 16));
+		strongest[group] = 0;
+		[[unroll]] for (uint i = 0; i < 8; ++i)
+		{
+			const uint word = firstWord + group * 8 + i;
+			uvec2 levels = uvec2(clamp(round(vec2(Level(2 * word), Level(2 * word + 1))), 0.0, 65535.0));
+			if (isFirst == 0)
+			{
+				const uint before = row.levels[word];
+				levels = max(levels, uvec2(before & 0xffff, before >> 16));
+			}
+			row.levels[word] = levels.x | levels.y << 16;
+			strongest[group] = max(strongest[group], max(levels.x, levels.y));
+		}
 	}
-	row.levels[pair] = levels.x | levels.y << 16;
+	row.levels[size / 2 + gl_GlobalInvocationID.x] = strongest[0] | strongest[1] << 16;
 }
