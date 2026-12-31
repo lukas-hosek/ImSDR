@@ -53,6 +53,28 @@ The user asked for the whole plan to be carried out in one go, on 2026-12-31, wi
 | 4, 5 | Only new rows first, then the coarse row | The other way round | The user doubts that drawing only new rows gains much. It has to show that on top of the faster drawing |
 
 ## Checks for the user
-- [ ] On the desktop with the GeForce RTX 5080: the spectrum and the waterfall look as before, also with 1024 bins, and `imsdr_benchmark gpu` isn't slower than at commit 9074162, the first one that has these benchmarks. That commit still has the old FFT and waterfall.
+- [x] On the desktop with the GeForce RTX 5080: `imsdr_benchmark gpu` isn't slower than at commit 9074162, the first one that has these benchmarks. That commit still has the old FFT and waterfall. The numbers are below.
+- [ ] On the same desktop: the spectrum and the waterfall look as before, also with 1024 bins. They look right in screenshots, but weren't compared with the old version.
 - [ ] With a real SDR: the spectrum and the waterfall while tuning, zooming and panning.
 - [x] Decide on the overlap: it stays at 75 %.
+
+## On the GeForce RTX 5080
+Measured on 2026-12-31 with driver 620.85.02. All tests pass in the normal build, those of the spectrum and the waterfall on the GeForce and on llvmpipe. The sanitizers weren't run there. The whole app, in the nested display with `--vulkan-validation`, reported nothing with 1024, 16,384 and 262,144 bins while playing, zooming, panning and resizing.
+
+`imsdr_benchmark gpu` at commit 9074162 and at 2fd399c, both as Release builds, run in turns. The numbers are medians of three rounds, and include the time for handing the work to the GPU:
+
+| Spectrum at 20 MS/s, FFT size | Before | After |
+|---|---|---|
+| 1024 to 4096 | 0.7 % | 0.7 % |
+| 8192 | 0.9 % | 0.8 % |
+| 16,384 | 0.7 % | 0.7 % |
+| 32,768 | 0.8 % | 0.7 % |
+| 65,536 | 0.9 % | 0.7 % |
+| 131,072 | 1.1 % | 0.9 % |
+| 262,144 | 1.1 % | 0.7 % |
+
+| Waterfall, 1084 × 490 | A new line, before | After | Another view, before | After |
+|---|---|---|---|---|
+| 16,384 bins | 51 µs | 47 µs | 41 µs | 40 µs |
+| 65,536 bins | 168 µs | 49 µs | 159 µs | 66 µs |
+| 262,144 bins | 629 µs | 61 µs | 620 µs | 89 µs |
