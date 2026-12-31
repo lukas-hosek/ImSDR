@@ -254,7 +254,8 @@ void main()
 	steps[0] = vec2(1, 0);
 	[[unroll]] for (uint span = 1; span < kLastRadix; span *= 2)
 	{
-		steps[span] = POWERS == 2 && span > 1 ? Multiply(steps[span / 2], steps[span / 2]) : Twiddle(n2 * kLastDone * span);
+		steps[span] = POWERS == 2 && span > 1 ?
+			Multiply(steps[span / 2], steps[span / 2]) : Twiddle(n2 * kLastDone * span);
 		[[unroll]] for (uint i = 1; i < span; ++i)
 			steps[span + i] = Multiply(steps[span], steps[i]);
 	}

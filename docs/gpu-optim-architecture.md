@@ -59,9 +59,9 @@ Each half does its 32 to 512 points in shared memory, in two or three stages of 
 | 256 | 8 · 8 · 4 | 4 |
 | 512 | 8 · 8 · 8 | 4 |
 
-- A = N / 64, but from 32 to 512. So the rows have 64 points up to N = 32,768.
+- A = N / 64, but from 32 to 512. So the rows have 32 points at N = 1024, 64 up to 32,768, and then up to 512.
 - A workgroup does 8 columns side by side, a cache line of 64 bytes. An invocation has 16 values at a time: two butterflies of radix 8, or four of radix 4.
-- The most shared memory is 512 × 8 pairs of floats, 32 KB. Vulkan promises only 16 KB, but every driver for a desktop has at least 32 KB, llvmpipe included. `gpu::Device` checks it.
+- The most shared memory is 512 × 8 pairs of floats, 32 KB. The largest workgroups have 256 invocations. Vulkan promises only 16 KB and 128, but drivers for desktops have more: Intel's and llvmpipe allow 1024 invocations. `gpu::Device` checks both.
 
 **Batches.** The work buffer has 2^18 values, 2 MB, instead of twice 8 MB. The transforms of a submission go through it in batches, so that the second half finds in the cache what the first one wrote.
 
@@ -70,7 +70,7 @@ Each half does its 32 to 512 points in shared memory, in two or three stages of 
 **Few lookups:**
 - Twiddles between the halves: from the table of N values, one for each butterfly and up to three for the powers of two. The others are products of these.
 - Twiddles inside of a half: from the same table, three lookups for a butterfly of radix 8, two for radix 4, and products of them.
-- The window: min(N, 8192) pairs of a value and the difference to the next one, with linear interpolation. That is accurate to 1e-7. A short stretch, before a retune, reads it with a larger step, as it does today.
+- The window: min(N, 8192) pairs of a value and the difference to the next one, with linear interpolation. That is accurate to 2e-7. A table for all values would be no slower up to N = 131,072, but takes 17.4 % of the GPU instead of 15.6 with 262,144. The limit is a single constant. A short stretch, before a retune, reads it with a larger step, as it does today.
 
 **Bindings.** The two shaders reach their buffers through push descriptors instead of addresses. The driver then has cheaper instructions for them: that saves 15 to 20 % of the time, 1.1 to 1.7 % of the GPU. And Vulkan's validation sees which buffers they use, so it reports a missing barrier between the passes, which it can't with addresses. `VK_KHR_push_descriptor` is an extension of Vulkan 1.3, which all drivers for desktops have. The other shaders keep their addresses, where speed doesn't matter.
 
@@ -102,6 +102,7 @@ The time without it, with everything else in place. At 262,144 the time depends 
 | Products of twiddles between the halves | 1.32 | 1.30 | 2.06 |
 | Products of twiddles inside of a half | 1.00 | 1.04 | 2.21 |
 | A window of at most 8192 values | 0.97 | 0.92 | 2.16 |
+| Partial sums | 2.12 | – | – |
 | Batches of 2 MB, instead of 8 | 1.27 | 1.07 | 1.42 |
 | Rows of 64 points, instead of equal halves | – | 1.10 | 1.93 |
 | 16 values in an invocation, instead of 8 | 1.06 | 1.06 | 2.12 |
@@ -141,12 +142,25 @@ Drawing only new rows would do for a view that stands still. The coarse row is f
 
 ## The background
 
-ImGui's main window gets the flag `NoBackground`, as the swapchain has already cleared to the same colour.
+ImGui's main window is drawn with a transparent background, as the swapchain has already cleared to the same colour. ImGui's flag `NoBackground` would also remove the window's border.
+
+## The whole app, before and after
+
+Measured like the profile, both in the same night, with 25 lines per second. The GPU lowers its clock when it has little to do, so the work is the busy time as if it always ran at 1050 MHz:
+
+| FFT size | GPU busy | GPU clock | Work | GPU power | Power of the whole processor |
+|---|---|---|---|---|---|
+| 1024 | 47 → 18 % | 656 → 311 MHz | 29 → 5 % | 4.1 → 1.6 W | 11.3 → 7.7 W |
+| 16,384 | 61 → 18 % | 890 → 321 MHz | 52 → 5 % | 5.3 → 1.6 W | 13.2 → 7.7 W |
+| 65,536 | 96 → 21 % | 1045 → 344 MHz | 95 → 7 % | 7.3 → 1.8 W | 14.6 → 8.2 W |
+| 262,144 | 98 → 25 % | 1046 → 445 MHz | 97 → 10 % | 8.0 → 2.1 W | 14.4 → 8.9 W |
+
+With 262,144 bins, the app now draws 60 frames and 25 lines per second, instead of 30 and 18. Of what is left at 16,384 bins, the FFT has 71 %, ImGui with clearing the window 24 %, and the waterfall 4 %.
 
 ## Classes and interfaces
 
 - `gpu::ComputePipeline` can have bindings: a number of storage buffers, given to the constructor. `Run()` gets a variant that takes the buffers, and the number of workgroups instead of items.
-- `gpu::Device` requires `VK_KHR_push_descriptor` and 32 KB of shared memory.
+- `gpu::Device` requires `VK_KHR_push_descriptor`, workgroups of 256 invocations, and 32 KB of shared memory.
 - `gpu::SpectrumAnalyzer` keeps its interface, its timing and its meaning. Inside, `FftPass` and the second work buffer go, and the batches and partial sums come.
 - `gpu::Waterfall` keeps its interface.
 - `imsdr_benchmark` measures the spectrum and the waterfall too.
@@ -159,5 +173,5 @@ ImGui's main window gets the flag `NoBackground`, as the swapchain has already c
 
 ## Decisions for the user
 
-- **Overlap:** 50 % instead of 75 % would halve what is left of the FFT. The spectrum would look a little noisier, and a short burst between two transforms could show weaker. Recommended: keep 75 %, as the FFT now needs only 7 to 13 % of the GPU.
+- **Overlap:** 50 % instead of 75 % would halve what is left of the FFT. The spectrum would look a little noisier, and a short burst between two transforms could show weaker. Recommended: keep 75 %, as the FFT now needs only 8 to 16 % of the GPU.
 - **Other GPUs:** all numbers are from this laptop. The design uses nothing that is specific to Intel, but its shapes were chosen here. On the desktop with the GeForce, only correctness and a rough comparison are needed, as it has power to spare.

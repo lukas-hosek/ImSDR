@@ -17,9 +17,9 @@ public:
 	Image(const Image&) = delete;
 	Image& operator=(const Image&) = delete;
 
-	// Copies pixels, which compute shaders have written, into the top left corner. They can be a ring of rows, whose top
-	// row is firstRow. The rest of the image is undefined afterwards. Everything submitted later sees the result, and
-	// may write to pixels again.
+	// Copies pixels, which compute shaders have written, into the top left corner. They can be a ring of rows, whose
+	// top row is firstRow. The rest of the image is undefined afterwards. Everything submitted later sees the result,
+	// and may write to pixels again.
 	void RecordCopy(VkCommandBuffer commands, const Buffer& pixels, VkExtent2D size, uint32_t firstRow = 0) const;
 
 	[[nodiscard]] VkExtent2D Extent() const noexcept { return _extent; }

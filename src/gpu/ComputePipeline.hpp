@@ -11,9 +11,9 @@
 namespace gpu
 {
 
-// A compute shader, ready to run. It takes all its arguments as push constants, also the addresses of buffers. A shader
-// that spends most of its time on reading and writing can have its buffers bound instead, as some GPUs reach them faster
-// then.
+// A compute shader, ready to run. It takes all its arguments as push constants, also the addresses of buffers. A
+// shader that spends most of its time on reading and writing can have its buffers bound instead, as some GPUs reach
+// them faster then.
 class ComputePipeline final
 {
 public:

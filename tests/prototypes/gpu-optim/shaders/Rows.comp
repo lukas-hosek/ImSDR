@@ -2,7 +2,7 @@
 // ImSDR - copyright (c) 2026 Lukas Hosek
 
 // Draws rows of the waterfall, which lie one after another here. READ is how a pixel finds the strongest of its bins:
-// 0 bin by bin, as the app does, 1 word by word, 2 four words at a time, 3 with a second row that has the strongest of
+// 0 bin by bin, as the app did, 1 word by word, 2 four words at a time, 3 with a second row that has the strongest of
 // each 16 bins, of which it takes what lies inside the pixel.
 #version 460
 #extension GL_EXT_buffer_reference : require

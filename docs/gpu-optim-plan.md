@@ -2,7 +2,7 @@
 
 Design: [gpu-optim-architecture.md](gpu-optim-architecture.md). There is no page on the canvas, as nothing changes on the screen.
 
-**Progress:** 6 of 7 steps done, working on step 7.
+**Progress:** all 7 steps done. The user tries it next.
 
 The user asked for the whole plan to be carried out in one go, on 2026-12-31, without waiting between the stages.
 
@@ -29,7 +29,24 @@ The user asked for the whole plan to be carried out in one go, on 2026-12-31, wi
 - [x] **6. The background is painted once.**
   *Tests:* screenshots before and after are identical.
   *Done:* the window is identical in all three themes, except for the CPU load in the status bar. ImGui's `NoBackground` would also have removed the border, so only the fill is left out, with one line. In the whole app, on the laptop's own display and measured twice in turns, the GPU is busy for 17.6 % instead of 19.4 %, at the same clock.
-- [ ] **7. Review** of the whole branch by the `reviewer` agent, after measuring the whole app and running all tests, also with the sanitizers.
+- [x] **7. Review** of the whole branch by the `reviewer` agent, after measuring the whole app and running all tests, also with the sanitizers.
+  *Done:* the whole app needs a tenth of the GPU's work at the default size, and keeps up with 262,144 bins; the table is in the architecture file. All tests pass in the normal build. `--vulkan-validation` reported nothing while playing, zooming, panning, resizing, and changing the size, line rate, speed and theme.
+
+  **The sanitizers:** all C++ tests pass with both, and so do the Python tests, but for `test_slice_holds_the_same_signals` of the recorder, which loses samples: with the slices of 2 MHz and more in the `address` build, and in two of these three cases in the `thread` build. `main` fails in the same cases in the `address` build, three times out of three, so it isn't from this branch. It wasn't looked into any further.
+
+  **The review** found two bugs, both in the waterfall and both from this branch. Now there are tests for them, which failed before the fix, on the GPU as well as on llvmpipe:
+  - `AddToRow.comp` wrote outside of a row of 1024 bins, as that is only half a workgroup: into the next row, and after 87 minutes behind the end of the buffer. It returns there now.
+  - A waterfall higher than 4096 pixels wrote behind the end of the table of rows, since the empty rows are in it too. The table has room for 16,384 now, in the memory that was there already.
+
+  Also fixed:
+  - `gpu::Device` checks that workgroups can be as large as the FFT's
+  - `test_window` also covers a window with interpolation
+  - The prototypes got a README, and lines that were too long are wrapped
+  - Mistakes in these documents, and in a comment about what the validation can see
+
+  Rejected: dropping the limit of the window's table, which the review doubted. Measured again, it saves 2 % of the GPU with 262,144 bins, for a single constant.
+
+  Left to the user: `.claude/CLAUDE.md` still says that the validation doesn't see missing barriers for buffers. Since step 2, it does see those of the FFT's bound buffers.
 
 ## Deviations from the plan
 | Step | The plan said | Done instead | Why |
@@ -38,6 +55,6 @@ The user asked for the whole plan to be carried out in one go, on 2026-12-31, wi
 | 4, 5 | Only new rows first, then the coarse row | The other way round | The user doubts that drawing only new rows gains much. It has to show that on top of the faster drawing |
 
 ## Checks for the user
-- [ ] On the desktop with the GeForce RTX 5080: the spectrum and the waterfall look as before, and `imsdr_benchmark` isn't slower than on `main`.
+- [ ] On the desktop with the GeForce RTX 5080: the spectrum and the waterfall look as before, also with 1024 bins, and `imsdr_benchmark gpu` isn't slower than at commit 9074162, the first one that has these benchmarks. That commit still has the old FFT and waterfall.
 - [ ] With a real SDR: the spectrum and the waterfall while tuning, zooming and panning.
 - [ ] Decide on the overlap, see the architecture file.

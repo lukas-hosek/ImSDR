@@ -25,8 +25,8 @@ class Picture(lab.Line):
 	def error(self, power):
 		"""The number of wrong pixels"""
 		pixels = power.view(np.uint32).reshape(ROWS, WIDTH)
-		edges = np.floor(np.float32(self.first) + np.arange(WIDTH + 1, dtype=np.float32) * np.float32(self.bins / WIDTH))
-		edges = edges.astype(int)
+		places = np.arange(WIDTH + 1, dtype=np.float32) * np.float32(self.bins / WIDTH)
+		edges = np.floor(np.float32(self.first) + places).astype(int)
 		wrong = 0
 		for x in range(WIDTH):
 			if edges[x] < self.bins:
@@ -37,5 +37,5 @@ class Picture(lab.Line):
 
 if __name__ == "__main__":
 	for size in (4096, 16384, 65536, 262144):
-		lab.compare({f"{size}, {name}": Picture(size, read) for read, name in enumerate(
-			("bin by bin, as the app", "word by word", "four words at a time", "with a row of 16 times fewer"))}, rounds=3)
+		ways = ("bin by bin, as the app did", "word by word", "four words at a time", "with a row of 16 times fewer")
+		lab.compare({f"{size}, {name}": Picture(size, read) for read, name in enumerate(ways)}, rounds=3)

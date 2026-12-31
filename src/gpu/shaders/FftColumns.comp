@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
 
-// The first half of a forward Fourier transform of size samples, over many transforms at once (the four-step algorithm).
-// Seen as a matrix with rows of rowLength samples, one after another, it windows the samples, transforms the columns,
-// and multiplies by the twiddles between the halves. FftRows.comp does the rest.
+// The first half of a forward Fourier transform of size samples, over many transforms at once (the four-step
+// algorithm). Seen as a matrix with rows of rowLength samples, one after another, it windows the samples, transforms
+// the columns, and multiplies by the twiddles between the halves. FftRows.comp does the rest.
 // Each workgroup does kLanes neighbouring columns, which fill whole cache lines.
 #version 460
 #extension GL_EXT_control_flow_attributes : require

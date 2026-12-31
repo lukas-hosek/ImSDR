@@ -46,7 +46,9 @@ def test_size(run_gpu, size):
 
 @pytest.mark.parametrize("window", spectrum.WINDOWS)
 def test_window(run_gpu, window):
-	assert_equal(*run(run_gpu, noise(200_000), 4096, window))
+	# Without and with values between those of the window's table
+	for size in (4096, 32_768):
+		assert_equal(*run(run_gpu, noise(200_000), size, window))
 
 
 @pytest.mark.parametrize("block", [1000, 131_072, 500_000])

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // ImSDR - copyright (c) 2026 Lukas Hosek
 
-// Measures how much of a CPU core each DSP routine needs at the HackRF's highest rate, and what the GPU needs for its part.
-// Run by hand, not by CTest.
+// Measures how much of a CPU core each DSP routine needs at the HackRF's highest rate, and what the GPU needs for its
+// part. Run by hand, not by CTest.
 
 #include "base/AlignedBuffer.hpp"
 #include "bitstream/CcsdsFrameDecoder.hpp"

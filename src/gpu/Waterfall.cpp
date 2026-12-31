@@ -59,7 +59,7 @@ constexpr VkDeviceSize kLevelsBytes = VkDeviceSize{272} << 20;
 constexpr uint64_t kLevelsWords = kLevelsBytes / sizeof(uint32_t);
 constexpr uint32_t kSubmissions = 8;
 // For a line, or for the table of rows with the colours behind it
-constexpr VkDeviceSize kRowTableBytes = Waterfall::kMaxRows * sizeof(DrawnRow);
+constexpr VkDeviceSize kRowTableBytes = Waterfall::kMaxHeight * sizeof(DrawnRow);
 constexpr VkDeviceSize kUploadBytes =
 	std::max<VkDeviceSize>(SpectrumAnalyzer::kMaxSize * sizeof(float), kRowTableBytes + 256 * sizeof(uint32_t));
 
@@ -145,7 +145,7 @@ void Waterfall::SetFrequencyOffset(double hz)
 
 void Waterfall::Draw(const WaterfallView& view, const Image& image)
 {
-	assert(view.width > 0 && view.height > 0 && view.height <= kMaxRows && view.width <= image.Extent().width &&
+	assert(view.width > 0 && view.height > 0 && view.height <= kMaxHeight && view.width <= image.Extent().width &&
 		view.height <= image.Extent().height);
 	assert(view.highestFrequency > view.lowestFrequency && view.maxDb > view.minDb);
 	const VkDeviceSize pixelsBytes = VkDeviceSize{view.width} * view.height * sizeof(uint32_t);
@@ -170,7 +170,7 @@ void Waterfall::Draw(const WaterfallView& view, const Image& image)
 	const VkCommandBuffer commands = _commands.Begin();
 	const VkDeviceSize upload = UploadOffset();
 	const std::span<DrawnRow> table{
-		reinterpret_cast<DrawnRow*>(_uploads.Items<std::byte>().data() + upload), kMaxRows};
+		reinterpret_cast<DrawnRow*>(_uploads.Items<std::byte>().data() + upload), kMaxHeight};
 	uint32_t changedRows = 0;
 	for (uint32_t index = 0; index < view.height; ++index)
 	{

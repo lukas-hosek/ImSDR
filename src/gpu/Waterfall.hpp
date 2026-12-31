@@ -21,7 +21,7 @@ namespace gpu
 struct WaterfallView
 {
 	uint32_t width = 0; // pixels
-	uint32_t height = 0; // pixels: one for each row, and at most Waterfall::kMaxRows
+	uint32_t height = 0; // pixels: one for each row, and at most Waterfall::kMaxHeight
 	double lowestFrequency = 0; // Hz, at the left edge
 	double highestFrequency = 0; // Hz, at the right edge
 	float minDb = -120;
@@ -53,8 +53,8 @@ public:
 	// Changes whenever the same view would give another picture
 	[[nodiscard]] uint64_t Version() const noexcept { return _version; }
 
-	// Rows kept for views of any height
-	static constexpr uint32_t kMaxRows = 4096;
+	static constexpr uint32_t kMaxRows = 4096; // of the history
+	static constexpr uint32_t kMaxHeight = 16384; // of a view, which may be higher than the history
 
 private:
 	struct Row

@@ -46,7 +46,8 @@ Instance::Instance(std::vector<const char*> extensions, bool validation)
 			VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT,
 		.pfnUserCallback = PrintValidationMessage,
 	};
-	// Also reports missing barriers for images. Those for buffers it can't see, as shaders reach them by address.
+	// Also reports missing barriers for images and bound buffers. Those for buffers that a shader reaches by address
+	// it can't see.
 	const VkValidationFeatureEnableEXT synchronization = VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT;
 	const VkValidationFeaturesEXT features{
 		.sType = VK_STRUCTURE_TYPE_VALIDATION_FEATURES_EXT,

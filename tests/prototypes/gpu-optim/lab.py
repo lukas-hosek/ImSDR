@@ -79,27 +79,31 @@ class Line:
 			bytes = max(bytes, content.nbytes)
 		self.commands.append(f"buffer {name} {bytes} {path}")
 
-	def run_pass(self, shader, groups, constants, specialization=(), subgroup=0, bindings=(), name=None, wait=True, **defines):
+	def run_pass(self, shader, groups, constants, specialization=(), subgroup=0, bindings=(), name=None, wait=True,
+			**defines):
 		key = (shader, tuple(specialization), subgroup, tuple(defines.items()))
 		if key not in self.pipelines:
 			self.pipelines[key] = name or f"{pathlib.Path(shader).stem}{len(self.pipelines)}"
 			spirv = compile_shader(pathlib.Path(shader), **defines)
-			self.commands.append(f"pipeline {self.pipelines[key]} {spirv} {subgroup} {' '.join(map(str, specialization))}")
+			self.commands.append(
+				f"pipeline {self.pipelines[key]} {spirv} {subgroup} {' '.join(map(str, specialization))}")
 		groups = (tuple(groups) + (1, 1))[:3]
 		words = [value if isinstance(value, str) else f"u{value}" if isinstance(value, int) else f"f{value!r}"
 			for value in constants]
-		self.commands.append(f"{'pass' if wait else 'beside'} {self.pipelines[key]} {' '.join(map(str, groups))} {' '.join(words)} "
-			+ " ".join("=" + binding for binding in bindings))
+		self.commands.append(" ".join(["pass" if wait else "beside", self.pipelines[key], *map(str, groups), *words,
+			*("=" + binding for binding in bindings)]))
 
 	def run(self, milliseconds=300, counters=False, check=True, each=True):
 		"""Returns the median time in ms, all of the lab's output, and the largest error as test_spectrum.py has it"""
 		result = f"{self.folder.name}/result"
-		commands = [*self.commands, f"run {milliseconds} {int(counters)} {int(each)}", f"dump sum {self.size * 4 * self.parts} {result}"]
+		commands = [*self.commands, f"run {milliseconds} {int(counters)} {int(each)}",
+			f"dump sum {self.size * 4 * self.parts} {result}"]
 		done = subprocess.run([BUILD / "lab"], input="\n".join(commands) + "\n", text=True, capture_output=True)
 		if done.returncode:
 			raise RuntimeError(done.stderr + done.stdout)
 		time = float(re.search(r"^time total (\S+)", done.stdout, re.M)[1])
-		error = self.error(np.fromfile(result, np.float32).reshape(self.parts, -1).sum(axis=0)) if check else float("nan")
+		sums = np.fromfile(result, np.float32).reshape(self.parts, -1).sum(axis=0)
+		error = self.error(sums) if check else float("nan")
 		return time, done.stdout, error
 
 	def error(self, power):
@@ -136,7 +140,7 @@ def compare(lines, rounds=5, milliseconds=120):
 
 
 def app(line, fft=APP_SHADERS / "Fft.comp", batch=None):
-	"""What the app does today"""
+	"""What the app did before the optimization"""
 	line.buffer("twiddles", roots(line.size))
 	line.buffer("work0", bytes=WORK * 8)
 	line.buffer("work1", bytes=WORK * 8)

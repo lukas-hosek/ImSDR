@@ -32,6 +32,9 @@ float Level(uint bin)
 
 void main()
 {
+	// The smallest row fills only half of a workgroup
+	if (gl_GlobalInvocationID.x >= size / 32)
+		return;
 	// An item is 32 bins, which make 16 words of levels and one of the strongest
 	const uint firstWord = gl_GlobalInvocationID.x * 16;
 	uint strongest[2];

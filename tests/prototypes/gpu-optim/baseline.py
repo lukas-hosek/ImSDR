@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # ImSDR - copyright (c) 2026 Lukas Hosek
-"""The app's own FFT at all sizes: lab time for 13.1 ms of signal at 20 MS/s, and the share of the GPU that it needs"""
+"""The app's FFT from before the optimization, at all sizes: lab time for 13.1 ms of signal at 20 MS/s, and the share of
+the GPU that it needs"""
 import lab
 
 for exponent in range(10, 19):

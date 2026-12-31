@@ -24,8 +24,8 @@ def run(run_gpu, lines, view, lines_per_row=1, draw_each=False):
 	data = b"".join(np.array([line.centre, line.rate, len(line.power)]).tobytes() + line.power.tobytes()
 		for line in lines)
 	pixels = run_gpu("waterfall", np.frombuffer(data, np.uint8), np.uint32, lines_per_row=lines_per_row,
-		draw_each=int(draw_each), width=view.width, height=view.height, lowest=repr(view.lowest), highest=repr(view.highest),
-		min_db=view.min_db, max_db=view.max_db).astype(int)
+		draw_each=int(draw_each), width=view.width, height=view.height, lowest=repr(view.lowest),
+		highest=repr(view.highest), min_db=view.min_db, max_db=view.max_db).astype(int)
 	# The tool gives colour n the value n, and the background a value above
 	return np.where(pixels < 256, pixels, waterfall.BACKGROUND).reshape(view.height, view.width)
 
@@ -56,6 +56,11 @@ def test_fewer_rows_than_pixels(run_gpu):
 	assert np.all(result[10:] == waterfall.BACKGROUND)
 
 
+def test_higher_than_the_history(run_gpu):
+	"""The history has at most 4096 rows, but a window across several screens can be higher"""
+	check(run_gpu, noise(20), View(100, 5000, FULL.lowest, FULL.highest))
+
+
 def test_zoomed_in(run_gpu):
 	"""Bins wider than a pixel"""
 	check(run_gpu, noise(30), View(801, 40, CENTRE + 123_456, CENTRE + 123_456 + 60_000))
@@ -72,6 +77,20 @@ def test_wide_pixels(run_gpu):
 	for width, visible in [(797, 1), (1601, 0.37), (1999, 0.13)]:
 		lowest = CENTRE - RATE / 2 * visible + 321
 		check(run_gpu, lines, View(width, 6, lowest, lowest + RATE * visible))
+
+
+def test_wide_pixels_of_short_rows(run_gpu):
+	"""The smallest transform fills only half of the shader's workgroup"""
+	for size in (1024, 2048):
+		for width in (10, 23, 60):
+			check(run_gpu, noise(20, size), replace(FULL, width=width, height=20))
+
+
+def test_short_rows_leave_the_oldest_one_intact(run_gpu):
+	"""The memory is full of long rows, and 64 short ones take exactly the place of the first of them"""
+	lines = noise(1, 65_536) * 2048 + noise(1, 1024) * 64
+	first_bins = View(120, 2047 + 64, FULL.lowest, FULL.lowest + 1200 * RATE / 65_536)
+	check(run_gpu, lines, first_bins)
 
 
 def test_more_than_the_span(run_gpu):

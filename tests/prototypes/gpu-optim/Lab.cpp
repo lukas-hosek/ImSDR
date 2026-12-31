@@ -215,7 +215,8 @@ void Lab::AddBuffer(std::istream& line)
 	constexpr VkMemoryPropertyFlags kFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT |
 		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
 	uint32_t type = 0;
-	while ((requirements.memoryTypeBits >> type & 1) == 0 || (memory.memoryTypes[type].propertyFlags & kFlags) != kFlags)
+	while ((requirements.memoryTypeBits >> type & 1) == 0 ||
+		(memory.memoryTypes[type].propertyFlags & kFlags) != kFlags)
 	{
 		if (++type == memory.memoryTypeCount)
 			Check(VK_ERROR_OUT_OF_DEVICE_MEMORY, "finding memory that the CPU can write");
@@ -337,8 +338,8 @@ void Lab::Record(VkQueryPool counters, bool timesEach)
 		const VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_SHADER_WRITE_BIT,
 			VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT};
 		if (pass.hasBarrier)
-			vkCmdPipelineBarrier(_commands, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0,
-				1, &barrier, 0, nullptr, 0, nullptr);
+			vkCmdPipelineBarrier(_commands, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+				0, 1, &barrier, 0, nullptr, 0, nullptr);
 		if (counters != VK_NULL_HANDLE)
 			vkCmdEndQuery(_commands, counters, index);
 		if (timesEach || index + 1 == _passes.size())
@@ -402,7 +403,8 @@ void Lab::ReadCounters()
 		"vkEnumeratePhysicalDeviceQueueFamilyPerformanceQueryCountersKHR");
 	enumerate(_physical, 0, &count, nullptr, nullptr);
 	std::vector<VkPerformanceCounterKHR> all(count, {VK_STRUCTURE_TYPE_PERFORMANCE_COUNTER_KHR});
-	std::vector<VkPerformanceCounterDescriptionKHR> texts(count, {VK_STRUCTURE_TYPE_PERFORMANCE_COUNTER_DESCRIPTION_KHR});
+	std::vector<VkPerformanceCounterDescriptionKHR> texts(
+		count, {VK_STRUCTURE_TYPE_PERFORMANCE_COUNTER_DESCRIPTION_KHR});
 	enumerate(_physical, 0, &count, all.data(), texts.data());
 	std::vector<uint32_t> indices;
 	// GPU Busy is 100 %, and shows by how much the driver's percentages are off

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # ImSDR - copyright (c) 2026 Lukas Hosek
 """Measures what the whole app costs the GPU while it plays a recording, on the user's own display: in a nested one,
-showing the frames would cost more than the app itself. Needs the settings of the kernel that the plan names.
+showing the frames would cost more than the app itself. Needs the settings of the kernel in README.md.
 
 	.venv/bin/python tests/prototypes/gpu-optim/app_gpu.py <x.sigmf-meta> [--sizes 16384 65536] [--binary build/imsdr]
 """
@@ -46,7 +46,8 @@ def cpu_time(pid):
 def set_up(size):
 	session = json.loads(SESSION.read_text())
 	session["window"].update(width=1440, height=900, isMaximized=False)
-	session["view"]["spectrum"]["transform"]["size"] = size
+	session["view"]["spectrum"]["transform"].update(size=size, lineRate=25)
+	session["view"]["spectrum"].update(averagedLines=4, linesPerRow=1)
 	session["receiver"]["demodulators"] = []
 	SESSION.write_text(json.dumps(session))
 
@@ -59,7 +60,8 @@ def measure(pid, seconds):
 	values = {"GPU %": (busy(pid) - before) / elapsed / 1e7, "CPU %": (cpu_time(pid) - cpu) / elapsed * 100}
 	for name, event in EVENTS.items():
 		value = float(re.search(rf"^([\d.]+);[^;]*;{re.escape(event)}", perf, re.M)[1])
-		values[name.replace(" J", " W").replace("MiB", "GB/s")] = value / elapsed * (1.048576e-3 if "MiB" in name else 1)
+		unit = 1.048576e-3 if "MiB" in name else 1
+		values[name.replace(" J", " W").replace("MiB", "GB/s")] = value / elapsed * unit
 	return values
 
 

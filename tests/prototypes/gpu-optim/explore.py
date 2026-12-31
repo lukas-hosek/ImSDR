@@ -43,7 +43,8 @@ def two_pass(size, columns=(8, 4), subgroup=0, bindings=0, first=None, batch=Non
 			constants += ["@" + name for name in names]
 		bound = [*names, "twiddles", "local_" + "ab"[last]] if bindings > 1 else names if bindings else ()
 		line.run_pass(PASS, (other // columns[last], parts if last else batch), constants, subgroup=subgroup,
-			bindings=bound, wait=wait, **defines(length, columns[last], LAST=last, BINDINGS=bindings, **{**options, **halves[last]}))
+			bindings=bound, wait=wait,
+			**defines(length, columns[last], LAST=last, BINDINGS=bindings, **{**options, **halves[last]}))
 
 	starts = range(0, line.count, batch)
 	if not pipelined:
@@ -76,7 +77,8 @@ def low_level(size=16384):
 				BINDINGS=bindings, bindings=[source, target, "twiddles", "window"] if bindings else ())
 			source, target, other = target, other, target
 			length *= radix
-		line.run_pass(lab.APP_SHADERS / "AddPower.comp", [(size + 63) // 64], ["@" + source, "@sum", size, line.count, 1])
+		line.run_pass(lab.APP_SHADERS / "AddPower.comp", [(size + 63) // 64],
+			["@" + source, "@sum", size, line.count, 1])
 		lab.report(f"app, preprocessor constants, bindings {bindings}", line)
 
 

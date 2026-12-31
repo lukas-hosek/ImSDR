@@ -47,8 +47,16 @@ bool HasRequiredFeatures(VkPhysicalDevice device)
 		features12.bufferDeviceAddress && features12.timelineSemaphore;
 }
 
-// The largest workgroups of the FFT have this much
+// The FFT's largest workgroups, which are more than Vulkan guarantees
+constexpr uint32_t kWorkgroupInvocations = 256;
 constexpr uint32_t kSharedMemoryBytes = 32 << 10;
+
+bool HasLargeWorkgroups(const VkPhysicalDeviceLimits& limits)
+{
+	return limits.maxComputeWorkGroupInvocations >= kWorkgroupInvocations &&
+		limits.maxComputeWorkGroupSize[0] >= kWorkgroupInvocations &&
+		limits.maxComputeSharedMemorySize >= kSharedMemoryBytes;
+}
 
 bool HasExtension(VkPhysicalDevice device, std::string_view name)
 {
@@ -177,7 +185,7 @@ void Device::SelectPhysicalDevice(const Instance& instance, const Surface* surfa
 		// The version goes first: the features below can only be queried on a 1.3 device
 		if (rank <= bestRank || properties.apiVersion < kApiVersion || !HasRequiredFeatures(candidate) ||
 			!HasExtension(candidate, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME) ||
-			properties.limits.maxComputeSharedMemorySize < kSharedMemoryBytes ||
+			!HasLargeWorkgroups(properties.limits) ||
 			(surface != nullptr && !HasExtension(candidate, VK_KHR_SWAPCHAIN_EXTENSION_NAME)))
 			continue;
 		const std::optional<uint32_t> family = FindQueueFamily(candidate, surface);
@@ -189,7 +197,7 @@ void Device::SelectPhysicalDevice(const Instance& instance, const Surface* surfa
 		_name = properties.deviceName;
 	}
 	if (_physicalDevice == VK_NULL_HANDLE)
-		throw std::runtime_error("No GPU is available that has Vulkan 1.3 with push descriptors");
+		throw std::runtime_error("No GPU is available that has Vulkan 1.3 with push descriptors and large workgroups");
 }
 
 } // namespace gpu
