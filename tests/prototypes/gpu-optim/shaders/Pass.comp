@@ -1,0 +1,312 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+
+// Half of a transform, in the four-step algorithm. With size = A * B, the first half (LAST 0) does the A-point
+// transforms of the columns, and the second half (LAST 1) the B-point transforms of the rows. The second one keeps only
+// the power, added up over TRANSFORMS transforms by the same workgroup. With WHOLE 1, one workgroup does it all.
+// LENGTH: the points of this half, R0 * R1 * R2. COLUMNS: how many of them a workgroup does side by side.
+#version 460
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+
+#ifndef HALF
+#define HALF 0
+#endif
+#ifndef BINDINGS
+#define BINDINGS 0
+#endif
+#ifndef WHOLE
+#define WHOLE 0
+#endif
+// Shared memory as pairs instead of two arrays
+#ifndef PAIRS
+#define PAIRS 0
+#endif
+// How the twiddles between the halves come about: 0 a table lookup each, 1 a lookup for each power of two and
+// products of them, 2 a lookup for the first and the rest from products
+#ifndef POWERS
+#define POWERS 0
+#endif
+// How many values an invocation has at a time
+#ifndef HELD
+#define HELD 16
+#endif
+// The twiddles between the halves come from two tables of 512 values, one with coarse and one with fine steps
+#ifndef LEVELS
+#define LEVELS 0
+#endif
+// The window is interpolated from a table of so many pairs, a value and the difference to the next one
+#ifndef WINDOW_TABLE
+#define WINDOW_TABLE 0
+#endif
+// 1: the twiddles inside of a half come from lookups for i = 1, 2 and 4 and products of them, instead of one for each
+#ifndef LOCAL_POWERS
+#define LOCAL_POWERS 0
+#endif
+// 1: no barrier after the last exchange. The transforms of a loop take turns in two parts of the shared memory.
+#ifndef TURNS
+#define TURNS 0
+#endif
+#ifndef R2
+#define R2 1
+#endif
+#define LENGTH (R0 * R1 * R2)
+
+layout(local_size_x = LENGTH / HELD * COLUMNS) in;
+
+#if HALF
+#define STORED f16vec2
+#else
+#define STORED vec2
+#endif
+
+#if WINDOW_TABLE
+#define WINDOW_VALUE vec2
+#else
+#define WINDOW_VALUE float
+#endif
+
+layout(buffer_reference, std430) readonly buffer Complex { vec2 values[]; };
+layout(buffer_reference, std430) readonly buffer Window { WINDOW_VALUE values[]; };
+
+layout(buffer_reference, std430) buffer WorkRef { STORED values[]; };
+layout(buffer_reference, std430) buffer SumRef { float values[]; };
+
+layout(push_constant) uniform Constants
+{
+	Complex twiddles; // exp(-2 pi i n / size)
+	Complex localTwiddles; // exp(-2 pi i n / LENGTH)
+	uint size;
+	uint otherLength; // of the other half
+	uint firstSample;
+	uint hop;
+	uint ringMask;
+	uint transformCount; // in the second half, of each workgroup
+	float scale; // from an index to a place in the window's table
+	uint isFirst; // the sums start with these transforms
+#if !BINDINGS
+	Complex source;
+	WorkRef work;
+	SumRef powerSum;
+	Window window;
+#endif
+};
+
+#if BINDINGS
+layout(std430, binding = 0) readonly buffer SourceBuffer { vec2 values[]; } source;
+layout(std430, binding = 1) buffer WorkBuffer { STORED values[]; } work;
+layout(std430, binding = 2) buffer SumBuffer { float values[]; } powerSum;
+layout(std430, binding = 3) readonly buffer WindowBuffer { WINDOW_VALUE values[]; } window;
+#endif
+#if BINDINGS > 1
+layout(std430, binding = 4) readonly buffer TwiddleBuffer { vec2 values[]; } twiddlesBound;
+layout(std430, binding = 5) readonly buffer LocalTwiddleBuffer { vec2 values[]; } localTwiddlesBound;
+#define twiddles twiddlesBound
+#define localTwiddles localTwiddlesBound
+#endif
+
+#include "Common.glsl"
+
+#if TURNS && LAST
+#define SHARED_PARTS 2
+#else
+#define SHARED_PARTS 1
+#endif
+uint sharedBegin = 0;
+
+#if PAIRS
+shared vec2 sharedValues[LENGTH * COLUMNS * SHARED_PARTS];
+#else
+shared float sharedX[LENGTH * COLUMNS];
+shared float sharedY[LENGTH * COLUMNS];
+#endif
+#if LAST
+float power[HELD];
+#endif
+
+float WindowAt(uint index)
+{
+#if WINDOW_TABLE
+	const float position = float(index) * scale;
+	const uint before = uint(position);
+	const vec2 value = window.values[before];
+	return value.x + value.y * (position - float(before));
+#else
+	return window.values[index];
+#endif
+}
+
+// exp(-2 pi i n / size)
+vec2 Twiddle(uint n)
+{
+#if LEVELS
+	// The table has the fine steps first, and then the coarse ones
+	return Multiply(twiddles.values[n & 511], twiddles.values[512 + (n >> 9)]);
+#else
+	return twiddles.values[n];
+#endif
+}
+
+const uint kStride = LENGTH / HELD;
+
+void Exchange(uint column, uint q, uint done, uint radix, uint nextRadix, bool isLast)
+{
+	// Butterfly b of this stage writes to places that are done apart
+	[[unroll]] for (uint m = 0; m < HELD / radix; ++m)
+	{
+		const uint b = q + m * kStride;
+		const uint begin = (b & ~(done - 1)) * radix + (b & (done - 1));
+		[[unroll]] for (uint i = 0; i < radix; ++i)
+		{
+			const uint place = sharedBegin + (begin + i * done) * COLUMNS + column;
+#if PAIRS
+			sharedValues[place] = v[m * radix + i];
+#else
+			sharedX[place] = v[m * radix + i].x;
+			sharedY[place] = v[m * radix + i].y;
+#endif
+		}
+	}
+	barrier();
+	const uint nextDone = done * radix;
+	[[unroll]] for (uint m = 0; m < HELD / nextRadix; ++m)
+	{
+		const uint b = q + m * kStride;
+		const uint phase = (b & (nextDone - 1)) * (LENGTH / nextRadix / nextDone);
+#if LOCAL_POWERS
+		vec2 powers[8];
+		powers[1] = localTwiddles.values[phase];
+		if (nextRadix > 2)
+		{
+			powers[2] = localTwiddles.values[phase * 2];
+			powers[3] = Multiply(powers[1], powers[2]);
+		}
+		if (nextRadix > 4)
+		{
+			powers[4] = localTwiddles.values[phase * 4];
+			[[unroll]] for (uint i = 1; i < 4; ++i)
+				powers[4 + i] = Multiply(powers[4], powers[i]);
+		}
+#define LOCAL_TWIDDLE(i) powers[i]
+#else
+#define LOCAL_TWIDDLE(i) localTwiddles.values[phase * i]
+#endif
+		[[unroll]] for (uint i = 0; i < nextRadix; ++i)
+		{
+			const uint place = sharedBegin + (b + i * (LENGTH / nextRadix)) * COLUMNS + column;
+#if PAIRS
+			const vec2 value = sharedValues[place];
+#else
+			const vec2 value = vec2(sharedX[place], sharedY[place]);
+#endif
+			v[m * nextRadix + i] = i == 0 ? value : Multiply(value, LOCAL_TWIDDLE(i));
+		}
+	}
+	if (!isLast || TURNS == 0)
+		barrier();
+}
+
+void Transform(uint column, uint q)
+{
+	Butterflies(R0);
+	Exchange(column, q, 1, R0, R1, R2 == 1);
+	Butterflies(R1);
+#if R2 > 1
+	Exchange(column, q, R0, R1, R2, true);
+	Butterflies(R2);
+#endif
+}
+
+#if R2 > 1
+const uint kLastRadix = R2;
+#else
+const uint kLastRadix = R1;
+#endif
+const uint kLastDone = LENGTH / kLastRadix;
+
+void main()
+{
+	const uint column = gl_LocalInvocationID.x % COLUMNS;
+	const uint q = gl_LocalInvocationID.x / COLUMNS;
+
+#if !LAST
+	// Item = COLUMNS neighbouring columns of one transform
+	const uint n2 = gl_WorkGroupID.x * COLUMNS + column;
+	const uint transform = gl_WorkGroupID.y;
+	const uint first = firstSample + transform * hop + n2;
+	[[unroll]] for (uint m = 0; m < HELD / R0; ++m)
+	{
+		[[unroll]] for (uint i = 0; i < R0; ++i)
+		{
+			const uint index = (q + m * kStride + i * (LENGTH / R0)) * otherLength;
+			v[m * R0 + i] = source.values[(first + index) & ringMask] * WindowAt(index + n2);
+		}
+	}
+	Transform(column, q);
+#if POWERS
+	vec2 steps[kLastRadix]; // exp(-2 pi i n2 * i * kLastDone / size)
+	steps[0] = vec2(1, 0);
+	[[unroll]] for (uint span = 1; span < kLastRadix; span *= 2)
+	{
+		steps[span] = POWERS == 2 && span > 1 ? Multiply(steps[span / 2], steps[span / 2]) : Twiddle(n2 * kLastDone * span);
+		[[unroll]] for (uint i = 1; i < span; ++i)
+			steps[span + i] = Multiply(steps[span], steps[i]);
+	}
+#endif
+	[[unroll]] for (uint m = 0; m < HELD / kLastRadix; ++m)
+	{
+#if POWERS
+		const vec2 base = Twiddle(n2 * (q + m * kStride));
+#endif
+		[[unroll]] for (uint i = 0; i < kLastRadix; ++i)
+		{
+			const uint k1 = q + m * kStride + i * kLastDone;
+#if POWERS
+			const vec2 value = Multiply(v[m * kLastRadix + i], i == 0 ? base : Multiply(base, steps[i]));
+#else
+			const vec2 value = Multiply(v[m * kLastRadix + i], Twiddle(k1 * n2));
+#endif
+			work.values[transform * size + k1 * otherLength + n2] = STORED(value);
+		}
+	}
+#else
+	// Item = COLUMNS neighbouring rows of transformCount transforms. gl_WorkGroupID.y counts parts of them.
+	const uint k1 = gl_WorkGroupID.x * COLUMNS + column;
+	const uint firstTransform = gl_WorkGroupID.y * transformCount;
+	[[unroll]] for (uint i = 0; i < HELD; ++i)
+		power[i] = 0;
+	for (uint transform = firstTransform; transform < firstTransform + transformCount; ++transform)
+	{
+		[[unroll]] for (uint m = 0; m < HELD / R0; ++m)
+		{
+			[[unroll]] for (uint i = 0; i < R0; ++i)
+			{
+				const uint index = q + m * kStride + i * (LENGTH / R0);
+#if WHOLE
+				v[m * R0 + i] = source.values[(firstSample + transform * hop + index) & ringMask] * WindowAt(index);
+#else
+				v[m * R0 + i] = vec2(work.values[transform * size + k1 * LENGTH + index]);
+#endif
+			}
+		}
+#if TURNS
+		sharedBegin = (transform - firstTransform) % 2 * LENGTH * COLUMNS;
+#endif
+		Transform(column, q);
+		[[unroll]] for (uint i = 0; i < HELD; ++i)
+			power[i] += dot(v[i], v[i]);
+	}
+	[[unroll]] for (uint m = 0; m < HELD / kLastRadix; ++m)
+	{
+		[[unroll]] for (uint i = 0; i < kLastRadix; ++i)
+		{
+			const uint k2 = q + m * kStride + i * kLastDone;
+			const uint place = gl_WorkGroupID.y * size + k1 + otherLength * k2;
+			const float before = isFirst != 0 ? 0.0 : powerSum.values[place];
+			powerSum.values[place] = before + power[m * kLastRadix + i];
+		}
+	}
+#endif
+}

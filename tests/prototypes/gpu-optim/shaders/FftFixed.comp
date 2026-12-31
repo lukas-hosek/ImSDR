@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+
+// The app's shader, with constants of the preprocessor instead of specialization, and optional bindings
+// One pass of a forward Fourier transform (Stockham's algorithm), over many transforms at once.
+// A transform of N samples takes several passes, and the product of their radices is N. No pass works in place: each
+// one writes its results in an order that leaves the last pass with the frequencies sorted.
+#version 460
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_control_flow_attributes : require
+
+layout(local_size_x = 64) in;
+
+#ifndef BINDINGS
+#define BINDINGS 0
+#endif
+
+const uint kRadix = RADIX;
+// The first pass takes its values from the ring of samples, and applies the window where the others apply twiddles
+const bool kIsFirstPass = FIRST != 0;
+
+layout(buffer_reference, std430) readonly buffer ComplexInput { vec2 values[]; };
+layout(buffer_reference, std430) writeonly buffer ComplexOutput { vec2 values[]; };
+layout(buffer_reference, std430) readonly buffer Window { float values[]; };
+
+#if BINDINGS
+layout(std430, binding = 0) readonly buffer SourceBuffer { vec2 values[]; } sourceBound;
+layout(std430, binding = 1) writeonly buffer TargetBuffer { vec2 values[]; } targetBound;
+layout(std430, binding = 2) readonly buffer TwiddleBuffer { vec2 values[]; } twiddlesBound;
+layout(std430, binding = 3) readonly buffer WindowBuffer { float values[]; } windowBound;
+#define SOURCE sourceBound
+#define TARGET targetBound
+#define TWIDDLES twiddlesBound
+#define WINDOW windowBound
+#else
+#define SOURCE source
+#define TARGET target
+#define TWIDDLES twiddles
+#define WINDOW window
+#endif
+
+layout(push_constant) uniform Constants
+{
+	ComplexInput source; // the ring of samples or the results of the pass before
+	ComplexOutput target;
+	ComplexInput twiddles; // exp(-2 pi i n / size) for n below size
+	Window window;
+	uint size;
+	uint transformedLength; // the product of the radices of all passes before this one
+	uint firstSample; // where in the ring the first transform begins
+	uint hop; // from the beginning of one transform to the next
+	uint ringMask;
+	uint sampleCount; // of one transform. If they are fewer than size, zeros follow.
+	float windowStep; // from one sample to the next, so that the window always ends with the last one
+};
+
+// exp(-2 pi i n / 16)
+const vec2 kRoots[8] = {
+	vec2(1.0, 0.0),
+	vec2(0.92387953251128675613, -0.38268343236508977173),
+	vec2(0.70710678118654752440, -0.70710678118654752440),
+	vec2(0.38268343236508977173, -0.92387953251128675613),
+	vec2(0.0, -1.0),
+	vec2(-0.38268343236508977173, -0.92387953251128675613),
+	vec2(-0.70710678118654752440, -0.70710678118654752440),
+	vec2(-0.92387953251128675613, -0.38268343236508977173)
+};
+
+vec2 Multiply(vec2 a, vec2 b)
+{
+	return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x);
+}
+
+float WindowAt(uint index)
+{
+	const float position = float(index) * windowStep;
+	const uint before = uint(position);
+	// The window is periodic: the first value also follows the last one
+	return mix(WINDOW.values[before], WINDOW.values[(before + 1) & (size - 1)], fract(position));
+}
+
+void main()
+{
+	const uint stride = size / kRadix;
+	const uint transform = gl_GlobalInvocationID.x / stride;
+	const uint position = gl_GlobalInvocationID.x % stride;
+	const uint phase = position % transformedLength;
+
+	vec2 values[kRadix];
+	[[unroll]] for (uint i = 0; i < kRadix; ++i)
+	{
+		const uint index = position + i * stride;
+		if (kIsFirstPass)
+		{
+			values[i] = vec2(0.0);
+			if (index < sampleCount)
+				values[i] = SOURCE.values[(firstSample + transform * hop + index) & ringMask] * WindowAt(index);
+		}
+		else
+		{
+			const vec2 value = SOURCE.values[transform * size + index];
+			values[i] = Multiply(value, TWIDDLES.values[i * phase * (stride / transformedLength)]);
+		}
+	}
+
+	// A small transform of these values. It leaves them in bit-reversed order.
+	[[unroll]] for (uint span = kRadix / 2; span > 0; span /= 2)
+	{
+		[[unroll]] for (uint i = 0; i < kRadix; ++i)
+		{
+			if ((i & span) != 0)
+				continue;
+			const vec2 sum = values[i] + values[i + span];
+			const vec2 difference = values[i] - values[i + span];
+			values[i] = sum;
+			values[i + span] = Multiply(difference, kRoots[(i & (span - 1)) * (8 / span)]);
+		}
+	}
+
+	const uint begin = transform * size + (position / transformedLength) * transformedLength * kRadix + phase;
+	const uint unusedBits = 32 - findMSB(kRadix);
+	[[unroll]] for (uint i = 0; i < kRadix; ++i)
+		TARGET.values[begin + i * transformedLength] = values[bitfieldReverse(i) >> unusedBits];
+}

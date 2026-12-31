@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: MIT
+// ImSDR - copyright (c) 2026 Lukas Hosek
+
+// Draws rows of the waterfall, which lie one after another here. READ is how a pixel finds the strongest of its bins:
+// 0 bin by bin, as the app does, 1 word by word, 2 four words at a time, 3 with a second row that has the strongest of
+// each 16 bins, of which it takes what lies inside the pixel.
+#version 460
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_control_flow_attributes : require
+
+layout(local_size_x = 64) in;
+
+layout(buffer_reference, std430) readonly buffer Words { uint values[]; };
+layout(buffer_reference, std430) readonly buffer Quads { uvec4 values[]; };
+layout(buffer_reference, std430) writeonly buffer Pixels { uint values[]; };
+
+layout(push_constant) uniform Constants
+{
+	Words levels;
+	Words reduced;
+	Pixels pixels;
+	uint width;
+	uint size;
+	float firstBin;
+	float binsPerPixel;
+};
+
+// Keeps only the values whose places lie from first to last
+uvec4 Inside(uvec4 values, uvec4 places, uint first, uint last)
+{
+	return values * uvec4(greaterThanEqual(places, uvec4(first))) * uvec4(lessThanEqual(places, uvec4(last)));
+}
+
+// The strongest bin from first to end, without end. There is at least one.
+uint Strongest(uint row, uint first, uint end)
+{
+#if READ == 0
+	uint level = 0;
+	for (uint bin = first; bin < end; ++bin)
+		level = max(level, levels.values[(row * size + bin) / 2] >> (bin % 2 * 16) & 0xffff);
+	return level;
+#elif READ == 1
+	uvec2 level = uvec2(0);
+	const uint last = end - 1;
+	for (uint word = first / 2; word <= last / 2; ++word)
+	{
+		const uint value = levels.values[row * size / 2 + word];
+		uvec2 both = uvec2(value & 0xffff, value >> 16);
+		if (word * 2 < first)
+			both.x = 0;
+		if (word * 2 + 1 > last)
+			both.y = 0;
+		level = max(level, both);
+	}
+	return max(level.x, level.y);
+#else
+	uvec4 low = uvec4(0);
+	uvec4 high = uvec4(0);
+	Quads quads = Quads(levels);
+	const uint last = end - 1;
+#if READ == 3
+	// Only the ends of a wide pixel need the fine row
+	const uint firstWhole = (first + 15) / 16;
+	const uint endWhole = end / 16;
+	if (firstWhole < endWhole)
+	{
+		Quads coarse = Quads(reduced);
+		for (uint quad = firstWhole / 8; quad <= (endWhole - 1) / 8; ++quad)
+		{
+			const uvec4 places = quad * 8 + uvec4(0, 2, 4, 6);
+			const uvec4 value = coarse.values[row * size / 128 + quad];
+			low = max(low, Inside(value & 0xffff, places, firstWhole, endWhole - 1));
+			high = max(high, Inside(value >> 16, places + 1, firstWhole, endWhole - 1));
+		}
+	}
+	for (uint quad = first / 8; quad <= last / 8; ++quad)
+	{
+		// Skips what the coarse row has already
+		if (firstWhole < endWhole && quad == firstWhole * 2)
+			quad = endWhole * 2;
+		if (quad > last / 8)
+			break;
+#else
+	for (uint quad = first / 8; quad <= last / 8; ++quad)
+	{
+#endif
+		const uvec4 value = quads.values[row * size / 8 + quad];
+		const uvec4 bins = quad * 8 + uvec4(0, 2, 4, 6);
+		low = max(low, Inside(value & 0xffff, bins, first, last));
+		high = max(high, Inside(value >> 16, bins + 1, first, last));
+	}
+	const uvec4 all = max(low, high);
+	return max(max(all.x, all.y), max(all.z, all.w));
+#endif
+}
+
+void main()
+{
+	const uvec2 position = gl_GlobalInvocationID.xy;
+	if (position.x >= width)
+		return;
+	const int first = int(floor(firstBin + float(position.x) * binsPerPixel));
+	const int next = int(floor(firstBin + float(position.x + 1) * binsPerPixel));
+	pixels.values[position.y * width + position.x] = 0xff000000;
+	if (first < 0 || first >= int(size))
+		return;
+	const uint end = uint(clamp(next, first + 1, int(size)));
+	pixels.values[position.y * width + position.x] = Strongest(position.y, uint(first), end);
+}
