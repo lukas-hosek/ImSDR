@@ -90,6 +90,7 @@ public:
 	modules::RecordingStatus GetRecordingStatus() const override { return recording; }
 	std::filesystem::path RecordingFolder() const override { return recordingFolder; }
 	void SetRecordingFolder(const std::filesystem::path& folder) override { recordingFolder = folder; }
+	std::vector<modules::RecordingMacro> RecordingMacros() const override { return {}; }
 
 	static inline int instanceCount = 0;
 

@@ -22,7 +22,7 @@ endfunction()
 imsdr_add_test(support SOURCES support/SupportTest.cpp)
 imsdr_add_test(base
 	SOURCES base/RefCountedTest.cpp base/FixedStringTest.cpp base/TripleBufferTest.cpp base/SpscQueueTest.cpp
-		base/SnapshotTest.cpp base/AlignedBufferTest.cpp base/SimdTest.cpp
+		base/SnapshotTest.cpp base/AlignedBufferTest.cpp base/SimdTest.cpp base/MacrosTest.cpp
 	LIBRARIES imsdr_base)
 imsdr_add_test(dsp
 	SOURCES dsp/ConverterTest.cpp dsp/BlockPoolTest.cpp dsp/BlockStreamTest.cpp dsp/PatternSuppressorTest.cpp
@@ -35,14 +35,15 @@ imsdr_add_test(audio
 	SOURCES audio/MixerInputTest.cpp audio/MixerTest.cpp audio/SdlAudioOutTest.cpp
 	LIBRARIES imsdr_audio imsdr_sdl_audio SDL3::SDL3-static)
 imsdr_add_test(io
-	SOURCES io/DiskSpaceTest.cpp io/RecordingFileTest.cpp io/BasebandReaderTest.cpp io/TextFileTest.cpp
+	SOURCES io/DiskSpaceTest.cpp io/RecordingFileTest.cpp io/BasebandReaderTest.cpp io/PathPatternTest.cpp
+		io/TextFileTest.cpp
 	LIBRARIES imsdr_io)
 imsdr_add_test(modules
 	SOURCES modules/AirspySourceTest.cpp modules/BasebandRecorderTest.cpp modules/FileEnvelopeTest.cpp
 		modules/FrontEndProcessorTest.cpp modules/HackRfSourceTest.cpp modules/MetopAhrptChainTest.cpp
 		modules/MetopAhrptDecoderTest.cpp modules/MetopAhrptMeterTest.cpp modules/MetopAhrptTest.cpp
 		modules/PlayerSourceTest.cpp modules/ProcessingThreadStressTest.cpp modules/ProcessingThreadTest.cpp
-		modules/RadioTest.cpp modules/RecordingSwitchTest.cpp modules/RecordingWriterTest.cpp
+		modules/RadioTest.cpp modules/RecordingMacroTest.cpp modules/RecordingSwitchTest.cpp modules/RecordingWriterTest.cpp
 		modules/RtlSdrLibraryTest.cpp modules/RtlSdrLossMeterTest.cpp modules/RtlSdrSourceTest.cpp
 		modules/SourcePipelineTest.cpp
 		support/AllocationCounter.cpp

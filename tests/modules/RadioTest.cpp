@@ -81,7 +81,7 @@ struct ProcessorTester
 	void Record(bool on)
 	{
 		if (on)
-			recording.SetTarget({.format = io::FileFormat::Wav, .label = "Radio"});
+			recording.SetTarget({.format = io::FileFormat::Wav});
 		control.recording = {.id = control.recording.id + (on ? 1u : 0u), .on = on};
 		processor.SetControl(control);
 	}

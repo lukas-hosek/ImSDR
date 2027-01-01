@@ -117,7 +117,7 @@ struct CwSettings
 	bool operator==(const CwSettings&) const = default;
 };
 
-// For the names of the files, see io::ExpandRecordingName()
+// For the names of the files, see IRecordable::RecordingMacros()
 constexpr const char* kDefaultRecordingName = "{date} {time} {mode} {freq}";
 
 struct RadioSettings

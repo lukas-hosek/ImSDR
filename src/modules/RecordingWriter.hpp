@@ -27,10 +27,9 @@ namespace modules
 struct RecordingTarget
 {
 	io::FileFormat format = io::FileFormat::SigMf;
-	std::filesystem::path folder;
-	std::string namePattern; // "{date} {time} {mode} {freq}", see io::ExpandRecordingName()
-	std::string label; // for the name, as the mode is. Empty if the module has none.
-	std::string mode;
+	std::filesystem::path folderPattern; // "/iq/{year}-{month}", see io::ExpandFolder()
+	std::string namePattern; // "{date} {time} {mode} {freq}", see io::ExpandFileName()
+	std::vector<RecordingMacro> macros; // that can stand in both
 	std::string description; // SigMF only: hardware settings and processing, as readable text
 };
 

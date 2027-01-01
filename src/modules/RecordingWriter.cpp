@@ -4,7 +4,7 @@
 
 #include "base/Paths.hpp"
 #include "base/Thread.hpp"
-#include "io/RecordingName.hpp"
+#include "io/PathPattern.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -379,20 +379,16 @@ void RecordingWriter::BeginDiskFile(const Mark& mark)
 
 	_target.Fetch();
 	const RecordingTarget& target = _target.Get();
-	const io::RecordingNameFields nameFields = {
-		.label = target.label,
-		.mode = target.mode,
-		// All files of the other kinds have the same
-		.format = target.format == io::FileFormat::SigMf ? dsp::NameOf(start.format) : "",
-		.centerFrequency = start.centerFrequency,
-		.sampleRate = start.sampleRate,
-		.time = RecordedTime(start).value_or(std::chrono::system_clock::now()),
-	};
+	RecordingStart named = start;
+	named.time = RecordedTime(start).value_or(std::chrono::system_clock::now());
+	std::vector<base::Macro> macros;
+	for (const RecordingMacro& macro : target.macros)
+		macros.push_back({macro.name, macro.value(named)});
 	auto file = _openFile(
 		{
 			.format = target.format,
-			.folder = target.folder,
-			.name = io::ExpandRecordingName(target.namePattern, nameFields),
+			.folder = io::ExpandFolder(target.folderPattern, macros),
+			.name = io::ExpandFileName(target.namePattern, macros),
 			.sampleFormat = start.format,
 			.sampleRate = start.sampleRate,
 			.frameBytes = start.frameBytes,

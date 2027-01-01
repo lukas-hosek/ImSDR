@@ -30,7 +30,7 @@ enum class BasebandFormat
 inline constexpr std::array kSliceWidths = {500'000, 1'000'000, 2'000'000, 4'000'000, 8'000'000};
 std::string SliceWidthName(int width); // "500k", "1M"
 
-// "2026-12-13 08-30-15 UTC 8M 98 MHz", see io::ExpandRecordingName()
+// "2026-12-13 08-30-15 UTC 8M 98 MHz", see IRecordable::RecordingMacros()
 inline constexpr std::string_view kDefaultBasebandName = "{date} {time} {rate} {freq}";
 
 // What the recorder's window sets

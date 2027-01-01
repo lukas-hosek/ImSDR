@@ -177,6 +177,15 @@ void BasebandRecorder::SetRecordingFolder(const std::filesystem::path& folder)
 	SetSettings(settings);
 }
 
+std::vector<RecordingMacro> BasebandRecorder::RecordingMacros() const
+{
+	std::vector<RecordingMacro> macros = CommonRecordingMacros();
+	macros.push_back(MakeRateMacro("sample rate: 8M"));
+	macros.push_back({"format", "of the samples: ci8",
+		[](const RecordingStart& start) { return std::string(dsp::NameOf(start.format)); }});
+	return macros;
+}
+
 RecordingTarget BasebandRecorder::Target() const
 {
 	std::string description = _source != nullptr ?
@@ -187,8 +196,9 @@ RecordingTarget BasebandRecorder::Target() const
 		description += std::format("; {} {}", kSliceDescription, base::MegahertzText(_source->SampleRate()));
 	return {
 		.format = io::FileFormat::SigMf,
-		.folder = RecordingFolder(),
+		.folderPattern = RecordingFolder(),
 		.namePattern = _settings.recordingName.empty() ? std::string(kDefaultBasebandName) : _settings.recordingName,
+		.macros = RecordingMacros(),
 		.description = std::move(description),
 	};
 }

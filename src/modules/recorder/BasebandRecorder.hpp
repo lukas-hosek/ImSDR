@@ -68,6 +68,7 @@ public:
 	RecordingStatus GetRecordingStatus() const override { return _recording.Status(); }
 	std::filesystem::path RecordingFolder() const override;
 	void SetRecordingFolder(const std::filesystem::path& folder) override;
+	std::vector<RecordingMacro> RecordingMacros() const override;
 	// What the user has asked for decides, not how far the recording has got: there is no moment after the press of REC
 	// in which something could still be changed. Armed, everything can be.
 	bool NeedsSdrLock() const override;

@@ -90,11 +90,19 @@ RecordingTarget RadioModule::NextRecording() const
 {
 	return {
 		.format = io::FileFormat::Wav,
-		.folder = RecordingFolder(),
+		.folderPattern = RecordingFolder(),
 		.namePattern = Settings().recordingName.empty() ? kDefaultRecordingName : Settings().recordingName,
-		.label = Label(),
-		.mode = ModeName(Settings().mode),
+		.macros = RecordingMacros(),
 	};
+}
+
+std::vector<RecordingMacro> RadioModule::RecordingMacros() const
+{
+	std::vector<RecordingMacro> macros = CommonRecordingMacros();
+	macros.push_back(MakeRateMacro("sample rate: 48k"));
+	macros.push_back(MakeTextMacro("mode", "WFM, NFM, AM, USB, LSB or CW", ModeName(Settings().mode)));
+	macros.push_back(MakeTextMacro("label", "the radio's label: " + Label(), Label()));
+	return macros;
 }
 
 std::filesystem::path RadioModule::RecordingFolder() const

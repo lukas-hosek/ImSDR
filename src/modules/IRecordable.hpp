@@ -3,9 +3,11 @@
 #pragma once
 
 #include "base/FixedString.hpp"
+#include "modules/RecordingMacro.hpp"
 
 #include <cstdint>
 #include <filesystem>
+#include <vector>
 
 namespace modules
 {
@@ -40,9 +42,11 @@ public:
 	virtual bool CanRecord() const { return true; } // false greys out REC
 	virtual void SetRecording(bool on) = 0;
 	virtual RecordingStatus GetRecordingStatus() const = 0;
-	// Where the next recording goes
+	// Where the next recording goes: a pattern, in which the macros can stand
 	virtual std::filesystem::path RecordingFolder() const = 0;
 	virtual void SetRecordingFolder(const std::filesystem::path& folder) = 0;
+	// For the folder and the name of the recordings
+	virtual std::vector<RecordingMacro> RecordingMacros() const = 0;
 
 	// True while a recording needs samples without interruptions: the engine then locks the SDR.
 	// For the baseband recorder and the decoders of satellites. A pop in a radio's audio does no harm.

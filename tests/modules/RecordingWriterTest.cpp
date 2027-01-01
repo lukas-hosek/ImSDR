@@ -39,6 +39,13 @@ static modules::RecordingStart MakeWriterStart(double sampleRate = 1e6)
 	};
 }
 
+static std::vector<modules::RecordingMacro> MakeWriterMacros(std::string label)
+{
+	std::vector<modules::RecordingMacro> macros = modules::CommonRecordingMacros();
+	macros.push_back(modules::MakeTextMacro("label", "", std::move(label)));
+	return macros;
+}
+
 static std::vector<std::byte> ReadWriterTestFile(const std::filesystem::path& path)
 {
 	std::ifstream file(path, std::ios::binary);
@@ -55,10 +62,9 @@ TEST(RecordingWriterWritesSamplesAndSegments)
 	CHECK(writer.Status().state == State::Off);
 	writer.SetTarget({
 		.format = io::FileFormat::SigMf,
-		.folder = folder.Path() / "Recordings",
-		.namePattern = "{label}_{mode}_{freq}_{format}",
-		.label = "Radio 1",
-		.mode = "AM",
+		.folderPattern = folder.Path() / "Recordings",
+		.namePattern = "{label}_{freq}_{foo}",
+		.macros = MakeWriterMacros("Radio 1"),
 		.description = "Test",
 	});
 	writer.BeginFile(MakeWriterStart());
@@ -75,14 +81,14 @@ TEST(RecordingWriterWritesSamplesAndSegments)
 	CHECK(UpdateWriterUntilState(writer, State::Off));
 
 	const modules::RecordingStatus& status = writer.Status();
-	CHECK_EQUAL(status.fileName.View(), "Radio 1_AM_100 MHz_ci16.sigmf-data");
+	CHECK_EQUAL(status.fileName.View(), "Radio 1_100 MHz_{foo}.sigmf-data");
 	CHECK_EQUAL(status.bytes, 16'000u);
 	CHECK_NEAR(status.seconds, 0.004, 1e-9);
 	CHECK_EQUAL(status.bytesWaiting, 0u);
 	CHECK_EQUAL(status.lostSamples, 0u);
 	CHECK(status.error.IsEmpty());
 
-	auto reader = io::BasebandReader::Open(folder.Path() / "Recordings" / "Radio 1_AM_100 MHz_ci16.sigmf-meta");
+	auto reader = io::BasebandReader::Open(folder.Path() / "Recordings" / "Radio 1_100 MHz_{foo}.sigmf-meta");
 	CHECK(reader.has_value());
 	CHECK_EQUAL(reader->Metadata().description, "Test");
 	CHECK_EQUAL(reader->Metadata().captures.size(), 2u);
@@ -95,6 +101,32 @@ TEST(RecordingWriterWritesSamplesAndSegments)
 	std::vector<std::byte> expected = test::MakeCi16Samples(0, 3000);
 	std::ranges::copy(test::MakeCi16Samples(3700, 1000), std::back_inserter(expected));
 	CHECK(samples == expected);
+}
+
+// By the time of the first sample, not by the clock
+TEST(RecordingWriterSortsRecordingsIntoFolders)
+{
+	const test::TemporaryFolder folder;
+	modules::RecordingWriter writer("Disk");
+	const std::chrono::sys_days newYear = std::chrono::year_month_day(2027y, std::chrono::January, 1d);
+	for (const auto time : {newYear - 1s, newYear + 0s})
+	{
+		writer.SetTarget({
+			.format = io::FileFormat::SigMf,
+			.folderPattern = folder.Path() / "{year}-{month}" / "{day}",
+			.namePattern = "{time}",
+			.macros = MakeWriterMacros(""),
+		});
+		modules::RecordingStart start = MakeWriterStart();
+		start.time = time;
+		writer.BeginFile(start);
+		CHECK(writer.Write(test::MakeCi16Samples(0, 1000)));
+		writer.EndFile();
+		CHECK(UpdateWriterUntilState(writer, State::Off));
+		CHECK(writer.Status().error.IsEmpty());
+	}
+	CHECK(std::filesystem::exists(folder.Path() / "2026-12" / "31" / "23-59-59 UTC.sigmf-data"));
+	CHECK(std::filesystem::exists(folder.Path() / "2027-01" / "01" / "00-00-00 UTC.sigmf-data"));
 }
 
 TEST(RecordingWriterFinishesWhileTheDiskIsBehind)
@@ -481,7 +513,7 @@ TEST(RecordingWriterKnowsNoTimeWithoutOne)
 {
 	test::FakeRecordingDiskScope disk;
 	modules::RecordingWriter writer("Disk", test::OpenFakeRecordingFile);
-	writer.SetTarget({.namePattern = "{date}"});
+	writer.SetTarget({.folderPattern = "{year}", .namePattern = "{date}", .macros = MakeWriterMacros("")});
 	modules::RecordingStart start = MakeWriterStart();
 	start.time = {};
 	writer.BeginFile(start);
@@ -494,8 +526,9 @@ TEST(RecordingWriterKnowsNoTimeWithoutOne)
 	CHECK(!disk->captures[0].time);
 	CHECK(!disk->captures[1].time);
 	// The name has that of the recording instead
-	CHECK(disk->spec.name != "19700101");
+	CHECK(!disk->spec.name.starts_with("1970"));
 	CHECK(disk->spec.name.starts_with("20"));
+	CHECK(disk->spec.name.starts_with(disk->spec.folder.string()));
 }
 
 TEST(RecordingWriterStopsWhenTheFolderCantBeMade)
@@ -503,7 +536,7 @@ TEST(RecordingWriterStopsWhenTheFolderCantBeMade)
 	const test::TemporaryFolder folder;
 	folder.Write("file", "");
 	modules::RecordingWriter writer("Disk");
-	writer.SetTarget({.folder = folder.Path() / "file", .namePattern = "x"});
+	writer.SetTarget({.folderPattern = folder.Path() / "file", .namePattern = "x"});
 	writer.BeginFile(MakeWriterStart());
 	CHECK(UpdateWriterUntilState(writer, State::Failed));
 	CHECK_EQUAL(writer.Status().error.View(), "Can't create the folder, stopped");
@@ -515,7 +548,7 @@ TEST(RecordingWriterStopsWhenTheFolderCantBeMade)
 	writer.EndFile();
 	writer.Update();
 	CHECK(writer.Status().state == State::Failed);
-	writer.SetTarget({.folder = folder.Path(), .namePattern = "x"});
+	writer.SetTarget({.folderPattern = folder.Path(), .namePattern = "x"});
 	writer.BeginFile(MakeWriterStart());
 	writer.Update();
 	CHECK(writer.Status().state == State::Recording);
@@ -553,7 +586,7 @@ TEST(RecordingWriterKeepsTheWavHeaderUpToDate)
 {
 	const test::TemporaryFolder folder;
 	modules::RecordingWriter writer("Disk");
-	writer.SetTarget({.format = io::FileFormat::Wav, .folder = folder.Path(), .namePattern = "audio"});
+	writer.SetTarget({.format = io::FileFormat::Wav, .folderPattern = folder.Path(), .namePattern = "audio"});
 	writer.BeginFile(MakeWriterStart(48'000));
 	CHECK(writer.Write(test::MakeCi16Samples(0, 24'000)));
 	// A piece goes to the disk thread when it is full
@@ -583,9 +616,9 @@ TEST(RecordingWriterCountsFrames)
 	modules::RecordingWriter writer("Disk");
 	writer.SetTarget({
 		.format = io::FileFormat::Cadu,
-		.folder = folder.Path(),
+		.folderPattern = folder.Path(),
 		.namePattern = "{date} {time} {label} {freq}",
-		.label = "MetOp AHRPT",
+		.macros = MakeWriterMacros("MetOp AHRPT"),
 	});
 	writer.BeginFile(MakeFrameStart());
 	const std::vector<std::byte> frames = test::MakeCi16Samples(0, 1709 * 256);
@@ -628,7 +661,7 @@ TEST(RecordingWriterCloseFinishesTheOpenFile)
 {
 	const test::TemporaryFolder folder;
 	modules::RecordingWriter writer("Disk");
-	writer.SetTarget({.folder = folder.Path(), .namePattern = "x"});
+	writer.SetTarget({.folderPattern = folder.Path(), .namePattern = "x"});
 	writer.BeginFile(MakeWriterStart());
 	CHECK(writer.Write(test::MakeCi16Samples(0, 1000)));
 	writer.Close();

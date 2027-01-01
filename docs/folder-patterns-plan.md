@@ -2,11 +2,12 @@
 
 Design: the canvas page "Folder patterns · planned" and [folder-patterns-architecture.md](folder-patterns-architecture.md).
 
-**Progress:** 0 of 5 steps done.
+**Progress:** 1 of 5 steps done, working on step 2.
 
 ## Steps
-- [ ] **1. Generic macros, and patterns for folders.** `base::ExpandMacros()`, and `io/PathPattern` with `ExpandFileName()` and `ExpandFolder()` in place of `io/RecordingName`. Each module registers its own macros in `IRecordable::RecordingMacros()`, with their help and values, on top of the common ones, which now have `{year}`, `{month}` and `{day}`. `RecordingWriter` fills in the name and the folder with the macros in its target.
+- [x] **1. Generic macros, and patterns for folders.** `base::ExpandMacros()`, and `io/PathPattern` with `ExpandFileName()` and `ExpandFolder()` in place of `io/RecordingName`. Each module registers its own macros in `IRecordable::RecordingMacros()`, with their help and values, on top of the common ones, which now have `{year}`, `{month}` and `{day}`. `RecordingWriter` fills in the name and the folder with the macros in its target.
   *Tests:* in `test_base`, macros made up for the test, unknown ones, and values that look like macros. In `test_io`, folders with macros in any part, values with `/` and `..`, and parts without a macro that stay as they are. In `test_modules`, each module's macros all work in a file's name and folder, and two recordings on either side of midnight go into two folders, by the time of their first samples.
+  *Done:* all 14 test programs pass. The recording either side of New Year 2027 goes into 2026-12/31 and 2027-01/01.
 - [ ] **2. The controls in imgui-bevel.** `TextField` gets its longest length in the constructor, with 63 bytes as the default, `Icons.hpp` gets `DrawEllipsis`, and the keys at the end of a `Form` row can have a height and a gap of their own. All of it shows in the library's demo, and its own `.claude/CLAUDE.md` is followed.
   *Tests:* in `test_ui`, a text of more than 63 bytes is shown, edited and kept whole, and a field without a length still stops at 63. A key at the end of a row with the field's height has the same top and bottom as the field, stands 2 px behind it, and ends where the row does. Without a height and a gap of its own, it stays at 24 px and 6 px.
 - [ ] **3. The Folder row.** `platform::ParseFolder()`, `IPanelHost::ParseFolder()`, and the field with its button in `RecordingRows`, so in Radio, MetOp AHRPT and the baseband recorder. Folder and Name get a tooltip in all three, made from the module's macros, with the help of each.

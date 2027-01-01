@@ -61,6 +61,7 @@ public:
 	std::filesystem::path RecordingFolder() const override;
 	const std::filesystem::path& DefaultRecordingFolder() const { return _defaultRecordingFolder; }
 	void SetRecordingFolder(const std::filesystem::path& folder) override;
+	std::vector<RecordingMacro> RecordingMacros() const override;
 	// From the press of REC on, also while there is no signal yet
 	bool NeedsSdrLock() const override;
 

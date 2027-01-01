@@ -9,7 +9,7 @@ namespace modules
 {
 
 constexpr const char* kMetopAhrptName = "MetOp AHRPT";
-// For the names of the files, see io::ExpandRecordingName()
+// For the names of the files, see IRecordable::RecordingMacros()
 constexpr const char* kDefaultMetopAhrptRecordingName = "{date} {time} MetOp AHRPT {freq}";
 
 // Hz, from the carrier to the ends of the signal: 2.33 million symbols in a second, with a roll-off of 0.6

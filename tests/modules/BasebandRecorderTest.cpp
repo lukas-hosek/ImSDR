@@ -49,7 +49,7 @@ struct BasebandProcessorTester
 		const modules::BasebandControl& control = {})
 		: format(format), control(control)
 	{
-		writer.SetTarget({.format = io::FileFormat::SigMf, .namePattern = "x", .label = "Baseband"});
+		writer.SetTarget({.format = io::FileFormat::SigMf, .namePattern = "x"});
 		processor.SetControl(control);
 		processor.ApplySettings();
 		processor.StreamStarted({

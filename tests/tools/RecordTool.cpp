@@ -71,9 +71,8 @@ static void Record(const tools::Arguments& arguments)
 	modules::RecordingWriter writer("Disk");
 	writer.SetTarget({
 		.format = format,
-		.folder = base::PathFromUtf8(arguments.Text("folder")),
+		.folderPattern = base::PathFromUtf8(arguments.Text("folder")),
 		.namePattern = "record",
-		.label = "Record tool",
 	});
 	const auto startTime = std::chrono::system_clock::now();
 	const auto startOfLoop = std::chrono::steady_clock::now();

@@ -121,6 +121,13 @@ std::filesystem::path MetopAhrptModule::RecordingFolder() const
 
 void MetopAhrptModule::SetRecordingFolder(const std::filesystem::path& folder) { _settings.recordingFolder = folder; }
 
+std::vector<RecordingMacro> MetopAhrptModule::RecordingMacros() const
+{
+	std::vector<RecordingMacro> macros = CommonRecordingMacros();
+	macros.push_back(MakeTextMacro("label", "the decoder's label: " + Label(), Label()));
+	return macros;
+}
+
 bool MetopAhrptModule::NeedsSdrLock() const
 {
 	return _recording.Request().on && _input != nullptr && _input->IsRunning();
@@ -130,9 +137,9 @@ RecordingTarget MetopAhrptModule::NextRecording() const
 {
 	return {
 		.format = io::FileFormat::Cadu,
-		.folder = RecordingFolder(),
+		.folderPattern = RecordingFolder(),
 		.namePattern = _settings.recordingName.empty() ? kDefaultMetopAhrptRecordingName : _settings.recordingName,
-		.label = Label(),
+		.macros = RecordingMacros(),
 	};
 }
 

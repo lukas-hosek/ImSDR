@@ -387,9 +387,12 @@ public:
 	virtual bool CanRecord() const { return true; } // false greys out REC
 	virtual void SetRecording(bool on) = 0;
 	virtual RecordingStatus GetRecordingStatus() const = 0;
-	// Where the next recording goes. Part of the module's state, left alone by bookmarks.
+	// Where the next recording goes: a pattern, in which the macros can stand. Part of the module's state, left alone
+	// by bookmarks.
 	virtual std::filesystem::path RecordingFolder() const = 0;
 	virtual void SetRecordingFolder(const std::filesystem::path& folder) = 0;
+	// For the folder and the name of the recordings, see "Writing files"
+	virtual std::vector<RecordingMacro> RecordingMacros() const = 0;
 
 	// True while a recording needs samples without interruptions: the engine then locks the SDR, see "SDR lock".
 	// For the baseband recorder and the decoders of satellites. A pop in a radio's audio does no harm.
@@ -429,14 +432,27 @@ Radio and the recorder share the class that writes their files. It has its own d
 namespace modules
 {
 
+// What can stand in the folder and the name of a module's recordings, as "{freq}"
+struct RecordingMacro
+{
+	std::string name; // "freq"
+	std::string help; // for the tooltip: "centre frequency: 96.6 MHz"
+	// Called on the disk thread, when a file begins. So it uses nothing but the start and what it holds a copy of.
+	std::function<std::string(const RecordingStart&)> value;
+};
+
+// {date}, {time}, {year}, {month}, {day} and {freq}
+std::vector<RecordingMacro> CommonRecordingMacros();
+RecordingMacro MakeRateMacro(std::string help);
+RecordingMacro MakeTextMacro(std::string name, std::string help, std::string value);
+
 // What the main thread knows when REC is pressed
 struct RecordingTarget
 {
 	io::FileFormat format = io::FileFormat::SigMf;
-	std::filesystem::path folder;
+	std::filesystem::path folderPattern; // "/iq/{year}-{month}"
 	std::string namePattern; // "{date} {time} {mode} {freq}"
-	std::string label; // for the name, as the mode is. Empty if the module has none.
-	std::string mode;
+	std::vector<RecordingMacro> macros; // that can stand in both
 	std::string description; // SigMF only: hardware settings and processing, as readable text
 };
 
@@ -581,8 +597,10 @@ public:
 std::expected<std::unique_ptr<IRecordingFile>, std::string> CreateRecordingFile(const RecordingFileSpec& spec,
 	const SigMfCapture& first);
 
-// "{date} {time} {mode} {freq}" gives "2026-12-13 08-30-15 UTC WFM 96.6 MHz"
-std::string ExpandRecordingName(std::string_view pattern, const RecordingNameFields& fields);
+// "{date} {freq}" gives "2026-12-13 96.6 MHz"
+std::string ExpandFileName(std::string_view pattern, std::span<const base::Macro> macros);
+// The same for each part of a path: "/iq/{year}-{month}" gives "/iq/2026-12"
+std::filesystem::path ExpandFolder(const std::filesystem::path& pattern, std::span<const base::Macro> macros);
 
 }
 ```
@@ -593,7 +611,21 @@ std::string ExpandRecordingName(std::string_view pattern, const RecordingNameFie
 - The header of a WAV file always has room for RF64's sizes: a `JUNK` chunk that becomes `ds64` beyond 4 GB (EBU Tech 3306).
 - A failed write says "Disk full" when the disk has less than 1 MB left, and "Can't write the file" otherwise.
 - `io::GetDiskSpace()` tells how much room a folder has, also one that doesn't exist yet.
-- The name's fields, which are filled in for every module by the same code: `{date}` and `{time}` are those of the first sample in UTC, as in "2026-12-13" and "08-30-15 UTC", without colons because Windows and FAT disks don't allow them; `{freq}` is the RF centre in MHz, with only the decimals that it needs, as in "1703 MHz" or "446.00625 MHz"; `{rate}` the sample rate with "k" or "M", as in "8M". A radio also has `{label}` and `{mode}`, as in "WFM", and the baseband recorder `{format}`, as in "ci8". Anything else stays as written, also a field that the module doesn't have. An empty pattern stands for the module's default. Characters that a file name can't have on Linux or Windows become "_", and dots and spaces at the end are dropped.
+- **Macros** stand in the folder and the name of a recording. `base::ExpandMacros()` replaces them in any text, and like `io` it knows none itself: each module registers its own in `RecordingMacros()`, with the text that explains them to the user. So a new one is one entry in its module. The writer asks for their values when a file begins, and fills in the folder and the name with the same ones.
+
+| Macro | Modules | Example |
+|---|---|---|
+| `{date}`, `{time}` | all | "2026-12-13", "08-30-15 UTC": without colons, which Windows and FAT disks don't allow |
+| `{year}`, `{month}`, `{day}` | all | "2026", "12", "13" |
+| `{freq}` | all | the RF centre, with only the decimals that it needs: "1703 MHz", "446.00625 MHz" |
+| `{rate}` | radio, baseband recorder | the sample rate: "8M" |
+| `{mode}` | radio | "WFM" |
+| `{label}` | radio, MetOp AHRPT | "Radio 1" |
+| `{format}` | baseband recorder | "ci8" |
+
+- The date and the time are those of the first sample, in UTC. For a played file without a time, they are those of the recording.
+- Anything else stays as written, also a macro that the module doesn't have. An empty pattern stands for the module's default.
+- In a name, characters that a file name can't have on Linux or Windows become "_", and dots and spaces at the end are dropped. The same goes for each part of a folder that has a macro, so a "/" in a label makes no folder. A part without a macro is used exactly as it is, as it may be a folder that exists.
 
 The files that the player plays:
 
