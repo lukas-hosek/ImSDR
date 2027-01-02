@@ -36,6 +36,9 @@ TEST(TypedFoldersAreInTheHomeFolderUnlessTheySayAnother)
 	// Not the home folder of another user, as in a shell
 	CHECK(platform::ParseFolder("~someone/iq") == home / "~someone" / "iq");
 	CHECK(platform::ParseFolder("").empty());
+	CHECK(platform::ParseFolder("~/ImSDR/Recordings/") == platform::DefaultRecordingFolder());
+	CHECK(platform::ParseFolder("/mnt/iq/") == "/mnt/iq");
+	CHECK(platform::ParseFolder("~/") == home);
 	for (const char* const text : {"~", "~/iq/{year}", "/mnt/iq", "/", "~/~someone"})
 		CHECK_EQUAL(platform::DescribeFolder(platform::ParseFolder(text)), text);
 }

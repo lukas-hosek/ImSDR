@@ -6,6 +6,7 @@
 #include "support/AhrptSignal.hpp"
 #include "support/AllocationCounter.hpp"
 #include "support/FakeRecordingDisk.hpp"
+#include "support/MacroPattern.hpp"
 #include "support/TemporaryFolder.hpp"
 #include "support/Test.hpp"
 #include "support/TestContext.hpp"
@@ -551,6 +552,20 @@ TEST(AhrptModuleRecordsACaduFile)
 	module.SetRecording(false);
 	CHECK(!module.NeedsSdrLock());
 	tester.End();
+}
+
+TEST(AhrptModuleFillsInAllItsMacros)
+{
+	const test::TemporaryFolder folder;
+	AhrptModuleTester tester;
+	const std::string all = test::PatternOfAllMacros(tester.module);
+	tester.module.SetSettings({.recordingFolder = folder.Path() / all, .recordingName = all});
+	tester.module.SetRecording(true);
+	tester.Begin();
+	tester.Send(MakeAhrptSamples(AhrptSignal(60)));
+	tester.End();
+	CHECK(tester.UpdateUntilState(RecordingState::Off));
+	test::CheckAllMacrosAreFilledIn(folder.Path());
 }
 
 TEST(AhrptModuleFinishesItsRecordingWhenItIsClosed)

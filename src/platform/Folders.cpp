@@ -49,7 +49,10 @@ std::string DescribeFolder(const std::filesystem::path& folder)
 
 std::filesystem::path ParseFolder(std::string_view text)
 {
-	const std::filesystem::path typed = base::PathFromUtf8(text);
+	std::filesystem::path typed = base::PathFromUtf8(text);
+	// Without a slash at the end, so that it equals the same folder from elsewhere
+	if (!typed.has_filename() && typed.has_relative_path())
+		typed = typed.parent_path();
 	if (typed.empty() || typed.is_absolute())
 		return typed;
 	std::filesystem::path folder = BaseFolder();

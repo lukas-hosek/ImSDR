@@ -5,6 +5,7 @@
 #include "modules/demods/radio/RadioModule.hpp"
 #include "support/AllocationCounter.hpp"
 #include "support/FakeRecordingDisk.hpp"
+#include "support/MacroPattern.hpp"
 #include "support/Test.hpp"
 #include "support/TestContext.hpp"
 #include "support/TemporaryFolder.hpp"
@@ -1147,7 +1148,17 @@ TEST(RadioModuleNamesItsRecordings)
 	CHECK_EQUAL(record("{label} {mode} {freq} {rate} {format}"), "Radio 2 WFM 98.7 MHz 48k {format}.wav");
 	// An empty field shows the default pattern
 	CHECK(record("").ends_with(" UTC WFM 98.7 MHz.wav"));
+
+	RadioSettings settings = radio.Settings();
+	settings.recordingName = test::PatternOfAllMacros(radio);
+	settings.recordingFolder = folder.Path() / "all" / settings.recordingName;
+	radio.SetSettings(settings);
+	radio.SetRecording(true);
+	SendStationBlocks(station, 5);
+	CHECK(UpdateRadioUntilState(radio, RecordingState::Recording));
 	station.End();
+	CHECK(UpdateRadioUntilState(radio, RecordingState::Off));
+	test::CheckAllMacrosAreFilledIn(folder.Path() / "all");
 }
 
 TEST(RadioModuleStopsWhenItCantWrite)

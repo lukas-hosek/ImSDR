@@ -370,7 +370,7 @@ TEST(AhrptPanelSetsTheRecordingAndTheDecoder)
 	CHECK_EQUAL(controls.size(), 2u);
 	tester.gui.Click(controls.back());
 	CHECK(tester.host.askedForFolder == &tester.module);
-	test::CheckMacroTooltips(tester.gui, tester.module, rows[0], rows[1]);
+	test::CheckMacroTooltips(tester.gui, tester.module, rows[0], rows[1], tester.module.Settings().recordingName);
 	type(rows[1], "{label} {date}");
 	CHECK(tester.module.Settings().recordingName.contains("{label} {date}"));
 

@@ -2,7 +2,7 @@
 
 Design: the canvas page "Folder patterns · planned" and [folder-patterns-architecture.md](folder-patterns-architecture.md).
 
-**Progress:** 4 of 5 steps done, working on step 5.
+**Progress:** all 5 steps done. The user tries it.
 
 ## Steps
 - [x] **1. Generic macros, and patterns for folders.** `base::ExpandMacros()`, and `io/PathPattern` with `ExpandFileName()` and `ExpandFolder()` in place of `io/RecordingName`. Each module registers its own macros in `IRecordable::RecordingMacros()`, with their help and values, on top of the common ones, which now have `{year}`, `{month}` and `{day}`. `RecordingWriter` fills in the name and the folder with the macros in its target.
@@ -17,12 +17,17 @@ Design: the canvas page "Folder patterns · planned" and [folder-patterns-archit
 - [x] **4. Documents and the code of the long run.** architecture.md, interfaces.md, the README and the `gui-test` skill. In `tests/long_run`, `_pick_folder()` uses the button instead of the list, a new action types a pattern, and `recordings.py` also finds, checks and deletes recordings in folders below the known ones.
   *Tests:* all tests, also with `--preset thread` and `address`. `recordings.py` on a folder with recordings in subfolders, without a run.
   *Done:* all tests pass in the normal build and with both sanitizers. `recordings.py` checks and deletes recordings two folders down, leaves an open one alone, and reports a broken and a stray one. The two actions of `user.py`, picking and typing a folder, work on the recorder's row in the app.
-- [ ] **5. Review** of the whole branch by the `reviewer` agent.
+- [x] **5. Review** of the whole branch by the `reviewer` agent.
+  *Done:* it found no bugs in the feature, and four small things, all fixed:
+  - 16 workers for the Python tests were no faster than 8 (82 to 85 s against 77 s) and took up to 19.5 GB instead of 12: now at most 8
+  - The tests of the tooltips didn't check the whole pattern in the first line, nor the sentences that only Folder or only Name has. They do now, and fail without either
+  - No test recorded with all macros of a module in the folder and the name. Now there is one for each module
+  - The default folder typed with a slash at its end was kept as a folder of the user's own
 
 ## Deviations from the plan
 | Step | The plan said | Done instead | Why |
 |---|---|---|---|
-| 2, 4 | Nothing about how the tests run | The Python tests run with a worker for each core, up to 16. `test_recording.py` is a CTest test of its own, `python_recording`, which runs alone | The user asked for the workers. They keep all cores busy, and then the recordings in real time lost samples with the sanitizers |
+| 2, 4 | Nothing about how the tests run | The Python tests run with a worker for each core, up to 8. `test_recording.py` is a CTest test of its own, `python_recording`, which runs alone | The user asked for the workers. They keep all cores busy, and then the recordings in real time lost samples with the sanitizers |
 
 ## Checks for the user
 - [ ] The system's own folder dialog, opened with the button: it starts in the right folder while the field has a pattern, and the picked folder shows in the field

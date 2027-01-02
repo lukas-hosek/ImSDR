@@ -7,6 +7,7 @@
 #include "support/AllocationCounter.hpp"
 #include "support/FakeRecordingDisk.hpp"
 #include "support/FakeSource.hpp"
+#include "support/MacroPattern.hpp"
 #include "support/TemporaryFolder.hpp"
 #include "support/Test.hpp"
 #include "support/TestContext.hpp"
@@ -603,9 +604,9 @@ TEST(BasebandRecorderNamesItsRecordings)
 	BasebandRecorder& recorder = tester.recorder;
 	tester.source.recordStreamInfo.sampleRate = kRecordedRate;
 	recorder.SetInput(&tester.source);
-	const auto record = [&](const char* pattern)
+	const auto record = [&](const std::string& pattern, const std::filesystem::path& folder = {})
 	{
-		recorder.SetSettings({.recordingName = pattern});
+		recorder.SetSettings({.recordingFolder = folder, .recordingName = pattern});
 		recorder.SetRecording(true);
 		tester.source.BeginRecordRun();
 		// Connected once the thread has let go of the last recording's input
@@ -622,6 +623,10 @@ TEST(BasebandRecorderNamesItsRecordings)
 	CHECK_EQUAL(record("{label} {rate}"), "{label} 1M.sigmf-data");
 	// An empty field shows the default pattern
 	CHECK_EQUAL(record(""), "2026-01-01 10-00-00 UTC 1M 100 MHz.sigmf-data");
+
+	const std::string all = test::PatternOfAllMacros(recorder);
+	record(all, tester.folder.Path() / "all" / all);
+	test::CheckAllMacrosAreFilledIn(tester.folder.Path() / "all");
 }
 
 // The writer makes its buffer when a file begins, and the first blocks of a fast SDR come before that is done

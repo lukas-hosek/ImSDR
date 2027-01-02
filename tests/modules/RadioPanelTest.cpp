@@ -468,7 +468,12 @@ TEST(RadioSettingsSetTheRecording)
 	tester.gui.Click(controls.back());
 	CHECK(tester.host.askedForFolder == &tester.radio);
 
-	test::CheckMacroTooltips(tester.gui, tester.radio, folder, name);
+	tester.gui.Click(folder);
+	tester.gui.Type("/iq/{mode}");
+	tester.gui.Key(ImGuiKey_Enter);
+	test::CheckMacroTooltips(tester.gui, tester.radio, folder, name, tester.radio.Settings().recordingName);
+	tester.gui.Click(folder);
+	test::EmptyTextField(tester.gui);
 	tester.gui.Click(name);
 	tester.gui.Key(ImGuiKey_End);
 	tester.gui.Type("_x");

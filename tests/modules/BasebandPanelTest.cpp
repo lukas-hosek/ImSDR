@@ -181,7 +181,7 @@ TEST(BasebandPanelSetsTheFolderAndTheName)
 	CHECK_EQUAL(controls.size(), 2u);
 	tester.gui.Click(controls.back());
 	CHECK(tester.host.askedForFolder == &tester.recorder);
-	test::CheckMacroTooltips(tester.gui, tester.recorder, folder, rows[3]);
+	test::CheckMacroTooltips(tester.gui, tester.recorder, folder, rows[3], tester.recorder.Settings().recordingName);
 	tester.gui.Click(rows[3]);
 	tester.gui.Key(ImGuiKey_End);
 	tester.gui.Type("_x");

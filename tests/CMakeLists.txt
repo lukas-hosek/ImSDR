@@ -107,9 +107,9 @@ imsdr_set_compile_options(imsdr_gpu_tool)
 
 set(test_python ${CMAKE_SOURCE_DIR}/.venv/bin/python)
 if(EXISTS ${test_python})
-	# A worker for each core, which psutil counts without hyperthreads. More than 16 only slow each other down, and each
-	# can take more than 1 GB.
-	add_test(NAME python COMMAND ${test_python} -m pytest -q -n auto --maxprocesses 16 --dist worksteal
+	# A worker for each core, which psutil counts without hyperthreads. More than 8 aren't faster, as some tests use
+	# several cores by themselves, and 8 take 12 GB together.
+	add_test(NAME python COMMAND ${test_python} -m pytest -q -n auto --maxprocesses 8 --dist worksteal
 		--ignore ${CMAKE_CURRENT_SOURCE_DIR}/test_recording.py ${CMAKE_CURRENT_SOURCE_DIR})
 	# It records in real time, which loses samples while other tests keep all cores busy
 	add_test(NAME python_recording COMMAND ${test_python} -m pytest -q ${CMAKE_CURRENT_SOURCE_DIR}/test_recording.py)

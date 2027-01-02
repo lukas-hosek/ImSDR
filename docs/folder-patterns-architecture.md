@@ -92,7 +92,7 @@ The settings keep a `std::filesystem::path`, where empty stands for the default,
 | `/mnt/iq/{date}` | the same |
 | `~`, `~/iq` | the home folder, `iq` in it |
 | `iq/{year}` | `iq/{year}` in the home folder: relative to the folder that ImSDR was started from, it would end up anywhere |
-| nothing, or the default folder | empty, so the default |
+| nothing, or the default folder, also with a slash at its end | empty, so the default |
 
 - `TextField` keeps its own text while it is edited, so what `DescribeFolder()` makes of a half-typed folder doesn't disturb the typing. Once the field is left, it shows the folder in ImSDR's own way.
 - As with the name, every key sets the folder, so nothing is lost when the popover closes while the field is edited. Nothing is made on the disk before a recording begins, so a half-typed folder does no harm, except when an armed recording begins at that very moment.
