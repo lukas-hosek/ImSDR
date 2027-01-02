@@ -107,7 +107,9 @@ imsdr_set_compile_options(imsdr_gpu_tool)
 
 set(test_python ${CMAKE_SOURCE_DIR}/.venv/bin/python)
 if(EXISTS ${test_python})
-	add_test(NAME python COMMAND ${test_python} -m pytest -q ${CMAKE_CURRENT_SOURCE_DIR})
+	# More workers than that only slow each other down, and each can take more than 1 GB
+	add_test(NAME python COMMAND ${test_python} -m pytest -q -n auto --maxprocesses 16 --dist worksteal
+		${CMAKE_CURRENT_SOURCE_DIR})
 	list(JOIN test_launcher " " test_launcher_text)
 	# Without a command, the tests for that tool are skipped
 	set(python_test_environment
@@ -115,6 +117,7 @@ if(EXISTS ${test_python})
 		"IMSDR_GPU_TOOL=${gpu_tool}"
 		"IMSDR_RECORD_TOOL=${test_launcher_text} $<TARGET_FILE:imsdr_record_tool>"
 		"IMSDR_SANITIZER=${IMSDR_SANITIZER}"
+		"OPENBLAS_NUM_THREADS=1"
 		${gpu_test_environment})
 	set_tests_properties(python PROPERTIES ENVIRONMENT "${python_test_environment}")
 else()
