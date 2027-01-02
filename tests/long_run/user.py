@@ -393,8 +393,8 @@ class User:
 		if index is None or index >= controls.RADIOS_WITH_FIXED_SETTINGS:
 			return
 		y = radio_y(index)
-		what = self._random.choice(("first row", "second row", "third row", "AGC", "folder", "only when open", "label",
-			"snap", "reset"))
+		what = self._random.choice(("first row", "second row", "third row", "AGC", "folder", "folder pattern",
+			"only when open", "label", "snap", "reset"))
 		# The AGC section moves the rows below it, by the mode and whether the AGC is on. Neither can be read from the
 		# app while it runs, and bookmarks change them, so they are set first.
 		mode, speed = None, None
@@ -425,7 +425,9 @@ class User:
 				row = controls.AGC_FIRST_SLIDER + controls.SETTINGS_PITCH * self._random.randrange(sliders)
 				self._ui.click(self._random.uniform(*controls.SETTINGS_SLIDER), y + row)
 		elif what == "folder":
-			self._pick_folder(566, y + below + 174)
+			self._pick_folder(671, y + below + 174)
+		elif what == "folder pattern":
+			self._type_folder(566, y + below + 174)
 		elif what == "only when open":
 			self._ui.click(478, y + below + 230)
 		elif what == "label":
@@ -440,8 +442,14 @@ class User:
 
 	def _pick_folder(self, x, y):
 		self._app.answer_dialog("folder", self._random.choice([None, *self._recordings.folders]))
-		self._ui.pick_row(x, y, self._random.randint(0, 2))
+		self._ui.click(x, y)
 		time.sleep(0.5)
+
+	def _type_folder(self, x, y):
+		"""A pattern in one of the known folders, without macros that would make ever more folders"""
+		folder = self._random.choice(self._recordings.folders).relative_to(self._app.home)
+		pattern = self._random.choice(("{year}-{month}", "{year}/{month}/{day}", "{label}", "{mode} {day}"))
+		self._ui.replace(x, y, f"~/{folder}/{pattern}")
 
 	# The MetOp AHRPT decoder. It is only there during its action, and its window is then the last one.
 
@@ -547,7 +555,7 @@ class User:
 		if self._is_baseband_recording():
 			return
 		y = self._open_recorder()
-		what = self._random.choice(("full", "slice", "slice", "width", "format", "folder"))
+		what = self._random.choice(("full", "slice", "slice", "width", "format", "folder", "folder pattern"))
 		self._did("change the recorder", what)
 		# The rows below the caption have a fixed place at the bottom
 		if what == "full":
@@ -560,8 +568,10 @@ class User:
 				self._ui.click(self._random.choice((128, 171, 205, 239, 273)), y + 59)
 		elif what == "format":
 			self._ui.pick_row(208, 787, self._random.randint(0, 2))
+		elif what == "folder":
+			self._pick_folder(309, 815) # on the key with and without a scrollbar beside the window
 		else:
-			self._pick_folder(208, 815)
+			self._type_folder(208, 815)
 		self._ui.close_popovers()
 		self._fold_recorder()
 

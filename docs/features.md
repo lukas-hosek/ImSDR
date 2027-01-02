@@ -92,7 +92,7 @@ AM, USB, LSB and CW have an AGC, in the same popover. Its keys Slow and Fast set
 
 A decoder for the live signal of the weather satellites Metop-B and Metop-C, at 1701.3 MHz. + adds it like a radio. REC writes the frames that it receives to a CADU file, from which SatDump and other programs make pictures. ImSDR makes none itself. The file has only correct frames, already derandomized, begins with the first one, and ends when REC is released. While it records, the SDR is locked, as with the baseband recorder.
 
-The window shows the signal-to-noise ratio, large enough to point an antenna by, with a mark at the 4.5 dB that it takes, its course over 15 minutes with the lost frames below it, the constellation, the share of wrong bits, and how much Reed-Solomon had to correct. While it records, it counts the frames received and lost, and its header has the time and the size. The cog's popover has the folder and the name of the file, the label and "Snap to".
+The window shows the signal-to-noise ratio, large enough to point an antenna by, with a mark at the 4.5 dB that it takes, its course over 15 minutes with the lost frames below it, the constellation, the share of wrong bits, and how much Reed-Solomon had to correct. While it records, it counts the frames received and lost, and its header has the time and the size. The cog's popover has the folder and the name of the file, patterns like a radio's, the label and "Snap to".
 
 It decodes weak signals, and goes on at once after a fade or lost samples. The signal is 3.73 MHz wide, but a narrower span does too: an RTL-SDR needs 0.2 dB more signal at 2.88 MS/s and 0.6 dB more at 2.4 MS/s. The spectrum marks where the span cuts the signal off, in the warning colour where it cuts off much. On a laptop, it takes about a quarter of a CPU core. [How it works, and how it performs](ahrpt-postmortem.md), and [how it became that fast](ahrpt-optim-postmortem.md).
 
@@ -100,13 +100,13 @@ It decodes weak signals, and goes on at once after a fade or lost samples. The s
 
 ### Recording a radio
 
-REC in a radio's header records its audio as WAV, 16-bit stereo at 48 kHz, and as RF64 beyond 4 GB. The header shows the time and the size. With "record when open", it leaves out what the squelch keeps closed. The folder and the name, a pattern such as `{date} {time} {mode} {freq}`, are set in the radio's popover. REC pressed while the source is stopped arms the recording for the next Play. An existing file is never overwritten, and stopping, closing the radio or quitting always finishes the file.
+REC in a radio's header records its audio as WAV, 16-bit stereo at 48 kHz, and as RF64 beyond 4 GB. The header shows the time and the size. With "record when open", it leaves out what the squelch keeps closed. The folder and the name are set in the radio's popover. Both are patterns: the folder `~/ImSDR/Recordings/{year}-{month}` with the name `{time} {mode} {freq}` sorts the recordings by month. Their tooltips explain the macros that can be used. REC pressed while the source is stopped arms the recording for the next Play. An existing file is never overwritten, and stopping, closing the radio or quitting always finishes the file.
 
 ![A radio's header while it records](features/radio-rec.png)
 
 ### Baseband recorder
 
-The window at the bottom of the sidebar records the SDR's whole span as SigMF: as received, which is ci8 from the HackRF, ci16 from the Airspy and cu8 from the RTL-SDR, or as ci16 or cf32. Or a slice of 500 kHz to 8 MHz, which is tuned like a radio and shows in the spectrum as "IQ". While it records, the SDR is locked: its tuning, rate, filters and converter, and the slice. It records from the player too, a slice of a wide recording, or all of it in another format or at a lower rate. A recording can be read after a crash, which loses at most the last seconds, and a full disk ends it cleanly. The folder and the name, a pattern such as `{date} {time} {rate} {freq}`, are set in the recorder's window.
+The window at the bottom of the sidebar records the SDR's whole span as SigMF: as received, which is ci8 from the HackRF, ci16 from the Airspy and cu8 from the RTL-SDR, or as ci16 or cf32. Or a slice of 500 kHz to 8 MHz, which is tuned like a radio and shows in the spectrum as "IQ". While it records, the SDR is locked: its tuning, rate, filters and converter, and the slice. It records from the player too, a slice of a wide recording, or all of it in another format or at a lower rate. A recording can be read after a crash, which loses at most the last seconds, and a full disk ends it cleanly. The folder and the name, patterns like a radio's, are set in the recorder's window.
 
 ![The baseband recorder in Slice mode](features/recorder.png)
 

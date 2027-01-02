@@ -133,10 +133,17 @@ class Controls:
 
 	def type(self, text):
 		"""Into the field that was clicked, and ends with Enter"""
-		names = {" ": "space", ".": "period", "-": "minus"}
+		names = {" ": "space", ".": "period", "-": "minus", "/": "slash", "~": "shift+grave",
+			"{": "shift+bracketleft", "}": "shift+bracketright"}
 		for letter in text:
-			self._window.key(names.get(letter, letter))
+			self._window.key(names.get(letter, f"shift+{letter.lower()}" if letter.isupper() else letter))
 		self._window.key("Return")
+
+	def replace(self, x, y, text):
+		"""All of the text in the field at x, y"""
+		self.click(x, y)
+		self._window.key("ctrl+a")
+		self.type(text)
 
 	def pick_row(self, x, y, row):
 		"""In the list of the field at x, y"""

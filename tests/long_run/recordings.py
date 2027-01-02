@@ -20,6 +20,8 @@ CADUS_PER_SECOND = 427.25
 
 
 class Recordings:
+	"""In the folders, and in those that the app makes below them"""
+
 	def __init__(self, folders, journal):
 		self.folders = folders
 		self._journal = journal
@@ -29,9 +31,9 @@ class Recordings:
 
 	def open_ones(self, app):
 		"""Those that the app writes to at the moment"""
-		return [Path(path) for path in app.open_files()
-			if Path(path).suffix in (".wav", ".cadu", ".sigmf-data") and Path(path).parent in self.folders
-			and path not in self._kept_data()]
+		paths = [Path(path) for path in app.open_files()]
+		return [path for path in paths if path.suffix in (".wav", ".cadu", ".sigmf-data")
+			and any(path.is_relative_to(folder) for folder in self.folders) and str(path) not in self._kept_data()]
 
 	def playable(self):
 		return list(self._kept)
@@ -43,7 +45,7 @@ class Recordings:
 		"""Checks what has been finished, and deletes it"""
 		in_use = {Path(path) for path in app.open_files()}
 		for folder in self.folders:
-			for path in [*folder.glob("*.wav"), *folder.glob("*.cadu"), *folder.glob("*.sigmf-meta")]:
+			for path in [path for suffix in READERS for path in folder.rglob(f"*{suffix}")]:
 				if path in self._kept:
 					continue
 				data = path.with_suffix(".sigmf-data") if path.suffix == ".sigmf-meta" else path
@@ -73,7 +75,7 @@ class Recordings:
 
 	def _delete_strays(self, folder, in_use):
 		"""Files that belong to no recording, such as data without its metadata"""
-		for path in folder.iterdir():
+		for path in [path for path in folder.rglob("*") if path.is_file()]:
 			known = path.suffix in READERS or (
 				path.suffix == ".sigmf-data" and path.with_suffix(".sigmf-meta").exists())
 			if known or path in in_use or time.time() - last_write(path) < 10 * SETTLING_SECONDS:

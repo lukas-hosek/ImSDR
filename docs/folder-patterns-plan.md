@@ -2,7 +2,7 @@
 
 Design: the canvas page "Folder patterns · planned" and [folder-patterns-architecture.md](folder-patterns-architecture.md).
 
-**Progress:** 3 of 5 steps done, working on step 4.
+**Progress:** 4 of 5 steps done, working on step 5.
 
 ## Steps
 - [x] **1. Generic macros, and patterns for folders.** `base::ExpandMacros()`, and `io/PathPattern` with `ExpandFileName()` and `ExpandFolder()` in place of `io/RecordingName`. Each module registers its own macros in `IRecordable::RecordingMacros()`, with their help and values, on top of the common ones, which now have `{year}`, `{month}` and `{day}`. `RecordingWriter` fills in the name and the folder with the macros in its target.
@@ -14,13 +14,15 @@ Design: the canvas page "Folder patterns · planned" and [folder-patterns-archit
 - [x] **3. The Folder row.** `platform::ParseFolder()`, `IPanelHost::ParseFolder()`, and the field with its button in `RecordingRows`, so in Radio, MetOp AHRPT and the baseband recorder. Folder and Name get a tooltip in all three, made from the module's macros, with the help of each.
   *Tests:* in `test_platform`, `~`, relative and absolute folders, and the way back through `DescribeFolder()`. In `panels`, for each of the three: typing, emptying the field for the default, the button that asks for the dialog, and the tooltips of Folder and Name with every macro of the module. With the `gui-test` skill: the row beside the plate, a folder picked in the dialog, and a radio recorded with folder `~/ImSDR/Recordings/{year}-{month}` and name `{time} {mode} {freq}`.
   *Done:* the tests of `panels`, `ui` and `platform` pass. In the nested display, the row looks like the plate in all three places, and the tooltips list each module's own macros. A folder from a stand-in for the dialog shows in the field. The radio's recording of a file dated 2026-01-01 went to `Recordings/2026-01/12-00-09 UTC WFM 100 MHz.wav`. The system's real dialog is a check for the user.
-- [ ] **4. Documents and the code of the long run.** architecture.md, interfaces.md, the README and the `gui-test` skill. In `tests/long_run`, `_pick_folder()` uses the button instead of the list, a new action types a pattern, and `recordings.py` also finds, checks and deletes recordings in folders below the known ones.
+- [x] **4. Documents and the code of the long run.** architecture.md, interfaces.md, the README and the `gui-test` skill. In `tests/long_run`, `_pick_folder()` uses the button instead of the list, a new action types a pattern, and `recordings.py` also finds, checks and deletes recordings in folders below the known ones.
   *Tests:* all tests, also with `--preset thread` and `address`. `recordings.py` on a folder with recordings in subfolders, without a run.
+  *Done:* all tests pass in the normal build and with both sanitizers. `recordings.py` checks and deletes recordings two folders down, leaves an open one alone, and reports a broken and a stray one. The two actions of `user.py`, picking and typing a folder, work on the recorder's row in the app.
 - [ ] **5. Review** of the whole branch by the `reviewer` agent.
 
 ## Deviations from the plan
 | Step | The plan said | Done instead | Why |
 |---|---|---|---|
+| 2, 4 | Nothing about how the tests run | The Python tests run with a worker for each core, up to 16. `test_recording.py` is a CTest test of its own, `python_recording`, which runs alone | The user asked for the workers. They keep all cores busy, and then the recordings in real time lost samples with the sanitizers |
 
 ## Checks for the user
 - [ ] The system's own folder dialog, opened with the button: it starts in the right folder while the field has a pattern, and the picked folder shows in the field
