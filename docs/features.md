@@ -234,7 +234,7 @@ What no automatic test can tell, and is still to be checked:
 - MetOp AHRPT during a real pass on a laptop on battery: the CPU load, and whether anything shows under Dropped
 - Whether windows of 63 frames instead of 33 are worth it in MetOp AHRPT: about 3 % of a core less, but the SNR and the constellation would come only 7.5 times a second instead of 16, see [the postmortem](ahrpt-optim-postmortem.md#what-else-was-tried)
 - The window of MetOp AHRPT during a real pass: whether the graph, "received" and "lost" say what one wants to know
-- The spectrum and the waterfall on a GeForce, beside those from before [their optimization](gpu-optim-postmortem.md), commit 9074162, also with an FFT of 1024: they should look the same. So far, the two were only compared on the CPU, with `llvmpipe`
+- The spectrum and the waterfall on a GeForce, beside those from before [their optimization](gpu-optim-postmortem.md), commit 9074162, also with an FFT of 1024: they should look the same. So far, the two were only compared on Intel's GPU and on `llvmpipe`
 - The feel of tuning, clicking and dragging in the spectrum, zooming, panning and the wheel over the digits
 - With the offset lock on, the feel of a drag with the right button: the 6 px before it begins, and the jumps of 100 kHz when zoomed in. And whether the audio sounds as expected meanwhile
 - A real converter

@@ -200,9 +200,12 @@ The design was made for a weak GPU that shares its memory, and its shapes were c
 | | Difference |
 |---|---|
 | Stopped, in all six themes | None, except for the CPU load in the status bar |
-| After playing the same recording, with 1024, 16,384 and 262,144 bins | At most 273 pixels of the spectrum and the waterfall, by up to 4 of 255 steps, which is rounding |
+| After playing the same recording, with 1024, 16,384 and 262,144 bins, on the Intel GPU | At most 246 pixels, by up to 5 of 255 steps, which is rounding |
+| The same on `llvmpipe` | At most 273 pixels of the spectrum and the waterfall, by up to 4 steps |
 
-These screenshots are from the nested display on the laptop, where Vulkan runs on `llvmpipe`. On the real display, the user tried the app with a real SDR, and everything works.
+The user also tried the new app with a real SDR, and everything works.
+
+**Vulkan's validation** reported nothing in the whole app, on the Intel GPU and on the desktop, while playing with small and large FFTs, zooming, panning and resizing. On the Intel GPU, it played at 20 MS/s, and that also covers the line rate, the speed, the themes, and quitting.
 
 ## What the review found
 
@@ -221,8 +224,7 @@ The review also asked for a check that the GPU allows workgroups as large as tho
 - **Other GPUs.** It was measured on one Intel and one NVIDIA GPU. AMD's weren't tried, and neither were newer ones of Intel.
 - **Very old or very small GPUs.** The FFT needs workgroups of 256 and 32 KB of shared memory, more than Vulkan promises, and the extension `VK_KHR_push_descriptor`. Drivers for desktops have all of that. Without it, the app doesn't start, and says why.
 - **How much longer the battery lasts.** Only the power was measured.
-- **The old and the new window side by side on a real GPU.** The tests compare the spectrum and the waterfall with numpy there, on the Intel GPU and on the GeForce, and the window looks right. But the screenshots of both versions are only from `llvmpipe`.
-- **The whole app with Vulkan's validation on the Intel GPU.** It reported nothing in the nested display, which means `llvmpipe` on the laptop, and nothing on the desktop. On the Intel GPU, only the tests of the shaders ran with it.
+- **The old and the new window side by side on the GeForce.** The tests compare the spectrum and the waterfall with numpy there, and the window looks right. But both versions were only compared on the laptop.
 - **Steady times with large FFTs.** From 65,536 on, the time varies by up to 40 % from one start of the app to the next, with the memory that it happens to get. Gaps between the rows, against conflicts in the cache, didn't help.
 - **The sanitizers on the desktop.** On the laptop, they report nothing. `test_slice_holds_the_same_signals` of the recorder loses samples with them, with this branch as well as without it.
 
