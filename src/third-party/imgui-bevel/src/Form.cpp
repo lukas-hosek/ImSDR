@@ -21,7 +21,6 @@ constexpr ImVec2 kItemSpacing{8.0f, 6.0f};
 constexpr float kInfoDiameter = 16.0f;
 constexpr float kInfoGap = 8.0f;
 constexpr float kUnitGap = 8.0f;
-constexpr float kEndKeysGap = 6.0f;
 // How far keys may reach into the window's padding before they move. Out of line by so little, they would look like a
 // mistake.
 constexpr float kKeysOverhang = 4.0f;
@@ -108,12 +107,12 @@ void Form::Row(const char* label, float controlColumn, float controlHeight)
 	ImGui::SetNextItemWidth(-FLT_MIN);
 }
 
-void Form::Row(const char* label, float controlColumn, const KeyGroup& keysAtEnd)
+void Form::Row(const char* label, float controlColumn, const KeyGroup& keysAtEnd, float gap)
 {
 	ImVec2 keysSize;
 	{
 		detail::ScopedFont font(detail::TextRole::FieldValue);
-		keysSize = ImVec2(keysAtEnd.Width(), KeyGroup::Height());
+		keysSize = ImVec2(keysAtEnd.Width(), keysAtEnd.TroughHeight());
 	}
 	const float top = ImGui::GetCursorPosY();
 	Row(label, controlColumn, keysSize.y / DpiScale());
@@ -122,13 +121,13 @@ void Form::Row(const char* label, float controlColumn, const KeyGroup& keysAtEnd
 	ImGui::SameLine(0.0f, 0.0f);
 	// The line begins where the label does, which may be a little lower
 	ImGui::SetCursorPosY(top);
-	ImGui::SetNextItemWidth(-(keysSize.x + std::round(kEndKeysGap * DpiScale())));
+	ImGui::SetNextItemWidth(-(keysSize.x + std::round(gap * DpiScale())));
 }
 
-int Form::KeysAtEnd(KeyGroup& keys, uint32_t onMask, uint32_t disabledMask)
+int Form::KeysAtEnd(KeyGroup& keys, uint32_t onMask, uint32_t disabledMask, float gap)
 {
 	const float top = ImGui::GetItemRectMin().y;
-	ImGui::SameLine(0.0f, std::round(kEndKeysGap * DpiScale()));
+	ImGui::SameLine(0.0f, std::round(gap * DpiScale()));
 	ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, top));
 	detail::ScopedFont font(detail::TextRole::FieldValue);
 	return keys.Render(onMask, disabledMask);

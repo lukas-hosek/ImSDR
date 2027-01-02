@@ -68,6 +68,7 @@ constexpr float kToolbarFontSize = 15.0f;
 constexpr float kPopoverWidth = 340.0f;
 constexpr float kDockWidth = 220.0f;
 constexpr float kDockLabelColumn = 60.0f;
+constexpr float kBrowseKeyGap = 2.0f;
 constexpr double kMaxGain = 20.0;
 // The meter shows 50 dB, and the last 6 of them are too much
 constexpr float kMeterRange = 50.0f;
@@ -218,7 +219,10 @@ private:
 	bevel::NumberField _gainField{"gain"};
 	bevel::KeyGroup _muteKey{"mute", {{"Mute"}}};
 	bevel::TextField _nameField{"name"};
+	bevel::TextField _pathField{"path", 1023};
+	bevel::KeyGroup _browseKey{"browse", {{.label = "Browse", .icon = bevel::icons::DrawEllipsis}}};
 	std::string _outputName;
+	std::string _outputPath;
 	bevel::LevelMeter _levelMeter{kMeterHeadroom};
 	bevel::ThemePicker _themePicker{"theme"};
 	bevel::Splitter _split{"split", bevel::SplitAxis::Horizontal};
@@ -520,6 +524,13 @@ void Demo::RenderOutput()
 	Form::Row("Name", kDockLabelColumn);
 	if (_nameField.Render(_outputName, "Speakers"))
 		Log("Name: " + _outputName);
+	// As tall as the field, and close to it
+	_browseKey.SetHeight(bevel::Bevel::FieldHeight());
+	Form::Row("File", kDockLabelColumn, _browseKey, kBrowseKeyGap);
+	if (_pathField.Render(_outputPath, "None"))
+		Log("File: " + _outputPath);
+	if (Form::KeysAtEnd(_browseKey, 0, 0, kBrowseKeyGap) == 0)
+		Log("Browse for a file");
 	Form::Row("Gain", kDockLabelColumn, _muteKey);
 	{
 		// Together with the dial, see RenderSettings

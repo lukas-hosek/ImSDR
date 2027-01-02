@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 // imgui-bevel - copyright (c) 2026 Lukas Hosek
 #pragma once
-#include <array>
 #include <imgui.h>
 #include <string>
+#include <vector>
 
 namespace bevel
 {
@@ -13,10 +13,12 @@ namespace bevel
 class TextField
 {
 public:
-	static constexpr size_t kMaxLength = 63; // bytes of UTF-8
+	static constexpr size_t kDefaultMaxLength = 63; // for a name
 
-	// id must be unique within the window
-	explicit TextField(std::string id) : _id(std::move(id)) {}
+	// id must be unique within the window. maxLength is in bytes of UTF-8. A longer text is cut when it is edited.
+	explicit TextField(std::string id, size_t maxLength = kDefaultMaxLength) : _id(std::move(id)), _text(maxLength + 1)
+	{
+	}
 
 	// At the cursor; returns true when the user changed text. While it is empty, the hint stands there in a muted
 	// colour.
@@ -24,7 +26,7 @@ public:
 
 private:
 	std::string _id;
-	std::array<char, kMaxLength + 1> _text{};
+	std::vector<char> _text;
 	bool _isEditing{false};
 };
 

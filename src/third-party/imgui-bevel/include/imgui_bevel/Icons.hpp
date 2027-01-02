@@ -23,6 +23,8 @@ void DrawCog(ImDrawList* draw, const ImRect& key, ImU32 color);
 void DrawPlus(ImDrawList* draw, const ImRect& key, ImU32 color);
 // For removing or closing
 void DrawCross(ImDrawList* draw, const ImRect& key, ImU32 color);
+// Three dots, for a key that opens a dialog with more
+void DrawEllipsis(ImDrawList* draw, const ImRect& key, ImU32 color);
 // For recording: a dot, and a ring for a recording that waits to begin
 void DrawRecord(ImDrawList* draw, const ImRect& key, ImU32 color);
 void DrawRecordRing(ImDrawList* draw, const ImRect& key, ImU32 color);

@@ -59,6 +59,8 @@ public:
 	// Sets the trough's height in screen px, such as a line's height to fit a key into a status line; 0 (the default)
 	// takes Height(). Keys get narrower with it: an icon key stays square.
 	void SetHeight(float height) noexcept { _height = height; }
+	// As set, or Height(). Across the trough, which is its height in a row.
+	[[nodiscard]] float TroughHeight() const;
 
 	// Draws the trough and its keys at the cursor and advances it like one widget. Bit i of onMask latches key i on;
 	// bit i of disabledMask greys it out, so it can't be hovered or clicked; a greyed-out key that is on still looks
@@ -71,8 +73,6 @@ public:
 	[[nodiscard]] ImRect KeyRect(size_t index) const;
 
 private:
-	// Across the trough, which is its height in a row
-	[[nodiscard]] float TroughHeight() const;
 	[[nodiscard]] float KeyWidth(const KeySpec& key) const;
 	void DrawKeyContent(ImDrawList* draw, const KeySpec& key, const ImRect& rect, KeyLook look, ImU32 color) const;
 	static void DrawBadge(ImDrawList* draw, const std::string& badge, const ImRect& rect, ImU32 color);

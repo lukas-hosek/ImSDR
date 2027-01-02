@@ -19,11 +19,14 @@ public:
 	// empty label, the control has the whole width.
 	static void Row(const char* label, float controlColumn, float controlHeight = 0.0f);
 	// The same, but the control leaves room for these keys at the right end of the row, where KeysAtEnd draws them. A
-	// row without such keys can take those of its neighbours, so that its control is as long as theirs.
-	static void Row(const char* label, float controlColumn, const KeyGroup& keysAtEnd);
+	// row without such keys can take those of its neighbours, so that its control is as long as theirs. The gap between
+	// the two is in px at 1x scale. With KeyGroup::SetHeight(Bevel::FieldHeight()), the keys are level with a field at
+	// the top and the bottom.
+	static constexpr float kEndKeysGap = 6.0f;
+	static void Row(const char* label, float controlColumn, const KeyGroup& keysAtEnd, float gap = kEndKeysGap);
 	// Behind the control of such a row: keys that belong to it, such as one that sets a slider by itself. The masks and
-	// the result are those of KeyGroup::Render.
-	static int KeysAtEnd(KeyGroup& keys, uint32_t onMask, uint32_t disabledMask = 0);
+	// the result are those of KeyGroup::Render, and the gap is that of the row.
+	static int KeysAtEnd(KeyGroup& keys, uint32_t onMask, uint32_t disabledMask = 0, float gap = kEndKeysGap);
 	// A row with keys, which are a little smaller than in a toolbar. Where the row is too short for them, they move
 	// left towards the label, unless it is only by a few pixels. The masks and the result are those of
 	// KeyGroup::Render.

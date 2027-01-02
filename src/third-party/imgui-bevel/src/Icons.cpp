@@ -122,6 +122,13 @@ void DrawCross(ImDrawList* draw, const ImRect& key, ImU32 color)
 		centre + ImVec2(3.5f, -3.5f) * scale, centre + ImVec2(-3.5f, 3.5f) * scale, color, kLineWidth * scale);
 }
 
+void DrawEllipsis(ImDrawList* draw, const ImRect& key, ImU32 color)
+{
+	float scale = IconScale(key);
+	for (float x : {-6.0f, 0.0f, 6.0f})
+		draw->AddCircleFilled(key.GetCenter() + ImVec2(x * scale, 0.0f), 1.8f * scale, color);
+}
+
 void DrawRecord(ImDrawList* draw, const ImRect& key, ImU32 color)
 {
 	draw->AddCircleFilled(key.GetCenter(), 3.2f * IconScale(key), color);
