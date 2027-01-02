@@ -110,7 +110,9 @@ if(EXISTS ${test_python})
 	# A worker for each core, which psutil counts without hyperthreads. More than 16 only slow each other down, and each
 	# can take more than 1 GB.
 	add_test(NAME python COMMAND ${test_python} -m pytest -q -n auto --maxprocesses 16 --dist worksteal
-		${CMAKE_CURRENT_SOURCE_DIR})
+		--ignore ${CMAKE_CURRENT_SOURCE_DIR}/test_recording.py ${CMAKE_CURRENT_SOURCE_DIR})
+	# It records in real time, which loses samples while other tests keep all cores busy
+	add_test(NAME python_recording COMMAND ${test_python} -m pytest -q ${CMAKE_CURRENT_SOURCE_DIR}/test_recording.py)
 	list(JOIN test_launcher " " test_launcher_text)
 	# Without a command, the tests for that tool are skipped
 	set(python_test_environment
@@ -121,7 +123,8 @@ if(EXISTS ${test_python})
 		"OPENBLAS_NUM_THREADS=1"
 		${gpu_test_environment})
 	# CTest's default of 25 minutes may be too short for an old laptop, or for a build with a sanitizer
-	set_tests_properties(python PROPERTIES ENVIRONMENT "${python_test_environment}" TIMEOUT 7200)
+	set_tests_properties(python python_recording PROPERTIES ENVIRONMENT "${python_test_environment}" TIMEOUT 7200)
+	set_tests_properties(python_recording PROPERTIES RUN_SERIAL ON)
 else()
 	message(WARNING "No .venv, so the Python tests are left out. README.md says how to set it up")
 endif()
