@@ -125,6 +125,19 @@ dsp::QueueHealth BasebandRecorder::Health() const
 
 std::string BasebandRecorder::SaveState() const { return SettingsToJson(_settings); }
 
+// Reads as BasebandSettings
+struct BasebandBookmark
+{
+	int version = BasebandSettings{}.version;
+	BasebandCapture capture = BasebandCapture::Full;
+	int sliceWidth = 0;
+};
+
+std::string BasebandRecorder::SaveBookmarkState() const
+{
+	return SettingsToJson(BasebandBookmark{.capture = _settings.capture, .sliceWidth = _settings.sliceWidth});
+}
+
 std::expected<void, std::string> BasebandRecorder::LoadState(std::string_view json, StateUse use)
 {
 	const std::expected<BasebandSettings, std::string> settings = SettingsFromJson<BasebandSettings>(json);

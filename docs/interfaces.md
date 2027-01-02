@@ -274,6 +274,8 @@ public:
 	// Everything the module's UI can set except frequencies, as JSON. Loading works while the module runs.
 	virtual std::string SaveState() const = 0;
 	virtual std::expected<void, std::string> LoadState(std::string_view json, StateUse use) = 0;
+	// The part of the state that it takes to receive the signal again
+	virtual std::string SaveBookmarkState() const { return SaveState(); }
 	virtual std::string ProposeBookmarkName() const = 0;
 
 	// Optional abilities, null when the module doesn't have them at the moment
@@ -302,7 +304,7 @@ struct ModuleContext
 
 - `Label()` names the module where its panel can't: in the status bar's tooltip, in file names, and in the list of unfinished recordings while quitting, when the panel is already gone.
 - `LoadState()` reads into a fresh settings struct and takes it over only if all of it is valid. A missing field therefore gets its default and not the current value, and a failed load changes nothing.
-- `LoadState()` with `StateUse::Bookmark` leaves alone what belongs to the instance rather than to the signal: label, volume and the recording settings. Otherwise a click on a bookmark could change the volume or the recording folder.
+- `LoadState()` with `StateUse::Bookmark` changes only what `SaveBookmarkState()` holds, which is what it takes to receive the signal again: a radio's mode and the settings of that mode, the decoder's grid, or the width of the slice. So a click on a bookmark changes neither the volume, nor the recording folder, nor how the other modes are set up.
 - `LoadState()` with `StateUse::NewModule` is for a demodulator that the user adds, with the state of another one of its kind. The module takes over how the user likes it set up: for a radio the filter, the grid, the detector, the AGC and the other options of every mode, and the recording settings. It leaves alone what belongs to one instance or one signal: label, volume, mode, squelch and CTCSS tone.
 - Frequencies are stored by the engine, next to the module's JSON, and nowhere else. A bookmark stores the whole `Band`: the list needs it without creating a module, to grey out what is out of reach.
 - Whether a module is recording isn't part of its state. ImSDR never starts recording by itself after a restart.
@@ -1431,7 +1433,7 @@ The source's `GetTunableRange()` is the only limit for tuning. The engine and th
 
 ### Bookmarks
 
-An `engine::Bookmark` has the `TypeId()` of the demodulator, the whole `Band` in RF and the JSON from `SaveState()`. `ReceiverBookmarks.cpp` has what the engine does with it:
+An `engine::Bookmark` has the `TypeId()` of the demodulator, the whole `Band` in RF and the JSON from `SaveBookmarkState()`. `ReceiverBookmarks.cpp` has what the engine does with it:
 
 - **`ProposeBookmark()`** makes one of the selected module: a demodulator, the recorder's slice, or else only the SDR's centre frequency, which is a Baseband bookmark. Its name comes from the module's `ProposeBookmarkName()`. A player without a file has no centre frequency, so there is none of that kind.
 - **`ObstacleTo()`** says why one can't be applied at the moment, as a `BookmarkObstacle`. The UI turns it into text. A demodulator that can't be tuned, because it records, takes no bookmark either: that counts as a locked SDR, which it always is then.

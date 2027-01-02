@@ -37,10 +37,12 @@ public:
 	virtual void Update() = 0; // once per frame, also while closing: fetches the latest status
 
 	// Everything the module's UI can set except frequencies, as JSON. Loading works while the module runs.
-	// With StateUse::Bookmark, label, volume, mute and the recording settings stay as they are. With
-	// StateUse::NewModule, it is what belongs to one instance or one signal: label, volume, mode and squelch.
+	// With StateUse::Bookmark, only what SaveBookmarkState() holds changes. With StateUse::NewModule, what belongs to
+	// one instance or one signal stays as it is: label, volume, mode and squelch.
 	virtual std::string SaveState() const = 0;
 	virtual std::expected<void, std::string> LoadState(std::string_view json, StateUse use) = 0;
+	// The part of the state that it takes to receive the signal again
+	virtual std::string SaveBookmarkState() const { return SaveState(); }
 	virtual std::string ProposeBookmarkName() const = 0;
 
 	// Optional abilities, null when the module doesn't have them at the moment

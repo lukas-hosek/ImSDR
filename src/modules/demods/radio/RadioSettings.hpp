@@ -157,6 +157,8 @@ const ModeSettings& CurrentModeSettings(const RadioSettings& settings);
 ModeSettings& CurrentModeSettings(RadioSettings& settings);
 // Back to their defaults; USB and LSB share theirs
 void ResetCurrentMode(RadioSettings& settings);
+// Those of the mode that `to` is in
+void CopyCurrentMode(const RadioSettings& from, RadioSettings& to);
 
 // Those of the current mode, or null in WFM and NFM
 const AgcSettings* CurrentAgc(const RadioSettings& settings);

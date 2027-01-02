@@ -93,29 +93,30 @@ const ModeSettings& CurrentModeSettings(const RadioSettings& settings)
 	return CurrentModeSettings(const_cast<RadioSettings&>(settings));
 }
 
-void ResetCurrentMode(RadioSettings& settings)
+void CopyCurrentMode(const RadioSettings& from, RadioSettings& to)
 {
-	const RadioSettings defaults;
-	switch (settings.mode)
+	switch (to.mode)
 	{
 	case RadioMode::Wfm:
-		settings.wfm = defaults.wfm;
+		to.wfm = from.wfm;
 		break;
 	case RadioMode::Nfm:
-		settings.nfm = defaults.nfm;
+		to.nfm = from.nfm;
 		break;
 	case RadioMode::Am:
-		settings.am = defaults.am;
+		to.am = from.am;
 		break;
 	case RadioMode::Usb:
 	case RadioMode::Lsb:
-		settings.ssb = defaults.ssb;
+		to.ssb = from.ssb;
 		break;
 	case RadioMode::Cw:
-		settings.cw = defaults.cw;
+		to.cw = from.cw;
 		break;
 	}
 }
+
+void ResetCurrentMode(RadioSettings& settings) { CopyCurrentMode({}, settings); }
 
 AgcSettings* CurrentAgc(RadioSettings& settings)
 {

@@ -114,7 +114,7 @@ The window at the bottom of the sidebar records the SDR's whole span as SigMF: a
 
 ### Bookmarks
 
-The first bookmark key in the top bar adds one of the selected module, named after it, or after the station that RDS names. The second opens the list, where a click applies a bookmark, a double click renames it and × removes it. A bookmark keeps a radio with its mode and settings, the slice, or only the centre frequency. Bookmarks show as tags along the bottom of the spectrum, and a click on one applies it. Places in a recording have bookmarks of their own, in the transport bar.
+The first bookmark key in the top bar adds one of the selected module, named after it, or after the station that RDS names. The second opens the list, where a click applies a bookmark, a double click renames it and × removes it. A bookmark keeps a radio's mode with the settings of that mode, the slice, or only the centre frequency. Bookmarks show as tags along the bottom of the spectrum, and a click on one applies it. Places in a recording have bookmarks of their own, in the transport bar.
 
 ![The bookmark list, and the bookmarks' tags along the bottom of the spectrum](features/bookmarks.png)
 

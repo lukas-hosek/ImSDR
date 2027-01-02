@@ -8,7 +8,7 @@ The engineering side of the ImSDR design. It began with the notes on the [design
 - **Demodulators**: zero or more instances, added and removed at runtime. [Radio](#radio) (WFM, NFM, AM, USB, LSB, CW) and [MetOp AHRPT](#metop-ahrpt); LRPT, HRPT and LRIT/HRIT later. Each provides a window body, a settings popover, its band for the spectrum, a warning for its header and its row in the status bar's tooltip.
 - **Baseband recorder**: records the full span, or a slice that is tuned like a demodulator.
 
-Demodulators, the recorder and the source share one API: serialize and deserialize to JSON everything their UI can set, and propose a bookmark name. The same JSON stores bookmarks and restores the session. Frequencies are stored next to it, by the engine.
+Demodulators, the recorder and the source share one API: serialize and deserialize to JSON everything their UI can set, and propose a bookmark name. The same JSON restores the session, and a part of it makes a bookmark. Frequencies are stored next to it, by the engine.
 
 A new demodulator gets the lowest number that no other one of its kind has, and keeps it while it is open.
 
@@ -315,7 +315,7 @@ Once per frame, before the UI is drawn, the engine fetches the status of every m
 - The source reports its tunable range: normally everything the hardware can receive through the current converter, but only the current span while the SDR is locked or a file is played. Dials stop at its ends, and bookmarks that don't fit into it are greyed out. While the SDR is locked, bookmarks of slices and Baseband bookmarks are always greyed out. With a file, Baseband bookmarks are too.
 - A band can be wider than the whole span: 2 MS/s decimated by 16 leaves 125 kHz, less than any WFM filter. The radio is then silent, and a slice can't be recorded. The header of the window says why. MetOp AHRPT tries it anyway.
 - No SDR says which sample is the first on a new frequency. Around a retune, up to one USB transfer of samples may be marked with the wrong one. With the HackRF, that is 6.5 ms at 20 MS/s and 65 ms at 2 MS/s; with the Airspy, 4.1 ms at 12 MS/s and 20 ms at 2.5 MS/s; with the RTL-SDR, 5.1 ms at 3.2 MS/s and 17 ms at 0.96 MS/s. If the SDR is retuned several times during one transfer, as in a fast drag at a low rate, the spectrum can show a signal at more than one place.
-- Bookmarks store the band in absolute RF and the module's state, and nothing about the converter. Applying one to a radio changes only what belongs to the signal; label, volume and recording settings stay.
+- Bookmarks store the band in absolute RF and the module's state, and nothing about the converter. Of the state they have only what it takes to receive the signal again, for a radio the mode and the settings of that mode. Applying one leaves the rest alone: the other modes, label, volume and recording settings.
 - The spectrum shows a bookmark as a tag at the bottom, with its name, which applies it with a click. Where it lies on a band, it gets the mouse first. Tags in the outer 2 % of the view aren't drawn, as they would reach too far beyond its edge.
 
 ## Recording
@@ -411,7 +411,7 @@ One chain for each radio, on its own thread. All rates are exact, whatever the s
 
 - The filter's width is measured where it halves the signal. NFM, AM and CW are symmetric around the carrier: NFM is 3 to 30 kHz wide, AM 2 to 30 kHz, CW 50 Hz to 3 kHz. The edges of SSB lie between 0 and 6 kHz, at least 200 Hz apart, the lower one below 1 kHz. WFM takes the nearest key. The keys of SSB put the lower edge at 300 Hz and the upper one at 300 Hz plus the width.
 - LSB is USB mirrored: its edges are below the carrier.
-- Each mode keeps its own filter, squelch, automatic gain and options, so a switch back to a mode brings them back. The popover's Reset sets those of the current mode to their defaults. A bookmark stores them too.
+- Each mode keeps its own filter, squelch, automatic gain and options, so a switch back to a mode brings them back. The popover's Reset sets those of the current mode to their defaults. A bookmark stores those of its mode.
 - The offset of the oscillator is calculated for each block, from the block's frequency and the radio's. The phase is a 64-bit integer, so it never jumps and never loses precision.
 - Without noise, everything that the receiver adds to a tone is at least 85 dB below it. With noise it is as good as the reference in numpy. The other sideband is at least 60 dB down.
 - While a band isn't entirely inside the span of a block, the radio gives silence of the same length.
@@ -634,7 +634,7 @@ At the first start, and when the receiver's part can't be read, there is one rad
 
 `engine::BookmarkStore` keeps all bookmarks of the user in a file of their own, `bookmarks.json`, and replaces it with every change. So a crash loses none, and a damaged session can't take them along. There are two kinds:
 
-- **Signals**, for the spectrum, in the order in which they were added: a demodulator, a slice or only the centre frequency ("Baseband"), each with its name, a description for the list such as "Radio · WFM", its band and the module's state.
+- **Signals**, for the spectrum, in the order in which they were added: a demodulator, a slice or only the centre frequency ("Baseband"), each with its name, a description for the list such as "Radio · WFM", its band and the part of the module's state that belongs to the signal.
 - **Places in recordings**, for the player, kept by the path of the recording and in the order of time. A place is a fraction of the recording's length, so it stays right if the user corrects the sample rate. The recordings themselves aren't changed.
 
 Each bookmark is parsed on its own, as in the session. One that can't be read is left out and told on stderr, and the file is copied to `bookmarks.json.broken`, because the next change replaces it. If the file can't be written, the status bar says so until a change is saved.

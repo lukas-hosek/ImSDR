@@ -2,7 +2,7 @@
 
 Design: the canvas page "Folder patterns · planned" and [folder-patterns-architecture.md](folder-patterns-architecture.md).
 
-**Progress:** all 6 steps done. The user tries it.
+**Progress:** all 7 steps done. The user tries it.
 
 ## Steps
 - [x] **1. Generic macros, and patterns for folders.** `base::ExpandMacros()`, and `io/PathPattern` with `ExpandFileName()` and `ExpandFolder()` in place of `io/RecordingName`. Each module registers its own macros in `IRecordable::RecordingMacros()`, with their help and values, on top of the common ones, which now have `{year}`, `{month}` and `{day}`. `RecordingWriter` fills in the name and the folder with the macros in its target.
@@ -26,6 +26,9 @@ Design: the canvas page "Folder patterns · planned" and [folder-patterns-archit
 - [x] **6. New demodulators take over the settings of the last one.** Added after the review, at the user's wish: removing a radio lost its folder and its name. The user also wanted the filter, "Snap to" and the AM detector of each mode to stay. The receiver keeps the state of the removed one of each kind in the session, as `demodulatorDefaults`, and a module takes from it what `StateUse::NewModule` allows.
   *Tests:* in `test_engine`, which one a new demodulator follows, a restart without any, a bookmark that adds a radio, and damaged settings. In `test_modules`, what a radio and a decoder take over, and what they don't.
   *Done:* all C++ tests of the changed code and what depends on it pass, and those of the engine and of the modules' settings also with both sanitizers. Not yet clicked through in the app, as the user had it open.
+- [x] **7. Bookmarks hold only what belongs to the signal.** Also at the user's wish. `IModule::SaveBookmarkState()` gives a radio's mode with the settings of that mode, the decoder's grid, or the width of the slice. Applying a bookmark no longer changes how the other modes are set up. In AM, the synchronous detector became the default.
+  *Tests:* in `test_modules`, a bookmark of every mode, what it holds, and that applying it changes nothing else; the same for the decoder and the recorder.
+  *Done:* the tests of the modules, the engine, the panels, the UI and the app pass.
 
 ## Deviations from the plan
 | Step | The plan said | Done instead | Why |

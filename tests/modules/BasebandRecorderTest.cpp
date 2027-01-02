@@ -848,8 +848,10 @@ TEST(BasebandRecorderSavesItsSettings)
 		.format = BasebandFormat::Cf32, .recordingFolder = "/somewhere", .recordingName = "x"};
 	recorder.SetSettings(slice);
 	state = recorder.SaveState();
+	const std::string bookmark = recorder.SaveBookmarkState();
+	CHECK(!bookmark.contains("recording") && !bookmark.contains("format"));
 	recorder.SetSettings({});
-	CHECK(recorder.LoadState(state, modules::StateUse::Bookmark).has_value());
+	CHECK(recorder.LoadState(bookmark, modules::StateUse::Bookmark).has_value());
 	CHECK((recorder.Settings() ==
 		modules::BasebandSettings{.capture = modules::BasebandCapture::Slice, .sliceWidth = 2'000'000}));
 	CHECK(recorder.LoadState(state, modules::StateUse::Session).has_value());

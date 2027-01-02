@@ -57,6 +57,18 @@ void MetopAhrptModule::Update()
 
 std::string MetopAhrptModule::SaveState() const { return SettingsToJson(_settings); }
 
+// Reads as MetopAhrptSettings
+struct MetopAhrptBookmark
+{
+	int version = MetopAhrptSettings{}.version;
+	double snapHz = 0;
+};
+
+std::string MetopAhrptModule::SaveBookmarkState() const
+{
+	return SettingsToJson(MetopAhrptBookmark{.snapHz = _settings.snapHz});
+}
+
 std::expected<void, std::string> MetopAhrptModule::LoadState(std::string_view json, StateUse use)
 {
 	const std::expected<MetopAhrptSettings, std::string> settings = SettingsFromJson<MetopAhrptSettings>(json);

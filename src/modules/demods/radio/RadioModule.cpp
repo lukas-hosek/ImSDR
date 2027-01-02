@@ -7,11 +7,24 @@
 
 #include <chrono>
 #include <format>
+#include <optional>
 
 namespace modules
 {
 
 constexpr std::chrono::milliseconds kRadioQueueDepth{250};
+
+// Reads as RadioSettings, with only the current mode
+struct RadioBookmark
+{
+	int version = RadioSettings{}.version;
+	RadioMode mode = RadioMode::Wfm;
+	std::optional<WfmSettings> wfm;
+	std::optional<NfmSettings> nfm;
+	std::optional<AmSettings> am;
+	std::optional<SsbSettings> ssb;
+	std::optional<CwSettings> cw;
+};
 
 RadioModule::RadioModule(ModuleContext& context, int number)
 	: _mixer(context.mixer), _number(number), _defaultRecordingFolder(context.recordingFolder),
@@ -52,6 +65,32 @@ std::string RadioModule::Label() const
 
 std::string RadioModule::SaveState() const { return SettingsToJson(Settings()); }
 
+std::string RadioModule::SaveBookmarkState() const
+{
+	const RadioSettings& settings = Settings();
+	RadioBookmark bookmark{.mode = settings.mode};
+	switch (settings.mode)
+	{
+	case RadioMode::Wfm:
+		bookmark.wfm = settings.wfm;
+		break;
+	case RadioMode::Nfm:
+		bookmark.nfm = settings.nfm;
+		break;
+	case RadioMode::Am:
+		bookmark.am = settings.am;
+		break;
+	case RadioMode::Usb:
+	case RadioMode::Lsb:
+		bookmark.ssb = settings.ssb;
+		break;
+	case RadioMode::Cw:
+		bookmark.cw = settings.cw;
+		break;
+	}
+	return SettingsToJson(bookmark);
+}
+
 std::expected<void, std::string> RadioModule::LoadState(std::string_view json, StateUse use)
 {
 	std::expected<RadioSettings, std::string> settings = SettingsFromJson<RadioSettings>(json);
@@ -59,11 +98,10 @@ std::expected<void, std::string> RadioModule::LoadState(std::string_view json, S
 		return std::unexpected(settings.error());
 	if (use == StateUse::Bookmark)
 	{
-		settings->label = Settings().label;
-		settings->volume = Settings().volume;
-		settings->recordingFolder = Settings().recordingFolder;
-		settings->recordingName = Settings().recordingName;
-		settings->recordOnlyWhenOpen = Settings().recordOnlyWhenOpen;
+		RadioSettings next = Settings();
+		next.mode = settings->mode;
+		CopyCurrentMode(*settings, next);
+		*settings = next;
 	}
 	else if (use == StateUse::NewModule)
 	{

@@ -46,6 +46,7 @@ public:
 	std::string Label() const override { return "Baseband"; }
 	void Update() override;
 	std::string SaveState() const override;
+	std::string SaveBookmarkState() const override;
 	std::expected<void, std::string> LoadState(std::string_view json, StateUse use) override;
 	std::string ProposeBookmarkName() const override;
 	ITunable* AsTunable() override { return IsSlice() ? this : nullptr; }

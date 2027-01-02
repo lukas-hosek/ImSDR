@@ -24,7 +24,7 @@ std::optional<Bookmark> Receiver::ProposeBookmark() const
 		return bookmark;
 	}
 	bookmark.band = tunable->GetBand();
-	bookmark.state = _selected->SaveState();
+	bookmark.state = _selected->SaveBookmarkState();
 	if (_selected == &_recorder)
 	{
 		bookmark.kind = Kind::Slice;

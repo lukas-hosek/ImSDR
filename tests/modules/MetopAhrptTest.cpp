@@ -657,8 +657,9 @@ TEST(AhrptModuleSavesItsSettings)
 	CHECK(other.Settings() == settings);
 	// A bookmark leaves alone what isn't about the signal
 	MetopAhrptModule third(app.context, 3);
+	CHECK(!module.SaveBookmarkState().contains("recording") && !module.SaveBookmarkState().contains("label"));
 	third.SetSettings({.label = "Mine", .recordingName = "x"});
-	CHECK(third.LoadState(module.SaveState(), modules::StateUse::Bookmark).has_value());
+	CHECK(third.LoadState(module.SaveBookmarkState(), modules::StateUse::Bookmark).has_value());
 	CHECK(third.Settings() == modules::MetopAhrptSettings({.snapHz = 5'000, .label = "Mine", .recordingName = "x"}));
 	// A new decoder takes over all but the label
 	MetopAhrptModule added(app.context, 4);

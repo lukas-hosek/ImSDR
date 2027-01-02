@@ -16,12 +16,14 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <format>
 #include <fstream>
 #include <functional>
 #include <limits>
 #include <numbers>
 #include <optional>
 #include <thread>
+#include <utility>
 #include <vector>
 
 using modules::RadioControl;
@@ -550,16 +552,29 @@ TEST(RadioStateIsSavedAndLoaded)
 
 	// A bookmark changes only what belongs to the signal
 	RadioModule third(app.context, 3);
-	third.SetSettings({.label = "Third", .volume = 0.5f});
-	CHECK(third.LoadState(state, StateUse::Bookmark).has_value());
-	CHECK_EQUAL(third.Label(), "Third");
-	CHECK_EQUAL(third.Settings().volume, 0.5f);
-	CHECK(third.Settings().wfm == settings.wfm);
-	CHECK(third.Settings().mode == settings.mode);
-	// The AGC belongs to the signal
-	CHECK(third.Settings().am.agc == settings.am.agc);
-	CHECK(third.Settings().ssb.agc == settings.ssb.agc);
-	CHECK(third.Settings().cw.agc == settings.cw.agc);
+	using modules::RadioMode;
+	for (const auto& [mode, name] : {std::pair{RadioMode::Wfm, "wfm"}, {RadioMode::Nfm, "nfm"}, {RadioMode::Am, "am"},
+		{RadioMode::Usb, "ssb"}, {RadioMode::Lsb, "ssb"}, {RadioMode::Cw, "cw"}})
+	{
+		RadioSettings bookmarked = settings;
+		bookmarked.mode = mode;
+		radio.SetSettings(bookmarked);
+		const std::string bookmark = radio.SaveBookmarkState();
+		for (const char* const key : {"wfm", "nfm", "am", "ssb", "cw"})
+			CHECK_EQUAL(bookmark.contains(std::format("\"{}\":", key)), key == std::string_view(name));
+		for (const char* const key : {"label", "volume", "recording", "recordOnlyWhenOpen"})
+			CHECK(!bookmark.contains(key));
+
+		RadioSettings expected = {.label = "Third", .volume = 0.5f, .recordingFolder = "/iq"};
+		expected.wfm.stereo = false;
+		expected.ssb.common.snapHz = 100;
+		expected.am.noiseBlanker = true;
+		third.SetSettings(expected);
+		CHECK(third.LoadState(bookmark, StateUse::Bookmark).has_value());
+		expected.mode = mode;
+		modules::CopyCurrentMode(settings, expected);
+		CHECK(third.Settings() == expected);
+	}
 
 	// A new radio takes over how each mode is set up, but not what belongs to one radio or one signal
 	RadioSettings handedOn = settings;
