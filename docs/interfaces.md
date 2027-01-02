@@ -629,6 +629,8 @@ std::filesystem::path ExpandFolder(const std::filesystem::path& pattern, std::sp
 - The date and the time are those of the first sample, in UTC. For a played file without a time, they are those of the recording.
 - Anything else stays as written, also a macro that the module doesn't have. An empty pattern stands for the module's default.
 - In a name, characters that a file name can't have on Linux or Windows become "_", and dots and spaces at the end are dropped. The same goes for each part of a folder that has a macro, so a "/" in a label makes no folder. A part without a macro is used exactly as it is, as it may be a folder that exists.
+- A folder is split into its parts before the macros are filled in. One that is really called `{date}` can't be used.
+- `io::ExistingFolderAbove()` goes up from a pattern to the first folder that exists. The system's dialog starts there, and the recorder's disk meter shows the disk of that folder. A folder that is picked in the dialog replaces the whole pattern.
 
 The files that the player plays:
 

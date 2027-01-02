@@ -102,9 +102,11 @@ It decodes weak signals, and goes on at once after a fade or lost samples. The s
 
 ### Recording a radio
 
-REC in a radio's header records its audio as WAV, 16-bit stereo at 48 kHz, and as RF64 beyond 4 GB. The header shows the time and the size. With "record when open", it leaves out what the squelch keeps closed. The folder and the name are set in the radio's popover. Both are patterns: the folder `~/ImSDR/Recordings/{year}-{month}` with the name `{time} {mode} {freq}` sorts the recordings by month. Their tooltips explain the macros that can be used. REC pressed while the source is stopped arms the recording for the next Play. An existing file is never overwritten, and stopping, closing the radio or quitting always finishes the file.
+REC in a radio's header records its audio as WAV, 16-bit stereo at 48 kHz, and as RF64 beyond 4 GB. The header shows the time and the size. With "record when open", it leaves out what the squelch keeps closed. The folder and the name are set in the radio's popover. Both are patterns: the folder `~/ImSDR/Recordings/{year}-{month}` with the name `{time} {mode} {freq}` sorts the recordings by month. Their tooltips explain the macros that can be used. Why it works like this is in [the postmortem](folder-patterns-postmortem.md). REC pressed while the source is stopped arms the recording for the next Play. An existing file is never overwritten, and stopping, closing the radio or quitting always finishes the file.
 
 ![A radio's header while it records](features/radio-rec.png)
+
+![The folder of a radio's recordings as a pattern, with the tooltip that lists its macros](features/folder-patterns.png)
 
 ### Baseband recorder
 
@@ -222,6 +224,8 @@ What no automatic test can tell, and is still to be checked:
 - Weak signals just above 26.5 MHz with the RTL-SDR, such as CB radio at 27 MHz. The measurements found only noise there
 - The RTL-SDR on a USB hub or a slower PC: Dropped stays at 0
 - The system's file dialog shows raw files too, under "Baseband recordings"
+- The system's folder dialog, opened with the key behind a Folder field: it starts in the right folder also while the field has a pattern, and the picked folder shows in the field
+- The synchronous detector, which is the default in AM, on real signals: whether it cuts into the beginning of short transmissions, such as on the air band
 - Recordings of SatDump in `.cs16` and `.cf32`. Only one in `.cs8` was tried
 - MetOp AHRPT with the HackRF at 20 MS/s for 10 minutes at 1701.3 MHz, and with an RTL-SDR at 2.4 MS/s: whether anything shows under Dropped. This needs no satellite
 - MetOp AHRPT during a real pass with the HackRF, recorded as CADU and as baseband at the same time: whether SatDump makes good pictures from both
