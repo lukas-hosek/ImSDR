@@ -471,7 +471,8 @@ def test_sync_am_finds_the_carrier(run_dsp, offset, carrier_to_noise):
 	# The carrier becomes the target, so the tone is half of it
 	assert db(level / (radio.AGC_TARGET * 0.5)) == pytest.approx(0, abs=0.5)
 	# As good as the envelope with a strong signal, and better with a weak one
-	envelope = receive_with(run_dsp, signal, 2_000_000, 200_000, {"mode": "Am"})[:, 0]
+	settings = {"mode": "Am", "am": {"detector": "Envelope"}}
+	envelope = receive_with(run_dsp, signal, 2_000_000, 200_000, settings)[:, 0]
 	_, envelope_rest = measure_tone(envelope[AUDIO_RATE * 2 // 5:], 1000)
 	assert db(rest / envelope_rest) < 0.5
 
@@ -513,7 +514,7 @@ NARROW = {
 	"Usb": (band.USB, {}),
 	"Lsb": (band.LSB, {}),
 	"Cw": (band.CW, {}),
-	"Am, sync": (band.AM, {"am": {"detector": "Sync"}}),
+	"Am, envelope": (band.AM, {"am": {"detector": "Envelope"}}),
 	"Usb, AGC off": (band.USB, {"ssb": {"agc": {"isOn": False, "fixedGain": 35}}}),
 	"Cw, slow": (band.CW, {"cw": {"common": {"lowEdge": -250, "highEdge": 250}, "agc": {"hang": 0.3, "decay": 0.5},
 		"pitch": 500}}),
@@ -550,7 +551,7 @@ def test_narrow_modes_are_like_the_reference(run_dsp, case):
 	agc = reference_agc(mode, options.get("agc", {})) if mode != "Nfm" else None
 	expected = radio.receive_narrow(samples, band.SAMPLE_RATE, signal.offset, mode.lower(), low, high,
 		agc=agc, de_emphasis_on=options.get("deEmphasis", True),
-		cut_sub_audio=options.get("cutSubAudio", True), synchronous=options.get("detector") == "Sync",
+		cut_sub_audio=options.get("cutSubAudio", True), synchronous=options.get("detector", "Sync") == "Sync",
 		pitch=options.get("pitch", 700), blanker=options.get("noiseBlanker"), notch=options.get("autoNotch"),
 		reduction=options.get("noiseReduction"), peak_filter=options.get("peakFilter", True))
 	# After the radio has faded in
@@ -615,7 +616,7 @@ def test_am_detector_changes_while_it_receives(run_dsp):
 	"""Overmodulated, the envelope distorts the tone and sync doesn't"""
 	rate, offset = 2_000_000, -250_000
 	signal = am_signal(rate, 1.6, offset=offset, modulation=1.5)
-	envelope, sync = {"mode": "Am"}, {"mode": "Am", "am": {"detector": "Sync"}}
+	envelope, sync = [{"mode": "Am", "am": {"detector": detector}} for detector in ("Envelope", "Sync")]
 	audio = receive_with(run_dsp, signal, rate, offset, envelope, sync, every=100)[:, 0]
 	before = measure_tone(audio[int(0.3 * AUDIO_RATE):int(0.8 * AUDIO_RATE)], 1000)
 	after = measure_tone(audio[int(1.1 * AUDIO_RATE):], 1000)

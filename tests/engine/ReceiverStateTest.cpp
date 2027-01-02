@@ -335,7 +335,7 @@ TEST(RadioIsSetUpAsTheRemovedOneWas)
 	StateTester before;
 	before.receiver.AddDemodulator(modules::RadioModule::kTypeId);
 	modules::RadioSettings settings;
-	settings.am.detector = modules::AmDetector::Sync;
+	settings.am.detector = modules::AmDetector::Envelope;
 	settings.am.common.snapHz = 9'000;
 	settings.recordingFolder = "/iq/{year}-{month}";
 	settings.volume = 0;

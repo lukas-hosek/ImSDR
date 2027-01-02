@@ -259,8 +259,8 @@ TEST(RadioSettingsHaveTheOptionsOfTheMode)
 	tester.radio.SetSettings({.mode = modules::RadioMode::Am});
 	found = rows();
 	CHECK_EQUAL(found.size(), 12u);
-	tester.gui.Click(FindKeys(tester, found[0]).back());
-	CHECK(tester.radio.Settings().am.detector == modules::AmDetector::Sync);
+	tester.gui.Click(FindKeys(tester, found[0]).front());
+	CHECK(tester.radio.Settings().am.detector == modules::AmDetector::Envelope);
 	tester.gui.Click(found[1]);
 	CHECK(tester.radio.Settings().am.noiseBlanker);
 	tester.gui.Click(found[2]);

@@ -85,7 +85,7 @@ struct NfmSettings
 struct AmSettings
 {
 	ModeSettings common{.lowEdge = -4'500, .highEdge = 4'500, .snapHz = 5'000};
-	AmDetector detector = AmDetector::Envelope;
+	AmDetector detector = AmDetector::Sync;
 	bool noiseBlanker = false;
 	bool autoNotch = false; // it would also take away long notes of music
 	AgcSettings agc{.hang = kAmAgcPresets.slow.hang, .decay = kAmAgcPresets.slow.decay};

@@ -531,7 +531,7 @@ TEST(RadioStateIsSavedAndLoaded)
 		.wfm = {.common = {.lowEdge = -75'000, .highEdge = 75'000}, .deEmphasis = 75},
 		.nfm = {.common = {.lowEdge = -4'000, .highEdge = 4'000, .squelch = -80}, .cutSubAudio = false},
 		.am = {.common = {.lowEdge = -3'000, .highEdge = 3'000},
-			.detector = modules::AmDetector::Sync,
+			.detector = modules::AmDetector::Envelope,
 			.agc = {.decay = 0.2, .maxGain = 60}},
 		.ssb = {.common = {.lowEdge = 100, .highEdge = 2'900}, .agc = {.isOn = false, .hang = 0.75, .fixedGain = 55}},
 		.cw = {.pitch = 500, .agc = {.hang = 0.4, .decay = 3}},
@@ -588,7 +588,7 @@ TEST(RadioStateIsSavedAndLoaded)
 		modules::CurrentModeSettings(expected).squelch.reset();
 	}
 	CHECK(added.Settings() == expected);
-	CHECK(added.Settings().am.detector == modules::AmDetector::Sync);
+	CHECK(added.Settings().am.detector == modules::AmDetector::Envelope);
 	CHECK_EQUAL(added.Settings().wfm.common.highEdge, 75'000.0);
 	CHECK_EQUAL(added.Settings().ssb.common.snapHz, 25'000.0);
 
