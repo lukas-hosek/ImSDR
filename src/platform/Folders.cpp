@@ -47,4 +47,18 @@ std::string DescribeFolder(const std::filesystem::path& folder)
 	return relative == "." ? "~" : "~/" + base::ToUtf8(relative);
 }
 
+std::filesystem::path ParseFolder(std::string_view text)
+{
+	const std::filesystem::path typed = base::PathFromUtf8(text);
+	if (typed.empty() || typed.is_absolute())
+		return typed;
+	std::filesystem::path folder = BaseFolder();
+	auto part = typed.begin();
+	if (*part == "~")
+		++part;
+	for (; part != typed.end(); ++part)
+		folder /= *part;
+	return folder;
+}
+
 } // namespace platform

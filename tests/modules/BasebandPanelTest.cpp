@@ -5,6 +5,7 @@
 #include "support/FakeRecordingDisk.hpp"
 #include "support/FakeSource.hpp"
 #include "support/ImGuiTester.hpp"
+#include "support/RecordingRowsTester.hpp"
 #include "support/TemporaryFolder.hpp"
 #include "support/Test.hpp"
 #include "support/TestContext.hpp"
@@ -170,14 +171,17 @@ TEST(BasebandPanelSetsTheFolderAndTheName)
 	const std::vector<ImVec2> rows = tester.Rows();
 	CHECK_EQUAL(rows.size(), 4u);
 	const ImVec2 folder = rows[2];
+	CHECK(tester.recorder.RecordingFolder() == tester.folder.Path());
 	tester.gui.Click(folder);
-	const std::vector<ImVec2> options =
-		tester.gui.FindControls({folder.x + 10, folder.y + 14}, {folder.x + 10, folder.y + 110});
-	CHECK_EQUAL(options.size(), 3u);
-	tester.gui.Click(options.at(2));
+	test::EmptyTextField(tester.gui);
+	CHECK(tester.recorder.Settings().recordingFolder.empty());
+	tester.gui.Type("/iq/{date}");
+	CHECK(tester.recorder.RecordingFolder() == "/iq/{date}");
+	const std::vector<ImVec2> controls = tester.gui.FindControls(folder, {999, folder.y});
+	CHECK_EQUAL(controls.size(), 2u);
+	tester.gui.Click(controls.back());
 	CHECK(tester.host.askedForFolder == &tester.recorder);
-	tester.gui.MoveTo(rows[3]);
-	CHECK(tester.gui.ReadText().contains("{date}, {time}, {freq}, {rate} and {format}"));
+	test::CheckMacroTooltips(tester.gui, tester.recorder, folder, rows[3]);
 	tester.gui.Click(rows[3]);
 	tester.gui.Key(ImGuiKey_End);
 	tester.gui.Type("_x");

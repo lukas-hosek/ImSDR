@@ -4,6 +4,7 @@
 
 #include <filesystem>
 #include <string>
+#include <string_view>
 
 namespace platform
 {
@@ -18,5 +19,7 @@ std::filesystem::path DefaultRecordingFolder();
 std::filesystem::path DefaultBasebandFolder();
 // For the screen, with "~" for the home folder: "~/ImSDR/Recordings"
 std::string DescribeFolder(const std::filesystem::path& folder);
+// The reverse, for what the user types. A relative folder is one in the home folder, and an empty text stays empty.
+std::filesystem::path ParseFolder(std::string_view text);
 
 } // namespace platform

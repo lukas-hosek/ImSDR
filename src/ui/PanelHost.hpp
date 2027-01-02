@@ -28,6 +28,7 @@ public:
 	void AskForFile(const modules::IModule& source) override { _sourcePicker.AskForFile(source); }
 	void AskForRecordingFolder(modules::IModule& module) override;
 	std::string DescribeFolder(const std::filesystem::path& folder) const override;
+	std::filesystem::path ParseFolder(std::string_view text) const override;
 	std::unique_ptr<modules::IConstellationView> CreateConstellationView() const override;
 
 private:

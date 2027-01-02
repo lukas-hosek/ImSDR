@@ -53,7 +53,11 @@ public:
 	void AskForRecordingFolder(modules::IModule& module) override { askedForFolder = &module; }
 	std::string DescribeFolder(const std::filesystem::path& folder) const override
 	{
-		return "folder " + base::ToUtf8(folder);
+		return "at " + base::ToUtf8(folder);
+	}
+	std::filesystem::path ParseFolder(std::string_view text) const override
+	{
+		return base::PathFromUtf8(text.starts_with("at ") ? text.substr(3) : text);
 	}
 	std::unique_ptr<modules::IConstellationView> CreateConstellationView() const override
 	{

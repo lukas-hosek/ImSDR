@@ -2,7 +2,7 @@
 
 Design: the canvas page "Folder patterns · planned" and [folder-patterns-architecture.md](folder-patterns-architecture.md).
 
-**Progress:** 2 of 5 steps done, working on step 3.
+**Progress:** 3 of 5 steps done, working on step 4.
 
 ## Steps
 - [x] **1. Generic macros, and patterns for folders.** `base::ExpandMacros()`, and `io/PathPattern` with `ExpandFileName()` and `ExpandFolder()` in place of `io/RecordingName`. Each module registers its own macros in `IRecordable::RecordingMacros()`, with their help and values, on top of the common ones, which now have `{year}`, `{month}` and `{day}`. `RecordingWriter` fills in the name and the folder with the macros in its target.
@@ -11,8 +11,9 @@ Design: the canvas page "Folder patterns · planned" and [folder-patterns-archit
 - [x] **2. The controls in imgui-bevel.** `TextField` gets its longest length in the constructor, with 63 bytes as the default, `Icons.hpp` gets `DrawEllipsis`, and the keys at the end of a `Form` row can have a height and a gap of their own. All of it shows in the library's demo, and its own `.claude/CLAUDE.md` is followed.
   *Tests:* in `test_ui`, a text of more than 63 bytes is shown, edited and kept whole, and a field without a length still stops at 63. A key at the end of a row with the field's height has the same top and bottom as the field, stands 2 px behind it, and ends where the row does. Without a height and a gap of its own, it stays at 24 px and 6 px.
   *Done:* all tests pass, and the demo builds without warnings. The key is level with the field at scales of 1, 1.25, 1.5 and 2.
-- [ ] **3. The Folder row.** `platform::ParseFolder()`, `IPanelHost::ParseFolder()`, and the field with its button in `RecordingRows`, so in Radio, MetOp AHRPT and the baseband recorder. Folder and Name get a tooltip in all three, made from the module's macros, with the help of each.
+- [x] **3. The Folder row.** `platform::ParseFolder()`, `IPanelHost::ParseFolder()`, and the field with its button in `RecordingRows`, so in Radio, MetOp AHRPT and the baseband recorder. Folder and Name get a tooltip in all three, made from the module's macros, with the help of each.
   *Tests:* in `test_platform`, `~`, relative and absolute folders, and the way back through `DescribeFolder()`. In `panels`, for each of the three: typing, emptying the field for the default, the button that asks for the dialog, and the tooltips of Folder and Name with every macro of the module. With the `gui-test` skill: the row beside the plate, a folder picked in the dialog, and a radio recorded with folder `~/ImSDR/Recordings/{year}-{month}` and name `{time} {mode} {freq}`.
+  *Done:* the tests of `panels`, `ui` and `platform` pass. In the nested display, the row looks like the plate in all three places, and the tooltips list each module's own macros. A folder from a stand-in for the dialog shows in the field. The radio's recording of a file dated 2026-01-01 went to `Recordings/2026-01/12-00-09 UTC WFM 100 MHz.wav`. The system's real dialog is a check for the user.
 - [ ] **4. Documents and the code of the long run.** architecture.md, interfaces.md, the README and the `gui-test` skill. In `tests/long_run`, `_pick_folder()` uses the button instead of the list, a new action types a pattern, and `recordings.py` also finds, checks and deletes recordings in folders below the known ones.
   *Tests:* all tests, also with `--preset thread` and `address`. `recordings.py` on a folder with recordings in subfolders, without a run.
 - [ ] **5. Review** of the whole branch by the `reviewer` agent.

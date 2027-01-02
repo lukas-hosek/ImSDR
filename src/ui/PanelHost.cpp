@@ -35,6 +35,8 @@ std::string PanelHost::DescribeFolder(const std::filesystem::path& folder) const
 	return platform::DescribeFolder(folder);
 }
 
+std::filesystem::path PanelHost::ParseFolder(std::string_view text) const { return platform::ParseFolder(text); }
+
 std::unique_ptr<modules::IConstellationView> PanelHost::CreateConstellationView() const
 {
 	return std::make_unique<ConstellationView>(_device);

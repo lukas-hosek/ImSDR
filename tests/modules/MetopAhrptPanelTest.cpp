@@ -5,6 +5,7 @@
 #include "support/AhrptSignal.hpp"
 #include "support/FakePanelHost.hpp"
 #include "support/ImGuiTester.hpp"
+#include "support/RecordingRowsTester.hpp"
 #include "support/Test.hpp"
 #include "support/TestContext.hpp"
 #include "support/UpdateUntil.hpp"
@@ -359,6 +360,17 @@ TEST(AhrptPanelSetsTheRecordingAndTheDecoder)
 	CHECK_EQUAL(tester.module.Label(), "Metop-C");
 	// The window keeps its name
 	CHECK_EQUAL(tester.panel.Title(), "MetOp AHRPT");
+	tester.gui.Click(rows[0]);
+	test::EmptyTextField(tester.gui);
+	CHECK(tester.module.Settings().recordingFolder.empty());
+	tester.gui.Type("/passes/{year}/{label}");
+	tester.gui.Key(ImGuiKey_Enter);
+	CHECK(tester.module.RecordingFolder() == "/passes/{year}/{label}");
+	const std::vector<ImVec2> controls = tester.gui.FindControls(rows[0], {999, rows[0].y});
+	CHECK_EQUAL(controls.size(), 2u);
+	tester.gui.Click(controls.back());
+	CHECK(tester.host.askedForFolder == &tester.module);
+	test::CheckMacroTooltips(tester.gui, tester.module, rows[0], rows[1]);
 	type(rows[1], "{label} {date}");
 	CHECK(tester.module.Settings().recordingName.contains("{label} {date}"));
 

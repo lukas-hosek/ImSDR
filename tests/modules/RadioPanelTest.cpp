@@ -4,6 +4,7 @@
 #include "modules/demods/radio/RadioPanel.hpp"
 #include "support/FakePanelHost.hpp"
 #include "support/ImGuiTester.hpp"
+#include "support/RecordingRowsTester.hpp"
 #include "support/Test.hpp"
 #include "support/TestContext.hpp"
 #include "support/TestStation.hpp"
@@ -449,26 +450,25 @@ TEST(RadioSettingsSetTheRecording)
 	CHECK_EQUAL(formats.size(), 1u);
 	tester.gui.Click(formats.at(0));
 
-	// The folder in use, the default one, and any other from the dialog
-	const auto pickFolder = [&tester, folder](size_t row)
-	{
-		tester.gui.Click(folder);
-		const std::vector<ImVec2> options = tester.gui.FindControls({140, folder.y + 14}, {140, folder.y + 110});
-		tester.gui.Click(options.at(row));
-		return options.size();
-	};
-	CHECK_EQUAL(pickFolder(2), 3u);
-	CHECK(tester.host.askedForFolder == &tester.radio);
-	CHECK(tester.radio.RecordingFolder() == "/somewhere");
-	CHECK_EQUAL(pickFolder(1), 3u);
+	CHECK(tester.gui.ReadText().contains("at /somewhere"));
+	tester.gui.Click(folder);
+	tester.gui.Key(ImGuiKey_End);
+	tester.gui.Type("/{year}-{month}");
+	CHECK(tester.radio.RecordingFolder() == "/somewhere/{year}-{month}");
+	// The default one stands there too, and comes back once the field is empty
+	test::EmptyTextField(tester.gui);
 	CHECK(tester.radio.Settings().recordingFolder.empty());
 	CHECK(tester.radio.RecordingFolder() == tester.radio.DefaultRecordingFolder());
-	// Without the default twice
-	CHECK_EQUAL(pickFolder(0), 2u);
-	CHECK(tester.radio.Settings().recordingFolder.empty());
+	tester.gui.Key(ImGuiKey_Enter);
+	CHECK(tester.gui.ReadText().contains("at " + tester.radio.DefaultRecordingFolder().string()));
 
-	tester.gui.MoveTo(name);
-	CHECK(tester.gui.ReadText().contains("{date}, {time}, {mode}, {freq}, {label} and {rate}"));
+	CHECK(tester.host.askedForFolder == nullptr);
+	const std::vector<ImVec2> controls = tester.gui.FindControls(folder, {999, folder.y});
+	CHECK_EQUAL(controls.size(), 2u);
+	tester.gui.Click(controls.back());
+	CHECK(tester.host.askedForFolder == &tester.radio);
+
+	test::CheckMacroTooltips(tester.gui, tester.radio, folder, name);
 	tester.gui.Click(name);
 	tester.gui.Key(ImGuiKey_End);
 	tester.gui.Type("_x");

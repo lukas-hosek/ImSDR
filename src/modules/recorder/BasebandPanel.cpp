@@ -16,7 +16,6 @@ namespace modules
 
 constexpr double kDiskCheckInterval = 2; // seconds
 constexpr double kShortTimeLeft = 5 * 60; // seconds: then the disk is shown in the warning colour
-constexpr const char* kBasebandNameFields = "{date}, {time}, {freq}, {rate} and {format}";
 
 // "8 MS/s", "250 kS/s"
 static std::string SampleRateText(double rate)
@@ -53,7 +52,7 @@ void BasebandPanel::DrawBody()
 		DrawDisk();
 	DrawFormat(settings);
 	_recordingRows.Render(_recorder, settings.recordingFolder, _recorder.DefaultRecordingFolder(),
-		settings.recordingName, std::string(kDefaultBasebandName).c_str(), kBasebandNameFields, _host,
+		settings.recordingName, std::string(kDefaultBasebandName).c_str(), _host,
 		kPanelControlColumn);
 	if (settings != _recorder.Settings())
 		_recorder.SetSettings(settings);

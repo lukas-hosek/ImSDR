@@ -5,7 +5,8 @@
 #include "modules/panels/IPanelHost.hpp"
 
 #include <filesystem>
-#include <imgui_bevel/ComboBox.hpp>
+#include <imgui_bevel/Icons.hpp>
+#include <imgui_bevel/KeyGroup.hpp>
 #include <imgui_bevel/TextField.hpp>
 #include <string>
 
@@ -16,14 +17,15 @@ namespace modules
 class RecordingRows final
 {
 public:
-	// module is recordable. An empty folder or pattern stands for the default one. nameFields: those that the module
-	// has, for the tooltip: "{date}, {time} and {freq}"
+	// module is recordable. An empty folder or pattern stands for the default one.
 	void Render(IModule& module, std::filesystem::path& folder, const std::filesystem::path& defaultFolder,
-		std::string& namePattern, const char* defaultName, const char* nameFields, IPanelHost& host,
-		float controlColumn);
+		std::string& namePattern, const char* defaultName, IPanelHost& host, float controlColumn);
 
 private:
-	bevel::ComboBox _folderList{"folder"};
+	static constexpr size_t kMaxFolderLength = 4095; // the longest path that Linux has
+
+	bevel::TextField _folderField{"folder", kMaxFolderLength};
+	bevel::KeyGroup _dialogKey{"folder dialog", {{.label = "Pick a folder", .icon = bevel::icons::DrawEllipsis}}};
 	bevel::TextField _nameField{"name"};
 };
 

@@ -11,7 +11,6 @@ namespace modules
 
 constexpr const char* kCaduHelp = "The satellite's frames, 1024 bytes each, derandomized and corrected. SatDump makes "
 	"the pictures: open the file with its pipeline MetOp AHRPT, as cadu.";
-constexpr const char* kAhrptNameFields = "{date}, {time}, {freq} and {label}";
 
 MetopAhrptPanel::MetopAhrptPanel(MetopAhrptModule& module, IPanelHost& host)
 	: _module(module), _host(host), _display(host.CreateConstellationView())
@@ -50,7 +49,7 @@ void MetopAhrptPanel::DrawSettings()
 	bevel::Form::TextRow("Format", "CADU", kSettingsControlColumn);
 	bevel::Form::Info(kCaduHelp);
 	_recordingRows.Render(_module, settings.recordingFolder, _module.DefaultRecordingFolder(), settings.recordingName,
-		kDefaultMetopAhrptRecordingName, kAhrptNameFields, _host, kSettingsControlColumn);
+		kDefaultMetopAhrptRecordingName, _host, kSettingsControlColumn);
 	bevel::Form::Rule(kSettingsRuleMargin);
 	bevel::Form::Section("DECODER");
 	bevel::Form::Row("Label", kSettingsControlColumn);

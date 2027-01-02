@@ -26,6 +26,20 @@ TEST(FoldersInTheHomeFolderBeginWithATilde)
 	CHECK_EQUAL(platform::DescribeFolder(beside), beside.generic_string());
 }
 
+TEST(TypedFoldersAreInTheHomeFolderUnlessTheySayAnother)
+{
+	const std::filesystem::path home = platform::HomeFolder();
+	CHECK(platform::ParseFolder("/mnt/iq/{date}") == "/mnt/iq/{date}");
+	CHECK(platform::ParseFolder("~") == home);
+	CHECK(platform::ParseFolder("~/Radio ü/{year}-{month}") == home / "Radio ü" / "{year}-{month}");
+	CHECK(platform::ParseFolder("iq/{year}") == home / "iq" / "{year}");
+	// Not the home folder of another user, as in a shell
+	CHECK(platform::ParseFolder("~someone/iq") == home / "~someone" / "iq");
+	CHECK(platform::ParseFolder("").empty());
+	for (const char* const text : {"~", "~/iq/{year}", "/mnt/iq", "/", "~/~someone"})
+		CHECK_EQUAL(platform::DescribeFolder(platform::ParseFolder(text)), text);
+}
+
 TEST(SettingsGoWhereTheSystemWantsThem)
 {
 	const char* const configured = std::getenv("XDG_CONFIG_HOME");
