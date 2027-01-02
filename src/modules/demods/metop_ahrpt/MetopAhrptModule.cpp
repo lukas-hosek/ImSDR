@@ -68,6 +68,8 @@ std::expected<void, std::string> MetopAhrptModule::LoadState(std::string_view js
 		next = _settings;
 		next.snapHz = settings->snapHz;
 	}
+	else if (use == StateUse::NewModule)
+		next.label = _settings.label;
 	SetSettings(next);
 	return {};
 }

@@ -65,6 +65,19 @@ std::expected<void, std::string> RadioModule::LoadState(std::string_view json, S
 		settings->recordingName = Settings().recordingName;
 		settings->recordOnlyWhenOpen = Settings().recordOnlyWhenOpen;
 	}
+	else if (use == StateUse::NewModule)
+	{
+		const RadioSettings& own = Settings();
+		settings->label = own.label;
+		settings->volume = own.volume;
+		settings->mode = own.mode;
+		settings->wfm.common.squelch = own.wfm.common.squelch;
+		settings->nfm.common.squelch = own.nfm.common.squelch;
+		settings->nfm.toneSquelch = own.nfm.toneSquelch;
+		settings->am.common.squelch = own.am.common.squelch;
+		settings->ssb.common.squelch = own.ssb.common.squelch;
+		settings->cw.common.squelch = own.cw.common.squelch;
+	}
 	SetSettings(*settings);
 	return {};
 }

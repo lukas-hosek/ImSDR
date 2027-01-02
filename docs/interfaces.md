@@ -258,8 +258,8 @@ public:
 namespace modules
 {
 
-// A bookmark changes less than a session: see LoadState()
-enum class StateUse { Session, Bookmark };
+// How much of a state is loaded: see LoadState()
+enum class StateUse { Session, Bookmark, NewModule };
 
 class IModule
 {
@@ -303,6 +303,7 @@ struct ModuleContext
 - `Label()` names the module where its panel can't: in the status bar's tooltip, in file names, and in the list of unfinished recordings while quitting, when the panel is already gone.
 - `LoadState()` reads into a fresh settings struct and takes it over only if all of it is valid. A missing field therefore gets its default and not the current value, and a failed load changes nothing.
 - `LoadState()` with `StateUse::Bookmark` leaves alone what belongs to the instance rather than to the signal: label, volume and the recording settings. Otherwise a click on a bookmark could change the volume or the recording folder.
+- `LoadState()` with `StateUse::NewModule` is for a demodulator that the user adds, with the state of another one of its kind. The module takes over how the user likes it set up: for a radio the filter, the grid, the detector, the AGC and the other options of every mode, and the recording settings. It leaves alone what belongs to one instance or one signal: label, volume, mode, squelch and CTCSS tone.
 - Frequencies are stored by the engine, next to the module's JSON, and nowhere else. A bookmark stores the whole `Band`: the list needs it without creating a module, to grey out what is out of reach.
 - Whether a module is recording isn't part of its state. ImSDR never starts recording by itself after a restart.
 

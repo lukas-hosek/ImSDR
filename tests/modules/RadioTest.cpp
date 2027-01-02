@@ -561,6 +561,37 @@ TEST(RadioStateIsSavedAndLoaded)
 	CHECK(third.Settings().ssb.agc == settings.ssb.agc);
 	CHECK(third.Settings().cw.agc == settings.cw.agc);
 
+	// A new radio takes over how each mode is set up, but not what belongs to one radio or one signal
+	RadioSettings handedOn = settings;
+	handedOn.nfm.toneSquelch = 88.5;
+	handedOn.recordingFolder = "/iq/{year}";
+	handedOn.recordingName = "{time}";
+	handedOn.recordOnlyWhenOpen = false;
+	for (const modules::RadioMode mode : {modules::RadioMode::Wfm, modules::RadioMode::Nfm, modules::RadioMode::Am,
+		modules::RadioMode::Usb, modules::RadioMode::Cw})
+	{
+		handedOn.mode = mode;
+		modules::CurrentModeSettings(handedOn).squelch = -70;
+		modules::CurrentModeSettings(handedOn).snapHz = 25'000;
+	}
+	radio.SetSettings(handedOn);
+	RadioModule added(app.context, 4);
+	CHECK(added.LoadState(radio.SaveState(), StateUse::NewModule).has_value());
+	RadioSettings expected = radio.Settings();
+	expected.label = "";
+	expected.volume = RadioSettings{}.volume;
+	expected.nfm.toneSquelch.reset();
+	for (const modules::RadioMode mode : {modules::RadioMode::Usb, modules::RadioMode::Cw, modules::RadioMode::Am,
+		modules::RadioMode::Nfm, modules::RadioMode::Wfm})
+	{
+		expected.mode = mode;
+		modules::CurrentModeSettings(expected).squelch.reset();
+	}
+	CHECK(added.Settings() == expected);
+	CHECK(added.Settings().am.detector == modules::AmDetector::Sync);
+	CHECK_EQUAL(added.Settings().wfm.common.highEdge, 75'000.0);
+	CHECK_EQUAL(added.Settings().ssb.common.snapHz, 25'000.0);
+
 	// What is missing gets its default, and what is broken changes nothing
 	CHECK(!other.LoadState(R"({"volume":)", StateUse::Session).has_value());
 	CHECK(other.Settings() == settings);

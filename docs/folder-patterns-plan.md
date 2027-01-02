@@ -2,7 +2,7 @@
 
 Design: the canvas page "Folder patterns · planned" and [folder-patterns-architecture.md](folder-patterns-architecture.md).
 
-**Progress:** all 5 steps done. The user tries it.
+**Progress:** all 6 steps done. The user tries it.
 
 ## Steps
 - [x] **1. Generic macros, and patterns for folders.** `base::ExpandMacros()`, and `io/PathPattern` with `ExpandFileName()` and `ExpandFolder()` in place of `io/RecordingName`. Each module registers its own macros in `IRecordable::RecordingMacros()`, with their help and values, on top of the common ones, which now have `{year}`, `{month}` and `{day}`. `RecordingWriter` fills in the name and the folder with the macros in its target.
@@ -23,6 +23,9 @@ Design: the canvas page "Folder patterns · planned" and [folder-patterns-archit
   - The tests of the tooltips didn't check the whole pattern in the first line, nor the sentences that only Folder or only Name has. They do now, and fail without either
   - No test recorded with all macros of a module in the folder and the name. Now there is one for each module
   - The default folder typed with a slash at its end was kept as a folder of the user's own
+- [x] **6. New demodulators take over the settings of the last one.** Added after the review, at the user's wish: removing a radio lost its folder and its name. The user also wanted the filter, "Snap to" and the AM detector of each mode to stay. The receiver keeps the state of the removed one of each kind in the session, as `demodulatorDefaults`, and a module takes from it what `StateUse::NewModule` allows.
+  *Tests:* in `test_engine`, which one a new demodulator follows, a restart without any, a bookmark that adds a radio, and damaged settings. In `test_modules`, what a radio and a decoder take over, and what they don't.
+  *Done:* all C++ tests of the changed code and what depends on it pass, and those of the engine and of the modules' settings also with both sanitizers. Not yet clicked through in the app, as the user had it open.
 
 ## Deviations from the plan
 | Step | The plan said | Done instead | Why |

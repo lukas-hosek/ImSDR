@@ -82,6 +82,8 @@ The HackRF and the player have both, in the row Correct of their window. The RTL
 
 Any number of radios, added with + and removed with ×, receive anywhere in the span and are mixed into one output. The modes are WFM in stereo with RDS, which shows the station's name and text, NFM, AM, USB, LSB and CW. Each mode has its filter widths as keys, and all but WFM any other width too, by dragging the edges of the band in the spectrum. Every mode has a squelch. The cog's popover has what a mode adds: de-emphasis, stereo and RDS in WFM; the tone squelch (CTCSS) and a cut below 300 Hz in NFM; an envelope or synchronous detector in AM; a noise blanker and an automatic notch in AM, USB and LSB, with noise reduction in USB and LSB; the pitch, a peak filter and a noise blanker in CW. Each mode keeps its own settings. A radio's band shows in the spectrum, where its tag drags it along a grid.
 
+A new radio is set up like the one that was used last, or if there is none, like the one that was removed last, also after a restart: the filter, "Snap to", the AM detector, the AGC and the other options of each mode, and the folder and the name of its recordings. It begins in WFM, with the squelch off and the usual volume. A MetOp AHRPT decoder takes over its settings in the same way.
+
 ![A WFM radio with RDS, and its settings beside it](features/radio.png)
 
 AM, USB, LSB and CW have an AGC, in the same popover. Its keys Slow and Fast set how long the gain stays down after the signal weakens (Hang, not in AM) and how fast it then rises (Decay), with values that suit the mode, and sliders set any other value. Max gain keeps the noise between signals quieter. Off is a fixed gain instead. CW starts on Fast, the others on Slow.

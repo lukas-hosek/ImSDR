@@ -11,6 +11,7 @@
 #include <compare>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -86,7 +87,7 @@ public:
 	std::string LockHolder() const;
 
 	// Adds one of the given kind in the middle of the span and selects it. It gets the lowest number that no other one
-	// of its kind has. Null if the registry doesn't know the kind.
+	// of its kind has, and the settings that the last one hands on. Null if the registry doesn't know the kind.
 	modules::IDemodulator* AddDemodulator(std::string_view typeId);
 	// What it has begun is finished in the background
 	void RemoveDemodulator(modules::IDemodulator& demodulator);
@@ -160,6 +161,8 @@ private:
 	modules::FrequencyRange Span() const;
 	// Null if the registry doesn't know the kind. Another number if this one is taken.
 	modules::IDemodulator* CreateDemodulator(std::string_view typeId, int number);
+	// With what it takes over from the one of its kind that was selected last, or else from the one removed last
+	modules::IDemodulator* CreateNewDemodulator(std::string_view typeId);
 	// Of the demodulators and the recorder. The recorder's slice is here also while it records the whole span.
 	std::vector<modules::ITunable*> Tunables();
 	void ShiftBands(double byHz);
@@ -191,6 +194,7 @@ private:
 	base::Ref<dsp::StreamReader> _spectrumReader;
 	std::vector<std::unique_ptr<modules::IDemodulator>> _demodulators;
 	std::vector<std::unique_ptr<modules::IDemodulator>> _closingDemodulators;
+	std::map<std::string, std::string, std::less<>> _demodulatorDefaults; // by kind, the state of the one removed last
 	modules::BasebandRecorder _recorder;
 	modules::IModule* _selected; // never null
 	std::vector<modules::IDemodulator*> _demodulatorsByUse; // the one that was selected last is at the end

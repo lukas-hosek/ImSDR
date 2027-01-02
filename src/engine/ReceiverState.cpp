@@ -41,6 +41,12 @@ struct SavedDemodulator
 	glz::raw_json settings;
 };
 
+struct SavedDemodulatorDefaults
+{
+	std::string type;
+	glz::raw_json settings;
+};
+
 struct SavedRecorder
 {
 	double sliceFrequency = 0;
@@ -59,6 +65,7 @@ struct SavedReceiver
 	std::vector<glz::raw_json> converterPresets; // the user's own
 	bool offsetLock = false;
 	std::vector<SavedDemodulator> demodulators;
+	std::vector<SavedDemodulatorDefaults> demodulatorDefaults; // of the kinds that were ever removed
 	SavedRecorder recorder;
 };
 
@@ -111,6 +118,8 @@ std::string Receiver::SaveState() const
 			.settings = {demodulator->SaveState()},
 		});
 	}
+	for (const auto& [type, settings] : _demodulatorDefaults)
+		saved.demodulatorDefaults.push_back({type, {settings}});
 	return modules::SettingsToJson(saved);
 }
 
@@ -151,6 +160,11 @@ std::vector<std::string> Receiver::LoadState(std::string_view json)
 	if (IsSdr())
 		Tune(_tunerFrequency);
 
+	for (const SavedDemodulatorDefaults& defaults : saved->demodulatorDefaults)
+	{
+		if (!defaults.settings.str.empty())
+			_demodulatorDefaults[defaults.type] = defaults.settings.str;
+	}
 	for (const SavedDemodulator& state : saved->demodulators)
 	{
 		modules::IDemodulator* const demodulator = CreateDemodulator(state.type, state.number);

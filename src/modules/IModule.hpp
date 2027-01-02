@@ -17,11 +17,12 @@ namespace modules
 class ITunable;
 class IRecordable;
 
-// A bookmark changes less than a session: see LoadState()
+// How much of a state is loaded: see LoadState()
 enum class StateUse
 {
 	Session,
-	Bookmark
+	Bookmark,
+	NewModule // what another module of its kind hands on to one that the user adds
 };
 
 // A source, a demodulator or the baseband recorder. All methods are for the main thread and return at once.
@@ -36,7 +37,8 @@ public:
 	virtual void Update() = 0; // once per frame, also while closing: fetches the latest status
 
 	// Everything the module's UI can set except frequencies, as JSON. Loading works while the module runs.
-	// With StateUse::Bookmark, label, volume, mute and the recording settings stay as they are.
+	// With StateUse::Bookmark, label, volume, mute and the recording settings stay as they are. With
+	// StateUse::NewModule, it is what belongs to one instance or one signal: label, volume, mode and squelch.
 	virtual std::string SaveState() const = 0;
 	virtual std::expected<void, std::string> LoadState(std::string_view json, StateUse use) = 0;
 	virtual std::string ProposeBookmarkName() const = 0;

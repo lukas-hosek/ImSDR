@@ -98,7 +98,7 @@ void Receiver::Apply(const Bookmark& bookmark)
 	case Bookmark::Kind::Demodulator:
 		if (modules::IDemodulator* const used = LastUsedDemodulator(bookmark.demodulatorType))
 			ApplyTo(*used, bookmark, true);
-		else if (modules::IDemodulator* const added = CreateDemodulator(bookmark.demodulatorType, 1))
+		else if (modules::IDemodulator* const added = CreateNewDemodulator(bookmark.demodulatorType))
 		{
 			ApplyTo(*added, bookmark, false);
 			// Now, so that nothing is heard of its default settings

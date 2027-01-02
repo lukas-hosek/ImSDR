@@ -258,9 +258,24 @@ modules::IDemodulator* Receiver::CreateDemodulator(std::string_view typeId, int 
 	return demodulator;
 }
 
+modules::IDemodulator* Receiver::CreateNewDemodulator(std::string_view typeId)
+{
+	const modules::IDemodulator* const used = LastUsedDemodulator(typeId);
+	const auto removed = _demodulatorDefaults.find(typeId);
+	modules::IDemodulator* const demodulator = CreateDemodulator(typeId, 1);
+	if (demodulator == nullptr)
+		return nullptr;
+	// What can't be read leaves the built-in defaults
+	if (used != nullptr)
+		static_cast<void>(demodulator->LoadState(used->SaveState(), modules::StateUse::NewModule));
+	else if (removed != _demodulatorDefaults.end())
+		static_cast<void>(demodulator->LoadState(removed->second, modules::StateUse::NewModule));
+	return demodulator;
+}
+
 modules::IDemodulator* Receiver::AddDemodulator(std::string_view typeId)
 {
-	modules::IDemodulator* const demodulator = _isClosing ? nullptr : CreateDemodulator(typeId, 1);
+	modules::IDemodulator* const demodulator = _isClosing ? nullptr : CreateNewDemodulator(typeId);
 	if (demodulator == nullptr)
 		return nullptr;
 	if (modules::ITunable* const tunable = demodulator->AsTunable())
@@ -278,6 +293,7 @@ void Receiver::RemoveDemodulator(modules::IDemodulator& demodulator)
 	const auto found = std::ranges::find(_demodulators, &demodulator, &std::unique_ptr<modules::IDemodulator>::get);
 	if (found == _demodulators.end() || _isClosing)
 		return;
+	_demodulatorDefaults.insert_or_assign(std::string(demodulator.TypeId()), demodulator.SaveState());
 	demodulator.Close();
 	_closingDemodulators.push_back(std::move(*found));
 	_demodulators.erase(found);

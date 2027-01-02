@@ -288,3 +288,82 @@ TEST(ReceiverStateLimitsItsFrequencies)
 	CHECK_EQUAL(tester.Demodulator(1).band.center, -kHighest);
 	CHECK_EQUAL(tester.receiver.Recorder().GetBand().center, kHighest);
 }
+
+TEST(NewDemodulatorsTakeOverTheSettingsOfTheLastOne)
+{
+	StateTester before;
+	FakeDemodulator& first = before.Add();
+	CHECK(!first.stateUse.has_value());
+	first.state = R"({"from":"first"})";
+	FakeDemodulator& second = before.Add();
+	CHECK_EQUAL(second.state, R"({"from":"first"})");
+	CHECK(second.stateUse == modules::StateUse::NewModule);
+	second.state = R"({"from":"second"})";
+	// The one that was selected last counts, not the newest
+	before.receiver.Select(first);
+	before.receiver.Select(before.receiver.Source());
+	FakeDemodulator& third = before.Add();
+	CHECK_EQUAL(third.state, R"({"from":"first"})");
+	// Another kind has nothing to do with it
+	FakeDemodulator& other = before.Add(FakeDemodulator::kOtherTypeId);
+	CHECK(!other.stateUse.has_value());
+
+	before.receiver.RemoveDemodulator(second);
+	// One that is there comes before the one that was removed
+	before.receiver.RemoveDemodulator(third);
+	CHECK_EQUAL(before.Add().state, R"({"from":"first"})");
+	before.receiver.RemoveDemodulator(before.Demodulator(2));
+	first.state = R"({"from":"first, later"})";
+	before.receiver.RemoveDemodulator(first);
+
+	// None of the kind is left, and the app is started again
+	StateTester after;
+	CHECK(after.receiver.LoadState(before.receiver.SaveState()).empty());
+	CHECK_EQUAL(after.receiver.Demodulators().size(), 1u);
+	CHECK_EQUAL(after.receiver.SaveState(), before.receiver.SaveState());
+	FakeDemodulator& added = after.Add();
+	CHECK_EQUAL(added.state, R"({"from":"first, later"})");
+	CHECK(added.stateUse == modules::StateUse::NewModule);
+}
+
+TEST(RadioIsSetUpAsTheRemovedOneWas)
+{
+	const auto radioOf = [](StateTester& tester) -> modules::RadioModule&
+	{
+		return dynamic_cast<modules::RadioModule&>(*tester.receiver.Demodulators().back());
+	};
+	StateTester before;
+	before.receiver.AddDemodulator(modules::RadioModule::kTypeId);
+	modules::RadioSettings settings;
+	settings.am.detector = modules::AmDetector::Sync;
+	settings.am.common.snapHz = 9'000;
+	settings.recordingFolder = "/iq/{year}-{month}";
+	settings.volume = 0;
+	radioOf(before).SetSettings(settings);
+	before.receiver.RemoveDemodulator(radioOf(before));
+	const std::string state = before.receiver.SaveState();
+
+	settings.volume = modules::RadioSettings{}.volume;
+	StateTester after;
+	CHECK(after.receiver.LoadState(state).empty());
+	after.receiver.AddDemodulator(modules::RadioModule::kTypeId);
+	CHECK(radioOf(after).Settings() == settings);
+
+	// A bookmark that needs a new radio changes only what it has itself
+	StateTester withBookmark;
+	CHECK(withBookmark.receiver.LoadState(state).empty());
+	withBookmark.receiver.Apply({
+		.kind = engine::Bookmark::Kind::Demodulator,
+		.demodulatorType = std::string(modules::RadioModule::kTypeId),
+		.band = {.center = 100e6, .lowEdge = -100e3, .highEdge = 100e3},
+		.state = R"({"mode":"Am"})",
+	});
+	CHECK(radioOf(withBookmark).Settings().mode == modules::RadioMode::Am);
+	CHECK(radioOf(withBookmark).Settings().recordingFolder == "/iq/{year}-{month}");
+
+	// Settings that can't be read leave the built-in ones
+	StateTester damaged;
+	damaged.receiver.LoadState(R"({"demodulatorDefaults":[{"type":"radio","settings":{"mode":"Fm"}}]})");
+	damaged.receiver.AddDemodulator(modules::RadioModule::kTypeId);
+	CHECK(radioOf(damaged).Settings() == modules::RadioSettings{});
+}

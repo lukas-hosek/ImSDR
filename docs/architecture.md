@@ -417,7 +417,7 @@ One chain for each radio, on its own thread. All rates are exact, whatever the s
 - While a band isn't entirely inside the span of a block, the radio gives silence of the same length.
 - A gap in the samples isn't filled. It makes a short pop.
 - The volume is squared, because the ear hears half the amplitude as only a little quieter. At 0 the radio is muted.
-- A new radio begins in the middle of the span.
+- A new radio begins in the middle of the span, in WFM, and set up like the radio that was selected last. If there is none, it is set up like the one that was removed last, also in an earlier session. It doesn't take over the label, the volume, the mode, the squelch and the CTCSS tone, so an old squelch can't keep it silent. A new MetOp AHRPT decoder takes over all but the label.
 
 ### Pieces
 
@@ -623,7 +623,7 @@ Every routine is compared with its reference bit by bit. On a Core i5-1035G1, Vi
 
 - **The window** (`platform::WindowState`): its size at 1x scale, while it isn't maximised, and whether it is. The system decides where it goes.
 - **The view** (`ui::ViewState`): theme, spectrum and waterfall settings, level range, frame cap, the split between spectrum and waterfall, and the sidebar with its width and which windows are open. The palette is stored by name. Zoom and scroll positions aren't kept.
-- **The receiver** (`engine::Receiver::SaveState()`): the active source, the settings of all sources that were ever used except the Bias-T, the SDR's tuner frequency, the converter, the user's own presets for converters, the offset lock, the demodulators and the recorder. The player's file is in its settings. Neither receiving nor recording starts by itself.
+- **The receiver** (`engine::Receiver::SaveState()`): the active source, the settings of all sources that were ever used except the Bias-T, the SDR's tuner frequency, the converter, the user's own presets for converters, the offset lock, the demodulators, for each kind of demodulator the state of the one that was removed last (`demodulatorDefaults`), and the recorder. The player's file is in its settings. Neither receiving nor recording starts by itself.
 - **The Bias-T is never stored**, of any SDR. Its voltage could damage an antenna that shorts DC, which may have been connected since it was last on. So every SDR begins with it off, also when it becomes the active source again during a session.
 
 The states of the view, the receiver and each module are embedded as they are, and so are the presets. They are parsed one by one. So one that is damaged, or of a newer version, loses only itself. ImSDR then says on stderr what it couldn't read, and keeps a copy as `session.json.broken`, because the next session replaces the file. A source that isn't there today, such as a HackRF that isn't plugged in, keeps its settings in the session, and the first SDR that is there takes its place, or else the player.

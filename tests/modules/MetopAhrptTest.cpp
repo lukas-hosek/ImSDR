@@ -660,6 +660,11 @@ TEST(AhrptModuleSavesItsSettings)
 	third.SetSettings({.label = "Mine", .recordingName = "x"});
 	CHECK(third.LoadState(module.SaveState(), modules::StateUse::Bookmark).has_value());
 	CHECK(third.Settings() == modules::MetopAhrptSettings({.snapHz = 5'000, .label = "Mine", .recordingName = "x"}));
+	// A new decoder takes over all but the label
+	MetopAhrptModule added(app.context, 4);
+	CHECK(added.LoadState(module.SaveState(), modules::StateUse::NewModule).has_value());
+	CHECK(added.Settings() == modules::MetopAhrptSettings({.snapHz = 5'000, .recordingFolder = "/a/b",
+		.recordingName = "{label}"}));
 
 	// Damaged ones
 	CHECK(!other.LoadState("{", modules::StateUse::Session).has_value());
