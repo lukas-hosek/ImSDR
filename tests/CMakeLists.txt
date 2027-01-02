@@ -107,7 +107,8 @@ imsdr_set_compile_options(imsdr_gpu_tool)
 
 set(test_python ${CMAKE_SOURCE_DIR}/.venv/bin/python)
 if(EXISTS ${test_python})
-	# More workers than that only slow each other down, and each can take more than 1 GB
+	# A worker for each core, which psutil counts without hyperthreads. More than 16 only slow each other down, and each
+	# can take more than 1 GB.
 	add_test(NAME python COMMAND ${test_python} -m pytest -q -n auto --maxprocesses 16 --dist worksteal
 		${CMAKE_CURRENT_SOURCE_DIR})
 	list(JOIN test_launcher " " test_launcher_text)
@@ -119,7 +120,8 @@ if(EXISTS ${test_python})
 		"IMSDR_SANITIZER=${IMSDR_SANITIZER}"
 		"OPENBLAS_NUM_THREADS=1"
 		${gpu_test_environment})
-	set_tests_properties(python PROPERTIES ENVIRONMENT "${python_test_environment}")
+	# CTest's default of 25 minutes may be too short for an old laptop, or for a build with a sanitizer
+	set_tests_properties(python PROPERTIES ENVIRONMENT "${python_test_environment}" TIMEOUT 7200)
 else()
 	message(WARNING "No .venv, so the Python tests are left out. README.md says how to set it up")
 endif()
